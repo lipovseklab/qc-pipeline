@@ -123,6 +123,7 @@ nf-test test                                   # stub runs: qc (with and without
 nextflow lint . -exclude nf-test.config        # syntax check (needs Nextflow >= 25.04; CI uses 25.10.4)
 ```
 
+The analysis code has its own tests: `pytest tests/python` (packages: `tests/python/requirements.txt`).
 Stub runs need no containers or data. Both checks run on every pull request (`.github/workflows/ci.yml`).
 
 ## License

@@ -2,8 +2,23 @@
 
 ## [Unreleased]
 
+### `Added`
+
+- cNMF analysis: SuperPlots (Lord et al. 2020) of GEP usage and top genes by age, with means over a configurable
+  biological `replicate` column and points coloured by `batch`; violins above `superplot_max_points` cells.
+- cNMF analysis: marker dot plot from the cluster DGE table (each gene listed once), split by cell type.
+- cNMF analysis: extra gene panels smoothed over the cell graph (`smooth_steps`, display only).
+- `tests/python/` (pytest), run in CI.
+
+### `Changed`
+
+- cNMF analysis figures use a light-to-dark UCL purple ramp (replaces viridis); heatmaps are split into cell-type blocks
+  (`celltype_group`); projection panels have corner arrows and italic gene names. Age colours are unchanged.
+
 ### `Fixed`
 
+- cNMF analysis: the 99th-percentile colour cap of the projection panels was ignored by scanpy (a NumPy number was
+  returned), so panels were scaled to the maximum.
 - cNMF usages: when the input stored gene names in pandas' nullable `string` type, cNMF 1.7.1's `consensus` paired
   genes in alphabetical order in its final usage refit, so `*.consensus.txt` usages were noise (the refit file was
   right). The subset, TopOMetry, counts and analysis scripts now store names and text columns (including `.raw`) as

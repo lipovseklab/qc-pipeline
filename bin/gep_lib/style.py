@@ -99,15 +99,35 @@ def age_palette(categories: Iterable[str]) -> Dict[str, str]:
     return dict(zip(categories, sb.color_palette('husl', len(categories)).as_hex()))
 
 
+def batch_palette(batches: Iterable[str]) -> Dict[str, str]:
+    """Mid-tone colours for batches, which must stay distinct from black marker edges and mean bars."""
+    pool = [BRIGHTPUR, ORA, TEA, BLU, FUS, HERITAGEBLU, MIDPUR, DARKTEA, DARKORA, DARKFUS]
+    batches = list(batches)
+    return {b: pool[i % len(pool)] for i, b in enumerate(batches)}
+
+
 def point_size(n_cells: int, width_in: float) -> float:
     """Scatter point area (pt^2) for a panel `width_in` inches wide. Scanpy's default (120000 / n_cells) is meant for a
     4 inch panel, so it is scaled by panel area; floored so points stay visible for very large datasets."""
     return max(0.3, 120000 / max(n_cells, 1) * (width_in / 4) ** 2)
 
 
+DEEPPUR = '#1c0b30'          # darker than DARKPUR, so the top of the ramp stands out from it
+EMBEDDING_LOW = '#e6e5e9'    # zero on embeddings: light grey, so the outline of the data stays visible on white
+RAMP = [LIGHTPUR, MIDPUR, BRIGHTPUR, DARKPUR, DEEPPUR]
+
+
+def expression_cmap(low: str = '#ffffff'):
+    """Light to dark UCL purple, for expression, usage and percentages: dark means high on a light background.
+
+    `low` is the colour of zero: white for heatmaps and dot plots, `EMBEDDING_LOW` for embeddings.
+    """
+    return mpl.colors.LinearSegmentedColormap.from_list('ucl_expression', [low, *RAMP])
+
+
 def usage_cmap():
-    """Grey to UCL bright purple, for GEP usage and gene expression."""
-    return sb.color_palette(f'blend:gainsboro,{BRIGHTPUR}', as_cmap=True)
+    """The ramp used on embeddings (GEP usage and gene expression)."""
+    return expression_cmap(EMBEDDING_LOW)
 
 
 def set_publication_style(dpi: int = 300) -> None:
