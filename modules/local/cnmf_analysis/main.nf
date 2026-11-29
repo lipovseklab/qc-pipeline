@@ -54,8 +54,7 @@ NXF_INFO
         ${meta.batch ? "--batch ${meta.batch}" : ''} \\
         ${meta.celltype_group ? "--celltype_group ${meta.celltype_group}" : ''} \\
         --superplot_max_points ${meta.superplot_max_points} \\
-        --smooth_steps ${meta.smooth_steps} \\
-        --smooth_graph ${meta.smooth_graph} \\
+        ${meta.superplot_genes ? '--superplot_genes' : ''} \\
         --formats ${meta.formats} \\
         --nextflow_info nextflow_info.txt
     """

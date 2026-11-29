@@ -1,4 +1,4 @@
-"""Marker dot plot: size = % of cells expressing, colour = scaled mean expression, blocked by cell type."""
+"""Marker dot plot: size = % of cells with the gene detected, colour = scaled mean expression, blocked by cell type."""
 from __future__ import annotations
 
 from typing import Dict, List, Sequence, Tuple
@@ -10,11 +10,10 @@ import pandas as pd
 import scipy.sparse as sp
 from matplotlib.lines import Line2D
 
-from .style import BRIGHTPUR, DOUBLE_COLUMN, MM, expression_cmap
+from .style import DOUBLE_COLUMN, MM, expression_cmap
 
 SCALE_MAX = 2.5          # scaled mean expression is clipped to [0, SCALE_MAX]
-MAX_GENES_PER_PANEL = 60
-SHADES = ('#f8f4ff', '#f7f7f8')     # pale shading, alternating between blocks
+MIN_CELL, MAX_CELL = 2.2, 3.0       # mm per gene: a panel wraps only when genes would not fit at MIN_CELL
 DOT_LOW = '#e4e1ea'                 # pale grey, so dots near zero stay visible on the shading
 
 
@@ -52,80 +51,85 @@ def scale_genes(mean: pd.DataFrame) -> pd.DataFrame:
     return ((mean - mean.mean(axis=0)) / std).fillna(0).clip(0, SCALE_MAX)
 
 
-def _panels(blocks: List[str], genes_by_block: Dict[str, List[str]]) -> List[List[str]]:
-    """Group whole blocks into panels of at most MAX_GENES_PER_PANEL genes."""
+def _panels(blocks: List[str], genes_by_block: Dict[str, List[str]], max_genes: float) -> List[List[str]]:
+    """Group whole blocks into panels of at most `max_genes` gene positions (each gap between blocks counts as one)."""
     panels, current, size = [], [], 0
     for block in blocks:
         n = len(genes_by_block[block])
         if not n:
             continue
-        if current and size + n > MAX_GENES_PER_PANEL:
+        if current and size + 1 + n > max_genes:
             panels.append(current)
             current, size = [], 0
+        size += n + (1 if current else 0)
         current.append(block)
-        size += n
     return panels + ([current] if current else [])
 
 
+def _positions(sizes: Sequence[int], gap: float) -> np.ndarray:
+    """Positions 0, 1, 2 ... with `gap` extra space between consecutive groups of the given sizes."""
+    return np.concatenate([np.arange(n) + sum(sizes[:i]) + i * gap for i, n in enumerate(sizes)])
+
+
 def draw_dotplot(pct: pd.DataFrame, scaled: pd.DataFrame, markers: Dict[str, List[str]], row_blocks: pd.Series):
-    """Rows are clusters (already grouped by block, `row_blocks` gives each row's block); columns are their markers."""
+    """Rows are clusters (already grouped by block, `row_blocks` gives each row's block); columns are their markers.
+    Blocks are separated by white space only."""
     rows = list(pct.index)
     blocks = list(dict.fromkeys(row_blocks[r] for r in rows))
     genes_by_block = {b: [g for r in rows if row_blocks[r] == b for g in markers.get(r, [])] for b in blocks}
-    panels = _panels(blocks, genes_by_block)
+    left, right = 20 * MM, 3 * MM
+    panels = _panels(blocks, genes_by_block, (DOUBLE_COLUMN - left - right) / (MIN_CELL * MM))
     if not panels:
         return None
 
-    cell = 3.0 * MM
-    widest = max(sum(len(genes_by_block[b]) for b in p) for p in panels)
-    width = min(DOUBLE_COLUMN, widest * cell + 35 * MM)
-    panel_h = len(rows) * cell + 18 * MM                      # 18 mm for the vertical gene names
+    positions = {i: _positions([len(genes_by_block[b]) for b in p], 1.0) for i, p in enumerate(panels)}
+    widest = max(x[-1] + 1 for x in positions.values())
+    cell = min(MAX_CELL * MM, (DOUBLE_COLUMN - left - right) / widest)
+    width = max(widest * cell + left + right, 95 * MM)                 # room for the legends
+    y = _positions([sum(row_blocks[r] == b for r in rows) for b in blocks], 0.6)
+    body = (y[-1] + 1) * cell
+    names = max(len(str(g)) for g in pct.columns) * 0.95 * MM + 2 * MM   # room for the vertical gene names
+    panel_h = body + names + 5 * MM                                    # and the block names
     legend_h = 14 * MM
-    fig = plt.figure(figsize=(width, panel_h * len(panels) + legend_h))
-    left, cmap = 28 * MM, expression_cmap(DOT_LOW)
-    biggest = (cell / MM * 72 / 25.4 * 0.92) ** 2             # marker area (pt^2) at 100 %
+    height = panel_h * len(panels) + legend_h
+    fig = plt.figure(figsize=(width, height))
+    cmap = expression_cmap(DOT_LOW)
+    biggest = (cell / MM * 72 / 25.4 * 0.92) ** 2                      # marker area (pt^2) at 100 %
 
     for i, panel in enumerate(panels):
         genes = [g for b in panel for g in genes_by_block[b]]
-        bottom = legend_h + (len(panels) - 1 - i) * panel_h + 15 * MM
-        ax = fig.add_axes([left / width, bottom / fig.get_figheight(),
-                           len(genes) * cell / width, len(rows) * cell / fig.get_figheight()])
-        start = 0
-        for j, block in enumerate(panel):
-            n = len(genes_by_block[block])
-            if len(blocks) > 1:
-                ax.axvspan(start - 0.5, start + n - 0.5, color=SHADES[blocks.index(block) % len(SHADES)], zorder=0, lw=0)
-                ax.text(start + n / 2 - 0.5, -0.9, block, ha='center', va='bottom', fontsize=6)
-            if start:
-                ax.axvline(start - 0.5, color=BRIGHTPUR, linewidth=0.5, alpha=0.5, zorder=1)
-            start += n
-        x, y = np.meshgrid(np.arange(len(genes)), np.arange(len(rows)))
+        x = positions[i]
+        bottom = legend_h + (len(panels) - 1 - i) * panel_h + names
+        ax = fig.add_axes([left / width, bottom / height, (x[-1] + 1) * cell / width, body / height])
+        xx, yy = np.meshgrid(x, y)
         size = pct.loc[rows, genes].to_numpy() / 100 * biggest
-        ax.scatter(x.ravel(), y.ravel(), s=size.ravel(), c=scaled.loc[rows, genes].to_numpy().ravel(),
-                   cmap=cmap, vmin=0, vmax=SCALE_MAX, linewidths=0, zorder=2)
-        for r in range(1, len(rows)):
-            if row_blocks[rows[r]] != row_blocks[rows[r - 1]]:
-                ax.axhline(r - 0.5, color='#d5d3da', linewidth=0.5, zorder=1)
-        ax.set_xlim(-0.5, len(genes) - 0.5)
-        ax.set_ylim(len(rows) - 0.5, -0.5)
-        ax.set_xticks(range(len(genes)))
+        ax.scatter(xx.ravel(), yy.ravel(), s=size.ravel(), c=scaled.loc[rows, genes].to_numpy().ravel(),
+                   cmap=cmap, vmin=0, vmax=SCALE_MAX, linewidths=0)
+        if len(blocks) > 1:
+            start = 0
+            for block in panel:
+                n = len(genes_by_block[block])
+                ax.text((x[start] + x[start + n - 1]) / 2, -0.9, block, ha='center', va='bottom', fontsize=6)
+                start += n
+        ax.set_xlim(-0.5, x[-1] + 0.5)
+        ax.set_ylim(y[-1] + 0.5, -0.5)
+        ax.set_xticks(x)
         ax.set_xticklabels(genes, rotation=90, fontstyle='italic', fontsize=5.5)
-        ax.set_yticks(range(len(rows)))
+        ax.set_yticks(y)
         ax.set_yticklabels(rows, fontsize=6)
         ax.tick_params(length=0, pad=1)
         for spine in ax.spines.values():
             spine.set_visible(False)
 
     # shared legends along the bottom
-    height = fig.get_figheight()
     handles = [Line2D([], [], marker='o', linestyle='', color='#222222', markeredgewidth=0,
                       markersize=np.sqrt(biggest * p / 100), label=str(p)) for p in (25, 50, 75, 100)]
-    fig.legend(handles=handles, title='Percent expressed', ncols=4, frameon=False, loc='lower left',
+    fig.legend(handles=handles, title='% nuclei detected', ncols=4, frameon=False, loc='lower left',
                bbox_to_anchor=(left / width, 0), handletextpad=0.1, columnspacing=0.8, title_fontsize=6, fontsize=6)
-    cax = fig.add_axes([(left + 50 * MM) / width, 6 * MM / height, 22 * MM / width, 2.5 * MM / height])
+    cax = fig.add_axes([(left + 50 * MM) / width, 6 * MM / height, 22 * MM / width, 2 * MM / height])
     bar = fig.colorbar(plt.cm.ScalarMappable(norm=plt.Normalize(0, SCALE_MAX), cmap=cmap), cax=cax, orientation='horizontal')
     bar.outline.set_visible(False)
     bar.set_ticks([0, 1, 2])
-    cax.set_title('Average expression (scaled)', fontsize=6)
+    cax.set_title('Mean expression (scaled per gene)', fontsize=6)
     cax.tick_params(labelsize=6, length=2)
     return fig

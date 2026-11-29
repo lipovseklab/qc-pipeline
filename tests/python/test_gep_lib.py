@@ -19,7 +19,7 @@ matplotlib.use('Agg')
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bin'))
 
-from gep_lib import blocks, dotplot, figures, smooth, style, superplot   # noqa: E402
+from gep_lib import blocks, dotplot, figures, style, superplot   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -94,6 +94,27 @@ def test_point_limit(tmp_path, monkeypatch, max_points, violins):
     assert (tmp_path / 'f.png').exists()
 
 
+def test_gene_means_by_age_follow_the_design():
+    values, design = frame([('a', 'r1', 'x', 1.0, 100), ('a', 'r1', 'y', 3.0, 10), ('a', 'r2', 'x', 6.0, 10)])
+    assert figures.gene_age_means(values, design, ['a', 'b'])['a'] == pytest.approx(4.0)        # over replicates
+    assert figures.gene_age_means(values, design.assign(replicate=''), ['a'])['a'] == pytest.approx((160 / 110 + 3.0) / 2)   # batch x pools its cells
+    assert figures.gene_age_means(values, design.assign(replicate='', batch=''), ['a'])['a'] == pytest.approx(190 / 120)
+
+
+def test_stored_batch_colours_are_used():
+    obs = pd.DataFrame({'run': pd.Categorical(['x', 'y'])}, index=['c1', 'c2'])
+    a = ad.AnnData(np.zeros((2, 1)), obs=obs, uns={'run_colors': ['#111111', '#222222']})
+    design = superplot.design_table(a.obs.assign(age='P0'), 'age', None, 'run')
+    assert figures.superplot_colours(design, a, 'run') == {'x': '#111111', 'y': '#222222'}
+
+
+def test_ages_keep_their_colour_in_a_subset():
+    ages = pd.Categorical(['P4', 'P4'], categories=['E14', 'P0', 'P4'])
+    a = ad.AnnData(np.zeros((2, 1)), obs=pd.DataFrame({'age': ages, 'cl': ['0', '1']}, index=['c1', 'c2']))
+    palette = figures.group_palettes(a, 'age', 'cl')['age']
+    assert palette['P4'] == style.age_palette(['E14', 'P0', 'P4'])['P4']
+
+
 def test_each_marker_gene_once_in_its_best_cluster():
     def rows(group, genes, top):
         return [(group, g, top - i, 1.0, 0.001) for i, g in enumerate(genes)]
@@ -105,19 +126,9 @@ def test_each_marker_gene_once_in_its_best_cluster():
     assert len(genes) == len(set(genes))
 
 
-def test_smoothing_matches_hand_calculation_and_leaves_input():
-    graph = sp.csr_matrix(np.array([[0, 2, 2], [1, 0, 0], [0, 0, 0]], dtype=float))
-    operator = smooth.row_normalise(graph)
-    values = np.array([[0.0], [2.0], [4.0]])
-    out = smooth.smooth(operator, values, 1)
-    assert out.ravel().tolist() == [3.0, 0.0, 4.0]                 # a cell without neighbours keeps its value
-    assert values.ravel().tolist() == [0.0, 2.0, 4.0]
-
-
-def test_missing_graph_and_celltype_columns():
+def test_celltype_columns():
     a = ad.AnnData(np.zeros((4, 2)), obs=pd.DataFrame({'tissue': ['x'] * 4, 'ctype': ['a', 'a', 'b', 'b'],
                                                        'cl': ['0', '0', '1', '1']}, index=list('abcd')))
-    assert smooth.smoothing_operator(a)[0] is None
     assert blocks.celltype_column(a) == 'ctype'                    # 'tissue' has one value, so it cannot split
     assert blocks.celltype_column(a, 'nope') is None and blocks.celltype_column(a, 'none') is None
     assert list(blocks.cluster_blocks(a, 'cl', None)) == ['', '']
@@ -141,7 +152,6 @@ def inputs(tmp_path_factory):
     a.obs['clusters'] = pd.Categorical(rng.choice(['0', '1', '2', '3'], n))
     a.obs['ctype'] = np.where(a.obs['clusters'].isin(['0', '1']), 'A', 'B')
     a.obsm['projection'] = rng.normal(size=(n, 2))
-    a.obsm['X_pca'] = rng.normal(size=(n, 5))
     a.write_h5ad(tmp / 'adata.h5ad')
 
     run = tmp / 'run'
@@ -173,14 +183,15 @@ def run_analysis(tmp, out, *extra):
 def test_script_with_replicates(inputs):
     figs, log = run_analysis(inputs, 'with', '--replicate', 'donor')
     assert (figs / 'superplots' / 'gep_01_usage.png').exists()
+    assert not (figs / 'superplots' / 'gep_01_genes.png').exists()      # only with --superplot_genes
+    assert (figs / 'gene_heatmap_by_age.png').exists()
     assert (figs / 'gep_usage_pct_by_cluster.png').exists()
-    assert (figs / 'gep_usage_topgenes_smoothed_GEP01-03.png').exists()
     assert 'cell type split: ctype' in log
 
 
 def test_script_without_replicate_batch_or_celltype(inputs):
-    figs, log = run_analysis(inputs, 'without', '--celltype_group', 'none', '--smooth_steps', '0')
+    figs, log = run_analysis(inputs, 'without', '--celltype_group', 'none')
     assert not (figs / 'superplots').exists() and 'SuperPlots skipped' in log
-    assert not list(figs.glob('*smoothed*'))
+    assert (figs / 'gene_heatmap_by_age.png').exists()
     saved = ad.read_h5ad(inputs / 'without' / 'anndatas' / 'adata_cnmf_sample.h5ad')
     assert 'GEP_1' in saved.obs

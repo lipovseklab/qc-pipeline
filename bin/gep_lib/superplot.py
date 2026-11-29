@@ -98,12 +98,19 @@ def colour_by(design: pd.DataFrame) -> str:
 
 
 def draw(ax: matplotlib.axes.Axes, values, design: pd.DataFrame, group_order: Sequence[str], colours: Dict[str, str],
-         violins: bool, min_cells: int = 10, cells: bool = True, seed: int = 0) -> SuperSummary:
-    """Draw one panel. `colours` maps batch (or replicate, without batches) to a colour."""
+         violins: bool, min_cells: int = 10, cells: bool = True, connect: bool = False, seed: int = 0) -> SuperSummary:
+    """Draw one panel. `colours` maps batch (or replicate, without batches) to a colour.
+
+    Every group has one position on the x axis: the batches are overlaid there (cells, or violin outlines in their
+    colours). `connect` joins the group means of neighbouring groups with a thin grey line, as a guide for the eye.
+    """
     summary = summarise(values, design, group_order, min_cells)
     order: List[str] = list(group_order)          # the same positions in every panel; groups without data stay empty
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels(order, fontsize=5)
+    ax.set_xlim(-0.6, len(order) - 0.4)
+    ax.tick_params(axis='x', length=0)
     if summary.groups.empty:
-        ax.axis('off')
         ax.text(0.5, 0.5, f'no group with {min_cells}+ cells', ha='center', va='center', transform=ax.transAxes)
         return summary
     key = colour_by(design)
@@ -116,69 +123,68 @@ def draw(ax: matplotlib.axes.Axes, values, design: pd.DataFrame, group_order: Se
     for x, group in enumerate(order):
         here = frame[frame['group'] == group]
         levels = sorted(here[key].unique())
-        width = 0.8 / max(len(levels), 1)                     # one slot per batch, side by side
-        slot = {lv: x - 0.4 + width * (i + 0.5) for i, lv in enumerate(levels)}
+        # the markers of the batches sit slightly side by side so that equal values stay visible
+        offset = dict(zip(levels, (np.arange(len(levels)) - (len(levels) - 1) / 2) * 0.16))
         for lv in levels if cells else []:
             vals = here.loc[here[key] == lv, 'value'].to_numpy()
             colour = colours.get(lv, SINGLE_COLOUR)
             if violins:
                 outline = violin_outline(vals)
                 if outline is None:
-                    ax.hlines(np.median(vals), slot[lv] - width / 2.5, slot[lv] + width / 2.5, color=colour, linewidth=1)
+                    ax.hlines(np.median(vals), x - 0.2, x + 0.2, color=colour, linewidth=0.6)
                     continue
                 y, half = outline
-                ax.fill_betweenx(y, slot[lv] - half * width / 2.2, slot[lv] + half * width / 2.2, color=colour,
-                                 alpha=0.35, linewidth=0)
+                ax.plot(np.concatenate([x - 0.4 * half, (x + 0.4 * half)[::-1], [x - 0.4 * half[0]]]),
+                        np.concatenate([y, y[::-1], [y[0]]]), color=colour, linewidth=0.5, alpha=0.9, zorder=1)
             else:
-                ax.scatter(slot[lv] + rng.uniform(-width / 2.5, width / 2.5, len(vals)), vals, s=1.5, color=colour,
-                           alpha=0.45, linewidths=0, rasterized=True, zorder=1)
+                ax.scatter(x + rng.uniform(-0.3, 0.3, len(vals)), vals, s=1.2, color=colour, alpha=0.3, linewidths=0,
+                           rasterized=True, zorder=1)
         if group not in summary.groups.index:
             continue
-        for row in summary.points[summary.points['group'] == group].itertuples():
-            lv = getattr(row, key)
-            ax.scatter(slot.get(lv, x), row.value, s=26, marker=markers.get((group, row.replicate), 'o'),
-                       color=colours.get(lv, SINGLE_COLOUR), edgecolors='black', linewidths=0.6, zorder=3,
-                       clip_on=False)
         stats = summary.groups.loc[group]
         if pd.notna(stats['mean']):
-            ax.hlines(stats['mean'], x - 0.42, x + 0.42, color='black', linewidth=1.2, zorder=4)
+            ax.hlines(stats['mean'], x - 0.24, x + 0.24, color='#222222', linewidth=0.7, zorder=3)
             if pd.notna(stats['sd']):
-                ax.errorbar(x, stats['mean'], yerr=stats['sd'], color='black', linewidth=0.8, capsize=2, zorder=4)
+                ax.errorbar(x, stats['mean'], yerr=stats['sd'], color='#222222', linewidth=0.5, capsize=1.5,
+                            capthick=0.5, zorder=3)
+        for row in summary.points[summary.points['group'] == group].itertuples():
+            lv = getattr(row, key)
+            ax.scatter(x + offset.get(lv, 0), row.value, s=13, marker=markers.get((group, row.replicate), 'o'),
+                       color=colours.get(lv, SINGLE_COLOUR), edgecolors='white', linewidths=0.3, zorder=4, clip_on=False)
 
-    ax.set_xticks(range(len(order)))
-    n = summary.groups['n'].reindex(order)
-    ax.set_xticklabels([_tick(g, n[g]) for g in order], rotation=0, fontsize=5)
-    ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.tick_params(axis='x', length=0)
+    if connect:
+        means = summary.groups['mean'].reindex(order).to_numpy(dtype=float)     # NaN breaks the line
+        ax.plot(range(len(order)), means, color='#a9a7b0', linewidth=0.5, zorder=2)
+    # n is written only where it is not 1
+    for x, n in enumerate(summary.groups['n'].reindex(order)):
+        if pd.notna(n) and n != 1:
+            ax.text(x, 1.0, f'n={int(n)}', transform=ax.get_xaxis_transform(), ha='center', va='bottom', fontsize=4.5,
+                    clip_on=False)
     return summary
 
 
-def _tick(group: str, n) -> str:
-    if pd.isna(n):
-        return group
-    return f'{group}\nn={int(n)}' + ('*' if n < 2 else '')
-
-
 def footnote(design: pd.DataFrame, summaries: Sequence[SuperSummary], replicate: Optional[str], batch: Optional[str],
-             violins: bool, cells: bool = True) -> str:
-    """What the symbols mean, written under every SuperPlot figure."""
+             violins: bool, cells: bool = True, connect: bool = False) -> str:
+    """A short key, written under every SuperPlot figure."""
     parts = []
     if cells:
-        parts.append('violins: all cells' if violins else 'small points: cells')
+        parts.append('Outlines: all cells' if violins else 'Small points: cells')
     if replicate:
-        parts.append(f'large markers: mean of each {replicate}' + (f' x {batch}' if batch else ''))
-        parts.append(f'bar: mean over {replicate} values (n counts {replicate} values); SD only for n >= 3; no tests')
-        if any((s.groups['n'] < 2).any() for s in summaries if len(s.groups)):
-            parts.append('* one replicate: no biological replication')
+        parts.append(f'Dots: mean of each {replicate}' + (f' x {batch}' if batch and batch != replicate else ''))
+        parts.append(f'Bar: mean over {replicate} values')
+        parts.append('n = 1 unless marked (no biological replication); SD only for n >= 3; no tests')
         if batch and batch != replicate and any(
                 s.points.groupby(['group', 'replicate'])['batch'].nunique().gt(1).any() for s in summaries if len(s.points)):
             parts.append(f'one {replicate} in several {batch} values is a technical repeat')
+        if connect:
+            parts.append('grey line: guide between means, not a time course')
     else:
-        parts.append(f'large markers: mean of each {batch} (technical; no replicate column given, so no n, mean or SD)')
-    parts.append('empty position: too few cells')
-    return '; '.join(parts) + '.'
+        parts.append(f'Dots: mean of each {batch} (technical; no replicate column, so no n, mean or SD)')
+    parts.append('blank: too few cells')
+    return '. '.join(p if p.startswith('n ') else p[0].upper() + p[1:] for p in parts) + '.'
 
 
 def legend_handles(colours: Dict[str, str]):
     """Legend entries for the batch (or replicate) colours."""
-    return [Line2D([], [], marker='o', linestyle='', markersize=4, color=c, label=k) for k, c in colours.items()]
+    return [Line2D([], [], marker='o', linestyle='', markersize=4, markeredgewidth=0, color=c, label=k)
+            for k, c in colours.items()]

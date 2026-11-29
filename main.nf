@@ -117,8 +117,7 @@ def cnmfDefaults() { [
     batch         : null,           // analysis: obs column with the processing batch (default: the dataset's batch; 'none')
     celltype_group: null,           // analysis: obs column plots are split by (default: tissue, ctype or predicted_celltype)
     superplot_max_points : 5000,    // analysis: SuperPlot figures with more cells than this draw violins
-    smooth_steps  : 3,              // analysis: diffusion steps for the smoothed gene panels, display only (0 = none)
-    smooth_graph  : 'auto',         // analysis: obsp graph or obsm representation to smooth over
+    superplot_genes : false,        // analysis: also SuperPlots of the top genes (supplementary)
     usage_cutoff  : 0.1,            // analysis: usage above which a cell counts as using a GEP
     n_top_genes   : 100,            // analysis: top genes per GEP
     geps_per_page : 6,              // analysis: GEPs per page in the multi-GEP figures (0 = one page)
@@ -151,12 +150,14 @@ def cnmfRuns(ds) {
         def k = s.k instanceof List ? s.k : [s.k]
         if( !k || !k.every { kv -> kv instanceof Integer && kv > 1 } )
             error "${where}: k must be a list of whole numbers above 1, e.g. [20, 30, 40] (got ${s.k})"
-        def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0, smooth_steps: 0] +
+        def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0] +
             (s.selected_k != null ? [selected_k: 2] : [:])
         minimum.each { key, low ->
             if( !(s[key] instanceof Integer) || s[key] < low )
                 error "${where}: ${key} must be a whole number of at least ${low} (got ${s[key]})"
         }
+        if( !(s.superplot_genes instanceof Boolean) )
+            error "${where}: superplot_genes must be true or false (got ${s.superplot_genes})"
         ['threshold', 'usage_cutoff'].each { key ->
             if( !(s[key] instanceof Number) )
                 error "${where}: ${key} must be a number (got ${s[key]})"
@@ -164,7 +165,7 @@ def cnmfRuns(ds) {
 
         // text: goes unquoted into task commands
         def text = ['column', 'cluster_color', 'clusters', 'projection', 'age', 'formats', 'analysis_dir', 'run_name', 'hvgs',
-                    'replicate', 'batch', 'celltype_group', 'smooth_graph']
+                    'replicate', 'batch', 'celltype_group']
         text.each { key ->
             def v = s[key]
             if( v != null && !(v instanceof CharSequence && v.toString() ==~ /[\w.,:\/+@%=~-]+/) )

@@ -68,11 +68,9 @@ def parse_args():
                         "predicted_celltype with more than one value; 'none' for no split)")
     o.add_argument('--superplot_max_points', type=int, default=5000,
                    help='SuperPlot figures with more cells than this draw violins instead of points')
+    o.add_argument('--superplot_genes', action='store_true',
+                   help='also draw SuperPlots of each GEP\'s top genes (e.g. for a supplement)')
     o.add_argument('--dot_genes', type=int, default=5, help='marker genes per cluster in the dot plot')
-    o.add_argument('--smooth_steps', type=int, default=3,
-                   help='diffusion steps for the extra smoothed gene panels, which are for display only (0 = none)')
-    o.add_argument('--smooth_graph', default='auto',
-                   help="graph to smooth over: 'auto', an obsp affinity matrix or an obsm representation")
     o.add_argument('--usage_source', choices=['refit', 'file'], default='refit',
                    help="'refit' repeats the final cNMF usage refit with genes in matching order (cNMF 1.7.1 writes wrong "
                         "usages); 'file' reads the usages file from cNMF as it is")
@@ -147,13 +145,14 @@ def main():
         other = [c for c in summary_cols if c not in (args.age, args.clusters)]
         if group_col and group_col not in (args.age, args.clusters, *other):
             other.append(group_col)
-        palettes = gl.group_palettes(adata, args.age, args.clusters, other)
-        gl.plot_usage_by_cluster(adata, args.clusters, palettes, args.usage_cutoff, figs / 'gep_usage_pct_by_cluster', formats,
-                                 group_col)
+        palettes = gl.group_palettes(adata, args.age, args.clusters, other, basis=args.projection)
+        _, by_cluster = gl.plot_usage_by_cluster(adata, args.clusters, palettes, args.usage_cutoff,
+                                                 figs / 'gep_usage_pct_by_cluster', formats, group_col)
+        gep_order = list(by_cluster.columns)          # one GEP order for all three usage heatmaps and the gene heatmap
         gl.plot_usage_by_age(adata, args.age, palettes, args.usage_cutoff, figs / 'gep_usage_pct_by_age', formats,
-                             group_col, args.min_cells)
+                             group_col, args.min_cells, gep_order)
         gl.plot_usage_by_cluster_and_age(adata, args.clusters, args.age, palettes, args.usage_cutoff,
-                                         figs / 'gep_usage_heatmap_cluster_age', formats, args.min_cells, group_col)
+                                         figs / 'gep_usage_heatmap_cluster_age', formats, args.min_cells, group_col, gep_order)
 
     with stage('projection summary'):
         gl.plot_projection_summary(adata, args.projection, summary_cols, palettes, args.clusters,
@@ -189,11 +188,15 @@ def main():
                     logn.obs[group_col] = adata.obs[group_col]
                 gl.plot_marker_dotplot(logn, dge, args.clusters, group_col, figs / 'marker_dotplot', formats, args.dot_genes)
 
+    with stage('top genes by age'):
+        gl.plot_gene_heatmap(adata, expr, gep_order, top, args.age, replicate, batch, group_col,
+                             figs / 'gene_heatmap_by_age', formats, args.min_cells)
+
     if replicate or batch:
         with stage('superplots'):
             dropped = gl.plot_gep_superplots(adata, expr, geps, top, args.age, replicate, batch, group_col,
                                              args.usage_cutoff, figs / 'superplots', formats,
-                                             args.superplot_max_points, args.min_cells)
+                                             args.superplot_max_points, args.min_cells, args.superplot_genes)
             pd.DataFrame(dropped, columns=['cells', args.age, 'replicate', 'batch', 'n_cells']).to_csv(
                 csvs / 'superplot_dropped_groups.csv', index=False)
     else:
@@ -206,28 +209,15 @@ def main():
         with stage(stem):
             for page in pages:
                 gl.plot_gep_grid(adata, expr, page, columns, top, results, args.projection,
-                                 figs / f'{stem}_{gl.page_label(page)}', formats, args.top_terms)
-
-    if args.smooth_steps > 0:
-        with stage('smoothed gene panels'):
-            operator, graph = gl.smoothing_operator(adata, args.smooth_graph)
-            if operator is None:
-                print(f'WARNING: smoothed panels skipped: {graph}')
-            else:
-                smoothed = gl.smoothed_expression(expr, operator, args.smooth_steps)
-                note = (f'Smoothed for display only: {args.smooth_steps} diffusion steps on {graph}. '
-                        f'Values are averages over neighbouring cells.')
-                for page in pages:
-                    gl.plot_gep_grid(adata, smoothed, page, gl.USAGE_GENES, top, results, args.projection,
-                                     figs / f'gep_usage_topgenes_smoothed_{gl.page_label(page)}', formats,
-                                     args.top_terms, note)
+                                 figs / f'{stem}_{gl.page_label(page)}', formats, args.top_terms, args.usage_cutoff)
 
     if not args.no_elements:
         with stage('single-panel elements'):
             for gep in geps:
                 for kind in figures.COLUMN_KINDS:
                     gl.plot_gep_element(adata, expr, gep, kind, top, results, args.projection,
-                                        figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms)
+                                        figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms,
+                                        args.usage_cutoff)
 
     with stage('save AnnData'):
         adata.write_h5ad(anndatas / f'adata_cnmf_{args.sample}.h5ad')

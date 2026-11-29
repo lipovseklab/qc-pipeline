@@ -9,11 +9,9 @@ import anndata as ad
 import matplotlib.axes
 import numpy as np
 import scanpy as sc
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.ticker import MaxNLocator
 
 from .enrich import top_terms
-from .style import DARKPUR, LIGHTPUR, RAMP
+from .style import DARKPUR
 
 
 def _p99_or_max(values) -> float:
@@ -39,26 +37,39 @@ def corner_arrows(ax: matplotlib.axes.Axes, basis: str) -> None:
 
 
 def _embedding(adata: ad.AnnData, basis: str, color: str, ax: matplotlib.axes.Axes, cmap, size, title: str, vmin=0,
-               italic: bool = False, arrows: bool = False) -> None:
+               italic: bool = False, arrows: bool = False, floor: float = 0) -> None:
     """One projection panel. Every panel is the same square, whatever the shape of the embedding: the axes are given a
     square box, and the colour bar is a small inset to the right instead of taking space from the axes."""
-    sc.pl.embedding(adata, basis=basis, color=color, ax=ax, cmap=cmap, vmin=vmin, vmax=_p99_or_max, sort_order=True,
+    sc.pl.embedding(adata, basis=basis, color=color, ax=ax, cmap=cmap, vmin=vmin,
+                    vmax=lambda values: max(_p99_or_max(values), floor), sort_order=True,
                     size=size, frameon=False, title='', colorbar_loc=None, show=False)
     ax.set_title(title, loc='left', fontsize=7, fontstyle='italic' if italic else 'normal', pad=2)
     ax.set_box_aspect(1)
     cbar = ax.figure.colorbar(ax.collections[0], cax=ax.inset_axes([1.02, 0.06, 0.035, 0.4]))
     cbar.outline.set_visible(False)
-    cbar.locator = MaxNLocator(3)
-    cbar.update_ticks()
+    # only the ends are labelled; '≥' says that higher values were clipped to the top colour
+    top = ax.collections[0].get_clim()[1]
+    values = adata.obs[color].to_numpy(dtype=float) if color in adata.obs else adata[:, color].X
+    values = values.toarray() if hasattr(values, 'toarray') else np.asarray(values)
+    clipped = np.nanmax(values) > top * (1 + 1e-6)
+    cbar.set_ticks([0, top])
+    cbar.set_ticklabels(['0', f"{'≥' if clipped else ''}{top:.2g}"])
+    if italic:      # a gene: say how many nuclei had at least one transcript counted
+        share = 100 * np.mean(values > 0)
+        ax.text(0, 1.0, f'detected in {share:.2g}% of nuclei' if share < 99.5 else 'detected in >99% of nuclei',
+                transform=ax.transAxes, va='top', ha='left', fontsize=4.2, color='#6b6975')
+        ax.set_title(title, loc='left', fontsize=7, fontstyle='italic', pad=4)
     cbar.ax.tick_params(labelsize=4.5, width=0.4, length=1.5, pad=1)
     if arrows:
         corner_arrows(ax, basis)
 
 
 def plot_usage(adata: ad.AnnData, gep_col: str, basis: str, ax: matplotlib.axes.Axes, cmap, size: float | None = None,
-               arrows: bool = False) -> None:
-    """GEP usage on the projection (cells with the highest usage drawn on top, colour capped at the 99th percentile)."""
-    _embedding(adata, basis, gep_col, ax, cmap, size, gep_col.replace('_', ' '), arrows=arrows)
+               arrows: bool = False, floor: float = 0.1) -> None:
+    """GEP usage on the projection (cells with the highest usage drawn on top, colour capped at the 99th percentile).
+
+    The colour maximum is at least `floor` (the usage cut-off), so that a programme no cell uses much stays pale."""
+    _embedding(adata, basis, gep_col, ax, cmap, size, gep_col.replace('_', ' '), arrows=arrows, floor=floor)
 
 
 def plot_gene(expr: ad.AnnData, gene: str, basis: str, ax: matplotlib.axes.Axes, cmap, size: float | None = None,
@@ -86,32 +97,32 @@ def id_first(term: str, width: int = 42) -> str:
 
 def plot_enrichment(results, gep: int, ax: matplotlib.axes.Axes, cmap, kind: str, top: int = 10,
                     title: str | None = None) -> None:
-    """Bar plot of the strongest gene sets for one GEP.
+    """The strongest gene sets for one GEP: a thin line ending in a dot (length = ULM score), named beside it.
 
-    `results` is the long table from `run_ulm`; `kind` is 'gobp' (long names, drawn inside the bars like the notebook)
-    or 'collectri' (short transcription factor names, drawn outside). `title` is written above the bars.
+    `results` is the long table from `run_ulm`; `kind` is 'gobp' or 'collectri'. `title` is written above the panel.
+    `cmap` is not used (length alone shows the score).
     """
-    import decoupler as dc
-
     wide = top_terms(results, gep, top)
     if wide.empty:
         ax.axis('off')
         ax.text(0.5, 0.5, 'no significant\ngene sets', ha='center', va='center', transform=ax.transAxes)
         return
 
-    if kind == 'gobp':   # 'ID: Name', with very long names shortened so they stay inside the panel
-        wide.columns = [id_first(c) for c in wide.columns]
-    # bars use the ramp without its near-white end, so that weak terms stay visible on white
-    dc.pl.barplot(wide, name=str(gep), top=top, cmap=LinearSegmentedColormap.from_list('ucl_bars', [LIGHTPUR, *RAMP[1:4]]), ax=ax)
-
+    terms = [id_first(t, 58) if kind == 'gobp' else str(t) for t in wide.columns]
+    scores = wide.iloc[0].to_numpy(dtype=float)
+    y = np.arange(len(scores))
+    ax.hlines(y, 0, scores, color=DARKPUR, linewidth=0.6)
+    ax.plot(scores, y, 'o', color=DARKPUR, markersize=2.2, markeredgewidth=0)
+    if scores.min() < 0:
+        ax.axvline(0, color='#c9c7cf', linewidth=0.5, zorder=0)
+    ax.set_ylim(len(scores) - 0.5, -0.5)
+    ax.set_yticks(y)
+    ax.set_yticklabels(terms, fontsize=4.5)
+    ax.tick_params(axis='y', length=0, pad=1)
+    ax.set_xlim(min(0, scores.min() * 1.08), max(0, scores.max() * 1.08))
     ax.set_title(title or '', loc='left', fontsize=8)
     ax.grid(False)
     ax.set_xlabel('ULM score', fontsize=6)
-    ax.tick_params(axis='x', labelsize=6, width=0.5)
-    if kind == 'gobp':
-        for label in ax.yaxis.get_majorticklabels():
-            label.set_horizontalalignment('left')
-            label.set_bbox(dict(facecolor='white', alpha=0.35, edgecolor='none', pad=0.4))   # readable over the bars
-        ax.tick_params(axis='y', length=0, direction='in', labelsize=5, labelcolor=DARKPUR, pad=-2)
-    else:
-        ax.tick_params(axis='y', labelsize=5, width=0.5)     # 10 names in a ~22 mm tall panel
+    ax.tick_params(axis='x', labelsize=6, width=0.5, length=2)
+    for side in ('left', 'right', 'top'):
+        ax.spines[side].set_visible(False)
