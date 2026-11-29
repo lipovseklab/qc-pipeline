@@ -37,11 +37,11 @@ def corner_arrows(ax: matplotlib.axes.Axes, basis: str) -> None:
 
 
 def _embedding(adata: ad.AnnData, basis: str, color: str, ax: matplotlib.axes.Axes, cmap, size, title: str, vmin=0,
-               italic: bool = False, arrows: bool = False, floor: float = 0) -> None:
+               italic: bool = False, arrows: bool = False) -> None:
     """One projection panel. Every panel is the same square, whatever the shape of the embedding: the axes are given a
     square box, and the colour bar is a small inset to the right instead of taking space from the axes."""
     sc.pl.embedding(adata, basis=basis, color=color, ax=ax, cmap=cmap, vmin=vmin,
-                    vmax=lambda values: max(_p99_or_max(values), floor), sort_order=True,
+                    vmax=_p99_or_max, sort_order=True,
                     size=size, frameon=False, title='', colorbar_loc=None, show=False)
     ax.set_title(title, loc='left', fontsize=7, fontstyle='italic' if italic else 'normal', pad=2)
     ax.set_box_aspect(1)
@@ -56,20 +56,18 @@ def _embedding(adata: ad.AnnData, basis: str, color: str, ax: matplotlib.axes.Ax
     cbar.set_ticklabels(['0', f"{'≥' if clipped else ''}{top:.2g}"])
     if italic:      # a gene: say how many nuclei had at least one transcript counted
         share = 100 * np.mean(values > 0)
-        ax.text(0, 1.0, f'detected in {share:.2g}% of nuclei' if share < 99.5 else 'detected in >99% of nuclei',
-                transform=ax.transAxes, va='top', ha='left', fontsize=4.2, color='#6b6975')
-        ax.set_title(title, loc='left', fontsize=7, fontstyle='italic', pad=4)
+        ax.text(0, 1.07, f'detected in {share:.2g}% of nuclei' if share < 99.5 else 'detected in >99% of nuclei',
+                transform=ax.transAxes, va='bottom', ha='left', fontsize=4.2, color='#6b6975')
+        ax.set_title(title, loc='left', fontsize=7, fontstyle='italic', pad=13)
     cbar.ax.tick_params(labelsize=4.5, width=0.4, length=1.5, pad=1)
     if arrows:
         corner_arrows(ax, basis)
 
 
 def plot_usage(adata: ad.AnnData, gep_col: str, basis: str, ax: matplotlib.axes.Axes, cmap, size: float | None = None,
-               arrows: bool = False, floor: float = 0.1) -> None:
-    """GEP usage on the projection (cells with the highest usage drawn on top, colour capped at the 99th percentile).
-
-    The colour maximum is at least `floor` (the usage cut-off), so that a programme no cell uses much stays pale."""
-    _embedding(adata, basis, gep_col, ax, cmap, size, gep_col.replace('_', ' '), arrows=arrows, floor=floor)
+               arrows: bool = False) -> None:
+    """GEP usage on the projection (cells with the highest usage drawn on top, colour capped at the 99th percentile)."""
+    _embedding(adata, basis, gep_col, ax, cmap, size, gep_col.replace('_', ' '), arrows=arrows)
 
 
 def plot_gene(expr: ad.AnnData, gene: str, basis: str, ax: matplotlib.axes.Axes, cmap, size: float | None = None,

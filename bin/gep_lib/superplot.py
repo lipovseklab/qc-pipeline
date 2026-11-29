@@ -98,11 +98,11 @@ def colour_by(design: pd.DataFrame) -> str:
 
 
 def draw(ax: matplotlib.axes.Axes, values, design: pd.DataFrame, group_order: Sequence[str], colours: Dict[str, str],
-         violins: bool, min_cells: int = 10, cells: bool = True, connect: bool = False, seed: int = 0) -> SuperSummary:
+         violins: bool, min_cells: int = 10, cells: bool = True, seed: int = 0) -> SuperSummary:
     """Draw one panel. `colours` maps batch (or replicate, without batches) to a colour.
 
     Every group has one position on the x axis: the batches are overlaid there (cells, or violin outlines in their
-    colours). `connect` joins the group means of neighbouring groups with a thin grey line, as a guide for the eye.
+    colours). The number of replicates is written under each group.
     """
     summary = summarise(values, design, group_order, min_cells)
     order: List[str] = list(group_order)          # the same positions in every panel; groups without data stay empty
@@ -152,19 +152,13 @@ def draw(ax: matplotlib.axes.Axes, values, design: pd.DataFrame, group_order: Se
             ax.scatter(x + offset.get(lv, 0), row.value, s=13, marker=markers.get((group, row.replicate), 'o'),
                        color=colours.get(lv, SINGLE_COLOUR), edgecolors='white', linewidths=0.3, zorder=4, clip_on=False)
 
-    if connect:
-        means = summary.groups['mean'].reindex(order).to_numpy(dtype=float)     # NaN breaks the line
-        ax.plot(range(len(order)), means, color='#a9a7b0', linewidth=0.5, zorder=2)
-    # n is written only where it is not 1
-    for x, n in enumerate(summary.groups['n'].reindex(order)):
-        if pd.notna(n) and n != 1:
-            ax.text(x, 1.0, f'n={int(n)}', transform=ax.get_xaxis_transform(), ha='center', va='bottom', fontsize=4.5,
-                    clip_on=False)
+    n = summary.groups['n'].reindex(order)
+    ax.set_xticklabels([g if pd.isna(n[g]) else f'{g}\nn={int(n[g])}' for g in order], fontsize=4.5)
     return summary
 
 
 def footnote(design: pd.DataFrame, summaries: Sequence[SuperSummary], replicate: Optional[str], batch: Optional[str],
-             violins: bool, cells: bool = True, connect: bool = False) -> str:
+             violins: bool, cells: bool = True) -> str:
     """A short key, written under every SuperPlot figure."""
     parts = []
     if cells:
@@ -172,12 +166,11 @@ def footnote(design: pd.DataFrame, summaries: Sequence[SuperSummary], replicate:
     if replicate:
         parts.append(f'Dots: mean of each {replicate}' + (f' x {batch}' if batch and batch != replicate else ''))
         parts.append(f'Bar: mean over {replicate} values')
-        parts.append('n = 1 unless marked (no biological replication); SD only for n >= 3; no tests')
+        parts.append(f'n (under each group) counts {replicate} values; n = 1 is no biological replication')
+        parts.append('SD only for n >= 3; no tests')
         if batch and batch != replicate and any(
                 s.points.groupby(['group', 'replicate'])['batch'].nunique().gt(1).any() for s in summaries if len(s.points)):
             parts.append(f'one {replicate} in several {batch} values is a technical repeat')
-        if connect:
-            parts.append('grey line: guide between means, not a time course')
     else:
         parts.append(f'Dots: mean of each {batch} (technical; no replicate column, so no n, mean or SD)')
     parts.append('blank: too few cells')

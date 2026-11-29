@@ -10,6 +10,8 @@ from scipy.cluster.hierarchy import leaves_list, linkage
 
 from .style import DOUBLE_COLUMN, MM, expression_cmap
 
+MISSING = '#d9d8dd'          # a group with too few cells
+
 
 def similarity_order(table: pd.DataFrame) -> List:
     """Row labels ordered by hierarchical clustering (average linkage); as given if there are fewer than three."""
@@ -26,9 +28,10 @@ def diagonal_order(table: pd.DataFrame) -> List:
 
 
 def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Sequence[str], colourbar: str,
-                  row_height_mm: float = 4.0, xlabel: str = 'GEP', vmax: float = 100):
+                  row_height_mm: float = 4.0, xlabel: str = 'GEP', vmax: float = 100, missing: str = ''):
     """`table` rows are drawn in order; consecutive rows with the same `row_blocks` value form a block, separated from
-    the next by white space. The colour scale always runs from 0 to `vmax`, so figures can be compared."""
+    the next by white space. Row names are on the left. The colour scale always runs from 0 to `vmax`, so figures can be
+    compared. Missing values (NaN) are grey; `missing` says what that means."""
     n_rows, n_cols = table.shape
     starts = [i for i in range(n_rows) if i == 0 or row_blocks[i] != row_blocks[i - 1]] + [n_rows]
     blocks = list(zip(starts[:-1], starts[1:]))
@@ -36,25 +39,27 @@ def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Se
     body = n_rows * row_h + gap * (len(blocks) - 1)
     height = max(35 * MM, body + 16 * MM)
     fig = plt.figure(figsize=(DOUBLE_COLUMN, height))
-    label_w, right_w = 30 * MM, 36 * MM
+    font = min(6, max(3.5, row_height_mm * 2))
+    names_w = max(len(str(x)) for x in row_labels) * font * 0.6 / 72 * 25.4 * MM      # room taken by the row names
+    label_w, right_w = max(30 * MM, names_w + 30 * MM), 36 * MM
     width = DOUBLE_COLUMN - label_w - right_w
     top = height - 4 * MM
     mesh = None
     for k, (a, b) in enumerate(blocks):
         h = (b - a) * row_h
         ax = fig.add_axes([label_w / DOUBLE_COLUMN, (top - h) / height, width / DOUBLE_COLUMN, h / height])
-        mesh = ax.pcolormesh(table.iloc[a:b].to_numpy(), cmap=expression_cmap(), vmin=0, vmax=vmax, rasterized=True)
+        mesh = ax.pcolormesh(np.ma.masked_invalid(table.iloc[a:b].to_numpy(dtype=float)),
+                             cmap=expression_cmap().with_extremes(bad=MISSING), vmin=0, vmax=vmax, rasterized=True)
         ax.set_ylim(b - a, 0)
-        ax.yaxis.tick_right()
         ax.set_yticks(np.arange(b - a) + 0.5)
-        ax.set_yticklabels(row_labels[a:b], fontsize=min(6, max(3.5, row_height_mm * 2)))
+        ax.set_yticklabels(row_labels[a:b], fontsize=font)
         ax.set_xticks(np.arange(n_cols) + 0.5)
         ax.set_xticklabels(table.columns, fontsize=6)
         ax.tick_params(length=0, pad=1, labelbottom=k == len(blocks) - 1)
         for spine in ax.spines.values():
             spine.set_visible(False)
         if row_blocks[a]:
-            fig.text((label_w - 2 * MM) / DOUBLE_COLUMN, (top - h / 2) / height, row_blocks[a], ha='right', va='center',
+            fig.text((label_w - names_w - 3 * MM) / DOUBLE_COLUMN, (top - h / 2) / height, row_blocks[a], ha='right', va='center',
                      fontsize=6)
         if k == len(blocks) - 1:
             ax.set_xlabel(xlabel)
@@ -68,4 +73,9 @@ def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Se
     bar.set_ticks([0, vmax / 2, vmax])
     cax.set_title(colourbar, fontsize=6, loc='right')
     cax.tick_params(labelsize=5, length=2)
+    if missing:
+        y = (height - 15 * MM - bar_h) / height
+        fig.add_artist(plt.Rectangle((1 - 12 * MM / DOUBLE_COLUMN, y), 2 * MM / DOUBLE_COLUMN, 2 * MM / height,
+                                     color=MISSING, transform=fig.transFigure))
+        fig.text(1 - 9 * MM / DOUBLE_COLUMN, y + 1 * MM / height, missing, fontsize=5, va='center')
     return fig

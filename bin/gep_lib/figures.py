@@ -122,12 +122,28 @@ def percent_above(adata: ad.AnnData, groupby, cutoff: float = 0.1) -> pd.DataFra
     return pct
 
 
+# --- which GEPs to show -----------------------------------------------------------------------------------------
+def gep_use(adata, cluster_col, cutoff, min_cells=10) -> pd.DataFrame:
+    """For each GEP: its highest median usage in any cluster (of at least `min_cells` cells), that cluster, the number of
+    cells above `cutoff`, and `used` = the highest median is above `cutoff` (most cells of some cluster use it)."""
+    cols = gep_columns(adata)
+    labels = adata.obs[cluster_col].astype(str)
+    sizes = labels.value_counts()
+    keep = labels.isin(sizes.index[sizes >= min_cells])
+    medians = adata.obs.loc[keep, cols].groupby(labels[keep]).median()
+    table = pd.DataFrame({'max_cluster_median': medians.max(), 'cluster': medians.idxmax(),
+                          'cells_above_cutoff': (adata.obs[cols] > cutoff).sum()})
+    table['used'] = table['max_cluster_median'] > cutoff
+    table.index = pd.Index([gep_number(c) for c in table.index], name='gep')
+    return table
+
+
 # --- usage summaries --------------------------------------------------------------------------------------------
 def _usage_label(cutoff) -> str:
     return f'% cells with\nusage > {cutoff}'
 
 
-def plot_usage_by_cluster(adata, cluster_col, palettes, cutoff, out_base, formats, group_col=None):
+def plot_usage_by_cluster(adata, cluster_col, palettes, cutoff, out_base, formats, group_col=None, geps=None):
     """Heatmap of % cells with GEP usage above `cutoff`, by cluster, split into cell-type blocks (`group_col`).
     Clusters are ordered by similarity within each block; GEPs run along the diagonal. The column order of the returned
     table is the one the other usage heatmaps should use."""
@@ -136,6 +152,8 @@ def plot_usage_by_cluster(adata, cluster_col, palettes, cutoff, out_base, format
     blocks = cluster_blocks(adata, cluster_col, group_col)
     rows = [r for b in block_order(adata, group_col) for r in similarity_order(pct.loc[[c for c in pct.index if blocks[c] == b]])]
     pct = pct.loc[rows]
+    if geps is not None:
+        pct = pct[list(geps)]
     pct = pct[diagonal_order(pct)]
     fig = block_heatmap(pct, [blocks[r] for r in rows], rows, _usage_label(cutoff))
     return save_figure(fig, out_base, formats), pct
@@ -157,6 +175,9 @@ def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group
     """Heatmap of % cells with GEP usage above `cutoff`, by age (chronological), within each cell-type block."""
     if group_col:
         pct = _group_age_rows(adata, age_col, group_col, cutoff, min_cells)
+        every_age = [str(c) for c in _sorted_categories(adata.obs[age_col])]
+        present = [b for b in block_order(adata, group_col) if b in pct.index.get_level_values(0)]
+        pct = pct.reindex(pd.MultiIndex.from_product([present, every_age]))
         blocks, ages = [b for b, _ in pct.index], [a for _, a in pct.index]
         pct = pct.set_axis([f'{b} | {a}' for b, a in pct.index], axis=0)
     else:
@@ -164,7 +185,8 @@ def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group
         pct = pct.loc[[str(c) for c in _sorted_categories(adata.obs[age_col]) if str(c) in pct.index]]
         blocks, ages = [''] * len(pct), list(pct.index)
     pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
-    fig = block_heatmap(pct, blocks, ages, _usage_label(cutoff), row_height_mm=3.2 if group_col else 4.0)
+    fig = block_heatmap(pct, blocks, ages, _usage_label(cutoff), row_height_mm=3.2 if group_col else 4.0,
+                        missing=f'< {min_cells} cells')
     return save_figure(fig, out_base, formats), pct
 
 
@@ -185,16 +207,16 @@ def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, cutoff,
     profiles = pct.groupby(level=0).mean()
     names = [c for b in block_order(adata, group_col)
              for c in similarity_order(profiles.loc[[c for c in profiles.index if blocks[c] == b]])]
-    cluster_rank = {c: i for i, c in enumerate(names)}
-    age_rank = {str(c): i for i, c in enumerate(_sorted_categories(obs[age_col]))}
-    pct = pct.loc[sorted(pct.index, key=lambda ix: (cluster_rank[ix[0]], age_rank[ix[1]]))]
+    every_age = [str(c) for c in _sorted_categories(obs[age_col])]
+    pct = pct.reindex(pd.MultiIndex.from_product([names, every_age]))      # grey where a group has too few cells
     pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
 
     labels = [f'{c} | {a}' for c, a in pct.index]
     flat = pct.set_axis(labels, axis=0)
     # blocks are cell types; a thin white line (below) separates the clusters inside one
     row_blocks = [blocks[c] if group_col else '' for c, _ in pct.index]
-    fig = block_heatmap(flat, row_blocks, labels, _usage_label(cutoff), row_height_mm=2.2)
+    fig = block_heatmap(flat, row_blocks, labels, _usage_label(cutoff), row_height_mm=1.8,
+                        missing=f'< {min_cells} cells')
     for i in range(1, len(pct)):
         if pct.index[i][0] != pct.index[i - 1][0] and row_blocks[i] == row_blocks[i - 1]:
             first = row_blocks.index(row_blocks[i])
@@ -233,12 +255,11 @@ def plot_projection_summary(adata, basis, columns, palettes, cluster_col, out_ba
 
 
 # --- per-GEP grids and elements ---------------------------------------------------------------------------------
-def _draw_panel(kind, adata, expr, gep, topgenes, results, basis, cmap, ax, top, size, title=None, arrows=False,
-                cutoff=0.1):
+def _draw_panel(kind, adata, expr, gep, topgenes, results, basis, cmap, ax, top, size, title=None, arrows=False):
     """Draw panel `kind` for one GEP on `ax`."""
     gep_col = f'GEP_{gep}'
     if kind == 'usage':
-        plot_usage(adata, gep_col, basis, ax, cmap, size, arrows, floor=cutoff)
+        plot_usage(adata, gep_col, basis, ax, cmap, size, arrows)
     elif kind.startswith('gene'):
         genes = list(topgenes[gep_col].iloc[:3])
         plot_gene(expr, genes[int(kind[-1]) - 1], basis, ax, cmap, size, arrows)
@@ -248,7 +269,7 @@ def _draw_panel(kind, adata, expr, gep, topgenes, results, basis, cmap, ax, top,
         raise ValueError(f'unknown panel {kind}')
 
 
-def plot_gep_grid(adata, expr, geps, columns, topgenes, results, basis, out_base, formats, top=10, cutoff=0.1):
+def plot_gep_grid(adata, expr, geps, columns, topgenes, results, basis, out_base, formats, top=10):
     """One row per GEP, one column per panel kind in `columns`, on a single page.
 
     Embedding panels are square and bar-plot panels 1.8x wider. Wide layouts fit a 180 mm page, narrow ones 85 mm.
@@ -266,16 +287,16 @@ def plot_gep_grid(adata, expr, geps, columns, topgenes, results, basis, out_base
     for i, gep in enumerate(geps):
         for j, kind in enumerate(columns):
             _draw_panel(kind, adata, expr, gep, topgenes, results, basis, cmap, axs[i, j], top, size,
-                        title.format(gep) if title else None, arrows=i == len(geps) - 1 and j == 0, cutoff=cutoff)
+                        title.format(gep) if title else None, arrows=i == len(geps) - 1 and j == 0)
     return save_figure(fig, out_base, formats)
 
 
-def plot_gep_element(adata, expr, gep, kind, topgenes, results, basis, out_base, formats, top=10, cutoff=0.1):
+def plot_gep_element(adata, expr, gep, kind, topgenes, results, basis, out_base, formats, top=10):
     """A single panel of one GEP as its own figure (e.g. so it can be rearranged in a different layout later)."""
     fig, ax = plt.subplots(figsize=((SINGLE_COLUMN, 50 * MM) if kind in ('gobp', 'collectri') else (50 * MM, 45 * MM)),
                            layout='constrained')
     _draw_panel(kind, adata, expr, gep, topgenes, results, basis, usage_cmap(), ax, top, point_size(adata.n_obs, 50 * MM),
-                f'GEP {gep}' if kind in ('gobp', 'collectri') else None, arrows=True, cutoff=cutoff)
+                f'GEP {gep}' if kind in ('gobp', 'collectri') else None, arrows=True)
     return save_figure(fig, out_base, formats)
 
 
@@ -324,8 +345,7 @@ def plot_superplot_figure(panels, design, scopes, group_order, replicate, batch,
                           max_points=5000, min_cells=10, colours=None):
     """One figure: a row per scope, a column per panel. Each column has the same y axis, from zero, in every row.
 
-    `panels` is a list of (heading, values for every cell, y label, draw cells, italic heading). Panels without cells
-    get a line joining the group means. If the figure would hold more than `max_points` cells in total, every cell cloud
+    `panels` is a list of (heading, values for every cell, y label, draw cells, italic heading). If the figure would hold more than `max_points` cells in total, every cell cloud
     is drawn as violin outlines instead.
     Returns (paths, {(heading, scope): SuperSummary}).
     """
@@ -337,26 +357,24 @@ def plot_superplot_figure(panels, design, scopes, group_order, replicate, batch,
     group_order = [g for g in group_order if g in present]
     width = max(len(panels) * max(55 * MM, len(group_order) * 6 * MM), DOUBLE_COLUMN * 0.6)
     fig, axs = plt.subplots(len(scopes), len(panels), figsize=(width, 32 * MM * len(scopes) + 18 * MM), squeeze=False,
-                            layout='constrained', sharex=True, sharey='col')
+                            layout='constrained', sharey='col')
     summaries = {}
     for i, (scope, mask) in enumerate(scopes):
         for j, (heading, values, ylabel, cells, italic) in enumerate(panels):
             ax = axs[i, j]
             summaries[(heading, scope)] = superplot.draw(ax, np.asarray(values)[mask], design[mask], group_order, colours,
-                                                         violins, min_cells, cells, connect=not cells)
+                                                         violins, min_cells, cells)
             if i == 0:
                 ax.set_title(heading, fontstyle='italic' if italic else 'normal', pad=8)
             ax.set_ylabel(f'{scope}\n{ylabel}' if j == 0 else ylabel, fontsize=6)
     for column in axs.T:                         # shared within a column, so one call sets every row
         top = max((ax.dataLim.y1 for ax in column if np.isfinite(ax.dataLim.y1)), default=1.0)
         column[0].set_ylim(0, top * 1.05 if top > 0 else 1.0)
-    connect = any(not p[3] for p in panels)
     fig.legend(handles=superplot.legend_handles(colours), loc='outside upper right', frameon=False,
                ncols=min(len(colours), 6), title=batch if superplot.colour_by(design) == 'batch' else replicate,
                fontsize=6, title_fontsize=6)
     fig.suptitle(title, x=0.01, ha='left', fontsize=8)
-    note = superplot.footnote(design, list(summaries.values()), replicate, batch, violins, any(p[3] for p in panels),
-                              connect)
+    note = superplot.footnote(design, list(summaries.values()), replicate, batch, violins, any(p[3] for p in panels))
     fig.supxlabel(textwrap.fill(note, int(width / MM * 0.8)), fontsize=5)
     return save_figure(fig, out_base, formats), summaries
 
@@ -395,9 +413,6 @@ def plot_gep_superplots(adata, expr, geps, topgenes, age_col, replicate, batch, 
 
 
 # --- top genes by age -------------------------------------------------------------------------------------------
-SCALE_FLOOR = 0.5       # a gene is scaled to its maximum mean, but never to less than this (log-normalised)
-
-
 def gene_age_means(values, design, order, min_cells=10) -> pd.Series:
     """Mean per age: over replicate means; without replicates over batch means; without either over cells."""
     summary = superplot.summarise(values, design, order, min_cells)
@@ -407,10 +422,10 @@ def gene_age_means(values, design, order, min_cells=10) -> pd.Series:
 
 
 def plot_gene_heatmap(adata, expr, geps, topgenes, age_col, replicate, batch, group_col, out_base, formats,
-                      min_cells=10):
+                      min_cells=10, age_colours=None):
     """The top three genes of each GEP (rows) by age (columns), for all cells and each cell type. Each gene is scaled to
-    its own maximum over the whole figure, but to no less than `SCALE_FLOOR`, so that a barely detected gene does not look
-    strong. The maximum is written at the end of the row. Returns (paths, values)."""
+    its own maximum over the whole figure; the maximum is written at the end of the row. `age_colours` (age -> colour)
+    are shown as a strip under each panel. Returns (paths, values)."""
     genes: Dict[str, List[int]] = {}
     for gep in geps:
         for g in topgenes[f'GEP_{gep}'].iloc[:3]:
@@ -425,7 +440,7 @@ def plot_gene_heatmap(adata, expr, geps, topgenes, age_col, replicate, batch, gr
     tables = {scope: pd.DataFrame([gene_age_means(values[g][mask], design[mask], order, min_cells) for g in genes],
                                   index=list(genes), columns=order) for scope, mask in scopes}
     top = pd.concat(tables.values(), axis=1).max(axis=1)
-    scale = top.clip(lower=SCALE_FLOOR)
+    scale = top.replace(0, np.nan)
 
     row_h, label_w, right_w, gap = 2.8 * MM, 34 * MM, 12 * MM, 2 * MM
     cell_w = (DOUBLE_COLUMN - label_w - right_w - gap * (len(scopes) - 1)) / (len(order) * len(scopes))
@@ -439,8 +454,17 @@ def plot_gene_heatmap(adata, expr, geps, topgenes, age_col, replicate, batch, gr
         mesh = ax.pcolormesh(np.ma.masked_invalid(table.div(scale, axis=0).to_numpy()), cmap=cmap, vmin=0, vmax=1,
                              rasterized=True)
         ax.set_ylim(len(genes), 0)
-        ax.set_xticks(np.arange(len(order)) + 0.5)
-        ax.set_xticklabels(order, rotation=90, fontsize=min(4.5, cell_w / MM * 2.4))
+        ax.set_xticks([])
+        strip = fig.add_axes([left / DOUBLE_COLUMN, (bottom - 2.4 * MM) / height, w / DOUBLE_COLUMN, 1.8 * MM / height])
+        for k, age in enumerate(order):
+            strip.add_patch(plt.Rectangle((k, 0), 1, 1, color=(age_colours or {}).get(age, '#ffffff'), linewidth=0))
+        strip.set_xlim(0, len(order))
+        strip.set_xticks(np.arange(len(order)) + 0.5)
+        strip.set_xticklabels(order, rotation=90, fontsize=min(4.5, cell_w / MM * 2.4))
+        strip.set_yticks([])
+        strip.tick_params(length=0, pad=1)
+        for spine in strip.spines.values():
+            spine.set_visible(False)
         ax.set_yticks(np.arange(len(genes)) + 0.5)
         ax.set_yticklabels(list(genes), fontsize=5, fontstyle='italic')
         ax.tick_params(length=0, pad=1, labelleft=i == 0)
@@ -467,8 +491,8 @@ def plot_gene_heatmap(adata, expr, geps, topgenes, age_col, replicate, batch, gr
     level = replicate or batch
     what = f'mean over {level} values' if level else 'mean over cells'
     fig.text((label_w + 30 * MM) / DOUBLE_COLUMN, 8.5 * MM / height,
-             f'Log-normalised expression, {what}, scaled to each gene\'s maximum (at least {SCALE_FLOOR}:\n'
-             f'genes below that stay pale). Grey: too few cells.', fontsize=5, va='center')
+             f'Log-normalised expression, {what}, scaled to each gene\'s maximum. Grey: too few cells.',
+             fontsize=5, va='center')
     return save_figure(fig, out_base, formats), tables
 
 

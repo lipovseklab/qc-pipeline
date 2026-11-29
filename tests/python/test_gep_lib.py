@@ -101,6 +101,14 @@ def test_gene_means_by_age_follow_the_design():
     assert figures.gene_age_means(values, design.assign(replicate='', batch=''), ['a'])['a'] == pytest.approx(190 / 120)
 
 
+def test_only_geps_used_by_some_cluster_count():
+    obs = pd.DataFrame({'cl': ['0'] * 20 + ['1'] * 20, 'GEP_1': [0.5] * 20 + [0.0] * 20,
+                        'GEP_2': [0.9] * 3 + [0.0] * 37}, index=[f'c{i}' for i in range(40)])
+    use = figures.gep_use(ad.AnnData(np.zeros((40, 1)), obs=obs), 'cl', 0.1)
+    assert list(use['used']) == [True, False]                    # a few high cells are not enough
+    assert use.loc[1, 'cluster'] == '0' and use.loc[2, 'cells_above_cutoff'] == 3
+
+
 def test_stored_batch_colours_are_used():
     obs = pd.DataFrame({'run': pd.Categorical(['x', 'y'])}, index=['c1', 'c2'])
     a = ad.AnnData(np.zeros((2, 1)), obs=obs, uns={'run_colors': ['#111111', '#222222']})

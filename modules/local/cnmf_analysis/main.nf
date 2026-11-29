@@ -55,6 +55,7 @@ NXF_INFO
         ${meta.celltype_group ? "--celltype_group ${meta.celltype_group}" : ''} \\
         --superplot_max_points ${meta.superplot_max_points} \\
         ${meta.superplot_genes ? '--superplot_genes' : ''} \\
+        ${meta.all_geps ? '--all_geps' : ''} \\
         --formats ${meta.formats} \\
         --nextflow_info nextflow_info.txt
     """

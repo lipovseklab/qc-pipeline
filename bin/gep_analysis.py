@@ -70,6 +70,8 @@ def parse_args():
                    help='SuperPlot figures with more cells than this draw violins instead of points')
     o.add_argument('--superplot_genes', action='store_true',
                    help='also draw SuperPlots of each GEP\'s top genes (e.g. for a supplement)')
+    o.add_argument('--all_geps', action='store_true',
+                   help='draw every GEP; by default only those whose median usage in some cluster is above --usage_cutoff')
     o.add_argument('--dot_genes', type=int, default=5, help='marker genes per cluster in the dot plot')
     o.add_argument('--usage_source', choices=['refit', 'file'], default='refit',
                    help="'refit' repeats the final cNMF usage refit with genes in matching order (cNMF 1.7.1 writes wrong "
@@ -141,13 +143,27 @@ def main():
             gl.write_gep_workbook(results[name], excel / f'gsea_{name}.xlsx', {**info, 'gene sets': note, 'name': name}, len(geps))
             print(f'    {name}: {len(results[name]):,} significant gene sets across {results[name]["gep"].nunique()} GEPs')
 
+    with stage('GEPs in use'):
+        use = gl.gep_use(adata, args.clusters, args.usage_cutoff, args.min_cells)
+        use.to_csv(csvs / 'gep_use.csv')
+        if not args.all_geps:
+            left_out = [g for g in geps if not use.loc[g, 'used']]
+            geps = [g for g in geps if use.loc[g, 'used']]
+            if left_out:
+                print(f'    not shown (median usage <= {args.usage_cutoff} in every cluster): GEP '
+                      f'{", ".join(map(str, left_out))}; they stay in the tables')
+            if not geps:
+                raise SystemExit(f'No GEP has a median usage above {args.usage_cutoff} in any cluster; '
+                                 f'lower --usage_cutoff or use --all_geps')
+
     with stage('usage summaries'):
         other = [c for c in summary_cols if c not in (args.age, args.clusters)]
         if group_col and group_col not in (args.age, args.clusters, *other):
             other.append(group_col)
         palettes = gl.group_palettes(adata, args.age, args.clusters, other, basis=args.projection)
         _, by_cluster = gl.plot_usage_by_cluster(adata, args.clusters, palettes, args.usage_cutoff,
-                                                 figs / 'gep_usage_pct_by_cluster', formats, group_col)
+                                                 figs / 'gep_usage_pct_by_cluster', formats, group_col,
+                                                 geps)
         gep_order = list(by_cluster.columns)          # one GEP order for all three usage heatmaps and the gene heatmap
         gl.plot_usage_by_age(adata, args.age, palettes, args.usage_cutoff, figs / 'gep_usage_pct_by_age', formats,
                              group_col, args.min_cells, gep_order)
@@ -190,7 +206,7 @@ def main():
 
     with stage('top genes by age'):
         gl.plot_gene_heatmap(adata, expr, gep_order, top, args.age, replicate, batch, group_col,
-                             figs / 'gene_heatmap_by_age', formats, args.min_cells)
+                             figs / 'gene_heatmap_by_age', formats, args.min_cells, palettes.get(args.age))
 
     if replicate or batch:
         with stage('superplots'):
@@ -209,15 +225,14 @@ def main():
         with stage(stem):
             for page in pages:
                 gl.plot_gep_grid(adata, expr, page, columns, top, results, args.projection,
-                                 figs / f'{stem}_{gl.page_label(page)}', formats, args.top_terms, args.usage_cutoff)
+                                 figs / f'{stem}_{gl.page_label(page)}', formats, args.top_terms)
 
     if not args.no_elements:
         with stage('single-panel elements'):
             for gep in geps:
                 for kind in figures.COLUMN_KINDS:
                     gl.plot_gep_element(adata, expr, gep, kind, top, results, args.projection,
-                                        figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms,
-                                        args.usage_cutoff)
+                                        figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms)
 
     with stage('save AnnData'):
         adata.write_h5ad(anndatas / f'adata_cnmf_{args.sample}.h5ad')
