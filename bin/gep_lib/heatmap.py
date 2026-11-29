@@ -1,7 +1,7 @@
 """A heatmap whose rows are split into labelled blocks by white space: no frame, no strips repeating the labels."""
 from __future__ import annotations
 
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -11,6 +11,7 @@ from scipy.cluster.hierarchy import leaves_list, linkage
 from .style import DOUBLE_COLUMN, MM, expression_cmap
 
 MISSING = '#d9d8dd'          # a group with too few cells
+STRIP = 2.2 * MM             # width of the row colour strip
 
 
 def similarity_order(table: pd.DataFrame) -> List:
@@ -28,10 +29,12 @@ def diagonal_order(table: pd.DataFrame) -> List:
 
 
 def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Sequence[str], colourbar: str,
-                  row_height_mm: float = 4.0, xlabel: str = 'GEP', vmax: float = 100, missing: str = ''):
+                  row_height_mm: float = 4.0, xlabel: str = 'GEP', vmax: float = 100, missing: str = '',
+                  row_colours: Optional[Sequence[str]] = None):
     """`table` rows are drawn in order; consecutive rows with the same `row_blocks` value form a block, separated from
     the next by white space. Row names are on the left. The colour scale always runs from 0 to `vmax`, so figures can be
-    compared. Missing values (NaN) are grey; `missing` says what that means."""
+    compared. Missing values (NaN) are grey; `missing` says what that means. `row_colours` (one per row, e.g. the age
+    colours) are drawn as a strip between the row names and the cells."""
     n_rows, n_cols = table.shape
     starts = [i for i in range(n_rows) if i == 0 or row_blocks[i] != row_blocks[i - 1]] + [n_rows]
     blocks = list(zip(starts[:-1], starts[1:]))
@@ -56,10 +59,19 @@ def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Se
         ax.set_xticks(np.arange(n_cols) + 0.5)
         ax.set_xticklabels(table.columns, fontsize=6)
         ax.tick_params(length=0, pad=1, labelbottom=k == len(blocks) - 1)
+        if row_colours is not None:
+            strip = fig.add_axes([(label_w - STRIP - 0.6 * MM) / DOUBLE_COLUMN, (top - h) / height,
+                                  STRIP / DOUBLE_COLUMN, h / height])
+            for row, colour in enumerate(row_colours[a:b]):
+                strip.add_patch(plt.Rectangle((0, row), 1, 1, color=colour, linewidth=0))
+            strip.set_xlim(0, 1)
+            strip.set_ylim(b - a, 0)
+            strip.axis('off')
+            ax.tick_params(axis='y', pad=(STRIP + 1.2 * MM) * 72)      # the names move left of the strip
         for spine in ax.spines.values():
             spine.set_visible(False)
         if row_blocks[a]:
-            fig.text((label_w - names_w - 3 * MM) / DOUBLE_COLUMN, (top - h / 2) / height, row_blocks[a], ha='right', va='center',
+            fig.text((label_w - names_w - STRIP - 4 * MM) / DOUBLE_COLUMN, (top - h / 2) / height, row_blocks[a], ha='right', va='center',
                      fontsize=6)
         if k == len(blocks) - 1:
             ax.set_xlabel(xlabel)

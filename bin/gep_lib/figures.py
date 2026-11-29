@@ -186,7 +186,7 @@ def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group
         blocks, ages = [''] * len(pct), list(pct.index)
     pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
     fig = block_heatmap(pct, blocks, ages, _usage_label(cutoff), row_height_mm=3.2 if group_col else 4.0,
-                        missing=f'< {min_cells} cells')
+                        missing=f'< {min_cells} cells', row_colours=[palettes[age_col][a] for a in ages])
     return save_figure(fig, out_base, formats), pct
 
 
@@ -216,12 +216,15 @@ def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, cutoff,
     # blocks are cell types; a thin white line (below) separates the clusters inside one
     row_blocks = [blocks[c] if group_col else '' for c, _ in pct.index]
     fig = block_heatmap(flat, row_blocks, labels, _usage_label(cutoff), row_height_mm=1.8,
-                        missing=f'< {min_cells} cells')
+                        missing=f'< {min_cells} cells', row_colours=[palettes[age_col][a] for _, a in pct.index])
     for i in range(1, len(pct)):
         if pct.index[i][0] != pct.index[i - 1][0] and row_blocks[i] == row_blocks[i - 1]:
             first = row_blocks.index(row_blocks[i])
-            ax = [a for a in fig.axes[:-1]][list(dict.fromkeys(row_blocks)).index(row_blocks[i])]
-            ax.axhline(i - first, color='white', linewidth=1.2)
+            heat = [a for a in fig.axes if a.collections and a.get_label() != '<colorbar>']
+            strips = [a for a in fig.axes if a.patches and not a.collections]
+            k = list(dict.fromkeys(row_blocks)).index(row_blocks[i])
+            for ax in (heat[k], strips[k]):
+                ax.axhline(i - first, color='white', linewidth=1.2)
     return save_figure(fig, out_base, formats), flat
 
 
