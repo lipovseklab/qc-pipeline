@@ -15,7 +15,7 @@ import scanpy as sc
 import seaborn as sb
 
 from .io import gep_columns, gep_number
-from .blocks import block_order, cluster_blocks
+from .blocks import block_labels, block_order, cluster_blocks
 from .dotplot import dot_values, draw_dotplot, pick_markers, scale_genes
 from .heatmap import block_heatmap, grid_heatmap, diagonal_order, similarity_order
 from .panels import corner_arrows, plot_enrichment, plot_gene, plot_usage
@@ -164,7 +164,7 @@ def plot_usage_by_cluster(adata, cluster_col, palettes, cutoff, out_base, format
 def _group_age_rows(adata, age_col, group_col, cutoff, min_cells):
     """% above cutoff for each (cell type, age) with enough cells."""
     obs = adata.obs
-    tmp = ad.AnnData(obs=obs[[age_col, *gep_columns(adata)]].assign(_block=obs[group_col].astype(str).to_numpy()))
+    tmp = ad.AnnData(obs=obs[[age_col, *gep_columns(adata)]].assign(_block=block_labels(adata, group_col).to_numpy()))
     counts = tmp.obs.groupby(['_block', tmp.obs[age_col].astype(str)], observed=True).size()
     pct = percent_above(tmp, ['_block', age_col], cutoff)
     pct = pct.loc[counts[counts >= min_cells].index.intersection(pct.index)]
@@ -178,7 +178,7 @@ def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group
     if group_col:
         pct = _group_age_rows(adata, age_col, group_col, cutoff, min_cells)
         every_age = [str(c) for c in _sorted_categories(adata.obs[age_col])]
-        observed = set(adata.obs[group_col].astype(str))
+        observed = set(block_labels(adata, group_col))
         present = [b for b in block_order(adata, group_col) if b in observed]      # all-grey rather than dropped
         pct = pct.reindex(pd.MultiIndex.from_product([present, every_age]))
         blocks, ages = [b for b, _ in pct.index], [a for _, a in pct.index]
@@ -318,7 +318,7 @@ def superplot_scopes(adata, group_col, min_cells=10):
     """(label, boolean mask) pairs: all cells, then each cell type with enough cells (if there is more than one)."""
     scopes = [('all cells', np.ones(adata.n_obs, dtype=bool))]
     if group_col:
-        values = adata.obs[group_col].astype(str).to_numpy()
+        values = block_labels(adata, group_col).to_numpy()
         blocks = [b for b in block_order(adata, group_col) if (values == b).sum() >= min_cells]
         if len(blocks) > 1:
             scopes += [(b, values == b) for b in blocks]

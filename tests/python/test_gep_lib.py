@@ -127,6 +127,20 @@ def test_groups_below_min_cells_stay_in_the_figures(tmp_path):
     assert list(use.index) == [1, 2] and not use['used'].any() and (use['cluster'] == '').all()
 
 
+def test_cells_without_a_cell_type_form_their_own_block(tmp_path):
+    obs = pd.DataFrame({'cl': ['a'] * 20 + ['b'] * 20, 'age': ['E14', 'P0'] * 20,
+                        'ctype': pd.Categorical(['A'] * 20 + [None] * 20), 'GEP_1': 0.5}, index=[str(i) for i in range(40)])
+    a = ad.AnnData(np.zeros((40, 1)), obs=obs)
+    pal = {'age': {'E14': '#111111', 'P0': '#222222'}}
+    assert blocks.block_order(a, 'ctype') == ['A', 'unassigned']
+    assert blocks.cluster_blocks(a, 'cl', 'ctype').to_dict() == {'a': 'A', 'b': 'unassigned'}
+    _, by_age = figures.plot_usage_by_age(a, 'age', pal, 0.1, tmp_path / 'a', ['png'], 'ctype', 10)
+    assert list(by_age.index) == ['A | E14', 'A | P0', 'unassigned | E14', 'unassigned | P0']
+    _, by_cluster = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, 0.1, tmp_path / 'c', ['png'], 10, 'ctype')
+    assert list(by_cluster.index.get_level_values(0).unique()) == ['a', 'b']
+    assert [name for name, _ in figures.superplot_scopes(a, 'ctype')][-1] == 'unassigned'
+
+
 def test_stored_batch_colours_are_used():
     obs = pd.DataFrame({'run': pd.Categorical(['x', 'y'])}, index=['c1', 'c2'])
     a = ad.AnnData(np.zeros((2, 1)), obs=obs, uns={'run_colors': ['#111111', '#222222']})

@@ -7,6 +7,12 @@ import anndata as ad
 import pandas as pd
 
 CELLTYPE_CANDIDATES = ('tissue', 'ctype', 'predicted_celltype')
+UNASSIGNED = 'unassigned'      # the block of cells without a cell type
+
+
+def block_labels(adata: ad.AnnData, group_col: str) -> pd.Series:
+    """The block of every cell as text; cells with a missing value are `UNASSIGNED`."""
+    return adata.obs[group_col].astype(object).map(lambda v: UNASSIGNED if pd.isna(v) else str(v))
 
 
 def celltype_column(adata: ad.AnnData, requested: Optional[str] = None) -> Optional[str]:
@@ -34,7 +40,7 @@ def cluster_blocks(adata: ad.AnnData, cluster_col: str, group_col: Optional[str]
     names = pd.unique(clusters)
     if group_col is None:
         return pd.Series('', index=names)
-    table = pd.crosstab(clusters, adata.obs[group_col].astype(str))
+    table = pd.crosstab(clusters, block_labels(adata, group_col))
     return table.idxmax(axis=1).reindex(names)
 
 
@@ -44,4 +50,7 @@ def block_order(adata: ad.AnnData, group_col: Optional[str]) -> list:
         return ['']
     values = adata.obs[group_col]
     cats = values.cat.categories if hasattr(values, 'cat') else sorted(values.dropna().unique())
-    return [str(c) for c in cats]
+    order = [str(c) for c in cats]
+    if values.isna().any() and UNASSIGNED not in order:
+        order.append(UNASSIGNED)
+    return order
