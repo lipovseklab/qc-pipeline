@@ -194,6 +194,8 @@ def test_script_with_replicates(inputs):
     assert not (figs / 'superplots' / 'gep_01_genes.png').exists()      # only with --superplot_genes
     assert (figs / 'gene_heatmap_by_age.png').exists()
     assert (figs / 'gep_usage_pct_by_cluster.png').exists()
+    assert (figs / 'gep_usage_heatmap_cluster_age.png').exists()
+    assert (figs / 'gep_usage_grid_cluster_age.png').exists()
     assert 'cell type split: ctype' in log
 
 

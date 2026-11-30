@@ -127,7 +127,7 @@ Outputs go to `<outdir>/cnmf/<tag>/analysis/`:
 ```
 csvs/       top100_genes.csv, gsea_gobp.csv, gsea_collectri.csv, dge_by_cluster.csv
 excel/      top100_genes.xlsx, gsea_gobp.xlsx, gsea_collectri.xlsx   (gsea: one sheet per GEP)
-figures/    gep_usage_pct_by_cluster, gep_usage_pct_by_age, gep_usage_heatmap_cluster_age, projection_summary,
+figures/    gep_usage_pct_by_cluster, gep_usage_pct_by_age, gep_usage_heatmap_cluster_age, gep_usage_grid_cluster_age, projection_summary,
             gep_megaplot_GEP01-06, gep_usage_topgenes_GEP01-06, gep_gobp_GEP01-06, gep_collectri_GEP01-06, ...
             elements/   every panel on its own
 anndatas/   adata_cnmf_<tag>.h5ad                                    (usages in obs, gene scores in varm)
