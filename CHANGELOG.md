@@ -8,7 +8,7 @@
   configurable biological `replicate` column and points coloured by `batch`; violin outlines above
   `superplot_max_points` cells.
 - cNMF analysis: heatmap of each GEP's top genes by age.
-- cNMF analysis: cluster x age usage also as one small heatmap per GEP (`gep_usage_grid_cluster_age`).
+- cNMF analysis: `gep_usage_heatmap_cluster_age` is now one small cluster x age heatmap per GEP.
 - cNMF analysis: figures show only GEPs in use (median usage above `usage_cutoff` in some cluster; `all_geps` for all).
 - cNMF analysis: marker dot plot from the cluster DGE table (each gene listed once), split by cell type.
 - `tests/python/` (pytest), run in CI.

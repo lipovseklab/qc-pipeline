@@ -169,8 +169,6 @@ def main():
                              group_col, args.min_cells, gep_order)
         gl.plot_usage_by_cluster_and_age(adata, args.clusters, args.age, palettes, args.usage_cutoff,
                                          figs / 'gep_usage_heatmap_cluster_age', formats, args.min_cells, group_col, gep_order)
-        gl.plot_usage_grid_cluster_age(adata, args.clusters, args.age, palettes, args.usage_cutoff,
-                                       figs / 'gep_usage_grid_cluster_age', formats, args.min_cells, group_col, gep_order)
 
     with stage('projection summary'):
         gl.plot_projection_summary(adata, args.projection, summary_cols, palettes, args.clusters,

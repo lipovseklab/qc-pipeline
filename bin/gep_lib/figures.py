@@ -190,11 +190,13 @@ def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group
     return save_figure(fig, out_base, formats), pct
 
 
-def _cluster_age_table(adata, cluster_col, age_col, cutoff, min_cells, group_col, gep_order):
-    """% above cutoff for every (cluster, age), NaN below `min_cells`, and the block of each cluster.
+def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, cutoff, out_base, formats, min_cells=10,
+                                  group_col=None, gep_order=None):
+    """One small cluster x age heatmap per GEP, on a shared 0-100 scale.
 
     Clusters are grouped by cell type and ordered by the similarity of their (age-averaged) GEP usage within each
-    block; ages stay in chronological order. Percentages from a handful of cells are unreliable, so they are left out.
+    block; ages are chronological. Groups with fewer than `min_cells` cells are grey, since percentages from a handful
+    of cells are unreliable.
     """
     obs = adata.obs
     counts = obs.groupby([obs[cluster_col].astype(str), obs[age_col].astype(str)], observed=True).size()
@@ -206,29 +208,10 @@ def _cluster_age_table(adata, cluster_col, age_col, cutoff, min_cells, group_col
     names = [c for b in block_order(adata, group_col)
              for c in similarity_order(profiles.loc[[c for c in profiles.index if blocks[c] == b]])]
     every_age = [str(c) for c in _sorted_categories(obs[age_col])]
-    pct = pct.reindex(pd.MultiIndex.from_product([names, every_age]))
+    pct = pct.reindex(pd.MultiIndex.from_product([names, every_age]))      # grey where a group has too few cells
     pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
-    return pct, blocks if group_col else pd.Series('', index=names)
-
-
-def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, cutoff, out_base, formats, min_cells=10,
-                                  group_col=None, gep_order=None):
-    """One long heatmap: a row per cluster x age, each cluster named once beside a line spanning its ages."""
-    pct, blocks = _cluster_age_table(adata, cluster_col, age_col, cutoff, min_cells, group_col, gep_order)
-    clusters, ages = [c for c, _ in pct.index], [a for _, a in pct.index]
-    fig = block_heatmap(pct, [blocks[c] for c in clusters], ages, _usage_label(cutoff), row_height_mm=2.0,
-                        missing=f'< {min_cells} cells', row_colours=[palettes[age_col][a] for a in ages],
-                        groups=clusters)
-    return save_figure(fig, out_base, formats), pct
-
-
-def plot_usage_grid_cluster_age(adata, cluster_col, age_col, palettes, cutoff, out_base, formats, min_cells=10,
-                                group_col=None, gep_order=None):
-    """The same numbers as `plot_usage_by_cluster_and_age`, as one small cluster x age heatmap per GEP."""
-    pct, blocks = _cluster_age_table(adata, cluster_col, age_col, cutoff, min_cells, group_col, gep_order)
-    ages = list(dict.fromkeys(pct.index.get_level_values(1)))
-    fig = grid_heatmap(pct, blocks, [palettes[age_col][a] for a in ages], _usage_label(cutoff),
-                       missing=f'< {min_cells} cells')
+    fig = grid_heatmap(pct, blocks if group_col else pd.Series('', index=names),
+                       [palettes[age_col][a] for a in every_age], _usage_label(cutoff), missing=f'< {min_cells} cells')
     return save_figure(fig, out_base, formats), pct
 
 

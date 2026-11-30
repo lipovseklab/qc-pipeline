@@ -30,31 +30,24 @@ def diagonal_order(table: pd.DataFrame) -> List:
 
 def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Sequence[str], colourbar: str,
                   row_height_mm: float = 4.0, xlabel: str = 'GEP', vmax: float = 100, missing: str = '',
-                  row_colours: Optional[Sequence[str]] = None, groups: Optional[Sequence[str]] = None):
+                  row_colours: Optional[Sequence[str]] = None):
     """`table` rows are drawn in order; consecutive rows with the same `row_blocks` value form a block, separated from
     the next by white space. Row names are on the left. The colour scale always runs from 0 to `vmax`, so figures can be
     compared. Missing values (NaN) are grey; `missing` says what that means. `row_colours` (one per row, e.g. the age
-    colours) are drawn as a strip between the row names and the cells. `groups` (one per row, e.g. the cluster) are
-    sets of consecutive rows within a block: each is named once, beside a line spanning its rows."""
+    colours) are drawn as a strip between the row names and the cells."""
     n_rows, n_cols = table.shape
-    keys = list(zip(row_blocks, groups if groups is not None else [''] * n_rows))
-    starts = [i for i in range(n_rows) if i == 0 or keys[i] != keys[i - 1]] + [n_rows]
+    starts = [i for i in range(n_rows) if i == 0 or row_blocks[i] != row_blocks[i - 1]] + [n_rows]
     blocks = list(zip(starts[:-1], starts[1:]))
     row_h, gap = row_height_mm * MM, 1.6 * MM
-    # a wider space between blocks than between the groups inside one
-    gaps = [gap if row_blocks[a] != row_blocks[a - 1] else 0.8 * MM for a, _ in blocks[1:]] + [0]
-    body = n_rows * row_h + sum(gaps)
+    body = n_rows * row_h + gap * (len(blocks) - 1)
     height = max(35 * MM, body + 16 * MM)
     fig = plt.figure(figsize=(DOUBLE_COLUMN, height))
     font = min(6, max(3.5, row_height_mm * 2))
     names_w = max(len(str(x)) for x in row_labels) * font * 0.6 / 72 * 25.4 * MM      # room taken by the row names
-    group_w = 0 if groups is None else max(len(str(g)) for g in groups) * 6 * 0.6 / 72 * 25.4 * MM + 3 * MM
-    label_w, right_w = max(30 * MM, names_w + group_w + 30 * MM), 36 * MM
+    label_w, right_w = max(30 * MM, names_w + 30 * MM), 36 * MM
     width = DOUBLE_COLUMN - label_w - right_w
     top = height - 4 * MM
     mesh = None
-    block_span = {}                       # block name -> (top, bottom) of all its rows, to centre the name
-    line_x = label_w - STRIP - names_w - 2.5 * MM
     for k, (a, b) in enumerate(blocks):
         h = (b - a) * row_h
         ax = fig.add_axes([label_w / DOUBLE_COLUMN, (top - h) / height, width / DOUBLE_COLUMN, h / height])
@@ -77,20 +70,12 @@ def block_heatmap(table: pd.DataFrame, row_blocks: Sequence[str], row_labels: Se
             ax.tick_params(axis='y', pad=(STRIP + 1.2 * MM) * 72)      # the names move left of the strip
         for spine in ax.spines.values():
             spine.set_visible(False)
-        block_span[row_blocks[a]] = (block_span.get(row_blocks[a], (top, 0))[0], top - h)
-        if groups is not None:
-            fig.add_artist(plt.Line2D([line_x / DOUBLE_COLUMN] * 2, [(top - 0.2 * MM) / height, (top - h + 0.2 * MM) / height],
-                                      color='black', linewidth=0.6, transform=fig.transFigure))
-            fig.text((line_x - 1.2 * MM) / DOUBLE_COLUMN, (top - h / 2) / height, groups[a], ha='right', va='center',
+        if row_blocks[a]:
+            fig.text((label_w - names_w - STRIP - 4 * MM) / DOUBLE_COLUMN, (top - h / 2) / height, row_blocks[a], ha='right', va='center',
                      fontsize=6)
         if k == len(blocks) - 1:
             ax.set_xlabel(xlabel)
-        top -= h + gaps[k]
-
-    name_x = (line_x - group_w - 1.5 * MM) if groups is not None else label_w - names_w - STRIP - 4 * MM
-    for name, (first, last) in block_span.items():
-        if name:
-            fig.text(name_x / DOUBLE_COLUMN, (first + last) / 2 / height, name, ha='right', va='center', fontsize=6)
+        top -= h + gap
 
     bar_h = min(24 * MM, body * 0.8)
     cax = fig.add_axes([1 - 10 * MM / DOUBLE_COLUMN, (height - 11 * MM - bar_h) / height, 2 * MM / DOUBLE_COLUMN,
