@@ -131,7 +131,9 @@ def gep_use(adata, cluster_col, cutoff, min_cells=10) -> pd.DataFrame:
     sizes = labels.value_counts()
     keep = labels.isin(sizes.index[sizes >= min_cells])
     medians = adata.obs.loc[keep, cols].groupby(labels[keep]).median()
-    table = pd.DataFrame({'max_cluster_median': medians.max(), 'cluster': medians.idxmax(),
+    # no cluster of `min_cells` cells: nothing can be judged as used
+    best = medians.idxmax() if len(medians) else pd.Series('', index=cols)
+    table = pd.DataFrame({'max_cluster_median': medians.max(), 'cluster': best,
                           'cells_above_cutoff': (adata.obs[cols] > cutoff).sum()})
     table['used'] = table['max_cluster_median'] > cutoff
     table.index = pd.Index([gep_number(c) for c in table.index], name='gep')
@@ -176,7 +178,8 @@ def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group
     if group_col:
         pct = _group_age_rows(adata, age_col, group_col, cutoff, min_cells)
         every_age = [str(c) for c in _sorted_categories(adata.obs[age_col])]
-        present = [b for b in block_order(adata, group_col) if b in pct.index.get_level_values(0)]
+        observed = set(adata.obs[group_col].astype(str))
+        present = [b for b in block_order(adata, group_col) if b in observed]      # all-grey rather than dropped
         pct = pct.reindex(pd.MultiIndex.from_product([present, every_age]))
         blocks, ages = [b for b, _ in pct.index], [a for _, a in pct.index]
         pct = pct.set_axis([f'{b} | {a}' for b, a in pct.index], axis=0)
@@ -205,8 +208,11 @@ def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, cutoff,
 
     blocks = cluster_blocks(adata, cluster_col, group_col)
     profiles = pct.groupby(level=0).mean()
-    names = [c for b in block_order(adata, group_col)
-             for c in similarity_order(profiles.loc[[c for c in profiles.index if blocks[c] == b]])]
+    names = []
+    for b in block_order(adata, group_col):
+        members = [c for c in blocks.index if blocks[c] == b]
+        ordered = similarity_order(profiles.loc[[c for c in profiles.index if c in members]])
+        names += ordered + sorted(c for c in members if c not in ordered)     # clusters with no age to compare go last
     every_age = [str(c) for c in _sorted_categories(obs[age_col])]
     pct = pct.reindex(pd.MultiIndex.from_product([names, every_age]))      # grey where a group has too few cells
     pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
@@ -291,13 +297,13 @@ def plot_gep_element(adata, expr, gep, kind, topgenes, results, basis, out_base,
 
 
 # --- marker dot plot --------------------------------------------------------------------------------------------
-def plot_marker_dotplot(logn, dge, cluster_col, group_col, out_base, formats, n_per_cluster=5):
+def plot_marker_dotplot(logn, dge, cluster_col, group_col, out_base, formats, n_per_cluster=5, max_padj=0.05):
     """Top markers of each cluster (from the cell-level DGE table), blocked by cell type. Returns (paths, markers)."""
     tested = set(dge['group'].astype(str))
     blocks = cluster_blocks(logn, cluster_col, group_col)
     order = [str(c) for c in _sorted_categories(logn.obs[cluster_col])]
     rows = [c for b in block_order(logn, group_col) for c in order if c in tested and blocks.get(c) == b]
-    markers = pick_markers(dge, rows, n_per_cluster)
+    markers = pick_markers(dge, rows, n_per_cluster, max_padj)
     genes = [g for r in rows for g in markers[r]]
     if not genes:
         print('WARNING: no cluster has significant markers; dot plot skipped')

@@ -167,6 +167,7 @@ def cnmfRuns(ds) {
         }
 
         // text: goes unquoted into task commands
+        s.batch = s.batch ?: ds.batch
         def text = ['column', 'cluster_color', 'clusters', 'projection', 'age', 'formats', 'analysis_dir', 'run_name', 'hvgs',
                     'replicate', 'batch', 'celltype_group']
         text.each { key ->
@@ -211,7 +212,6 @@ def cnmfRuns(ds) {
 
         def n_jobs = k.size() * s.n_iters
         s + [
-            batch        : s.batch ?: ds.batch,
             tag          : tag,
             value        : value,
             label        : label,

@@ -73,6 +73,7 @@ def parse_args():
     o.add_argument('--all_geps', action='store_true',
                    help='draw every GEP; by default only those whose median usage in some cluster is above --usage_cutoff')
     o.add_argument('--dot_genes', type=int, default=5, help='marker genes per cluster in the dot plot')
+    o.add_argument('--dot_padj', type=float, default=0.05, help='adjusted p-value a dot plot marker must be below')
     o.add_argument('--usage_source', choices=['refit', 'file'], default='refit',
                    help="'refit' repeats the final cNMF usage refit with genes in matching order (cNMF 1.7.1 writes wrong "
                         "usages); 'file' reads the usages file from cNMF as it is")
@@ -202,7 +203,7 @@ def main():
             with stage('marker dot plot'):
                 if group_col:
                     logn.obs[group_col] = adata.obs[group_col]
-                gl.plot_marker_dotplot(logn, dge, args.clusters, group_col, figs / 'marker_dotplot', formats, args.dot_genes)
+                gl.plot_marker_dotplot(logn, dge, args.clusters, group_col, figs / 'marker_dotplot', formats, args.dot_genes, args.dot_padj)
 
     with stage('top genes by age'):
         gl.plot_gene_heatmap(adata, expr, gep_order, top, args.age, replicate, batch, group_col,

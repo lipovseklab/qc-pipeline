@@ -2,7 +2,9 @@
 replicate, and means taken over replicates, never over cells.
 
 `replicate` is the biological unit (animal, pool, donor, culture, independent run). `batch` is the processing unit
-(plate, run, library) and only affects colour; it may be nested in, crossed with, or the same as the replicate, or absent.
+(plate, run, library); it may be nested in, crossed with, or the same as the replicate, or absent. It colours the
+markers. A replicate seen in several batches gets one marker per batch, and its value is the unweighted mean of those, so
+a batch with more cells does not count for more.
 """
 from __future__ import annotations
 

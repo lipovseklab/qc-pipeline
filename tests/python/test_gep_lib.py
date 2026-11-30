@@ -109,6 +109,24 @@ def test_only_geps_used_by_some_cluster_count():
     assert use.loc[1, 'cluster'] == '0' and use.loc[2, 'cells_above_cutoff'] == 3
 
 
+def test_groups_below_min_cells_stay_in_the_figures(tmp_path):
+    # cluster 'b' (the only one of cell type B) never reaches min_cells at any age
+    obs = pd.DataFrame({'cl': ['a'] * 20 + ['b'] * 6, 'age': (['E14'] * 10 + ['P0'] * 10) + ['E14', 'P0'] * 3,
+                        'ctype': ['A'] * 20 + ['B'] * 6, 'GEP_1': 0.5, 'GEP_2': 0.0}, index=[str(i) for i in range(26)])
+    a = ad.AnnData(np.zeros((26, 1)), obs=obs)
+    pal = {'age': {'E14': '#111111', 'P0': '#222222'}}
+    _, by_cluster = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, 0.1, tmp_path / 'c', ['png'], 10, 'ctype')
+    assert list(by_cluster.index.get_level_values(0).unique()) == ['a', 'b']
+    assert by_cluster.loc['b'].isna().all().all()
+    _, by_age = figures.plot_usage_by_age(a, 'age', pal, 0.1, tmp_path / 'a', ['png'], 'ctype', 10)
+    assert [i for i in by_age.index if i.startswith('B')] == ['B | E14', 'B | P0']
+    # nothing at all reaches min_cells: still drawn, all grey
+    figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, 0.1, tmp_path / 'c2', ['png'], 100, 'ctype')
+    figures.plot_usage_by_age(a, 'age', pal, 0.1, tmp_path / 'a2', ['png'], 'ctype', 100)
+    use = figures.gep_use(a, 'cl', 0.1, min_cells=100)
+    assert list(use.index) == [1, 2] and not use['used'].any() and (use['cluster'] == '').all()
+
+
 def test_stored_batch_colours_are_used():
     obs = pd.DataFrame({'run': pd.Categorical(['x', 'y'])}, index=['c1', 'c2'])
     a = ad.AnnData(np.zeros((2, 1)), obs=obs, uns={'run_colors': ['#111111', '#222222']})

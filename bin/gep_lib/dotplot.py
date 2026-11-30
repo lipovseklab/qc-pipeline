@@ -17,12 +17,13 @@ MIN_CELL, MAX_CELL = 2.2, 3.0       # mm per gene: a panel wraps only when genes
 DOT_LOW = '#e4e1ea'                 # pale grey, so dots near zero stay visible on the shading
 
 
-def pick_markers(dge: pd.DataFrame, rows: Sequence[str], n_per_cluster: int = 5) -> Dict[str, List[str]]:
+def pick_markers(dge: pd.DataFrame, rows: Sequence[str], n_per_cluster: int = 5,
+                 max_padj: float = 0.05) -> Dict[str, List[str]]:
     """Up to `n_per_cluster` marker genes per cluster from `sc.get.rank_genes_groups_df` output (higher in the cluster,
-    adjusted p < 0.05). No gene is listed twice: a gene shared by several clusters goes to the one where it ranks highest
+    adjusted p < `max_padj`). No gene is listed twice: a gene shared by several clusters goes to the one where it ranks highest
     (ties: the higher score), and the other clusters take their next genes instead."""
     table = dge.assign(group=dge['group'].astype(str))
-    table = table[table['group'].isin(rows) & (table['logfoldchanges'] > 0) & (table['pvals_adj'] < 0.05)]
+    table = table[table['group'].isin(rows) & (table['logfoldchanges'] > 0) & (table['pvals_adj'] < max_padj)]
     table = table.sort_values('scores', ascending=False, kind='stable')
     table = table.assign(rank=table.groupby('group').cumcount())
     markers: Dict[str, List[str]] = {cluster: [] for cluster in rows}
