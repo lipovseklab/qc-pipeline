@@ -119,6 +119,8 @@ def cnmfDefaults() { [
     superplot_max_points : 0,       // analysis: SuperPlots with no more cells than this show points, not violins
     superplot_genes : false,        // analysis: also SuperPlots of the top genes (supplementary)
     all_geps      : false,          // analysis: also draw GEPs that no cluster uses (median usage <= usage_cutoff)
+    report        : true,           // analysis: write the interactive report.html
+    report_cells  : 30000,          // analysis: cells shown in the report's maps (0 = all)
     usage_cutoff  : 0.1,            // analysis: usage above which a cell counts as using a GEP
     n_top_genes   : 100,            // analysis: top genes per GEP
     geps_per_page : 6,              // analysis: GEPs per page in the multi-GEP figures (0 = one page)
@@ -151,13 +153,13 @@ def cnmfRuns(ds) {
         def k = s.k instanceof List ? s.k : [s.k]
         if( !k || !k.every { kv -> kv instanceof Integer && kv > 1 } )
             error "${where}: k must be a list of whole numbers above 1, e.g. [20, 30, 40] (got ${s.k})"
-        def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0] +
+        def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0, report_cells: 0] +
             (s.selected_k != null ? [selected_k: 2] : [:])
         minimum.each { key, low ->
             if( !(s[key] instanceof Integer) || s[key] < low )
                 error "${where}: ${key} must be a whole number of at least ${low} (got ${s[key]})"
         }
-        ['superplot_genes', 'all_geps'].each { key ->
+        ['superplot_genes', 'all_geps', 'report'].each { key ->
             if( !(s[key] instanceof Boolean) )
                 error "${where}: ${key} must be true or false (got ${s[key]})"
         }

@@ -56,6 +56,8 @@ NXF_INFO
         --superplot_max_points ${meta.superplot_max_points} \\
         ${meta.superplot_genes ? '--superplot_genes' : ''} \\
         ${meta.all_geps ? '--all_geps' : ''} \\
+        ${meta.report ? '' : '--no_report'} \\
+        --report_cells ${meta.report_cells} \\
         --formats ${meta.formats} \\
         --nextflow_info nextflow_info.txt
     """

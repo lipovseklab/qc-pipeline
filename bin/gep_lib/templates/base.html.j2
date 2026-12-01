@@ -1,0 +1,34 @@
+{# Generic layout for a self-contained report that fits a landscape screen: a header with tabs and a theme switch, then
+   one panel per tab. A child template sets `tabs` and fills the `panels` and `scripts` blocks. #}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+{{ css | safe }}
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ title }}</h1>
+  <nav role="tablist">
+  {% for id, label in tabs %}
+    <button role="tab" id="tab-{{ id }}" data-tab="{{ id }}" aria-controls="panel-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+  {% endfor %}
+  </nav>
+  <button id="theme-toggle" type="button" aria-label="Switch between light and dark">Light / dark</button>
+</header>
+<p id="loading" class="note" role="status">Opening the report…</p>
+<main>
+{% block panels %}{% endblock %}
+</main>
+{# the plotting library, gzip + base64: unpacked and run by Report.library #}
+<script type="text/plain" id="plotly-gz">{{ plotly_js }}</script>
+<script>
+{{ base_js | safe }}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

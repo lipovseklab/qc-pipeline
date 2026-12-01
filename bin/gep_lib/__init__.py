@@ -11,12 +11,13 @@ from .figures import (MEGAPLOT, USAGE_GENES, group_palettes, page_label, page_ra
                       plot_usage_by_cluster, plot_usage_by_cluster_and_age)
 from .io import gep_columns, gep_number, load_gep_results, merge_gep_results, top_genes
 from .record import write_call_record
+from .report import write_report
 from .style import expression_cmap, set_publication_style, ucl_palette, usage_cmap
 
 __all__ = [
     'load_gep_results', 'merge_gep_results', 'top_genes', 'gep_columns', 'gep_number',
     'load_gobp', 'load_collectri', 'run_ulm',
-    'write_gep_workbook', 'write_table_workbook', 'write_call_record',
+    'write_gep_workbook', 'write_table_workbook', 'write_call_record', 'write_report',
     'set_publication_style', 'ucl_palette', 'usage_cmap',
     'group_palettes', 'plot_usage_by_cluster', 'plot_usage_by_age', 'plot_usage_by_cluster_and_age',
     'plot_projection_summary', 'plot_gep_grid', 'plot_gep_element', 'page_ranges', 'page_label',

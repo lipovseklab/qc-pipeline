@@ -9,4 +9,6 @@ seaborn==0.13.2
 openpyxl==3.1.5
 pyarrow==26.0.1
 decoupler==2.3.1
+plotly==7.2.0
+jinja2==3.1.6
 pytest

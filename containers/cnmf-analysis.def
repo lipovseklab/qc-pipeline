@@ -2,7 +2,7 @@ Bootstrap: docker
 From: mambaorg/micromamba:bookworm-slim
 
 %help
-    Environment for the downstream GEP analysis (bin/gep_analysis.py): scanpy, decoupler, seaborn, openpyxl.
+    Environment for the downstream GEP analysis (bin/gep_analysis.py): scanpy, decoupler, seaborn, openpyxl, and plotly + jinja2 for the report.
     Build: bin/helpers/setup-containers.sh cnmf-analysis
 
 %post
@@ -10,9 +10,10 @@ From: mambaorg/micromamba:bookworm-slim
     apt-get update && apt-get install -y procps
 
     micromamba create -q -y -p /opt/env -c conda-forge \
-        python=3.12 numpy pandas scipy anndata scanpy matplotlib seaborn openpyxl pyarrow pip
+        python=3.12 numpy=2.5.5 pandas=3.1.1 scipy=1.18.1 anndata=0.13.4 scanpy=1.12.5 matplotlib=3.11.2 \
+        seaborn=0.13.2 openpyxl=3.1.5 pyarrow=26.0.1 plotly=7.2.0 jinja2=3.1.6 pip
     # decoupler >= 2 provides dc.mt.ulm / dc.op.collectri used by the notebook
-    /opt/env/bin/pip install --no-cache-dir "decoupler>=2.2,<3"
+    /opt/env/bin/pip install --no-cache-dir decoupler==2.3.1
     micromamba clean -aqy
 
 %environment

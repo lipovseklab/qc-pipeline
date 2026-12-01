@@ -3,6 +3,9 @@
 Data: the public test set test/adata_test.h5ad (mouse lymph node, see test/README.md). Ages, replicates, clusters and
 GEP usages are made up here, only to exercise the code.
 """
+import base64
+import gzip
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +24,7 @@ sys.path.insert(0, str(ROOT / 'bin'))
 
 import matplotlib.pyplot as plt   # noqa: E402
 from matplotlib.collections import LineCollection, PathCollection   # noqa: E402
-from gep_lib import blocks, dotplot, figures, style, superplot   # noqa: E402
+from gep_lib import blocks, dotplot, figures, report, style, superplot   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -253,6 +256,66 @@ def test_script_with_replicates(inputs):
     assert (figs / 'gep_usage_pct_by_cluster.png').exists()
     assert (figs / 'gep_usage_heatmap_cluster_age.png').exists()
     assert 'cell type split: ctype' in log
+
+
+def unpacked(html: str, element: str) -> str:
+    start = html.index(f'id="{element}">') + len(f'id="{element}">')
+    return gzip.decompress(base64.b64decode(html[start:html.index('</script>', start)])).decode('utf-8')
+
+
+def payload_of(html: str) -> dict:
+    return json.loads(unpacked(html, 'report-data'))
+
+
+def test_script_writes_the_report(inputs):
+    figs, _ = run_analysis(inputs, 'report', '--replicate', 'donor', '--report_cells', '300')
+    html = (figs.parent / 'report.html').read_text(encoding='utf-8')
+    data = payload_of(html)
+    saved = ad.read_h5ad(figs.parent / 'anndatas' / 'adata_cnmf_sample.h5ad')
+    assert 300 - 4 <= len(data['cells']['x']) <= 300 and data['subsampled']
+    everything = html + unpacked(html, 'report-data')
+    assert not any(f'"{name}"' in everything for name in saved.obs_names[:200])       # no barcodes
+    assert 'Plotly' in unpacked(html, 'plotly-gz')
+    assert data['cells']['columns']['GEP_1']['group'] == 'GEP usage'
+    assert data['cells']['columns']['donor']['group'] == 'Design'
+    assert data['super'] and set(data['super']['data']) == {str(g) for g in data['shown']}
+    assert data['dotplot'] is None or len(data['dotplot']['pct']) == len(data['dotplot']['rows'])
+    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'geps', 'super', 'heatmaps',
+                                                       'dotplot', 'methods'))
+
+
+def test_report_can_be_switched_off_and_needs_no_replicate(inputs):
+    figs, _ = run_analysis(inputs, 'noreport', '--no_report', '--celltype_group', 'none')
+    assert not (figs.parent / 'report.html').exists()
+    figs, _ = run_analysis(inputs, 'plainreport', '--celltype_group', 'none', '--batch', 'none')
+    assert payload_of((figs.parent / 'report.html').read_text(encoding='utf-8'))['super'] is None
+
+
+def test_obs_columns_are_grouped_and_typed():
+    n = 300
+    obs = pd.DataFrame({'age_pretty': ['a', 'b'] * 150, 'mouse': ['m1', 'm2', 'm3'] * 100,
+                        'topo_clusters_res1': np.arange(n) % 4, 'ctype': ['x', 'y'] * 150,
+                        'GEP_10': np.linspace(0, 1, n), 'GEP_2': np.linspace(0, 1, n),
+                        'pct_counts_mito': np.linspace(0, 5, n), 'phase': ['G1', 'S'] * 150, 'bc1_well': ['A1', 'B1'] * 150,
+                        'same': ['k'] * n, 'cell_id': [f'c{i}' for i in range(n)]})
+    kept, left_out = report.classify_obs(obs, ('age_pretty', 'mouse'))
+    assert kept['mouse'] == ('Design', 'cat') and kept['topo_clusters_res1'] == ('Clusterings', 'cat')
+    assert kept['ctype'][0] == 'Cell identity' and kept['pct_counts_mito'] == ('QC metrics', 'num')
+    assert kept['phase'][0] == 'Cell cycle' and kept['bc1_well'][0] == 'Technical'
+    assert [c for c in kept if c.startswith('GEP')] == ['GEP_2', 'GEP_10']
+    assert dict(left_out) == {'same': 'one value only', 'cell_id': '300 different values'}
+
+
+def test_subsample_keeps_rare_groups():
+    labels = pd.Series(['big'] * 10000 + ['rare'] * 20)
+    take = report.subsample(labels, 1000)
+    assert len(take) <= 1000 and (labels.iloc[take] == 'rare').sum() == 20 and len(set(take)) == len(take)
+    assert sorted(report.subsample(labels, 0)) == list(range(len(labels)))
+
+
+def test_labels_are_plain_text():
+    assert report.clean_label('T cell: $Cd4^+$') == 'T cell: Cd4⁺'
+    assert '<' not in report.clean_label('<script>')
 
 
 def test_script_without_replicate_batch_or_celltype(inputs):

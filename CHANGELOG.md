@@ -4,6 +4,9 @@
 
 ### `Added`
 
+- cNMF analysis: `report.html`, a self-contained interactive report with tabs (overview, projection, obs explorer, GEPs,
+  SuperPlots, heatmaps, dot plot, methods) in light and dark. Needs the rebuilt `cnmf-analysis` container (plotly,
+  jinja2); without them the report is skipped with a warning.
 - cNMF analysis: SuperPlots (Lord et al. 2020) of GEP usage by age (top genes with `superplot_genes`), with means over a
   configurable biological `replicate` column, coloured by `batch`; cells are shown as violin outlines (as points, in
   mixed order, for figures with up to `superplot_max_points` cells; default 0).

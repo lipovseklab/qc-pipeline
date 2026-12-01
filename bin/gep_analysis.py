@@ -69,6 +69,9 @@ def parse_args():
     o.add_argument('--superplot_max_points', type=int, default=0,
                    help='SuperPlots show cells as violin outlines; a figure with no more cells than this shows points instead '
                         '(default 0: always violins)')
+    o.add_argument('--no_report', action='store_true', help='skip the interactive HTML report (report.html)')
+    o.add_argument('--report_cells', type=int, default=30000,
+                   help='cells shown in the interactive maps of the report: a subsample keeping every cluster (0 = all)')
     o.add_argument('--superplot_genes', action='store_true',
                    help='also draw SuperPlots of each GEP\'s top genes (e.g. for a supplement)')
     o.add_argument('--all_geps', action='store_true',
@@ -114,6 +117,7 @@ def main():
         usage, scores = gl.load_gep_results(args.run_dir, args.run_name, args.k, args.threshold, args.usage_source)
         gl.merge_gep_results(adata, usage, scores, args.run_name, args.k, args.threshold, args.usage_source)
         geps = [gl.gep_number(c) for c in gl.gep_columns(adata)]
+        every_gep = list(geps)
         if args.clusters not in adata.obs:
             candidates = [c for c in adata.obs.columns if 'cluster' in c or 'leiden' in c]
             raise SystemExit(f'--clusters {args.clusters!r} is not a column of adata.obs. Clustering columns: {candidates}')
@@ -167,9 +171,10 @@ def main():
                                                  figs / 'gep_usage_pct_by_cluster', formats, group_col,
                                                  geps)
         gep_order = list(by_cluster.columns)          # one GEP order for all three usage heatmaps and the gene heatmap
-        gl.plot_usage_by_age(adata, args.age, palettes, args.usage_cutoff, figs / 'gep_usage_pct_by_age', formats,
-                             group_col, args.min_cells, gep_order)
-        gl.plot_usage_by_cluster_and_age(adata, args.clusters, args.age, palettes, args.usage_cutoff,
+        tables = {'by_cluster': by_cluster}
+        _, tables['by_age'] = gl.plot_usage_by_age(adata, args.age, palettes, args.usage_cutoff,
+                                                   figs / 'gep_usage_pct_by_age', formats, group_col, args.min_cells, gep_order)
+        _, tables['cluster_age'] = gl.plot_usage_by_cluster_and_age(adata, args.clusters, args.age, palettes, args.usage_cutoff,
                                          figs / 'gep_usage_heatmap_cluster_age', formats, args.min_cells, group_col, gep_order)
 
     with stage('projection summary'):
@@ -188,6 +193,7 @@ def main():
         genes = [g for g in dict.fromkeys(top.iloc[:3].to_numpy().ravel()) if g in logn.var_names]
         expr = logn[:, genes].copy()
 
+    markers = {}
     with stage('differential expression by cluster'):
         # Wilcoxon rank-sum with tie correction, each cluster against all other cells, on the log-normalised data
         logn.obs[args.clusters] = logn.obs[args.clusters].astype(str).astype('category')
@@ -204,10 +210,10 @@ def main():
             with stage('marker dot plot'):
                 if group_col:
                     logn.obs[group_col] = adata.obs[group_col]
-                gl.plot_marker_dotplot(logn, dge, args.clusters, group_col, figs / 'marker_dotplot', formats, args.dot_genes, args.dot_padj)
+                _, markers = gl.plot_marker_dotplot(logn, dge, args.clusters, group_col, figs / 'marker_dotplot', formats, args.dot_genes, args.dot_padj)
 
     with stage('top genes by age'):
-        gl.plot_gene_heatmap(adata, expr, gep_order, top, args.age, replicate, batch, group_col,
+        _, tables['genes'] = gl.plot_gene_heatmap(adata, expr, gep_order, top, args.age, replicate, batch, group_col,
                              figs / 'gene_heatmap_by_age', formats, args.min_cells, palettes.get(args.age))
 
     if replicate or batch:
@@ -235,6 +241,23 @@ def main():
                 for kind in figures.COLUMN_KINDS:
                     gl.plot_gep_element(adata, expr, gep, kind, top, results, args.projection,
                                         figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms)
+
+    if not args.no_report:
+        try:
+            import jinja2  # noqa: F401
+            import plotly  # noqa: F401
+        except ImportError as missing:      # e.g. a container built before the report was added
+            print(f'WARNING: {missing.name} is not installed; report.html skipped (rebuild the cnmf-analysis container)')
+        else:
+            with stage('HTML report'):
+                path = gl.write_report(
+                    out / 'report.html', adata, title=f'cNMF GEPs: {args.sample}', record_file=out / 'analysis_call.json',
+                    expr=expr, logn=logn, geps=every_gep, shown=geps, use=use, top=top, scores=scores, results=results,
+                    tables=tables, markers=markers, palettes=palettes, projection=args.projection,
+                    summary_cols=summary_cols, clusters=args.clusters, age=args.age, replicate=replicate, batch=batch,
+                    group_col=group_col, cutoff=args.usage_cutoff, min_cells=args.min_cells,
+                    max_cells=args.report_cells, top_terms_n=args.top_terms)
+                print(f'    {path.name}: {path.stat().st_size / 1e6:.1f} MB')
 
     with stage('save AnnData'):
         adata.write_h5ad(anndatas / f'adata_cnmf_{args.sample}.h5ad')
