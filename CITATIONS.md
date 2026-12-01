@@ -42,6 +42,39 @@
   > evaluating clusterings at multiple resolutions. GigaScience 7(7),
   > giy083 (2018).
 
+- [cNMF](https://doi.org/10.7554/eLife.43803)
+  > Kotliar, D. et al. Identifying gene expression programs of cell-type
+  > identity and cellular activity with single-cell RNA-Seq. eLife 8,
+  > e43803 (2019).
+
+- [decoupler](https://doi.org/10.1093/bioadv/vbac016)
+  > Badia-i-Mompel, P. et al. decoupleR: ensemble of computational methods
+  > to infer biological activities from omics data. Bioinformatics
+  > Advances 2, vbac016 (2022).
+
+- [SuperPlots](https://doi.org/10.1083/jcb.202001064)
+  > Lord, S. J. et al. SuperPlots: communicating reproducibility and
+  > variability in cell biology. J Cell Biol 219, e202001064 (2020).
+
+## Reference data (downloaded by `bin/fetch_resources.py`; licences in docs/conventions.md)
+
+- [PROGENy](https://doi.org/10.1038/s41467-017-02391-6) (Apache 2.0)
+  > Schubert, M. et al. Perturbation-response genes reveal signaling
+  > footprints in cancer gene expression. Nat Commun 9, 20 (2018).
+
+- [CollecTRI](https://doi.org/10.1093/nar/gkad841)
+  > Müller-Dott, S. et al. Expanding the coverage of regulons from
+  > high-confidence prior knowledge for accurate estimation of
+  > transcription factor activities. Nucleic Acids Res 51, 10934–10949 (2023).
+
+- [Gene Ontology](https://doi.org/10.1093/genetics/iyad031) (CC BY 4.0), as Bader lab GMT files
+  > The Gene Ontology Consortium. The Gene Ontology knowledgebase in 2023.
+  > Genetics 224, iyad031 (2023).
+
+- [OmniPath](https://doi.org/10.15252/msb.20209923)
+  > Türei, D. et al. Integrated intra- and intercellular signaling
+  > knowledge for multicellular omics analysis. Mol Syst Biol 17, e9923 (2021).
+
 ## Software packaging/containerisation tools
 
 - [Bioconda](https://doi.org/10.1038/s41592-018-0046-7)

@@ -36,7 +36,9 @@ Everything about a run goes in **one file**, `run.yaml`; copy one of the example
 
 Outputs go to `<outdir>/qc/...`, `<outdir>/outliers/...` and `<outdir>/cnmf/<subset>/...`. The cNMF steps are
 separate runs because the k and the clusters are chosen from plots in between: see **[docs/cnmf.md](docs/cnmf.md)**
-for their settings (a `cnmf:` block under the dataset) and outputs.
+for their settings (a `cnmf:` block under the dataset) and outputs, and **[docs/conventions.md](docs/conventions.md)**
+for the rules the GEP analysis follows (mean usage, minimum group size, genes of a GEP, enrichment, colours), written
+for a methods section.
 
 The run file is checked before anything starts: misspelt settings, wrong types (`skip_scSHC: "yes"`),
 missing required settings and missing input files all stop the run with a message saying what to fix.
