@@ -7,7 +7,7 @@ import pandas as pd
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from plain_strings import plain_strings, report
+from plain_strings import plain_strings, report, write_plain
 
 def build_parser():
 	
@@ -72,7 +72,7 @@ def main():
 		adata = adata[column == value].copy()
 
 	# write adata
-	adata.write(f'{outpath}/adata_{args.metadata}_{args.label or args.subset}.h5ad')
+	write_plain(adata, f'{outpath}/adata_{args.metadata}_{args.label or args.subset}.h5ad')
 
 if __name__ == "__main__":
     main()

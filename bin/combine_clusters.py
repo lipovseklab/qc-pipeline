@@ -14,6 +14,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from cluster_series import plot_comparison, series_columns, series_for_basis, write_clustree_input
+from plain_strings import write_plain
 
 
 def build_parser():
@@ -57,7 +58,7 @@ def main():
     plot_comparison(adata, colours, cluster_cols, 'projection', 'cluster_comparison_on_embedding.png')
     write_clustree_input(adata, [series])
 
-    adata.write('adata_clusters.h5ad')
+    write_plain(adata, 'adata_clusters.h5ad')
 
 
 if __name__ == '__main__':
