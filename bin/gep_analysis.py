@@ -13,6 +13,7 @@ import shlex
 import sys
 import warnings
 import time
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -193,7 +194,7 @@ def main():
         genes = [g for g in dict.fromkeys(top.iloc[:3].to_numpy().ravel()) if g in logn.var_names]
         expr = logn[:, genes].copy()
 
-    markers = {}
+    markers = None       # stays None if the differential expression is skipped
     with stage('differential expression by cluster'):
         # Wilcoxon rank-sum with tie correction, each cluster against all other cells, on the log-normalised data
         logn.obs[args.clusters] = logn.obs[args.clusters].astype(str).astype('category')
@@ -242,6 +243,9 @@ def main():
                     gl.plot_gep_element(adata, expr, gep, kind, top, results, args.projection,
                                         figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms)
 
+    with stage('save AnnData'):
+        adata.write_h5ad(anndatas / f'adata_cnmf_{args.sample}.h5ad')
+
     if not args.no_report:
         try:
             import jinja2  # noqa: F401
@@ -249,18 +253,19 @@ def main():
         except ImportError as missing:      # e.g. a container built before the report was added
             print(f'WARNING: {missing.name} is not installed; report.html skipped (rebuild the cnmf-analysis container)')
         else:
-            with stage('HTML report'):
-                path = gl.write_report(
-                    out / 'report.html', adata, title=f'cNMF GEPs: {args.sample}', record_file=out / 'analysis_call.json',
-                    expr=expr, logn=logn, geps=every_gep, shown=geps, use=use, top=top, scores=scores, results=results,
-                    tables=tables, markers=markers, palettes=palettes, projection=args.projection,
-                    summary_cols=summary_cols, clusters=args.clusters, age=args.age, replicate=replicate, batch=batch,
-                    group_col=group_col, cutoff=args.usage_cutoff, min_cells=args.min_cells,
-                    max_cells=args.report_cells, top_terms_n=args.top_terms)
-                print(f'    {path.name}: {path.stat().st_size / 1e6:.1f} MB')
-
-    with stage('save AnnData'):
-        adata.write_h5ad(anndatas / f'adata_cnmf_{args.sample}.h5ad')
+            try:
+                with stage('HTML report'):
+                    path = gl.write_report(
+                        out / 'report.html', adata, title=f'cNMF GEPs: {args.sample}', record_file=out / 'analysis_call.json',
+                        expr=expr, logn=logn, geps=every_gep, shown=geps, use=use, top=top, scores=scores, results=results,
+                        tables=tables, markers=markers, palettes=palettes, projection=args.projection,
+                        summary_cols=summary_cols, clusters=args.clusters, age=args.age, replicate=replicate, batch=batch,
+                        group_col=group_col, cutoff=args.usage_cutoff, min_cells=args.min_cells,
+                        max_cells=args.report_cells, top_terms_n=args.top_terms)
+                    print(f'    {path.name}: {path.stat().st_size / 1e6:.1f} MB')
+            except Exception:     # the report is an extra: the figures, tables and AnnData are already written
+                traceback.print_exc()
+                print('WARNING: report.html could not be written (error above); the other outputs are complete')
 
     print(f'Done in {time.time() - t0:.1f} s. Outputs in {out}')
 

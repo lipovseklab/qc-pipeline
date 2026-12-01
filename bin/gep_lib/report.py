@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
 import anndata as ad
+import matplotlib as mpl
 import numpy as np
 import pandas as pd
 import seaborn as sb
@@ -59,6 +60,11 @@ def clean_label(text) -> str:
     return out.replace('<', '‹').replace('>', '›')
 
 
+def _hex(colour) -> str:
+    """Any colour matplotlib accepts ('tab:blue', 'C1', '0.5') as '#rrggbb', which the browser also understands."""
+    return mpl.colors.to_hex(colour)
+
+
 def _numbers(values, digits: int = 3) -> list:
     """Floats rounded to `digits` significant figures, with None for missing values (JSON has no NaN)."""
     return [None if not np.isfinite(v) else float(f'{v:.{digits}g}') for v in np.asarray(values, dtype=float)]
@@ -70,16 +76,16 @@ def _matrix(frame) -> list:
 
 def subsample(labels: pd.Series, max_cells: int, seed: int = 0) -> np.ndarray:
     """Positions of at most `max_cells` cells, in random order (so no group is drawn on top of another). Every group
-    keeps up to an equal share first, so rare groups survive; the rest are taken in proportion."""
+    keeps up to an equal share first (at least one cell), so rare groups survive; the rest are taken in proportion."""
     rng = np.random.default_rng(seed)
     n = len(labels)
     if max_cells <= 0 or n <= max_cells:
         return rng.permutation(n)
     codes = pd.factorize(labels.astype(str))[0]
     sizes = np.bincount(codes)
-    floor = np.minimum(sizes, min(200, max_cells // len(sizes)))
+    floor = np.minimum(sizes, max(1, min(200, max_cells // len(sizes))))
     rest = sizes - floor
-    extra = np.floor(rest * (max_cells - floor.sum()) / max(rest.sum(), 1)).astype(int)
+    extra = np.floor(rest * max(max_cells - floor.sum(), 0) / max(rest.sum(), 1)).astype(int)
     take = floor + np.minimum(extra, rest)
     chosen = np.concatenate([rng.choice(np.flatnonzero(codes == i), size=k, replace=False) for i, k in enumerate(take)])
     return rng.permutation(chosen)
@@ -94,6 +100,9 @@ def classify_obs(obs: pd.DataFrame, design: Sequence[Optional[str]] = ()) -> tup
         values = obs[col]
         n_unique = values.nunique(dropna=True)
         numeric = pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values)
+        if re.match(r'^GEP_\d+$', col):     # the GEP explorer needs every one, even if it never varies
+            kept[col] = ('GEP usage', 'num')
+            continue
         if n_unique <= 1:
             left_out.append((col, 'one value only'))
             continue
@@ -120,7 +129,7 @@ def _category_colours(adata: ad.AnnData, col: str, categories: Sequence[str], pa
             palette = categorical_palette(categories)
         except ValueError:      # more categories than distinct UCL colours (e.g. wells): colours cannot all differ clearly
             palette = dict(zip(categories, sb.color_palette('husl', len(categories)).as_hex()))
-    return [palette[c] for c in categories]
+    return [_hex(palette[c]) for c in categories]
 
 
 def _cells(adata, expr, genes, projection, columns, palettes, take) -> dict:
@@ -131,8 +140,9 @@ def _cells(adata, expr, genes, projection, columns, palettes, take) -> dict:
         if kind == 'num':
             cols[col] = {'group': group, 'type': 'num', 'values': _numbers(values.to_numpy(dtype=float)[take], 4)}
             continue
-        cats = [str(c) for c in _sorted_categories(values)]
         as_text = values.astype(object).map(lambda v: None if pd.isna(v) else str(v))
+        # missing values are set aside first: they cannot be sorted with text, and a nullable boolean cannot be compared
+        cats = [str(c) for c in _sorted_categories(values if hasattr(values, 'cat') else as_text.dropna())]
         codes = pd.Categorical(as_text, categories=cats).codes
         cols[col] = {'group': group, 'type': 'cat', 'codes': [int(c) for c in codes[take]],
                      'categories': [clean_label(c) for c in cats],
@@ -211,7 +221,7 @@ def _superplots(adata, geps, age, replicate, batch, group_col, cutoff, min_cells
     design = superplot.design_table(adata.obs, age, replicate, batch)
     order = [str(c) for c in _sorted_categories(adata.obs[age]) if str(c) in set(design['group'].dropna())]
     scopes = superplot_scopes(adata, group_col, min_cells)
-    colours = superplot_colours(design, adata, batch or replicate)
+    colours = {k: _hex(v) for k, v in superplot_colours(design, adata, batch or replicate).items()}
     data = {}
     for gep in geps:
         usage = adata.obs[f'GEP_{gep}'].to_numpy(dtype=float)
@@ -230,7 +240,7 @@ def _superplots(adata, geps, age, replicate, batch, group_col, cutoff, min_cells
 def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
     blocks = cluster_blocks(adata, clusters, group_col)
     ages = [str(c) for c in _sorted_categories(adata.obs[age])]
-    age_colours = {clean_label(a): palettes[age][a] for a in ages if a in palettes.get(age, {})}
+    age_colours = {clean_label(a): _hex(palettes[age][a]) for a in ages if a in palettes.get(age, {})}
     by_cluster, by_age, grid, genes = (tables[k] for k in ('by_cluster', 'by_age', 'cluster_age', 'genes'))
 
     out = {'age_colours': age_colours,
@@ -287,7 +297,8 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, shown, cu
         warnings.append('No replicate column was given, so no group has an n, mean or SD.')
     if batch:
         header.append(f'batches ({batch})')
-        found = adata.obs[batch].astype(str).groupby(obs_age).unique()
+        known = adata.obs[batch].notna()
+        found = adata.obs.loc[known, batch].astype(str).groupby(obs_age[known]).unique()
         rows = [r + [', '.join(sorted(found.get(r[0], [])))] for r in rows]
         one = found.map(len).eq(1)
         if one.any() and adata.obs[batch].nunique() > 1:
@@ -332,6 +343,8 @@ def build_payload(adata, *, expr, logn, geps, shown, use, top, scores, results, 
         'super': _superplots(adata, shown, age, replicate, batch, group_col, cutoff, min_cells),
         'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),
         'dotplot': _dotplot(logn, clusters, group_col, markers),
+        'dotplot_note': ('Differential expression was skipped (fewer than two clusters large enough).' if markers is None
+                         else 'No cluster has significant marker genes.'),
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, shown, cutoff, take),
         'excluded': [[c, why] for c, why in excluded],
         'subsampled': bool(len(take) < adata.n_obs),

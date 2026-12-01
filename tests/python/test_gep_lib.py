@@ -311,6 +311,37 @@ def test_subsample_keeps_rare_groups():
     take = report.subsample(labels, 1000)
     assert len(take) <= 1000 and (labels.iloc[take] == 'rare').sum() == 20 and len(set(take)) == len(take)
     assert sorted(report.subsample(labels, 0)) == list(range(len(labels)))
+    many = pd.Series(np.repeat([f'c{i}' for i in range(30)], 100))
+    assert set(many.iloc[report.subsample(many, 20)]) == set(many)           # at least one cell of every group
+
+
+def test_report_columns_with_missing_values_and_named_colours():
+    obs = pd.DataFrame({'flag': pd.array([True, False, None] * 4, dtype='boolean'),
+                        'text': pd.Series(['a', 'b', np.nan] * 4, dtype=object).to_numpy(),
+                        'GEP_1': 0.0, 'GEP_2': np.nan}, index=[str(i) for i in range(12)])
+    a = ad.AnnData(np.zeros((12, 1)), obs=obs)
+    a.obsm['X_p'] = np.zeros((12, 2))
+    columns, _ = report.classify_obs(a.obs)
+    assert {'flag', 'text', 'GEP_1', 'GEP_2'} <= set(columns)          # constant or empty GEPs are kept
+    cells = report._cells(a, a, [], 'X_p', columns, {'text': {'a': 'tab:blue', 'b': 'C1'}}, np.arange(12))
+    assert cells['columns']['text']['categories'] == ['a', 'b'] and cells['columns']['text']['codes'][:3] == [0, 1, -1]
+    assert cells['columns']['text']['colours'] == ['#1f77b4', '#ff7f0e']
+    assert cells['columns']['flag']['codes'][2] == -1
+
+
+def test_a_failing_report_does_not_fail_the_analysis(inputs):
+    # break the report on purpose
+    script = (f"import sys, runpy; sys.path.insert(0, {str(ROOT / 'bin')!r}); import gep_lib; "
+              "gep_lib.write_report = lambda *a, **k: 1 / 0; "
+              f"sys.argv = ['gep_analysis.py', *sys.argv[1:]]; runpy.run_path({str(ROOT / 'bin' / 'gep_analysis.py')!r}, run_name='__main__')")
+    out = inputs / 'broken'
+    done = subprocess.run([sys.executable, '-c', script, '--adata', inputs / 'adata.h5ad', '--run_dir', inputs / 'run',
+                           '--run_name', 'r', '--k', '3', '--threshold', '2', '--gmt', inputs / 'sets.gmt',
+                           '--collectri', inputs / 'net.parquet', '--out', out, '--formats', 'png', '--dpi', '60',
+                           '--no_elements', '--pval', '1.0'], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert 'report.html could not be written' in done.stdout and 'ZeroDivisionError' in done.stderr
+    assert (out / 'anndatas' / 'adata_cnmf_sample.h5ad').exists()
 
 
 def test_labels_are_plain_text():

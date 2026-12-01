@@ -17,6 +17,10 @@ const Report = (() => {
   }
   function redraw() { if (current && drawers[current]) requestAnimationFrame(drawers[current]); }
   function show(tab) {
+    // browsers allow only a limited number of WebGL plots at once: free those of the tab being left
+    if (current && current !== tab) {
+      document.querySelectorAll(`#panel-${current} .js-plotly-plot`).forEach(plot => Plotly.purge(plot));
+    }
     current = tab;
     document.querySelectorAll('[role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     document.querySelectorAll('[role="tabpanel"]').forEach(p => { p.hidden = p.id !== `panel-${tab}`; });

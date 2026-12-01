@@ -18,7 +18,10 @@
     tickcolor: css('--muted'), automargin: true}, extra);
   const draw = (id, traces, extra) => {
     const el = typeof id === 'string' ? $(id) : id;
-    Plotly.react(el, traces, layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra)), CONFIG);
+    const page = layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra));
+    // legends are only a key: clicking one would grey the entry without hiding any cell
+    page.legend = Object.assign({itemclick: false, itemdoubleclick: false}, page.legend);
+    Plotly.react(el, traces, page, CONFIG);
   };
   const fmt = v => v === null || v === undefined ? 'missing' : Number(v).toPrecision(3);
 
@@ -34,11 +37,16 @@
   function numericTrace(x, y, values, el, name) {
     const order = values.map((v, i) => i).filter(i => values[i] !== null && x[i] !== null && y[i] !== null)
       .sort((a, b) => values[a] - values[b]);
-    return {type: 'scattergl', mode: 'markers', x: order.map(i => x[i]), y: order.map(i => y[i]),
+    return [missingTrace(x, y, values, el), {type: 'scattergl', mode: 'markers', x: order.map(i => x[i]), y: order.map(i => y[i]),
       text: order.map(i => `${name}: ${fmt(values[i])}`), hoverinfo: 'text',
       marker: {size: pointSize(el), color: order.map(i => values[i]), colorscale: ramp('embedding'),
-               cmin: Math.min(0, values[order[0]]), cmax: values[order[order.length - 1]] || 1,
-               colorbar: {thickness: 8, len: 0.7, outlinewidth: 0}}};
+               cmin: order.length ? Math.min(0, values[order[0]]) : 0, cmax: (order.length && values[order[order.length - 1]]) || 1,
+               colorbar: {thickness: 8, len: 0.7, outlinewidth: 0}}}];
+  }
+  function missingTrace(x, y, values, el, size) {
+    const gone = values.map((v, i) => i).filter(i => values[i] === null);
+    return {type: 'scattergl', mode: 'markers', x: gone.map(i => x[i]), y: gone.map(i => y[i]), text: gone.map(() => 'missing'),
+            hoverinfo: 'text', marker: {size: size || pointSize(el), color: D.missing[Report.theme()]}};
   }
   // categories: one trace in the (random) cell order, so no category hides another; the legend uses empty traces
   function categoryTraces(x, y, column, el, name) {
@@ -52,7 +60,7 @@
   function map(el, name, title, legend) {
     const column = C.columns[name];
     if (column.type === 'num') {
-      draw(el, [numericTrace(C.x, C.y, column.values, el, name)], Object.assign({title: {text: title, font: {size: 12}}},
+      draw(el, numericTrace(C.x, C.y, column.values, el, name), Object.assign({title: {text: title, font: {size: 12}}},
         embeddingAxes()));
     } else {
       draw(el, categoryTraces(C.x, C.y, column, el, name), Object.assign({title: {text: title, font: {size: 12}},
@@ -89,7 +97,7 @@
     if (column.type === 'num') {
       const order = column.values.map((v, i) => i).filter(i => column.values[i] !== null)
         .sort((a, b) => column.values[a] - column.values[b]);
-      traces = [{type: 'scattergl', mode: 'markers', x: order.map(i => x[i]), y: order.map(i => y[i]),
+      traces = [missingTrace(x, y, column.values, el, 4), {type: 'scattergl', mode: 'markers', x: order.map(i => x[i]), y: order.map(i => y[i]),
         text: order.map(hover), hoverinfo: 'text', marker: {size: 4, color: order.map(i => column.values[i]),
         colorscale: ramp('embedding'), colorbar: {thickness: 8, len: 0.7, outlinewidth: 0}}}];
     } else {
@@ -142,7 +150,7 @@
       const row = info.genes[i];
       const values = row && C.expression[row[0]];
       if (!values) { Plotly.purge(el); el.textContent = ''; return; }
-      draw(el, [numericTrace(C.x, C.y, values, el, row[0])], Object.assign({title: {text: `<i>${row[0]}</i>` +
+      draw(el, numericTrace(C.x, C.y, values, el, row[0]), Object.assign({title: {text: `<i>${row[0]}</i>` +
         (row[2] === null ? '' : ` · detected in ${row[2]}%`), font: {size: 12}}}, embeddingAxes()));
     });
     lollipop('gep-gobp', info.terms.gobp || []);
@@ -336,7 +344,7 @@
   // --- Dot plot --------------------------------------------------------------------------------------------------
   Report.onShow('dotplot', () => {
     const P = D.dotplot, el = $('dot-plot');
-    if (!P) { el.textContent = 'No cluster has significant marker genes.'; return; }
+    if (!P) { el.textContent = D.dotplot_note; return; }
     const xs = spaced(P.gene_blocks, 1), ys = spaced(P.row_blocks, 0.6);
     const width = Math.max(el.parentElement.clientWidth, xs.length * 14 + 120);
     el.style.width = `${width}px`;
