@@ -97,7 +97,8 @@ def parse_args():
     o.add_argument('--target_sum', type=float, default=1e4, help='normalize_total target for the gene panels')
     o.add_argument('--top_terms', type=int, default=10, help='enriched gene sets shown per GEP in the plots')
     o.add_argument('--pval', type=float, default=0.05,
-                   help='gene sets with p below this count as significant; plots show significant sets with a positive score')
+                   help='gene sets with a Benjamini-Hochberg adjusted p (within each GEP) below this count as significant; '
+                        'plots show significant sets with a positive score')
     o.add_argument('--geps_per_page', type=int, default=6, help='GEPs per page in the multi-GEP figures (0 = one page)')
     o.add_argument('--formats', default='png,pdf', help='comma-separated figure formats')
     o.add_argument('--dpi', type=int, default=300)
@@ -152,7 +153,8 @@ def main():
 
     results = {}
     with stage('enrichment'):
-        info = {'method': 'decoupler ULM', 'significant': f'p < {args.pval}', 'tables': 'every gene set, both directions',
+        info = {'method': 'decoupler ULM', 'significant': f'adjusted p (Benjamini-Hochberg within each GEP) < {args.pval}',
+                'sheets': 'significant gene sets, both directions (every gene set: csvs/gsea_<name>.csv)',
                 'plots': 'significant gene sets with a positive score', 'GEP scores from': args.run_dir,
                 'k': args.k, 'density threshold': args.threshold}
         nets = (('progeny', gl.load_progeny, args.progeny), ('gobp', gl.load_gobp, args.gmt),
@@ -160,7 +162,9 @@ def main():
         for name, load, path in nets:
             results[name] = gl.run_ulm(scores, load(path), args.pval)
             results[name].to_csv(csvs / f'gsea_{name}.csv', index=False)
-            gl.write_gep_workbook(results[name], excel / f'gsea_{name}.xlsx', {**info, 'gene sets': path, 'name': name}, len(geps))
+            # the workbook keeps the significant sets (both directions); the CSV keeps every set
+            gl.write_gep_workbook(results[name][results[name]['significant']], excel / f'gsea_{name}.xlsx',
+                                  {**info, 'gene sets': path, 'name': name}, len(geps))
             sig = results[name][results[name]['significant']]
             print(f'    {name}: {len(results[name]):,} rows; {int((sig["score"] > 0).sum()):,} enriched and '
                   f'{int((sig["score"] < 0).sum()):,} depleted significant gene sets across {sig["gep"].nunique()} GEPs')
@@ -209,6 +213,10 @@ def main():
                                'groups': f'{args.clusters} x {args.age} groups with >= {args.min_cells} cells' if args.age in adata.obs
                                          else f'{args.clusters} groups with >= {args.min_cells} cells',
                                'groups used': int(membership['n_groups'].iloc[0]) if len(membership) else 0}, len(geps))
+        n_groups = int(membership['n_groups'].iloc[0]) if len(membership) else 0
+        if n_groups < gl.membership.MIN_GROUPS:
+            print(f'    WARNING: only {n_groups} groups with >= {args.min_cells} cells (the membership rule needs '
+                  f'{gl.membership.MIN_GROUPS}); no gene is kept by the rule, every GEP shows its top genes by score')
         gene_lists, fallback = gl.gep_gene_lists(membership, geps)
         # the top genes after the membership rule, in the layout of top<n>_genes.csv (kept genes only, no fallback)
         filtered = gl.kept_genes_table(membership, geps)
@@ -221,7 +229,7 @@ def main():
             print(f'    WARNING: no gene passes the membership rule for GEP {", ".join(map(str, fallback))}; '
                   'their top genes by score are shown instead')
         # the genes for the gene panels
-        genes = [g for g in dict.fromkeys(g for gep in geps for g in gl.figures.panel_genes(gene_lists, f'GEP_{gep}'))
+        genes = [g for g in dict.fromkeys(g for gep in geps for g in gl.figures.panel_genes(gene_lists, f'GEP_{gep}', present=logn.var_names))
                  if g in logn.var_names]
         expr = logn[:, genes].copy()
 
@@ -294,7 +302,7 @@ def main():
                         age=args.age, replicate=replicate, batch=batch, group_col=group_col, min_cells=args.min_cells,
                         max_cells=args.report_cells, top_terms_n=args.top_terms,
                         rule={'genes': args.membership_genes, 'r2': args.membership_r2, 'rho': args.membership_rho,
-                              'pval': args.pval})
+                              'pval': args.pval, 'groups': n_groups, 'min_groups': gl.membership.MIN_GROUPS})
                     print(f'    {path.name}: {path.stat().st_size / 1e6:.1f} MB')
             except Exception:     # the report is an extra: the figures, tables and AnnData are already written
                 traceback.print_exc()

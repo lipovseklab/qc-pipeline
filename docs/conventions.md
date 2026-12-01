@@ -45,7 +45,9 @@ gene's expression follows the GEP across the data. Each GEP's genes are therefor
    column). For each group, the mean log-normalised expression of each gene and the mean usage of the GEP are
    computed. A gene is **kept** if, across groups, a linear regression of its mean expression on the GEP's mean usage
    has **R² > 0.5 with a positive slope** (`membership_r2`) and the **Spearman correlation is > 0.5**
-   (`membership_rho`). This follows Tsukahara et al. (2021) and Brann et al. (2026).
+   (`membership_rho`). This follows Tsukahara et al. (2021) and Brann et al. (2026). With fewer than **5 groups** the
+   correlations mean little, so no gene is kept by the rule (R² and the correlation are still reported) and every
+   GEP falls back as below; the log and the report say so.
 
 The kept genes, in order of their cNMF score, are the genes shown for the GEP: the first three in the gene panels,
 SuperPlots and gene heatmap, all of them in the report. A GEP with no kept gene falls back to its top genes by score,
@@ -69,11 +71,13 @@ t-value of the slope as the score:
 3. **CollecTRI** transcription factor regulons (Müller-Dott et al. 2023), with signed weights.
 
 A positive score means the set's genes have high scores in the GEP (enriched); a negative score means low scores.
-**Plots show enriched sets only**: significant (p < 0.05, `--pval`) and with a positive score, the 10 highest
-(`--top_terms`). **Tables keep every set in both directions** (`csvs/gsea_<database>.csv`, `excel/gsea_<database>.xlsx`
-with one sheet per GEP), with the p-value, the Benjamini-Hochberg adjusted p-value within each GEP, and a
-`significant` column. In the report, each GEP is one comparison: a table of the gene sets ranked by score (every
-PROGENy pathway; the significant GO and CollecTRI sets).
+p-values are adjusted for the number of gene sets tested with the Benjamini-Hochberg procedure, within each GEP and
+database; a set is **significant** if its adjusted p-value is below 0.05 (`--pval`). **Plots show enriched sets
+only**: significant and with a positive score, the 10 highest (`--top_terms`). **The CSV tables keep every set in both
+directions** (`csvs/gsea_<database>.csv`), with the p-value, the adjusted p-value and a `significant` column; the Excel
+workbooks (`excel/gsea_<database>.xlsx`, one sheet per GEP) hold the significant sets, in both directions. In the
+report, each GEP is one comparison: a table of the gene sets ranked by score (every PROGENy pathway; for GO and
+CollecTRI the significant sets, at most the 50 strongest by absolute score, with the full table in the CSV).
 
 ## Colours
 

@@ -273,9 +273,14 @@ def plot_projection_summary(adata, basis, columns, palettes, cluster_col, out_ba
 
 
 # --- per-GEP grids and elements ---------------------------------------------------------------------------------
-def panel_genes(genes, gep_col: str, n: int = 3) -> list:
-    """The first `n` genes of a GEP from `genes` (a {'GEP_1': [genes]} mapping, or a table with one column per GEP)."""
-    return [g for g in list(genes[gep_col])[:n] if isinstance(g, str)]
+def panel_genes(genes, gep_col: str, n: int = 3, present=None) -> list:
+    """The first `n` genes of a GEP from `genes` (a {'GEP_1': [genes]} mapping, or a table with one column per GEP).
+    With `present` (e.g. `expr.var_names`), genes not in it (not in the expression data) are skipped first."""
+    names = [g for g in list(genes[gep_col]) if isinstance(g, str)]
+    if present is not None:
+        present = set(present)
+        names = [g for g in names if g in present]
+    return names[:n]
 
 
 def _draw_panel(kind, adata, expr, gep, genes, results, basis, cmap, ax, top, size, title=None, arrows=False):
@@ -284,7 +289,7 @@ def _draw_panel(kind, adata, expr, gep, genes, results, basis, cmap, ax, top, si
     if kind == 'usage':
         plot_usage(adata, gep_col, basis, ax, cmap, size, arrows)
     elif kind.startswith('gene'):
-        names = panel_genes(genes, gep_col)
+        names = panel_genes(genes, gep_col, present=expr.var_names)
         i = int(kind[-1]) - 1
         if i < len(names):
             plot_gene(expr, names[i], basis, ax, cmap, size, arrows)
@@ -433,7 +438,7 @@ def plot_gep_superplots(adata, expr, geps, topgenes, age_col, replicate, batch, 
         for (_, scope), summary in summaries.items():
             dropped.extend((scope, *row) for row in summary.dropped[['group', 'replicate', 'batch', 'n_cells']]
                            .itertuples(index=False))
-        genes = [g for g in panel_genes(topgenes, col) if g in expr.var_names] if genes_too else []
+        genes = panel_genes(topgenes, col, present=expr.var_names) if genes_too else []
         if genes:
             panels = [(g, _gene_values(expr, g), 'log-normalised', True, True) for g in genes]
             plot_superplot_figure(panels, design, scopes, order, replicate, batch, Path(out_dir) / f'gep_{gep:02d}_genes',
@@ -457,7 +462,7 @@ def plot_gene_heatmap(adata, expr, geps, topgenes, age_col, replicate, batch, gr
     are shown as a strip under each panel. Returns (paths, values)."""
     genes: Dict[str, List[int]] = {}
     for gep in geps:
-        for g in panel_genes(topgenes, f'GEP_{gep}'):
+        for g in panel_genes(topgenes, f'GEP_{gep}', present=expr.var_names):
             if g in expr.var_names:
                 genes.setdefault(g, []).append(gep)
     if not genes:

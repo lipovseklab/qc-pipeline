@@ -128,8 +128,9 @@
     <li>Genes of a GEP: of its top {{ payload.rule.genes }} genes by cNMF score, those whose group-mean log-normalised
         expression follows the group-mean usage across cluster × age groups (linear regression R² &gt; {{ payload.rule.r2 }}
         with a positive slope, and Spearman ρ &gt; {{ payload.rule.rho }}), in score order.</li>
-    <li>Enrichment: decoupler ULM on the cNMF gene scores. Plots show enriched gene sets only (p &lt; {{ payload.rule.pval }},
-        positive score); the tables in csvs/ and excel/ keep every gene set in both directions.</li>
+    <li>Enrichment: decoupler ULM on the cNMF gene scores. Plots show enriched gene sets only (Benjamini-Hochberg
+        adjusted p &lt; {{ payload.rule.pval }} within each GEP, positive score). csvs/gsea_*.csv keep every gene set in
+        both directions; excel/gsea_*.xlsx the significant ones in both directions.</li>
     <li>Gene maps: the colour scale ends at the 99th percentile of the cells, or, for genes detected in fewer than 1% of
         the cells, at the 99th percentile of the cells that express them.</li>
   </ul>

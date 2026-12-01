@@ -61,16 +61,17 @@ def load_progeny(path: str | Path) -> pd.DataFrame:
 
 
 def _bh(p: np.ndarray) -> np.ndarray:
-    """Benjamini-Hochberg adjusted p-values."""
+    """Benjamini-Hochberg adjusted p-values over the finite p-values; a missing p-value stays missing (and does not
+    count as a test)."""
     p = np.asarray(p, dtype=float)
-    n = len(p)
+    out = np.full(len(p), np.nan)
+    finite = np.flatnonzero(np.isfinite(p))
+    n = len(finite)
     if not n:
-        return p
-    order = np.argsort(p)
+        return out
+    order = finite[np.argsort(p[finite])]
     ranked = p[order] * n / np.arange(1, n + 1)
-    adjusted = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1)
-    out = np.empty(n)
-    out[order] = adjusted
+    out[order] = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1)
     return out
 
 
@@ -81,7 +82,7 @@ def run_ulm(scores: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.D
     ----------
     scores : genes x GEPs gene scores (columns 'GEP_1'...)
     net : gene sets as a source/target(/weight) table (`load_progeny`, `load_gobp` or `load_collectri`)
-    pval : gene sets with p < pval are marked `significant`
+    pval : gene sets with an adjusted p (Benjamini-Hochberg within the GEP) below this are marked `significant`
 
     Returns a long table of every gene set and GEP, with columns gep, geneset, score, pval, padj (Benjamini-Hochberg
     within each GEP) and significant, ordered by GEP number, then score (highest first).
@@ -99,7 +100,7 @@ def run_ulm(scores: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.D
     })
     long['gep'] = long['gep'].map(lambda g: int(str(g).split('_')[-1]))
     long['padj'] = long.groupby('gep')['pval'].transform(lambda p: _bh(p.to_numpy()))
-    long['significant'] = long['pval'] < pval
+    long['significant'] = long['padj'] < pval      # NaN compares False
     return long.sort_values(['gep', 'score'], ascending=[True, False]).reset_index(drop=True)
 
 

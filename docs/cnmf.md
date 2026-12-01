@@ -139,9 +139,10 @@ Outputs go to `<outdir>/cnmf/<tag>/analysis/`:
 ```
 csvs/       top100_genes.csv (by score), top_genes_filtered.csv (kept genes only, same layout),
             gep_genes.csv (membership rule), gsea_progeny.csv, gsea_gobp.csv, gsea_collectri.csv
-            (every gene set, both directions), gep_use.csv, gep_mean_usage_{by_cluster,by_age,cluster_age}.csv,
+            (every gene set, both directions, with BH-adjusted p), gep_use.csv, gep_mean_usage_{by_cluster,by_age,cluster_age}.csv,
             dge_by_cluster.csv
-excel/      top100_genes.xlsx, top_genes_filtered.xlsx, gep_genes.xlsx, gsea_progeny.xlsx, gsea_gobp.xlsx, gsea_collectri.xlsx   (one sheet per GEP)
+excel/      top100_genes.xlsx, top_genes_filtered.xlsx, gep_genes.xlsx, gsea_progeny.xlsx, gsea_gobp.xlsx, gsea_collectri.xlsx
+            (one sheet per GEP; gsea: significant sets only, adjusted p < 0.05, both directions)
 figures/    gep_usage_mean_by_cluster, gep_usage_mean_by_age, gep_usage_heatmap_cluster_age, projection_summary,
             gep_megaplot_GEP01-06, gep_usage_genes_GEP01-06, gep_progeny_GEP01-06, gep_gobp_GEP01-06,
             gep_collectri_GEP01-06, gene_heatmap_by_age, superplots/, marker_dotplot, ...

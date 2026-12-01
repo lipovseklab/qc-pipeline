@@ -40,6 +40,7 @@ PANEL_GENES = 3                  # genes per GEP shown on maps (the genes gep_an
 TABLE_GENES = 50                 # genes per GEP listed in the GEP explorer when none passes the membership rule
 DATABASES = (('progeny', 'PROGENy pathways'), ('gobp', 'GO biological process'), ('collectri', 'CollecTRI transcription factors'))
 FULL_TABLES = ('progeny',)       # enrichment tables in the report listing every gene set; the others list significant ones
+TABLE_SETS = 50                  # ... at most this many per GEP, the strongest by |score| (full tables: csvs/gsea_<name>.csv)
 GROUPS = ('Design', 'Cell identity', 'Clusterings', 'GEP usage', 'QC metrics', 'Cell cycle', 'Technical', 'Other')
 # light mode matches the static figures; in dark mode zero is dim and high values bright, so they still stand out
 RAMPS = {'light': {'embedding': [EMBEDDING_LOW, *RAMP], 'heatmap': ['#ffffff', *RAMP]},
@@ -192,7 +193,7 @@ def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_
             wide = top_terms(table, gep, top_terms_n)
             terms[name] = [] if wide.empty else [[clean_label(t), _numbers([v])[0]] for t, v in wide.iloc[0].items()]
         row = use.loc[gep]
-        out[str(gep)] = {'genes': genes, 'panel': panel_genes(gene_lists, col, PANEL_GENES), 'terms': terms,
+        out[str(gep)] = {'genes': genes, 'panel': panel_genes(gene_lists, col, PANEL_GENES, logn.var_names), 'terms': terms,
                          'kept': int(stats['kept'].sum()) if len(stats) else 0, 'fallback': gep in fallback,
                          'mean': _numbers([row['mean_usage']])[0], 'max_mean': _numbers([row['max_cluster_mean']])[0],
                          'cluster': clean_label(row['cluster'])}
@@ -200,8 +201,9 @@ def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_
 
 
 def _enrichment(results, geps) -> dict:
-    """Ranked tables of gene sets for each database and GEP (one comparison = one GEP): [name, score, p, adjusted p].
-    PROGENy lists every pathway; the larger databases list their significant gene sets, in both directions."""
+    """Ranked tables of gene sets for each database and GEP (one comparison = one GEP): [name, score, p, adjusted p],
+    highest score first. PROGENy lists every pathway; the larger databases list their significant gene sets, both
+    directions, at most `TABLE_SETS` per GEP (the strongest by absolute score) to keep the file small."""
     out = {}
     for name, _ in DATABASES:
         table = results.get(name)
@@ -211,7 +213,10 @@ def _enrichment(results, geps) -> dict:
             table = table[table['significant']]
         out[name] = {}
         for gep in geps:
-            sub = table[table['gep'] == gep].sort_values('score', ascending=False)
+            sub = table[table['gep'] == gep]
+            if name not in FULL_TABLES:
+                sub = sub.loc[sub['score'].abs().sort_values(ascending=False).index[:TABLE_SETS]]
+            sub = sub.sort_values('score', ascending=False)
             padj = sub['padj'] if 'padj' in sub else pd.Series(np.nan, index=sub.index)
             out[name][str(gep)] = [[clean_label(t), *_numbers([sc, p, q])]
                                    for t, sc, p, q in zip(sub['geneset'], sub['score'], sub['pval'], padj)]
@@ -345,6 +350,10 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback,
         counts = adata.obs[group_col].astype(str).value_counts()
         tables.append({'title': f'Cells by {group_col}', 'header': [group_col, 'cells'],
                        'rows': [[clean_label(b), int(counts.get(b, 0))] for b in block_order(adata, group_col)]})
+    if rule.get('groups') is not None and rule['groups'] < rule.get('min_groups', 5):
+        warnings.append(f'Only {rule["groups"]} cluster × age groups have at least the minimum number of cells; the '
+                        f'membership rule needs {rule.get("min_groups", 5)}, so no gene is kept by it and every GEP shows '
+                        'its top genes by score.')
     if fallback:
         warnings.append(f'GEP {", ".join(map(str, fallback))}: no gene passes the membership rule (top {rule["genes"]} '
                         f'genes, R² > {rule["r2"]}, Spearman ρ > {rule["rho"]}), so their top genes by score are shown.')
@@ -368,7 +377,7 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
     rule = {'genes': 200, 'r2': 0.5, 'rho': 0.5, 'pval': 0.05, **(rule or {})}
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (age, replicate, batch))
-    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in panel_genes(gene_lists, f'GEP_{gep}', PANEL_GENES))
+    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in panel_genes(gene_lists, f'GEP_{gep}', PANEL_GENES, expr.var_names))
                   if g in expr.var_names]
     summary = [c for c in summary_cols if c in columns]
     return {
@@ -378,7 +387,7 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         'cells': _cells(adata, expr, gene_names, projection, columns, palettes, take),
         'geps': _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n),
         'databases': [[name, title] for name, title in DATABASES if name in results],
-        'full_tables': [name for name in FULL_TABLES if name in results],
+        'full_tables': [name for name in FULL_TABLES if name in results], 'table_sets': TABLE_SETS,
         'enrichment': _enrichment(results, geps),
         'super': _superplots(adata, geps, age, replicate, batch, group_col, min_cells),
         'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),

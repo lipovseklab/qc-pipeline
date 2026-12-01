@@ -11,7 +11,8 @@
   (`membership_genes`), those whose group-mean log-normalised expression follows the GEP's group-mean usage across
   cluster x age groups (linear regression R² > 0.5 with a positive slope, `membership_r2`; Spearman rho > 0.5,
   `membership_rho`). Every tested gene is in `csvs/gep_genes.csv` / `excel/gep_genes.xlsx`; the kept genes, in the
-  layout of `top100_genes.csv` (which is unchanged), are in `top_genes_filtered.csv` / `.xlsx`. Gene panels, SuperPlots, the
+  layout of `top100_genes.csv` (which is unchanged), are in `top_genes_filtered.csv` / `.xlsx`. With fewer than 5
+  groups no gene is kept by the rule, with a warning in the log and the report. Gene panels, SuperPlots, the
   gene heatmap and the report use the kept genes in score order, falling back to the top genes by score (with a note)
   for a GEP that keeps none.
 - cNMF analysis: PROGENy pathway activity per GEP (decoupler ULM; mouse, top 500 genes per pathway), shown first. Needs
@@ -41,9 +42,11 @@
   heatmaps, SuperPlots, membership groups and DGE clusters.
 - cNMF analysis: gene colour scales on projections (figures and report) end at the 99th percentile over all cells, or,
   for genes detected in under 1% of cells, the 99th percentile among expressing cells (was: the maximum).
-- cNMF analysis: enrichment plots show enriched gene sets only (significant, positive score); the enrichment tables keep
-  every gene set in both directions, with adjusted p-values (Benjamini-Hochberg within each GEP) and a `significant`
-  column (previously only p < 0.05).
+- cNMF analysis: enrichment significance uses the Benjamini-Hochberg adjusted p-value within each GEP (adjusted
+  p < `--pval`, 0.05; previously raw p). Plots show enriched gene sets only (significant, positive score); the CSV
+  tables keep every gene set in both directions, with p, adjusted p and a `significant` column; the Excel workbooks keep
+  the significant sets, both directions. The report lists every PROGENy pathway and at most the 50 strongest
+  significant GO / CollecTRI sets per GEP.
 - cNMF analysis figures use a light-to-dark UCL purple ramp (replaces viridis); heatmaps are split into cell-type blocks
   (`celltype_group`) without frames, on a fixed 0-1 scale and with one GEP order; projection panels have corner
   arrows, italic gene names, the percentage of nuclei each gene is detected in, and colour bars labelled with 0 and

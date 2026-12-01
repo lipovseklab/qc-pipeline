@@ -380,6 +380,57 @@ def test_enrichment_tables_keep_every_term(monkeypatch):
     assert len(report._enrichment({'progeny': table}, [1])['progeny']['1']) == 3
 
 
+def test_bh_ignores_missing_p_values():
+    adjusted = enrich._bh(np.array([0.01, np.nan, 0.02, 0.04]))
+    assert np.isnan(adjusted[1])
+    assert adjusted[[0, 2, 3]] == pytest.approx([0.03, 0.03, 0.04])          # n = 3 finite p-values
+    assert np.isnan(enrich._bh(np.array([np.nan, np.nan]))).all()
+
+
+def test_significance_uses_the_adjusted_p(monkeypatch):
+    import decoupler as dc
+    names = [f's{i}' for i in range(10)]
+    est = pd.DataFrame([np.arange(10, 0, -1, dtype=float)], index=['GEP_1'], columns=names)
+    pvals = pd.DataFrame([[0.001, 0.04] + [0.9] * 8], index=['GEP_1'], columns=names)
+    monkeypatch.setattr(dc.mt, 'ulm', lambda mat, net: (est, pvals))
+    table = enrich.run_ulm(pd.DataFrame({'GEP_1': [1.0]}, index=['g']), None, 0.05)
+    assert table.loc[table['geneset'] == 's0', 'significant'].item()                  # 0.001 * 10 = 0.01
+    assert not table.loc[table['geneset'] == 's1', 'significant'].item()              # raw 0.04, adjusted 0.04 * 10 / 2
+    assert table['significant'].sum() == 1
+
+
+def test_report_caps_the_large_enrichment_tables():
+    rows = [(1, f'set{i}', float(i - 40), 0.001, 0.001, True) for i in range(100)]
+    table = pd.DataFrame(rows, columns=['gep', 'geneset', 'score', 'pval', 'padj', 'significant'])
+    out = report._enrichment({'progeny': table, 'gobp': table}, [1])
+    assert len(out['progeny']['1']) == 100
+    listed = out['gobp']['1']
+    assert len(listed) == report.TABLE_SETS == 50
+    assert min(abs(r[1]) for r in listed) >= sorted(abs(table['score']))[-50]          # strongest by |score|
+    assert [r[1] for r in listed] == sorted((r[1] for r in listed), reverse=True)
+
+
+def test_panel_genes_skip_genes_not_in_the_data(tmp_path):
+    lists = {'GEP_1': ['Missing', 'A', 'B', 'C', 'D']}
+    assert figures.panel_genes(lists, 'GEP_1', present=['A', 'C', 'D']) == ['A', 'C', 'D']
+    rng = np.random.default_rng(2)
+    a = ad.AnnData(rng.random((30, 2)), obs=pd.DataFrame({'GEP_1': rng.random(30)}, index=[f'c{i}' for i in range(30)]),
+                   var=pd.DataFrame(index=['A', 'B']))
+    a.obsm['X_p'] = rng.normal(size=(30, 2))
+    figures.plot_gep_grid(a, a, [1], figures.USAGE_GENES, lists, {}, 'X_p', tmp_path / 'g', ['png'])   # no crash
+    assert (tmp_path / 'g.png').exists()
+
+
+def test_membership_rule_needs_five_groups():
+    logn, usage, scores, labels = membership_example()
+    few = labels.where(labels.isin(['0', '1', '2', '3']))                   # four groups
+    table = membership.gep_membership(logn, usage, scores, few, top=5)
+    up = table.set_index(['gep', 'gene']).loc[(1, 'Up')]
+    assert up['r2'] == pytest.approx(1) and not up['kept'] and (table['n_groups'] == 4).all()
+    assert not table['kept'].any()
+    assert membership.gep_gene_lists(table)[1] == [1, 2]                   # every GEP falls back
+
+
 # --- the whole script --------------------------------------------------------------------------------------------
 @pytest.fixture(scope='module')
 def inputs(tmp_path_factory):
@@ -443,6 +494,11 @@ def test_script_with_replicates(inputs):
     for gep in (1, 2, 3):
         assert list(filtered[f'GEP_{gep}'].dropna()) == list(kept[kept['gep'] == gep].sort_values('rank')['gene'])
     assert (figs.parent / 'excel' / 'top_genes_filtered.xlsx').exists()
+    # the enrichment workbooks hold the significant sets only; the CSVs every set
+    gsea = pd.read_csv(figs.parent / 'csvs' / 'gsea_progeny.csv')
+    sheets = pd.read_excel(figs.parent / 'excel' / 'gsea_progeny.xlsx', sheet_name=None)
+    assert sum(len(sheets[f'GEP_{g}']) for g in (1, 2, 3)) == int(gsea['significant'].sum())
+    assert len(gsea) == 3 * 4
     assert (figs / 'gep_usage_heatmap_cluster_age.png').exists()
     assert 'cell type split: ctype' in log
 

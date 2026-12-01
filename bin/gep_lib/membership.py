@@ -21,6 +21,7 @@ from .io import gep_number
 TOP_GENES = 200       # top genes per GEP (by cNMF gene score) that are tested
 MIN_R2 = 0.5          # linear regression of group-mean expression on group-mean usage
 MIN_RHO = 0.5         # Spearman correlation of the same values
+MIN_GROUPS = 5        # fewer groups than this: the correlations mean little, so no gene is kept by the rule
 
 
 def membership_groups(obs: pd.DataFrame, columns: Sequence[str], min_cells: int) -> pd.Series:
@@ -73,7 +74,8 @@ def _correlations(x: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
 
 
 def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, labels: pd.Series,
-                   top: int = TOP_GENES, min_r2: float = MIN_R2, min_rho: float = MIN_RHO) -> pd.DataFrame:
+                   top: int = TOP_GENES, min_r2: float = MIN_R2, min_rho: float = MIN_RHO,
+                   min_groups: int = MIN_GROUPS) -> pd.DataFrame:
     """The membership rule for every GEP.
 
     Parameters
@@ -84,6 +86,8 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
     labels : the group of each cell (`membership_groups`); None = left out
     top : genes tested per GEP, by score
     min_r2, min_rho : a gene is kept if R² > min_r2 with a positive slope and Spearman rho > min_rho
+    min_groups : with fewer groups than this, R² and rho are still reported but no gene is kept (every GEP then falls
+        back to its top genes by score, see `gep_gene_lists`)
 
     Returns one row per tested gene: gep, gene, rank (by score), score, r2, spearman, slope_sign ('positive',
     'negative' or ''), kept; and the number of groups used (n_groups). Genes not in `logn` have no r2 and are not kept.
@@ -98,6 +102,7 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
     mean_expr, _ = group_means(X if sp.issparse(X) else np.asarray(X, dtype=float), labels)
     column = {g: i for i, g in enumerate(genes)}
 
+    enough = len(groups) >= min_groups
     rows = []
     for j, gep in enumerate(usage.columns):
         if gep not in tested:
@@ -110,7 +115,7 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
             a, s, b = stats.get(gene, (np.nan, 0, np.nan))
             rows.append((gep_number(gep), gene, rank, float(scores.loc[gene, gep]), a, b,
                          {1: 'positive', -1: 'negative'}.get(int(s), ''),
-                         bool(a > min_r2 and s > 0 and b > min_rho)))
+                         bool(enough and a > min_r2 and s > 0 and b > min_rho)))
     table = pd.DataFrame(rows, columns=['gep', 'gene', 'rank', 'score', 'r2', 'spearman', 'slope_sign', 'kept'])
     table['n_groups'] = len(groups)
     return table

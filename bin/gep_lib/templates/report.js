@@ -187,8 +187,9 @@
     const rows = (D.enrichment[E.database] || {})[E.gep] || [];
     const full = D.full_tables.includes(E.database);
     $('enrich-note').textContent = `GEP ${E.gep}: ULM scores against the cNMF gene scores, highest first. ` +
-      (full ? 'Every gene set.' : `Gene sets with p < ${D.rule.pval}, both directions.`) +
-      ' The plot shows the enriched ones (positive score, significant). Full tables: csvs/ and excel/.';
+      (full ? 'Every gene set.' : `Gene sets with adjusted p < ${D.rule.pval}, both directions; at most the ` +
+        `${D.table_sets} strongest (by |score|) are listed here.`) +
+      ' The plot shows the enriched ones (positive score, significant). Every gene set: csvs/gsea_' + E.database + '.csv.';
     lollipop('enrich-plot', D.geps[E.gep].terms[E.database] || []);
     const table = $('enrich-table');
     table.replaceChildren();
