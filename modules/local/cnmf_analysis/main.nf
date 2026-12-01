@@ -50,6 +50,12 @@ NXF_INFO
         --usage_cutoff ${meta.usage_cutoff} \\
         --n_top_genes ${meta.n_top_genes} \\
         --geps_per_page ${meta.geps_per_page} \\
+        ${meta.replicate ? "--replicate ${meta.replicate}" : ''} \\
+        ${meta.batch ? "--batch ${meta.batch}" : ''} \\
+        ${meta.celltype_group ? "--celltype_group ${meta.celltype_group}" : ''} \\
+        --superplot_max_points ${meta.superplot_max_points} \\
+        ${meta.superplot_genes ? '--superplot_genes' : ''} \\
+        ${meta.all_geps ? '--all_geps' : ''} \\
         --formats ${meta.formats} \\
         --nextflow_info nextflow_info.txt
     """

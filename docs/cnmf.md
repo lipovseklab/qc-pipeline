@@ -62,6 +62,12 @@ datasets:
 | `projection` | cnmf, analysis | `projection` | obsm key of the embedding to plot on |
 | `age` | analysis | `age_pretty` | obs column with the age labels |
 | `summary_cols` | analysis | age, clusters, `ctype_detailed` | columns for the projection summary (missing ones are skipped) |
+| `replicate` | analysis | — | obs column naming the **biological** replicate (animal, pool, donor, culture, run) for the SuperPlots |
+| `batch` | analysis | the dataset's `batch` | obs column naming the processing batch (plate, run); colours the SuperPlots, and a replicate in several batches is the unweighted mean of them; `none` for no batch |
+| `celltype_group` | analysis | `tissue`, `ctype` or `predicted_celltype` | obs column the heatmaps, dot plot and SuperPlots are split by; `none` for no split |
+| `all_geps` | analysis | `false` | figures show only GEPs whose median usage in some cluster is above `usage_cutoff` (`csvs/gep_use.csv`); `true` shows all |
+| `superplot_genes` | analysis | `false` | also draw SuperPlots of each GEP's top genes, e.g. for a supplement |
+| `superplot_max_points` | analysis | `5000` | SuperPlot figures with more cells than this draw violins instead of points |
 | `usage_cutoff` | analysis | `0.1` | usage above which a cell counts as using a GEP |
 | `n_top_genes` | analysis | `100` | top genes per GEP |
 | `geps_per_page` | analysis | `6` | GEPs per page in the multi-GEP figures (`0` = one page) |

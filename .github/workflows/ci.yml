@@ -1,6 +1,7 @@
 # Checks every pull request (and main after each merge):
 #   lint  – `nextflow lint`: syntax and common mistakes in all .nf and .config files
 #   test  – nf-test stub runs (tests/main.nf.test): wiring, parameter checks and outputs, without containers or data
+#   python – pytest of the analysis code (tests/python), on the public test data
 name: CI
 
 on:
@@ -42,3 +43,13 @@ jobs:
         run: curl -fsSL https://get.nf-test.com | bash -s $NFT_VER && sudo mv nf-test /usr/local/bin/
       - name: nf-test (stub runs)
         run: nf-test test tests/ --ci --verbose
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: tests/python/requirements.txt }
+      - run: pip install -r tests/python/requirements.txt
+      - run: pytest tests/python -q
+        env: { MPLBACKEND: Agg }

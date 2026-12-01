@@ -18,6 +18,10 @@ datasets:
       column: ctype                           # obs column the subsets are taken from
       k: [20, 30, 40]                         # defaults for every subset ...
       n_iters: 100
+      # step analysis, SuperPlots and cell-type splits (docs/cnmf.md):
+      # replicate: donor                      # obs column with the BIOLOGICAL replicate; nothing is assumed
+      # batch: plate                          # processing batch (colours the points); 'none' if there is none
+      # celltype_group: ctype
       subsets:
         - value: HC                           # ... overridden per subset where needed
           k: [10, 15, 20]
