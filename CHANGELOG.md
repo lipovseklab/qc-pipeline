@@ -5,8 +5,8 @@
 ### `Added`
 
 - cNMF analysis: SuperPlots (Lord et al. 2020) of GEP usage by age (top genes with `superplot_genes`), with means over a
-  configurable biological `replicate` column and points coloured by `batch`; violin outlines above
-  `superplot_max_points` cells.
+  configurable biological `replicate` column, coloured by `batch`; cells are shown as violin outlines (as points, in
+  mixed order, for figures with up to `superplot_max_points` cells; default 0).
 - cNMF analysis: heatmap of each GEP's top genes by age.
 - cNMF analysis: `gep_usage_heatmap_cluster_age` is now one small cluster x age heatmap per GEP.
 - cNMF analysis: figures show only GEPs in use (median usage above `usage_cutoff` in some cluster; `all_geps` for all).

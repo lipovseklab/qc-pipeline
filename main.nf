@@ -116,7 +116,7 @@ def cnmfDefaults() { [
     replicate     : null,           // analysis: obs column with the biological replicate, for the SuperPlots (no default)
     batch         : null,           // analysis: obs column with the processing batch (default: the dataset's batch; 'none')
     celltype_group: null,           // analysis: obs column plots are split by (default: tissue, ctype or predicted_celltype)
-    superplot_max_points : 5000,    // analysis: SuperPlot figures with more cells than this draw violins
+    superplot_max_points : 0,       // analysis: SuperPlots with no more cells than this show points, not violins
     superplot_genes : false,        // analysis: also SuperPlots of the top genes (supplementary)
     all_geps      : false,          // analysis: also draw GEPs that no cluster uses (median usage <= usage_cutoff)
     usage_cutoff  : 0.1,            // analysis: usage above which a cell counts as using a GEP

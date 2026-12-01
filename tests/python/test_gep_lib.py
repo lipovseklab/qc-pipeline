@@ -19,6 +19,8 @@ matplotlib.use('Agg')
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bin'))
 
+import matplotlib.pyplot as plt   # noqa: E402
+from matplotlib.collections import LineCollection, PathCollection   # noqa: E402
 from gep_lib import blocks, dotplot, figures, style, superplot   # noqa: E402
 
 
@@ -92,6 +94,29 @@ def test_point_limit(tmp_path, monkeypatch, max_points, violins):
                                   'replicate', 'batch', tmp_path / 'f', ['png'], 't', max_points)
     assert seen == [violins]
     assert (tmp_path / 'f.png').exists()
+
+
+def test_points_are_mixed_and_the_mean_is_on_top():
+    values, design = frame([('a', 'r1', 'x', 1, 100), ('a', 'r2', 'x', 2, 100), ('a', 'r3', 'y', 3, 100)])
+    fig, ax = plt.subplots()
+    superplot.draw(ax, values, design, ['a'], {'x': '#ff0000', 'y': '#0000ff'}, violins=False)
+    cloud = next(c for c in ax.collections if len(c.get_offsets()) == 300)      # one collection for both batches
+    is_blue = cloud.get_facecolors()[:, 2] > 0.5
+    assert is_blue.sum() == 100 and np.count_nonzero(np.diff(is_blue.astype(int))) > 20     # interleaved, not in two runs
+    markers = [c for c in ax.collections if isinstance(c, PathCollection) and len(c.get_offsets()) == 1]
+    lines = [c for c in ax.collections if isinstance(c, LineCollection)]          # mean bar and SD whisker
+    assert len(markers) == 3 and lines and min(c.get_zorder() for c in lines) > max(c.get_zorder() for c in markers)
+    plt.close(fig)
+
+
+def test_violins_are_the_default(tmp_path, monkeypatch):
+    values, design = frame([('a', 'r1', 'x', 1, 20)])
+    seen = []
+    original = superplot.draw
+    monkeypatch.setattr(figures.superplot, 'draw', lambda *a, **k: seen.append(a[5]) or original(*a, **k))
+    figures.plot_superplot_figure([('v', values, 'v', True, False)], design, [('all', np.ones(20, bool))], ['a'],
+                                  'replicate', 'batch', tmp_path / 'f', ['png'], 't')
+    assert seen == [True]
 
 
 def test_gene_means_by_age_follow_the_design():

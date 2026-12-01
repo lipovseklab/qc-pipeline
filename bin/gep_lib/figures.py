@@ -338,11 +338,11 @@ def superplot_colours(design, adata=None, column=None) -> Dict[str, str]:
 
 
 def plot_superplot_figure(panels, design, scopes, group_order, replicate, batch, out_base, formats, title,
-                          max_points=5000, min_cells=10, colours=None):
+                          max_points=0, min_cells=10, colours=None):
     """One figure: a row per scope, a column per panel. Each column has the same y axis, from zero, in every row.
 
-    `panels` is a list of (heading, values for every cell, y label, draw cells, italic heading). If the figure would hold more than `max_points` cells in total, every cell cloud
-    is drawn as violin outlines instead.
+    `panels` is a list of (heading, values for every cell, y label, draw cells, italic heading). Cells are drawn as violin outlines; as points only if the
+    figure holds no more than `max_points` cells in total (default 0: always violins).
     Returns (paths, {(heading, scope): SuperSummary}).
     """
     clouds = sum(1 for p in panels if p[3])
@@ -381,7 +381,7 @@ def _gene_values(expr, gene) -> np.ndarray:
 
 
 def plot_gep_superplots(adata, expr, geps, topgenes, age_col, replicate, batch, group_col, cutoff, out_dir, formats,
-                        max_points=5000, min_cells=10, genes_too=False):
+                        max_points=0, min_cells=10, genes_too=False):
     """For each GEP: usage and fraction of cells above `cutoff` by age; with `genes_too`, also its top three genes."""
     design = superplot.design_table(adata.obs, age_col, replicate, batch)
     order = [str(c) for c in _sorted_categories(adata.obs[age_col])]

@@ -66,8 +66,9 @@ def parse_args():
     o.add_argument('--celltype_group', default=None,
                    help="obs column the heatmaps, dot plot and SuperPlots are split by (default: the first of tissue, ctype, "
                         "predicted_celltype with more than one value; 'none' for no split)")
-    o.add_argument('--superplot_max_points', type=int, default=5000,
-                   help='SuperPlot figures with more cells than this draw violins instead of points')
+    o.add_argument('--superplot_max_points', type=int, default=0,
+                   help='SuperPlots show cells as violin outlines; a figure with no more cells than this shows points instead '
+                        '(default 0: always violins)')
     o.add_argument('--superplot_genes', action='store_true',
                    help='also draw SuperPlots of each GEP\'s top genes (e.g. for a supplement)')
     o.add_argument('--all_geps', action='store_true',
