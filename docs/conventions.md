@@ -155,7 +155,7 @@ drawn.
 - Schubert, M. et al. Perturbation-response genes reveal signaling footprints in cancer gene expression. Nature
   Communications 9, 20 (2018).
 - Tsukahara, T. et al. A transcriptional rheostat couples past activity to future sensory responses. Cell 184,
-  6326–6343 (2021).
+  6326–6343 (2021). https://doi.org/10.1016/j.cell.2021.11.022
 - Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome
   Biology 19, 15 (2018).
 

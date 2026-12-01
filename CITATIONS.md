@@ -58,7 +58,7 @@
   > brain. Cell 189, 3358–3379 (2026).
 
   > Tsukahara, T. et al. A transcriptional rheostat couples past activity to
-  > future sensory responses. Cell 184, 6326–6343 (2021).
+  > future sensory responses. Cell 184, 6326–6343 (2021). doi:10.1016/j.cell.2021.11.022
 
 - [SuperPlots](https://doi.org/10.1083/jcb.202001064)
   > Lord, S. J. et al. SuperPlots: communicating reproducibility and
