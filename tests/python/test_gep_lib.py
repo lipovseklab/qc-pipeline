@@ -3,6 +3,9 @@
 Data: the public test set test/adata_test.h5ad (mouse lymph node, see test/README.md). Ages, replicates, clusters and
 GEP usages are made up here, only to exercise the code.
 """
+import base64
+import gzip
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +24,7 @@ sys.path.insert(0, str(ROOT / 'bin'))
 
 import matplotlib.pyplot as plt   # noqa: E402
 from matplotlib.collections import LineCollection, PathCollection   # noqa: E402
-from gep_lib import blocks, dotplot, figures, style, superplot   # noqa: E402
+from gep_lib import blocks, dotplot, figures, report, style, superplot   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -253,6 +256,105 @@ def test_script_with_replicates(inputs):
     assert (figs / 'gep_usage_pct_by_cluster.png').exists()
     assert (figs / 'gep_usage_heatmap_cluster_age.png').exists()
     assert 'cell type split: ctype' in log
+
+
+def unpacked(html: str, element: str) -> str:
+    start = html.index(f'id="{element}">') + len(f'id="{element}">')
+    return gzip.decompress(base64.b64decode(html[start:html.index('</script>', start)])).decode('utf-8')
+
+
+def payload_of(html: str) -> dict:
+    return json.loads(unpacked(html, 'report-data'))
+
+
+def test_script_writes_the_report(inputs):
+    figs, _ = run_analysis(inputs, 'report', '--replicate', 'donor', '--report_cells', '300')
+    html = (figs.parent / 'report.html').read_text(encoding='utf-8')
+    data = payload_of(html)
+    saved = ad.read_h5ad(figs.parent / 'anndatas' / 'adata_cnmf_sample.h5ad')
+    assert 300 - 4 <= len(data['cells']['x']) <= 300 and data['subsampled']
+    everything = html + unpacked(html, 'report-data')
+    assert not any(f'"{name}"' in everything for name in saved.obs_names[:200])       # no barcodes
+    assert 'Plotly' in unpacked(html, 'plotly-gz')
+    assert data['cells']['columns']['GEP_1']['group'] == 'GEP usage'
+    assert data['cells']['columns']['donor']['group'] == 'Design'
+    assert data['super'] and set(data['super']['data']) == {str(g) for g in data['shown']}
+    assert data['dotplot'] is None or len(data['dotplot']['pct']) == len(data['dotplot']['rows'])
+    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'geps', 'super', 'heatmaps',
+                                                       'dotplot', 'methods'))
+
+
+def test_report_can_be_switched_off_and_needs_no_replicate(inputs):
+    figs, _ = run_analysis(inputs, 'noreport', '--no_report', '--celltype_group', 'none')
+    assert not (figs.parent / 'report.html').exists()
+    figs, _ = run_analysis(inputs, 'plainreport', '--celltype_group', 'none', '--batch', 'none')
+    assert payload_of((figs.parent / 'report.html').read_text(encoding='utf-8'))['super'] is None
+
+
+def test_obs_columns_are_grouped_and_typed():
+    n = 300
+    obs = pd.DataFrame({'age_pretty': ['a', 'b'] * 150, 'mouse': ['m1', 'm2', 'm3'] * 100,
+                        'topo_clusters_res1': np.arange(n) % 4, 'ctype': ['x', 'y'] * 150,
+                        'GEP_10': np.linspace(0, 1, n), 'GEP_2': np.linspace(0, 1, n),
+                        'pct_counts_mito': np.linspace(0, 5, n), 'phase': ['G1', 'S'] * 150, 'bc1_well': ['A1', 'B1'] * 150,
+                        'same': ['k'] * n, 'cell_id': [f'c{i}' for i in range(n)]})
+    kept, left_out = report.classify_obs(obs, ('age_pretty', 'mouse'))
+    assert kept['mouse'] == ('Design', 'cat') and kept['topo_clusters_res1'] == ('Clusterings', 'cat')
+    assert kept['ctype'][0] == 'Cell identity' and kept['pct_counts_mito'] == ('QC metrics', 'num')
+    assert kept['phase'][0] == 'Cell cycle' and kept['bc1_well'][0] == 'Technical'
+    assert [c for c in kept if c.startswith('GEP')] == ['GEP_2', 'GEP_10']
+    assert dict(left_out) == {'same': 'one value only', 'cell_id': '300 different values'}
+
+
+def test_subsample_keeps_rare_groups():
+    labels = pd.Series(['big'] * 10000 + ['rare'] * 20)
+    take = report.subsample(labels, 1000)
+    assert len(take) <= 1000 and (labels.iloc[take] == 'rare').sum() == 20 and len(set(take)) == len(take)
+    assert sorted(report.subsample(labels, 0)) == list(range(len(labels)))
+    many = pd.Series(np.repeat([f'c{i}' for i in range(30)], 100))
+    assert set(many.iloc[report.subsample(many, 20)]) == set(many)           # at least one cell of every group
+
+
+def test_report_columns_with_missing_values_and_named_colours():
+    obs = pd.DataFrame({'flag': pd.array([True, False, None] * 4, dtype='boolean'),
+                        'text': pd.Series(['a', 'b', np.nan] * 4, dtype=object).to_numpy(),
+                        'GEP_1': 0.0, 'GEP_2': np.nan}, index=[str(i) for i in range(12)])
+    a = ad.AnnData(np.zeros((12, 1)), obs=obs)
+    a.obsm['X_p'] = np.zeros((12, 2))
+    columns, _ = report.classify_obs(a.obs)
+    assert {'flag', 'text', 'GEP_1', 'GEP_2'} <= set(columns)          # constant or empty GEPs are kept
+    cells = report._cells(a, a, [], 'X_p', columns, {'text': {'a': 'tab:blue', 'b': 'C1'}}, np.arange(12))
+    assert cells['columns']['text']['categories'] == ['a', 'b'] and cells['columns']['text']['codes'][:3] == [0, 1, -1]
+    assert cells['columns']['text']['colours'] == ['#1f77b4', '#ff7f0e']
+    assert cells['columns']['flag']['codes'][2] == -1
+
+
+def test_a_failing_report_does_not_fail_the_analysis(inputs):
+    # break the report on purpose
+    script = (f"import sys, runpy; sys.path.insert(0, {str(ROOT / 'bin')!r}); import gep_lib; "
+              "gep_lib.write_report = lambda *a, **k: 1 / 0; "
+              f"sys.argv = ['gep_analysis.py', *sys.argv[1:]]; runpy.run_path({str(ROOT / 'bin' / 'gep_analysis.py')!r}, run_name='__main__')")
+    out = inputs / 'broken'
+    done = subprocess.run([sys.executable, '-c', script, '--adata', inputs / 'adata.h5ad', '--run_dir', inputs / 'run',
+                           '--run_name', 'r', '--k', '3', '--threshold', '2', '--gmt', inputs / 'sets.gmt',
+                           '--collectri', inputs / 'net.parquet', '--out', out, '--formats', 'png', '--dpi', '60',
+                           '--no_elements', '--pval', '1.0'], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert 'report.html could not be written' in done.stdout and 'ZeroDivisionError' in done.stderr
+    assert (out / 'anndatas' / 'adata_cnmf_sample.h5ad').exists()
+
+
+def test_a_failed_write_leaves_no_partial_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, 'build_payload', lambda adata, **k: {})
+    monkeypatch.setattr(report, 'render', lambda *a: '\udcff')          # cannot be encoded: the write fails part way
+    with pytest.raises(UnicodeEncodeError):
+        report.write_report(tmp_path / 'report.html', None, title='t')
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_labels_are_plain_text():
+    assert report.clean_label('T cell: $Cd4^+$') == 'T cell: Cd4⁺'
+    assert '<' not in report.clean_label('<script>')
 
 
 def test_script_without_replicate_batch_or_celltype(inputs):

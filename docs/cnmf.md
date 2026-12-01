@@ -68,6 +68,8 @@ datasets:
 | `all_geps` | analysis | `false` | figures show only GEPs whose median usage in some cluster is above `usage_cutoff` (`csvs/gep_use.csv`); `true` shows all |
 | `superplot_genes` | analysis | `false` | also draw SuperPlots of each GEP's top genes, e.g. for a supplement |
 | `superplot_max_points` | analysis | `0` | SuperPlots show cells as violin outlines; a figure with no more cells than this shows points instead |
+| `report` | analysis | `true` | write `report.html`: a self-contained interactive report (light and dark; needs a browser from 2023 or later) |
+| `report_cells` | analysis | `30000` | cells shown in the report's maps, a subsample keeping every cluster (`0` = all) |
 | `usage_cutoff` | analysis | `0.1` | usage above which a cell counts as using a GEP |
 | `n_top_genes` | analysis | `100` | top genes per GEP |
 | `geps_per_page` | analysis | `6` | GEPs per page in the multi-GEP figures (`0` = one page) |
@@ -131,9 +133,13 @@ figures/    gep_usage_pct_by_cluster, gep_usage_pct_by_age, gep_usage_heatmap_cl
             gep_megaplot_GEP01-06, gep_usage_topgenes_GEP01-06, gep_gobp_GEP01-06, gep_collectri_GEP01-06, ...
             elements/   every panel on its own
 anndatas/   adata_cnmf_<tag>.h5ad                                    (usages in obs, gene scores in varm)
+report.html interactive report of the above, one self-contained file  (setting `report`)
 analysis_call.txt, analysis_call.json                                 (how it was run)
 ```
 
+- `report.html` holds per-cell values and `obs` columns (no cell barcodes), and its Methods tab shows the command with
+  full input paths: share it with the same care as the AnnData. It needs a `cnmf-analysis` image that has `plotly` and
+  `jinja2`; with an older one the report is skipped with a warning, so rebuild the image.
 - `analysis_call.txt` / `.json` record the `nextflow run` command, run name and session ID, the `gep_analysis.py`
   command with every option written out, the input files (paths, sizes, dates) and the package versions.
 - Gene panels and the DGE use log-normalised expression of all genes (genes in ≥ 3 cells, `normalize_total` to

@@ -1,0 +1,118 @@
+{% extends "base.html.j2" %}
+{% set tabs = [('overview', 'Overview'), ('projection', 'Projection'), ('explore', 'Explore obs'), ('geps', 'GEP explorer'),
+               ('super', 'SuperPlots'), ('heatmaps', 'Heatmaps'), ('dotplot', 'Dot plot'), ('methods', 'Methods')] %}
+
+{% macro table(header, rows) %}
+<table>
+  <thead><tr>{% for h in header %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
+
+{% block panels %}
+<section role="tabpanel" id="panel-overview" class="scroll">
+  <dl class="facts">
+  {% for key, value in payload.overview.facts %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+  {% if payload.overview.warnings %}
+  <ul class="warnings">{% for w in payload.overview.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% endif %}
+  <div class="columns">
+  {% for t in payload.overview.tables %}
+    <div><h2>{{ t.title }}</h2>{{ table(t.header, t.rows) }}</div>
+  {% endfor %}
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-projection" hidden>
+  <div class="row fill" id="projection-maps"></div>
+</section>
+
+<section role="tabpanel" id="panel-explore" hidden>
+  <div class="controls">
+    <label>Colour by <span id="pick-colour"></span></label>
+    <div class="segmented" id="explore-view">
+      <button type="button" data-value="embedding" aria-pressed="true">Embedding</button>
+      <button type="button" data-value="scatter" aria-pressed="false">Scatter</button>
+    </div>
+    <label class="scatter-only" hidden>X <span id="pick-x"></span></label>
+    <label class="scatter-only" hidden>Y <span id="pick-y"></span></label>
+    <span class="note" id="explore-note"></span>
+  </div>
+  <div class="fill plot" id="explore-plot"></div>
+</section>
+
+<section role="tabpanel" id="panel-geps" hidden>
+  <div class="controls">
+    <span class="chips" id="gep-chips"></span>
+    <span class="note" id="gep-note"></span>
+  </div>
+  <div class="gep-grid fill">
+    <div class="plot" id="gep-map"></div>
+    <div class="plot" id="gep-gene-0"></div>
+    <div class="plot" id="gep-gene-1"></div>
+    <div class="plot" id="gep-gene-2"></div>
+    <div class="wide"><h2>GO biological process</h2><div class="plot" id="gep-gobp"></div></div>
+    <div><h2>Transcription factors (CollecTRI)</h2><div class="plot" id="gep-collectri"></div></div>
+    <div class="scroll"><h2>Top genes</h2><table id="gep-genes"></table></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-super" hidden>
+  <div class="controls">
+    <label>GEP <span id="pick-super-gep"></span></label>
+    <label>Cells <span id="pick-super-scope"></span></label>
+    <span class="legend" id="super-legend"></span>
+  </div>
+  <div class="row fill">
+    <div class="plot" id="super-usage"></div>
+    <div class="plot" id="super-fraction"></div>
+  </div>
+  <p class="note" id="super-note"></p>
+</section>
+
+<section role="tabpanel" id="panel-heatmaps" hidden>
+  <div class="controls">
+    <div class="segmented" id="heatmap-view">
+      <button type="button" data-value="cluster_age" aria-pressed="true">Cluster × age</button>
+      <button type="button" data-value="by_cluster" aria-pressed="false">By cluster</button>
+      <button type="button" data-value="by_age" aria-pressed="false">By age</button>
+      <button type="button" data-value="genes" aria-pressed="false">Top genes by age</button>
+    </div>
+    <span class="note" id="heatmap-note"></span>
+  </div>
+  <div class="fill scroll" id="heatmap-area"></div>
+</section>
+
+<section role="tabpanel" id="panel-dotplot" hidden>
+  <div class="controls"><span class="note">Dot size: % of cells with the gene detected. Colour: mean log-normalised expression,
+    scaled per gene (0 to 2.5 SD above the mean of the clusters). Each gene is listed once.</span></div>
+  <div class="fill scroll"><div class="plot" id="dot-plot"></div></div>
+</section>
+
+<section role="tabpanel" id="panel-methods" class="scroll" hidden>
+  <h2>About this file</h2>
+  <p>Created {{ created }}. It holds per-cell values{% if payload.subsampled %} for a subsample of cells (every cluster kept){% endif %},
+     without cell barcodes. Treat it as data when sharing it. Heatmaps, SuperPlot summaries and violins use every cell.</p>
+  <p>Cell-level differential expression ranks marker genes; it is not a test between biological replicates.</p>
+  {% if record %}
+  <h2>How the analysis was run</h2>
+  <p><code>{{ record.command }}</code></p>
+  <div class="columns">
+    <div><h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}</div>
+    <div><h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}</div>
+  </div>
+  <h3>Inputs</h3>
+  <table><tbody>{% for name, info in record.inputs.items() %}<tr><th>{{ name }}</th><td>{{ info.path }}</td><td>{{ info.modified }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+  <h2>obs columns left out of Explore obs</h2>
+  {{ table(['column', 'why'], payload.excluded) }}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script type="text/plain" id="report-data">{{ data }}</script>
+<script>
+{{ report_js | safe }}
+</script>
+{% endblock %}

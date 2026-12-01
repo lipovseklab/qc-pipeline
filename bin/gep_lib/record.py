@@ -9,7 +9,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Dict, Optional
 
-PACKAGES = ('scanpy', 'anndata', 'decoupler', 'pandas', 'numpy', 'scipy', 'matplotlib', 'seaborn')
+PACKAGES = ('scanpy', 'anndata', 'decoupler', 'pandas', 'numpy', 'scipy', 'matplotlib', 'seaborn', 'plotly', 'jinja2')
 
 
 def resolved_command(script: str, settings: Dict[str, object]) -> str:
