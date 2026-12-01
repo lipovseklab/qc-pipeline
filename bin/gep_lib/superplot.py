@@ -127,28 +127,30 @@ def draw(ax: matplotlib.axes.Axes, values, design: pd.DataFrame, group_order: Se
         levels = sorted(here[key].unique())
         # the markers of the batches sit slightly side by side so that equal values stay visible
         offset = dict(zip(levels, (np.arange(len(levels)) - (len(levels) - 1) / 2) * 0.16))
-        for lv in levels if cells else []:
+        for lv in levels if cells and violins else []:
             vals = here.loc[here[key] == lv, 'value'].to_numpy()
             colour = colours.get(lv, SINGLE_COLOUR)
-            if violins:
-                outline = violin_outline(vals)
-                if outline is None:
-                    ax.hlines(np.median(vals), x - 0.2, x + 0.2, color=colour, linewidth=0.6)
-                    continue
-                y, half = outline
-                ax.plot(np.concatenate([x - 0.4 * half, (x + 0.4 * half)[::-1], [x - 0.4 * half[0]]]),
-                        np.concatenate([y, y[::-1], [y[0]]]), color=colour, linewidth=0.5, alpha=0.9, zorder=1)
-            else:
-                ax.scatter(x + rng.uniform(-0.3, 0.3, len(vals)), vals, s=1.2, color=colour, alpha=0.3, linewidths=0,
-                           rasterized=True, zorder=1)
+            outline = violin_outline(vals)
+            if outline is None:
+                ax.hlines(np.median(vals), x - 0.2, x + 0.2, color=colour, linewidth=0.6)
+                continue
+            y, half = outline
+            ax.plot(np.concatenate([x - 0.4 * half, (x + 0.4 * half)[::-1], [x - 0.4 * half[0]]]),
+                    np.concatenate([y, y[::-1], [y[0]]]), color=colour, linewidth=0.5, alpha=0.9, zorder=1)
+        if cells and not violins and len(here):
+            # drawn in one random order: batch after batch would hide the first under the last
+            mixed = here.iloc[rng.permutation(len(here))]
+            ax.scatter(x + rng.uniform(-0.3, 0.3, len(mixed)), mixed['value'].to_numpy(), s=1.2,
+                       c=[colours.get(lv, SINGLE_COLOUR) for lv in mixed[key]], alpha=0.3, linewidths=0,
+                       rasterized=True, zorder=1)
         if group not in summary.groups.index:
             continue
         stats = summary.groups.loc[group]
         if pd.notna(stats['mean']):
-            ax.hlines(stats['mean'], x - 0.24, x + 0.24, color='#222222', linewidth=0.7, zorder=3)
+            ax.hlines(stats['mean'], x - 0.24, x + 0.24, color='#222222', linewidth=0.8, zorder=5)
             if pd.notna(stats['sd']):
                 ax.errorbar(x, stats['mean'], yerr=stats['sd'], color='#222222', linewidth=0.5, capsize=1.5,
-                            capthick=0.5, zorder=3)
+                            capthick=0.5, zorder=5)
         for row in summary.points[summary.points['group'] == group].itertuples():
             lv = getattr(row, key)
             ax.scatter(x + offset.get(lv, 0), row.value, s=13, marker=markers.get((group, row.replicate), 'o'),
