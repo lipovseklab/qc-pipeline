@@ -118,11 +118,13 @@ def cnmfDefaults() { [
     celltype_group: null,           // analysis: obs column plots are split by (default: tissue, ctype or predicted_celltype)
     superplot_max_points : 0,       // analysis: SuperPlots with no more cells than this show points, not violins
     superplot_genes : false,        // analysis: also SuperPlots of the top genes (supplementary)
-    all_geps      : false,          // analysis: also draw GEPs that no cluster uses (median usage <= usage_cutoff)
     report        : true,           // analysis: write the interactive report.html
     report_cells  : 30000,          // analysis: cells shown in the report's maps (0 = all)
-    usage_cutoff  : 0.1,            // analysis: usage above which a cell counts as using a GEP
-    n_top_genes   : 100,            // analysis: top genes per GEP
+    min_cells     : 20,             // analysis: smallest group of cells summarised (heatmaps, SuperPlots, membership rule)
+    n_top_genes   : 100,            // analysis: top genes per GEP saved in top<n>_genes.csv
+    membership_genes : 200,         // analysis: top genes per GEP tested with the membership rule
+    membership_r2 : 0.5,            // analysis: membership rule, R² of group-mean expression on group-mean usage (slope > 0)
+    membership_rho: 0.5,            // analysis: membership rule, Spearman correlation of the same values
     geps_per_page : 6,              // analysis: GEPs per page in the multi-GEP figures (0 = one page)
     formats       : 'png,pdf',      // analysis: figure formats
     analysis_dir  : 'analysis',     // analysis: output folder name in <outdir>/cnmf/<tag>
@@ -153,19 +155,24 @@ def cnmfRuns(ds) {
         def k = s.k instanceof List ? s.k : [s.k]
         if( !k || !k.every { kv -> kv instanceof Integer && kv > 1 } )
             error "${where}: k must be a list of whole numbers above 1, e.g. [20, 30, 40] (got ${s.k})"
-        def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0, report_cells: 0] +
+        def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0, report_cells: 0,
+                       min_cells: 1, membership_genes: 1] +
             (s.selected_k != null ? [selected_k: 2] : [:])
         minimum.each { key, low ->
             if( !(s[key] instanceof Integer) || s[key] < low )
                 error "${where}: ${key} must be a whole number of at least ${low} (got ${s[key]})"
         }
-        ['superplot_genes', 'all_geps', 'report'].each { key ->
+        ['superplot_genes', 'report'].each { key ->
             if( !(s[key] instanceof Boolean) )
                 error "${where}: ${key} must be true or false (got ${s[key]})"
         }
-        ['threshold', 'usage_cutoff'].each { key ->
+        ['threshold', 'membership_r2', 'membership_rho'].each { key ->
             if( !(s[key] instanceof Number) )
                 error "${where}: ${key} must be a number (got ${s[key]})"
+        }
+        ['membership_r2', 'membership_rho'].each { key ->
+            if( s[key] < 0 || s[key] > 1 )
+                error "${where}: ${key} must be between 0 and 1 (got ${s[key]})"
         }
 
         // text: goes unquoted into task commands
@@ -258,7 +265,7 @@ def cnmfRuns(ds) {
                 error "cnmf ${m.tag}: ${a} not found (run step cnmf into this outdir first)"
             m + [analysis_adata: a]
         }
-        ['gmt', 'collectri'].each { key ->
+        ['progeny', 'gmt', 'collectri'].each { key ->
             if( !workflow.stubRun && !file(params[key]).exists() )
                 error "The analysis step needs ${key} = ${params[key]}: run `python bin/fetch_resources.py` once (needs internet), or set ${key}"
         }
@@ -301,7 +308,7 @@ workflow {
         CNMF_CONSENSUS(runs)
     }
     if( params.step == 'analysis' ) {
-        CNMF_ANALYSIS(runs, file(params.gmt), file(params.collectri))
+        CNMF_ANALYSIS(runs, file(params.gmt), file(params.collectri), file(params.progeny))
     }
 
     if( qc ) {

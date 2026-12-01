@@ -12,7 +12,7 @@ From: mambaorg/micromamba:bookworm-slim
     micromamba create -q -y -p /opt/env -c conda-forge \
         python=3.12 numpy=2.5.5 pandas=3.1.1 scipy=1.18.1 anndata=0.13.4 scanpy=1.12.5 matplotlib=3.11.2 \
         seaborn=0.13.2 openpyxl=3.1.5 pyarrow=26.0.1 plotly=7.2.0 jinja2=3.1.6 pip
-    # decoupler >= 2 provides dc.mt.ulm / dc.op.collectri used by the notebook
+    # decoupler >= 2 provides dc.mt.ulm; dc.op.collectri / dc.op.progeny are used by bin/fetch_resources.py
     /opt/env/bin/pip install --no-cache-dir decoupler==2.3.1
     micromamba clean -aqy
 
