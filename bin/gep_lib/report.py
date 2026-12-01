@@ -53,7 +53,7 @@ _PATTERNS = (   # first match wins
 
 # --- small helpers ----------------------------------------------------------------------------------------------
 def clean_label(text) -> str:
-    """Cell type names written for matplotlib ('$Met^+$') as plain text, with no characters plotly reads as markup."""
+    """Names written with matplotlib maths ('$Cd4^+$') as plain text, with no characters plotly reads as markup."""
     out = str(text).replace('^+', '⁺').replace('^{+}', '⁺').replace('^-', '⁻').replace('^{-}', '⁻')
     out = re.sub(r'\$([^$]*)\$', r'\1', out)
     return out.replace('<', '‹').replace('>', '›')
