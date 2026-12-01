@@ -52,6 +52,14 @@
   > to infer biological activities from omics data. Bioinformatics
   > Advances 2, vbac016 (2022).
 
+- [Membership rule for GEP genes](https://doi.org/10.1016/j.cell.2026.03.051)
+  > Brann, D. H., Tsukahara, T., Tau, C. et al. & Datta, S. R. A spatial code
+  > governs olfactory receptor choice and aligns sensory maps in the nose and
+  > brain. Cell 189, 3358–3379 (2026).
+
+  > Tsukahara, T. et al. A transcriptional rheostat couples past activity to
+  > future sensory responses. Cell 184, 6326–6343 (2021).
+
 - [SuperPlots](https://doi.org/10.1083/jcb.202001064)
   > Lord, S. J. et al. SuperPlots: communicating reproducibility and
   > variability in cell biology. J Cell Biol 219, e202001064 (2020).

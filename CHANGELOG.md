@@ -4,8 +4,8 @@
 
 ### `Added`
 
-- cNMF analysis: `docs/conventions.md` states the rules of the GEP analysis (mean usage, minimum group size, membership
-  rule, enrichment display, colours, dot plot, SuperPlots) as methods text, with references and the licences of the
+- cNMF analysis: `docs/conventions.md` states the rules of the GEP analysis (choosing k and GEPs, mean usage, minimum
+  group size, membership rule, enrichment display, colours, dot plot, SuperPlots) as methods text, with references and the licences of the
   reference data.
 - cNMF analysis: the genes of each GEP follow a membership rule: of the top 200 genes by cNMF score
   (`membership_genes`), those whose group-mean log-normalised expression follows the GEP's group-mean usage across

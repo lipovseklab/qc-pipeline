@@ -10,6 +10,35 @@ Gene panels, gene heatmaps, the membership rule and the differential expression 
 genes detected in at least three cells: raw counts scaled to 10,000 counts per cell (`normalize_total`) and
 log-transformed (`log1p`), without scaling to unit variance (Wolf et al. 2018).
 
+## Choosing k and GEPs
+
+cNMF (Kotliar et al. 2019) factorises the data many times for each number of components k and combines the replicate
+runs into consensus GEPs. k is chosen in steps:
+
+1. **Range of k.** k is taken from the number of programmes expected: at least the number of cell types or stable
+   clusters in the data, and higher to leave room for activity programmes shared between cell types. A wide range is
+   tested in coarse steps (e.g. 10), and refined around promising values.
+2. **Density threshold per k.** Before the consensus, replicate components far from their neighbours (outliers) are
+   removed with a local density threshold. The threshold is chosen for each k from that k's histogram of local
+   densities, at the gap between the main peak and the outliers, rather than one value for all k.
+3. **Stability and error.** cNMF's k selection plot (stability, as the silhouette of the clustered replicate components,
+   against reconstruction error) shortlists values of k where stability is high before the error stops improving.
+4. **Reproducibility of each GEP.** For each consensus GEP, the share of replicate runs that contain a component with
+   cosine similarity of at least 0.9 to it measures how reproducible that GEP is. GEPs are also matched across
+   neighbouring values of k (a GEP tree), which shows where a GEP splits into two at higher k or merges at lower k.
+5. **Interpretation.** Among the stable, reproducible solutions, k is decided by what the GEPs describe: whether they
+   separate known cell types and activities, or split one programme into fragments without a distinct gene content.
+
+**Differences in usage between groups** (e.g. ages within a cell type) are judged against their reproducibility with a
+split-half test within cell types: the cells of each group are split at random into two halves, the group mean usages
+are computed in each half, and the two sets of means are correlated, repeated over many random splits. Where technical
+replicates exist (e.g. the same sample processed twice), the same comparison between technical replicates gives a
+second, technical estimate.
+
+The pipeline makes the k selection plot for each subset and runs the consensus for the chosen k and threshold
+(`selected_k`, `threshold`; see [cnmf.md](cnmf.md)); the reproducibility, GEP tree and split-half checks are not part of
+it.
+
 ## GEP usage is summarised as mean usage
 
 cNMF gives each cell a usage of each GEP; usages are scaled to add up to 1 in every cell, so a cell's usages say how
@@ -113,7 +142,8 @@ drawn.
 
 - Badia-i-Mompel, P. et al. decoupleR: ensemble of computational methods to infer biological activities from omics
   data. Bioinformatics Advances 2, vbac016 (2022).
-- Brann, D. H. et al. Cell (2026). doi:10.1016/j.cell.2026.03.051.
+- Brann, D. H., Tsukahara, T., Tau, C. et al. & Datta, S. R. A spatial code governs olfactory receptor choice and
+  aligns sensory maps in the nose and brain. Cell 189, 3358–3379 (2026). doi:10.1016/j.cell.2026.03.051.
 - Holland, C. H. et al. Robustness and applicability of transcription factor and pathway analysis tools on single-cell
   RNA-seq data. Genome Biology 21, 36 (2020).
 - Kotliar, D. et al. Identifying gene expression programs of cell-type identity and cellular activity with single-cell
