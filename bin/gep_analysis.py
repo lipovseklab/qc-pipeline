@@ -210,6 +210,10 @@ def main():
                                          else f'{args.clusters} groups with >= {args.min_cells} cells',
                                'groups used': int(membership['n_groups'].iloc[0]) if len(membership) else 0}, len(geps))
         gene_lists, fallback = gl.gep_gene_lists(membership, geps)
+        # the top genes after the membership rule, in the layout of top<n>_genes.csv (kept genes only, no fallback)
+        filtered = gl.kept_genes_table(membership, geps)
+        filtered.to_csv(csvs / 'top_genes_filtered.csv', index=False)
+        gl.write_table_workbook(filtered, excel / 'top_genes_filtered.xlsx')
         kept = membership.groupby('gep')['kept'].sum()
         print(f'    {membership["n_groups"].iloc[0] if len(membership) else 0} groups; genes kept per GEP: '
               + ', '.join(f'{g}: {int(kept.get(g, 0))}' for g in geps))

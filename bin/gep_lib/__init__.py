@@ -12,7 +12,7 @@ from .figures import (MEGAPLOT, MIN_CELLS, USAGE_GENES, group_palettes, mean_usa
                       plot_gep_element, plot_gep_grid, gep_use, plot_gene_heatmap, plot_gep_superplots, plot_marker_dotplot,
                       plot_projection_summary, plot_usage_by_age, plot_usage_by_cluster, plot_usage_by_cluster_and_age)
 from .io import gep_columns, gep_number, load_gep_results, merge_gep_results, top_genes
-from .membership import gep_gene_lists, gep_membership
+from .membership import gep_gene_lists, gep_membership, kept_genes_table
 from .panels import colour_limit
 from .record import write_call_record
 from .report import write_report
@@ -20,7 +20,7 @@ from .style import expression_cmap, set_publication_style, ucl_palette, usage_cm
 
 __all__ = [
     'load_gep_results', 'merge_gep_results', 'top_genes', 'gep_columns', 'gep_number',
-    'gep_membership', 'gep_gene_lists', 'membership',
+    'gep_membership', 'gep_gene_lists', 'kept_genes_table', 'membership',
     'load_progeny', 'load_gobp', 'load_collectri', 'run_ulm', 'enriched',
     'write_gep_workbook', 'write_table_workbook', 'write_call_record', 'write_report',
     'set_publication_style', 'ucl_palette', 'usage_cmap', 'colour_limit',

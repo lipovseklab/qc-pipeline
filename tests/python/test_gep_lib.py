@@ -341,6 +341,15 @@ def test_gene_lists_use_kept_genes_or_fall_back():
     assert lists == {'GEP_1': ['B', 'C'], 'GEP_2': ['D', 'E']} and fallback == [2]
 
 
+def test_filtered_top_genes_table_has_the_top_genes_layout():
+    table = pd.DataFrame({'gep': [1, 1, 1, 2, 2, 3], 'gene': ['C', 'A', 'B', 'D', 'E', 'F'], 'rank': [3, 1, 2, 1, 2, 1],
+                          'kept': [True, False, True, False, True, False]})
+    wide = membership.kept_genes_table(table, [1, 2, 3])
+    assert list(wide.columns) == ['GEP_1', 'GEP_2', 'GEP_3']               # as io.top_genes: one column per GEP
+    assert list(wide['GEP_1']) == ['B', 'C'] and list(wide['GEP_2'].dropna()) == ['E']     # kept only, score order
+    assert wide['GEP_3'].isna().all()                                      # no fallback here
+
+
 # --- enrichment -----------------------------------------------------------------------------------------------------
 def enrichment_results():
     return pd.DataFrame({'gep': [1, 1, 1, 1, 2], 'geneset': ['up', 'down', 'weak', 'up2', 'x'],
@@ -427,6 +436,13 @@ def test_script_with_replicates(inputs):
     assert (figs / 'gene_heatmap_by_age.png').exists()
     assert (figs / 'gep_usage_mean_by_cluster.png').exists()
     assert (figs / 'gep_progeny_GEP01-03.png').exists()
+    filtered = pd.read_csv(figs.parent / 'csvs' / 'top_genes_filtered.csv')
+    top = pd.read_csv(figs.parent / 'csvs' / 'top100_genes.csv')
+    kept = pd.read_csv(figs.parent / 'csvs' / 'gep_genes.csv').query('kept')
+    assert list(filtered.columns) == list(top.columns) == ['GEP_1', 'GEP_2', 'GEP_3']
+    for gep in (1, 2, 3):
+        assert list(filtered[f'GEP_{gep}'].dropna()) == list(kept[kept['gep'] == gep].sort_values('rank')['gene'])
+    assert (figs.parent / 'excel' / 'top_genes_filtered.xlsx').exists()
     assert (figs / 'gep_usage_heatmap_cluster_age.png').exists()
     assert 'cell type split: ctype' in log
 

@@ -116,6 +116,17 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
     return table
 
 
+def kept_genes_table(membership: pd.DataFrame, geps: Optional[Sequence[int]] = None) -> pd.DataFrame:
+    """The kept genes of each GEP in score order, in the layout of `io.top_genes`: one column per GEP ('GEP_1', ...),
+    best gene first. Columns are padded with empty cells; a GEP that keeps no gene has an empty column (no fallback)."""
+    geps = list(geps) if geps is not None else sorted(membership['gep'].unique())
+    columns = {}
+    for gep in geps:
+        sub = membership[(membership['gep'] == gep) & membership['kept']].sort_values('rank')
+        columns[f'GEP_{gep}'] = pd.Series(list(sub['gene']), dtype=object)
+    return pd.DataFrame(columns).reindex(columns=list(columns))
+
+
 def gep_gene_lists(membership: pd.DataFrame, geps: Optional[Sequence[int]] = None) -> Tuple[Dict[str, list], List[int]]:
     """The genes of each GEP, best score first: the kept genes, or, for a GEP that keeps none, every tested gene.
 

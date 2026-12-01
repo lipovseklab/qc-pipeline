@@ -50,8 +50,10 @@ gene's expression follows the GEP across the data. Each GEP's genes are therefor
 The kept genes, in order of their cNMF score, are the genes shown for the GEP: the first three in the gene panels,
 SuperPlots and gene heatmap, all of them in the report. A GEP with no kept gene falls back to its top genes by score,
 and the report says so. `csvs/gep_genes.csv` (and `excel/gep_genes.xlsx`, one sheet per GEP) lists every tested gene:
-GEP, gene, rank, score, R², Spearman correlation, slope sign and whether it was kept. `top<n>_genes.csv` still lists
-the top genes by score alone (`n_top_genes`).
+GEP, gene, rank, score, R², Spearman correlation, slope sign and whether it was kept. `top<n>_genes.csv` lists the top
+genes by score alone (`n_top_genes`); `top_genes_filtered.csv` (and `.xlsx`) lists the kept genes of each GEP in score
+order, in the same layout (one column per GEP), so the two can be compared directly. A GEP with no kept gene has an
+empty column there.
 
 ## Enrichment
 

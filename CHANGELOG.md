@@ -10,7 +10,8 @@
 - cNMF analysis: the genes of each GEP follow a membership rule: of the top 200 genes by cNMF score
   (`membership_genes`), those whose group-mean log-normalised expression follows the GEP's group-mean usage across
   cluster x age groups (linear regression R² > 0.5 with a positive slope, `membership_r2`; Spearman rho > 0.5,
-  `membership_rho`). Every tested gene is in `csvs/gep_genes.csv` / `excel/gep_genes.xlsx`. Gene panels, SuperPlots, the
+  `membership_rho`). Every tested gene is in `csvs/gep_genes.csv` / `excel/gep_genes.xlsx`; the kept genes, in the
+  layout of `top100_genes.csv` (which is unchanged), are in `top_genes_filtered.csv` / `.xlsx`. Gene panels, SuperPlots, the
   gene heatmap and the report use the kept genes in score order, falling back to the top genes by score (with a note)
   for a GEP that keeps none.
 - cNMF analysis: PROGENy pathway activity per GEP (decoupler ULM; mouse, top 500 genes per pathway), shown first. Needs
