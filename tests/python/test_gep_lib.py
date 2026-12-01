@@ -344,6 +344,14 @@ def test_a_failing_report_does_not_fail_the_analysis(inputs):
     assert (out / 'anndatas' / 'adata_cnmf_sample.h5ad').exists()
 
 
+def test_a_failed_write_leaves_no_partial_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, 'build_payload', lambda adata, **k: {})
+    monkeypatch.setattr(report, 'render', lambda *a: '\udcff')          # cannot be encoded: the write fails part way
+    with pytest.raises(UnicodeEncodeError):
+        report.write_report(tmp_path / 'report.html', None, title='t')
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_labels_are_plain_text():
     assert report.clean_label('T cell: $Cd4^+$') == 'T cell: Cd4⁺'
     assert '<' not in report.clean_label('<script>')

@@ -202,11 +202,13 @@
   function drawSuper() {
     if (!S || !chosen.gep) return;
     const scopes = S.data[chosen.gep];
+    const whisker = g => g.mean === null ? [] : [g.mean + (g.sd || 0)];
     const top = Math.max(0.05, ...scopes.flatMap(s => s.usage.flatMap(g => [...g.violins.flatMap(v => v.y),
-      ...g.points.map(p => p.y)])));
+      ...g.points.map(p => p.y), ...whisker(g)])));
     const data = scopes[chosen.scope];
+    const topFraction = Math.max(1, ...scopes.flatMap(s => s.fraction.flatMap(whisker)));
     superPanel('super-usage', data.usage, 'usage per cell', 'usage', [0, top * 1.05]);
-    superPanel('super-fraction', data.fraction, `fraction of cells with usage > ${D.cutoff}`, 'fraction', [0, 1.05]);
+    superPanel('super-fraction', data.fraction, `fraction of cells with usage > ${D.cutoff}`, 'fraction', [0, topFraction * 1.05]);
   }
   if (S && D.shown.length) {
     Report.picker($('pick-super-gep'), D.shown.map(g => ({value: g, label: `GEP ${g}`})), chosen.gep,
@@ -356,7 +358,8 @@
     }));
     const biggest = Math.min(16, (width - 120) / (xs[xs.length - 1] + 1) * 1.05);
     draw(el, [{type: 'scatter', mode: 'markers', x, y, text, hoverinfo: 'text', marker: {size, sizemode: 'area',
-      sizeref: 100 / (biggest * biggest), sizemin: 0, opacity: 1, color: colour, cmin: 0, cmax: 2.5, colorscale: ramp('embedding'),
+      sizeref: 2 * 100 / (biggest * biggest),     // so a dot of p % has diameter biggest * sqrt(p / 100), as in the key
+      sizemin: 0, opacity: 1, color: colour, cmin: 0, cmax: 2.5, colorscale: ramp('embedding'),
       line: {width: 0}, colorbar: {thickness: 8, len: 0.4, y: 1, yanchor: 'top', outlinewidth: 0,
       title: {text: 'scaled', font: {size: 10}}}}, showlegend: false},
       // size key: dots of 25, 50 and 100 % at the same scale as the plot

@@ -32,7 +32,11 @@ from .io import gep_columns, gep_number
 from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette
 
 TEMPLATES = Path(__file__).resolve().parent / 'templates'
+# display limits of the report (not analysis thresholds)
 MAX_LEVELS = 100                 # categorical columns with more values than this cannot be coloured usefully
+MIN_PER_GROUP = 200              # cells every cluster keeps in the subsample, where the total allows
+PANEL_GENES = 3                  # genes per GEP shown on maps (the genes gep_analysis.py prepares expression for)
+TABLE_GENES = 50                 # genes per GEP listed in the GEP explorer
 GROUPS = ('Design', 'Cell identity', 'Clusterings', 'GEP usage', 'QC metrics', 'Cell cycle', 'Technical', 'Other')
 # light mode matches the static figures; in dark mode zero is dim and high values bright, so they still stand out
 RAMPS = {'light': {'embedding': [EMBEDDING_LOW, *RAMP], 'heatmap': ['#ffffff', *RAMP]},
@@ -83,7 +87,7 @@ def subsample(labels: pd.Series, max_cells: int, seed: int = 0) -> np.ndarray:
         return rng.permutation(n)
     codes = pd.factorize(labels.astype(str))[0]
     sizes = np.bincount(codes)
-    floor = np.minimum(sizes, max(1, min(200, max_cells // len(sizes))))
+    floor = np.minimum(sizes, max(1, min(MIN_PER_GROUP, max_cells // len(sizes))))
     rest = sizes - floor
     extra = np.floor(rest * max(max_cells - floor.sum(), 0) / max(rest.sum(), 1)).astype(int)
     take = floor + np.minimum(extra, rest)
@@ -158,14 +162,14 @@ def _cells(adata, expr, genes, projection, columns, palettes, take) -> dict:
 
 
 # --- GEPs -------------------------------------------------------------------------------------------------------
-def _geps(all_geps, shown, use, top, scores, results, expr, adata, top_terms_n, n_genes=50) -> dict:
+def _geps(all_geps, shown, use, top, scores, results, expr, adata, top_terms_n) -> dict:
     out = {}
     detected = np.asarray((expr.X > 0).sum(axis=0)).ravel() / expr.n_obs * 100 if expr is not None else None
     names = list(expr.var_names) if expr is not None else []
     for gep in all_geps:
         col = f'GEP_{gep}'
         genes = []
-        for gene in list(top[col])[:n_genes]:
+        for gene in list(top[col])[:TABLE_GENES]:
             score = float(scores.loc[gene, col]) if gene in scores.index else np.nan
             genes.append([gene, _numbers([score])[0],
                           round(float(detected[names.index(gene)]), 1) if gene in names else None])
@@ -330,7 +334,7 @@ def build_payload(adata, *, expr, logn, geps, shown, use, top, scores, results, 
     """
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (age, replicate, batch))
-    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in list(top[f'GEP_{gep}'])[:3]) if g in expr.var_names]
+    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in list(top[f'GEP_{gep}'])[:PANEL_GENES]) if g in expr.var_names]
     summary = [c for c in summary_cols if c in columns]
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
@@ -338,7 +342,7 @@ def build_payload(adata, *, expr, logn, geps, shown, use, top, scores, results, 
         'projection_columns': summary, 'cluster_column': clusters,
         'cells': _cells(adata, expr, gene_names, projection, columns, palettes, take),
         'geps': _geps(geps, shown, use, top, scores, results,
-                      logn[:, [g for g in dict.fromkeys(g for gep in geps for g in list(top[f'GEP_{gep}'])[:50])
+                      logn[:, [g for g in dict.fromkeys(g for gep in geps for g in list(top[f'GEP_{gep}'])[:TABLE_GENES])
                                if g in logn.var_names]], adata, top_terms_n),
         'super': _superplots(adata, shown, age, replicate, batch, group_col, cutoff, min_cells),
         'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),
@@ -374,5 +378,10 @@ def write_report(path, adata, *, title: str, record_file=None, **inputs) -> Path
     """Build and write the report; returns the path. `inputs` are the arguments of `build_payload`."""
     path = Path(path)
     record = json.loads(Path(record_file).read_text()) if record_file and Path(record_file).exists() else None
-    path.write_text(render(build_payload(adata, **inputs), title, record), encoding='utf-8')
+    partial = path.with_name(path.name + '.part')
+    try:
+        partial.write_text(render(build_payload(adata, **inputs), title, record), encoding='utf-8')
+        partial.replace(path)
+    finally:
+        partial.unlink(missing_ok=True)
     return path
