@@ -27,8 +27,9 @@ from . import superplot
 from .blocks import block_order, cluster_blocks
 from .dotplot import dot_values, scale_genes
 from .enrich import top_terms
-from .figures import _sorted_categories, stored_palette, superplot_colours, superplot_scopes
+from .figures import _sorted_categories, panel_genes, stored_palette, superplot_colours, superplot_scopes
 from .io import gep_columns, gep_number
+from .panels import colour_limit
 from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette
 
 TEMPLATES = Path(__file__).resolve().parent / 'templates'
@@ -36,7 +37,9 @@ TEMPLATES = Path(__file__).resolve().parent / 'templates'
 MAX_LEVELS = 100                 # categorical columns with more values than this cannot be coloured usefully
 MIN_PER_GROUP = 200              # cells every cluster keeps in the subsample, where the total allows
 PANEL_GENES = 3                  # genes per GEP shown on maps (the genes gep_analysis.py prepares expression for)
-TABLE_GENES = 50                 # genes per GEP listed in the GEP explorer
+TABLE_GENES = 50                 # genes per GEP listed in the GEP explorer when none passes the membership rule
+DATABASES = (('progeny', 'PROGENy pathways'), ('gobp', 'GO biological process'), ('collectri', 'CollecTRI transcription factors'))
+FULL_TABLES = ('progeny',)       # enrichment tables in the report listing every gene set; the others list significant ones
 GROUPS = ('Design', 'Cell identity', 'Clusterings', 'GEP usage', 'QC metrics', 'Cell cycle', 'Technical', 'Other')
 # light mode matches the static figures; in dark mode zero is dim and high values bright, so they still stand out
 RAMPS = {'light': {'embedding': [EMBEDDING_LOW, *RAMP], 'heatmap': ['#ffffff', *RAMP]},
@@ -151,36 +154,67 @@ def _cells(adata, expr, genes, projection, columns, palettes, take) -> dict:
         cols[col] = {'group': group, 'type': 'cat', 'codes': [int(c) for c in codes[take]],
                      'categories': [clean_label(c) for c in cats],
                      'colours': _category_colours(adata, col, cats, palettes)}
-    expression = {}
+    expression, limits = {}, {}
     for gene in genes:
         values = expr[:, gene].X
         values = np.asarray(values.todense() if hasattr(values, 'todense') else values).ravel()
         expression[gene] = _numbers(values[take])
+        limit = colour_limit(values)          # from every cell, as in the static figures
+        limits[gene] = None if limit is None else _numbers([limit])[0]
     label = re.sub(r'^X_', '', projection)
     return {'x': _numbers(xy[:, 0], 4), 'y': _numbers(xy[:, 1], 4), 'columns': cols, 'expression': expression,
-            'axis': label}
+            'limits': limits, 'axis': label}
 
 
 # --- GEPs -------------------------------------------------------------------------------------------------------
-def _geps(all_geps, shown, use, top, scores, results, expr, adata, top_terms_n) -> dict:
+def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n) -> dict:
+    """Per GEP: its genes (the kept genes in score order, or the top genes by score if none is kept), the genes on the
+    maps, the lollipop terms of each database (enriched only) and its usage summary."""
     out = {}
-    detected = np.asarray((expr.X > 0).sum(axis=0)).ravel() / expr.n_obs * 100 if expr is not None else None
-    names = list(expr.var_names) if expr is not None else []
-    for gep in all_geps:
+    names = [g for g in dict.fromkeys(g for gep in geps for g in list(gene_lists[f'GEP_{gep}'])[:max(TABLE_GENES, 200)])
+             if g in logn.var_names]
+    sub = logn[:, names]
+    detected = dict(zip(names, np.asarray((sub.X > 0).sum(axis=0)).ravel() / max(sub.n_obs, 1) * 100))
+    for gep in geps:
         col = f'GEP_{gep}'
+        listed = list(gene_lists[col])
+        if gep in fallback:
+            listed = listed[:TABLE_GENES]
+        stats = membership[membership['gep'] == gep].set_index('gene')
         genes = []
-        for gene in list(top[col])[:TABLE_GENES]:
-            score = float(scores.loc[gene, col]) if gene in scores.index else np.nan
-            genes.append([gene, _numbers([score])[0],
-                          round(float(detected[names.index(gene)]), 1) if gene in names else None])
+        for gene in listed:
+            row = stats.loc[gene] if gene in stats.index else None
+            genes.append([gene] + ([None] * 4 if row is None else
+                                   [int(row['rank']), *_numbers([row['score'], row['r2'], row['spearman']])])
+                         + [round(float(detected[gene]), 1) if gene in detected else None])
         terms = {}
         for name, table in results.items():
             wide = top_terms(table, gep, top_terms_n)
             terms[name] = [] if wide.empty else [[clean_label(t), _numbers([v])[0]] for t, v in wide.iloc[0].items()]
         row = use.loc[gep]
-        out[str(gep)] = {'genes': genes, 'terms': terms, 'shown': gep in shown,
-                         'median': _numbers([row['max_cluster_median']])[0], 'cluster': clean_label(row['cluster']),
-                         'cells': int(row['cells_above_cutoff'])}
+        out[str(gep)] = {'genes': genes, 'panel': panel_genes(gene_lists, col, PANEL_GENES), 'terms': terms,
+                         'kept': int(stats['kept'].sum()) if len(stats) else 0, 'fallback': gep in fallback,
+                         'mean': _numbers([row['mean_usage']])[0], 'max_mean': _numbers([row['max_cluster_mean']])[0],
+                         'cluster': clean_label(row['cluster'])}
+    return out
+
+
+def _enrichment(results, geps) -> dict:
+    """Ranked tables of gene sets for each database and GEP (one comparison = one GEP): [name, score, p, adjusted p].
+    PROGENy lists every pathway; the larger databases list their significant gene sets, in both directions."""
+    out = {}
+    for name, _ in DATABASES:
+        table = results.get(name)
+        if table is None:
+            continue
+        if name not in FULL_TABLES and 'significant' in table:
+            table = table[table['significant']]
+        out[name] = {}
+        for gep in geps:
+            sub = table[table['gep'] == gep].sort_values('score', ascending=False)
+            padj = sub['padj'] if 'padj' in sub else pd.Series(np.nan, index=sub.index)
+            out[name][str(gep)] = [[clean_label(t), *_numbers([sc, p, q])]
+                                   for t, sc, p, q in zip(sub['geneset'], sub['score'], sub['pval'], padj)]
     return out
 
 
@@ -219,7 +253,7 @@ def _super_panel(values, design, order, colours, min_cells, outlines: bool) -> l
     return panel
 
 
-def _superplots(adata, geps, age, replicate, batch, group_col, cutoff, min_cells) -> Optional[dict]:
+def _superplots(adata, geps, age, replicate, batch, group_col, min_cells) -> Optional[dict]:
     if not (replicate or batch):
         return None
     design = superplot.design_table(adata.obs, age, replicate, batch)
@@ -229,11 +263,8 @@ def _superplots(adata, geps, age, replicate, batch, group_col, cutoff, min_cells
     data = {}
     for gep in geps:
         usage = adata.obs[f'GEP_{gep}'].to_numpy(dtype=float)
-        above = np.where(np.isnan(usage), np.nan, usage > cutoff)
-        data[str(gep)] = [
-            {'usage': _super_panel(usage[mask], design[mask], order, colours, min_cells, outlines=True),
-             'fraction': _super_panel(above[mask], design[mask], order, colours, min_cells, outlines=False)}
-            for _, mask in scopes]
+        data[str(gep)] = [{'usage': _super_panel(usage[mask], design[mask], order, colours, min_cells, outlines=True)}
+                          for _, mask in scopes]
     return {'groups': [clean_label(g) for g in order], 'scopes': [clean_label(s) for s, _ in scopes], 'data': data,
             'legend': [[clean_label(level), colour] for level, colour in colours.items()],
             'legend_title': batch if superplot.colour_by(design) == 'batch' else replicate,
@@ -242,24 +273,25 @@ def _superplots(adata, geps, age, replicate, batch, group_col, cutoff, min_cells
 
 # --- heatmaps and dot plot --------------------------------------------------------------------------------------
 def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
+    """The three mean-usage heatmaps (rows, row blocks, row colours, GEPs, values) and the gene heatmap."""
     blocks = cluster_blocks(adata, clusters, group_col)
     ages = [str(c) for c in _sorted_categories(adata.obs[age])]
-    age_colours = {clean_label(a): _hex(palettes[age][a]) for a in ages if a in palettes.get(age, {})}
+    age_palette = palettes.get(age, {})
+    age_colours = {clean_label(a): _hex(age_palette[a]) for a in ages if a in age_palette}
+    colour = lambda a: _hex(age_palette[a]) if a in age_palette else None          # noqa: E731
     by_cluster, by_age, grid, genes = (tables[k] for k in ('by_cluster', 'by_age', 'cluster_age', 'genes'))
 
     out = {'age_colours': age_colours,
            'by_cluster': {'rows': [clean_label(r) for r in by_cluster.index],
-                          'blocks': [clean_label(blocks[r]) for r in by_cluster.index],
+                          'blocks': [clean_label(blocks[r]) for r in by_cluster.index], 'colours': None,
                           'geps': [int(g) for g in by_cluster.columns], 'z': _matrix(by_cluster)}}
     split = [str(i).split(' | ', 1) if group_col else ['', str(i)] for i in by_age.index]
     out['by_age'] = {'rows': [clean_label(a) for _, a in split], 'blocks': [clean_label(b) for b, _ in split],
-                     'geps': [int(g) for g in by_age.columns], 'z': _matrix(by_age)}
-    names = list(dict.fromkeys(grid.index.get_level_values(0)))
-    out['cluster_age'] = {'clusters': [clean_label(c) for c in names],
-                          'blocks': [clean_label(blocks[c]) for c in names],
-                          'ages': [clean_label(a) for a in ages],
-                          'geps': [{'gep': int(g), 'z': _matrix(grid[g].unstack().reindex(index=names, columns=ages))}
-                                   for g in grid.columns]}
+                     'colours': [colour(a) for _, a in split], 'geps': [int(g) for g in by_age.columns], 'z': _matrix(by_age)}
+    label = lambda c: clean_label(f'{blocks[c]} · {c}' if group_col else c)       # noqa: E731
+    out['cluster_age'] = {'rows': [clean_label(a) for _, a in grid.index], 'blocks': [label(c) for c, _ in grid.index],
+                          'colours': [colour(a) for _, a in grid.index], 'geps': [int(g) for g in grid.columns],
+                          'z': _matrix(grid)}
     out['genes'] = None
     if genes:
         top = pd.concat(genes.values(), axis=1).max(axis=1)
@@ -285,7 +317,7 @@ def _dotplot(logn, clusters, group_col, markers) -> Optional[dict]:
 
 
 # --- overview ---------------------------------------------------------------------------------------------------
-def _overview(adata, clusters, age, replicate, batch, group_col, geps, shown, cutoff, take) -> dict:
+def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take) -> dict:
     ages = [str(c) for c in _sorted_categories(adata.obs[age])]
     obs_age = adata.obs[age].astype(str)
     tables, warnings = [], []
@@ -313,43 +345,47 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, shown, cu
         counts = adata.obs[group_col].astype(str).value_counts()
         tables.append({'title': f'Cells by {group_col}', 'header': [group_col, 'cells'],
                        'rows': [[clean_label(b), int(counts.get(b, 0))] for b in block_order(adata, group_col)]})
-    left_out = [g for g in geps if g not in shown]
-    if left_out:
-        warnings.append(f'GEP {", ".join(map(str, left_out))} not in use (median usage <= {cutoff} in every cluster): '
-                        'left out of the heatmaps and SuperPlots. They are listed under GEP explorer.')
+    if fallback:
+        warnings.append(f'GEP {", ".join(map(str, fallback))}: no gene passes the membership rule (top {rule["genes"]} '
+                        f'genes, R² > {rule["r2"]}, Spearman ρ > {rule["rho"]}), so their top genes by score are shown.')
     facts = [['Cells', f'{adata.n_obs:,}'], ['Cells in the interactive maps', f'{len(take):,}'],
-             ['GEPs', f'{len(geps)} ({len(shown)} in use)'], ['Clusters', f'{adata.obs[clusters].nunique()} ({clusters})']]
+             ['GEPs', f'{len(geps)}'], ['Clusters', f'{adata.obs[clusters].nunique()} ({clusters})']]
     return {'facts': facts, 'tables': tables, 'warnings': warnings}
 
 
 # --- the report -------------------------------------------------------------------------------------------------
-def build_payload(adata, *, expr, logn, geps, shown, use, top, scores, results, tables, markers, palettes, projection,
-                  summary_cols, clusters, age, replicate, batch, group_col, cutoff, min_cells=10, max_cells=30000,
-                  top_terms_n=10) -> dict:
+def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallback, results, tables, markers,
+                  palettes, projection, summary_cols, clusters, age, replicate, batch, group_col, min_cells=20,
+                  max_cells=30000, top_terms_n=10, rule=None) -> dict:
     """Everything the report shows, as JSON-ready values.
 
-    `geps` are all GEP numbers and `shown` those in use; `expr` holds log-normalised values of the top genes; `logn`
-    the log-normalised values of all genes (for the dot plot); `tables` the heatmap tables returned by the figure
-    functions (`by_cluster`, `by_age`, `cluster_age`, `genes`); `markers` the dot plot's genes per cluster.
+    `geps` are all GEP numbers (every GEP is shown); `use` the GEP summary (`figures.gep_use`); `membership` the
+    membership table and `gene_lists` / `fallback` the genes of each GEP (`membership.gep_gene_lists`); `expr` holds
+    log-normalised values of the map genes; `logn` the log-normalised values of all genes (dot plot, % detected);
+    `tables` the heatmap tables returned by the figure functions (`by_cluster`, `by_age`, `cluster_age`, `genes`);
+    `markers` the dot plot's genes per cluster; `rule` the membership and enrichment settings (genes, r2, rho, pval).
     """
+    rule = {'genes': 200, 'r2': 0.5, 'rho': 0.5, 'pval': 0.05, **(rule or {})}
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (age, replicate, batch))
-    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in list(top[f'GEP_{gep}'])[:PANEL_GENES]) if g in expr.var_names]
+    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in panel_genes(gene_lists, f'GEP_{gep}', PANEL_GENES))
+                  if g in expr.var_names]
     summary = [c for c in summary_cols if c in columns]
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
-        'cutoff': cutoff, 'min_cells': min_cells, 'shown': [int(g) for g in shown], 'all': [int(g) for g in geps],
+        'min_cells': min_cells, 'rule': rule, 'all': [int(g) for g in geps],
         'projection_columns': summary, 'cluster_column': clusters,
         'cells': _cells(adata, expr, gene_names, projection, columns, palettes, take),
-        'geps': _geps(geps, shown, use, top, scores, results,
-                      logn[:, [g for g in dict.fromkeys(g for gep in geps for g in list(top[f'GEP_{gep}'])[:TABLE_GENES])
-                               if g in logn.var_names]], adata, top_terms_n),
-        'super': _superplots(adata, shown, age, replicate, batch, group_col, cutoff, min_cells),
+        'geps': _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n),
+        'databases': [[name, title] for name, title in DATABASES if name in results],
+        'full_tables': [name for name in FULL_TABLES if name in results],
+        'enrichment': _enrichment(results, geps),
+        'super': _superplots(adata, geps, age, replicate, batch, group_col, min_cells),
         'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),
         'dotplot': _dotplot(logn, clusters, group_col, markers),
         'dotplot_note': ('Differential expression was skipped (fewer than two clusters large enough).' if markers is None
                          else 'No cluster has significant marker genes.'),
-        'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, shown, cutoff, take),
+        'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
         'subsampled': bool(len(take) < adata.n_obs),
     }

@@ -17,16 +17,18 @@ import seaborn as sb
 from .io import gep_columns, gep_number
 from .blocks import block_labels, block_order, cluster_blocks
 from .dotplot import dot_values, draw_dotplot, pick_markers, scale_genes
-from .heatmap import block_heatmap, grid_heatmap, diagonal_order, similarity_order
+from .heatmap import block_heatmap, diagonal_order, similarity_order
 from .panels import corner_arrows, plot_enrichment, plot_gene, plot_usage
 from . import superplot
 from .style import (DOUBLE_COLUMN, MM, SINGLE_COLUMN, age_palette, batch_palette, categorical_palette,
                     expression_cmap, point_size, projection_palette, usage_cmap)
 
-COLUMN_KINDS = ('usage', 'gene1', 'gene2', 'gene3', 'gobp', 'collectri')
+ENRICHMENT = ('progeny', 'gobp', 'collectri')
+COLUMN_KINDS = ('usage', 'gene1', 'gene2', 'gene3', *ENRICHMENT)
 # Figure layouts: which panels go in which figure
-MEGAPLOT = ('usage', 'gene1', 'gene2', 'gene3', 'collectri')    # GOBP is too wide to read here; it has its own figure
+MEGAPLOT = ('usage', 'gene1', 'gene2', 'gene3', 'progeny', 'collectri')    # GOBP is too wide to read here; it has its own figure
 USAGE_GENES = ('usage', 'gene1', 'gene2', 'gene3')
+PANEL_WIDTH = {'progeny': 1.2, 'gobp': 1.8, 'collectri': 1.8}            # relative to a square projection panel
 
 
 # --- helpers ----------------------------------------------------------------------------------------------------
@@ -107,118 +109,138 @@ def group_palettes(adata: ad.AnnData, age_col: str, cluster_col: str, other_cols
     return palettes
 
 
-def percent_above(adata: ad.AnnData, groupby, cutoff: float = 0.1) -> pd.DataFrame:
-    """% of cells in each group whose usage of each GEP is above `cutoff` (groups x GEPs).
+MIN_CELLS = 20       # smallest group of cells summarised anywhere (heatmaps, SuperPlot markers, membership groups)
+USAGE_LABEL = 'mean usage'
 
-    `groupby` is an obs column name or a list of them.
+
+def mean_usage(adata: ad.AnnData, groupby) -> pd.DataFrame:
+    """Mean usage of each GEP in each group (groups x GEPs, columns = GEP numbers), on the 0-1 scale of the usages.
+
+    `groupby` is an obs column name or a list of them. Usages add up to 1 in every cell, so a row shows how the group's
+    expression is split between GEPs; no cut-off is needed.
     """
     cols = gep_columns(adata)
     keys = [groupby] if isinstance(groupby, str) else list(groupby)
     frame = sc.get.obs_df(adata, keys=keys + cols)
     for key in keys:
         frame[key] = frame[key].astype(str)
-    pct = (frame[cols] > cutoff).groupby([frame[k] for k in keys], observed=True).mean() * 100
-    pct.columns = [gep_number(c) for c in pct.columns]
-    return pct
+    mean = frame[cols].groupby([frame[k] for k in keys], observed=True).mean()
+    mean.columns = [gep_number(c) for c in mean.columns]
+    return mean
 
 
-# --- which GEPs to show -----------------------------------------------------------------------------------------
-def gep_use(adata, cluster_col, cutoff, min_cells=10) -> pd.DataFrame:
-    """For each GEP: its highest median usage in any cluster (of at least `min_cells` cells), that cluster, the number of
-    cells above `cutoff`, and `used` = the highest median is above `cutoff` (most cells of some cluster use it)."""
+def _group_sizes(adata: ad.AnnData, keys) -> pd.Series:
+    keys = [keys] if isinstance(keys, str) else list(keys)
+    obs = adata.obs
+    return obs.groupby([obs[k].astype(str) for k in keys], observed=True).size()
+
+
+def _enough(table: pd.DataFrame, sizes: pd.Series, min_cells: int) -> pd.DataFrame:
+    """`table` with the rows of groups under `min_cells` cells set to NaN (drawn grey)."""
+    small = sizes.reindex(table.index).fillna(0) < min_cells
+    return table.mask(np.broadcast_to(small.to_numpy()[:, None], table.shape))
+
+
+# --- a summary of each GEP (no GEP is left out) --------------------------------------------------------------------
+def gep_use(adata, cluster_col, min_cells=MIN_CELLS) -> pd.DataFrame:
+    """For each GEP: its mean usage over all cells, its highest mean usage in any cluster of at least `min_cells` cells,
+    and that cluster. Only a description: every GEP is shown in every figure."""
     cols = gep_columns(adata)
     labels = adata.obs[cluster_col].astype(str)
     sizes = labels.value_counts()
     keep = labels.isin(sizes.index[sizes >= min_cells])
-    medians = adata.obs.loc[keep, cols].groupby(labels[keep]).median()
-    # no cluster of `min_cells` cells: nothing can be judged as used
-    best = medians.idxmax() if len(medians) else pd.Series('', index=cols)
-    table = pd.DataFrame({'max_cluster_median': medians.max(), 'cluster': best,
-                          'cells_above_cutoff': (adata.obs[cols] > cutoff).sum()})
-    table['used'] = table['max_cluster_median'] > cutoff
+    means = adata.obs.loc[keep, cols].groupby(labels[keep]).mean()
+    # no cluster of `min_cells` cells: no cluster to name
+    best = means.idxmax() if len(means) else pd.Series('', index=cols)
+    table = pd.DataFrame({'mean_usage': adata.obs[cols].mean(), 'max_cluster_mean': means.max() if len(means) else np.nan,
+                          'cluster': best})
     table.index = pd.Index([gep_number(c) for c in table.index], name='gep')
     return table
 
 
 # --- usage summaries --------------------------------------------------------------------------------------------
-def _usage_label(cutoff) -> str:
-    return f'% cells with\nusage > {cutoff}'
-
-
-def plot_usage_by_cluster(adata, cluster_col, palettes, cutoff, out_base, formats, group_col=None, geps=None):
-    """Heatmap of % cells with GEP usage above `cutoff`, by cluster, split into cell-type blocks (`group_col`).
-    Clusters are ordered by similarity within each block; GEPs run along the diagonal. The column order of the returned
-    table is the one the other usage heatmaps should use."""
-    pct = percent_above(adata, cluster_col, cutoff)
-    pct = pct.loc[[str(c) for c in _sorted_categories(adata.obs[cluster_col]) if str(c) in pct.index]]
+def plot_usage_by_cluster(adata, cluster_col, palettes, out_base, formats, group_col=None, min_cells=MIN_CELLS):
+    """Heatmap of mean GEP usage by cluster (0-1), split into cell-type blocks (`group_col`). Clusters are ordered by
+    similarity within each block, clusters under `min_cells` cells last and grey; GEPs run along the diagonal. The column
+    order of the returned table is the one the other usage heatmaps use."""
+    mean = mean_usage(adata, cluster_col)
+    mean = mean.loc[[str(c) for c in _sorted_categories(adata.obs[cluster_col]) if str(c) in mean.index]]
+    mean = _enough(mean, _group_sizes(adata, cluster_col), min_cells)
     blocks = cluster_blocks(adata, cluster_col, group_col)
-    rows = [r for b in block_order(adata, group_col) for r in similarity_order(pct.loc[[c for c in pct.index if blocks[c] == b]])]
-    pct = pct.loc[rows]
-    if geps is not None:
-        pct = pct[list(geps)]
-    pct = pct[diagonal_order(pct)]
-    fig = block_heatmap(pct, [blocks[r] for r in rows], rows, _usage_label(cutoff))
-    return save_figure(fig, out_base, formats), pct
+    rows = []
+    for b in block_order(adata, group_col):
+        members = [c for c in mean.index if blocks[c] == b]
+        valid = mean.loc[members].dropna()
+        rows += similarity_order(valid) + [c for c in members if c not in valid.index]
+    mean = mean.loc[rows]
+    mean = mean[diagonal_order(mean)]
+    fig = block_heatmap(mean, [blocks[r] for r in rows], rows, USAGE_LABEL, vmax=1, missing=f'< {min_cells} cells')
+    return save_figure(fig, out_base, formats), mean
 
 
-def _group_age_rows(adata, age_col, group_col, cutoff, min_cells):
-    """% above cutoff for each (cell type, age) with enough cells."""
+def _group_age_rows(adata, age_col, group_col, min_cells):
+    """Mean usage for each (cell type, age) with enough cells."""
     obs = adata.obs
     tmp = ad.AnnData(obs=obs[[age_col, *gep_columns(adata)]].assign(_block=block_labels(adata, group_col).to_numpy()))
-    counts = tmp.obs.groupby(['_block', tmp.obs[age_col].astype(str)], observed=True).size()
-    pct = percent_above(tmp, ['_block', age_col], cutoff)
-    pct = pct.loc[counts[counts >= min_cells].index.intersection(pct.index)]
+    counts = _group_sizes(tmp, ['_block', age_col])
+    mean = mean_usage(tmp, ['_block', age_col])
+    mean = mean.loc[counts[counts >= min_cells].index.intersection(mean.index)]
     block_rank = {b: i for i, b in enumerate(block_order(adata, group_col))}
     age_rank = {str(c): i for i, c in enumerate(_sorted_categories(obs[age_col]))}
-    return pct.loc[sorted(pct.index, key=lambda ix: (block_rank[ix[0]], age_rank[ix[1]]))]
+    return mean.loc[sorted(mean.index, key=lambda ix: (block_rank[ix[0]], age_rank[ix[1]]))]
 
 
-def plot_usage_by_age(adata, age_col, palettes, cutoff, out_base, formats, group_col=None, min_cells=10, gep_order=None):
-    """Heatmap of % cells with GEP usage above `cutoff`, by age (chronological), within each cell-type block."""
+def plot_usage_by_age(adata, age_col, palettes, out_base, formats, group_col=None, min_cells=MIN_CELLS, gep_order=None):
+    """Heatmap of mean GEP usage (0-1) by age (chronological), within each cell-type block."""
     if group_col:
-        pct = _group_age_rows(adata, age_col, group_col, cutoff, min_cells)
+        mean = _group_age_rows(adata, age_col, group_col, min_cells)
         every_age = [str(c) for c in _sorted_categories(adata.obs[age_col])]
         observed = set(block_labels(adata, group_col))
         present = [b for b in block_order(adata, group_col) if b in observed]      # all-grey rather than dropped
-        pct = pct.reindex(pd.MultiIndex.from_product([present, every_age]))
-        blocks, ages = [b for b, _ in pct.index], [a for _, a in pct.index]
-        pct = pct.set_axis([f'{b} | {a}' for b, a in pct.index], axis=0)
+        mean = mean.reindex(pd.MultiIndex.from_product([present, every_age]))
+        blocks, ages = [b for b, _ in mean.index], [a for _, a in mean.index]
+        mean = mean.set_axis([f'{b} | {a}' for b, a in mean.index], axis=0)
     else:
-        pct = percent_above(adata, age_col, cutoff)
-        pct = pct.loc[[str(c) for c in _sorted_categories(adata.obs[age_col]) if str(c) in pct.index]]
-        blocks, ages = [''] * len(pct), list(pct.index)
-    pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
-    fig = block_heatmap(pct, blocks, ages, _usage_label(cutoff), row_height_mm=3.2 if group_col else 4.0,
+        mean = mean_usage(adata, age_col)
+        mean = mean.loc[[str(c) for c in _sorted_categories(adata.obs[age_col]) if str(c) in mean.index]]
+        mean = _enough(mean, _group_sizes(adata, age_col), min_cells)
+        blocks, ages = [''] * len(mean), list(mean.index)
+    mean = mean[list(gep_order) if gep_order is not None else diagonal_order(mean)]
+    fig = block_heatmap(mean, blocks, ages, USAGE_LABEL, row_height_mm=3.2 if group_col else 4.0, vmax=1,
                         missing=f'< {min_cells} cells', row_colours=[palettes[age_col][a] for a in ages])
-    return save_figure(fig, out_base, formats), pct
+    return save_figure(fig, out_base, formats), mean
 
 
-def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, cutoff, out_base, formats, min_cells=10,
+def plot_usage_by_cluster_and_age(adata, cluster_col, age_col, palettes, out_base, formats, min_cells=MIN_CELLS,
                                   group_col=None, gep_order=None):
-    """One small cluster x age heatmap per GEP, on a shared 0-100 scale.
+    """One heatmap of mean GEP usage (0-1): a row per cluster x age group, a column per GEP.
 
-    Clusters are grouped by cell type and ordered by the similarity of their (age-averaged) GEP usage within each
-    block; ages are chronological. Groups with fewer than `min_cells` cells are grey, since percentages from a handful
-    of cells are unreliable.
+    Rows form one block per cluster; clusters are grouped by cell type (`group_col`) and ordered by the similarity of
+    their GEP use within each cell type; ages run chronologically within each cluster, with the age colours in a strip
+    beside the rows. Every cluster x age group that has cells is a row; groups under `min_cells` cells are grey. GEPs
+    follow `gep_order` (else the diagonal order of this table). Returns (paths, table indexed by (cluster, age)).
     """
     obs = adata.obs
-    counts = obs.groupby([obs[cluster_col].astype(str), obs[age_col].astype(str)], observed=True).size()
-    pct = percent_above(adata, [cluster_col, age_col], cutoff)
-    pct = pct.loc[counts[counts >= min_cells].index.intersection(pct.index)]
+    sizes = _group_sizes(adata, [cluster_col, age_col])
+    mean = _enough(mean_usage(adata, [cluster_col, age_col]), sizes, min_cells)
 
     blocks = cluster_blocks(adata, cluster_col, group_col)
-    profiles = pct.groupby(level=0).mean()
+    profiles = mean.dropna().groupby(level=0).mean()
     names = []
     for b in block_order(adata, group_col):
-        members = [c for c in blocks.index if blocks[c] == b]
-        ordered = similarity_order(profiles.loc[[c for c in profiles.index if c in members]])
-        names += ordered + sorted(c for c in members if c not in ordered)     # clusters with no age to compare go last
-    every_age = [str(c) for c in _sorted_categories(obs[age_col])]
-    pct = pct.reindex(pd.MultiIndex.from_product([names, every_age]))      # grey where a group has too few cells
-    pct = pct[list(gep_order) if gep_order is not None else diagonal_order(pct)]
-    fig = grid_heatmap(pct, blocks if group_col else pd.Series('', index=names),
-                       [palettes[age_col][a] for a in every_age], _usage_label(cutoff), missing=f'< {min_cells} cells')
-    return save_figure(fig, out_base, formats), pct
+        members = [str(c) for c in _sorted_categories(obs[cluster_col]) if blocks.get(str(c)) == b]
+        ordered = similarity_order(profiles.loc[[c for c in members if c in profiles.index]])
+        names += ordered + [c for c in members if c not in ordered]       # clusters with no group large enough go last
+    age_rank = {str(c): i for i, c in enumerate(_sorted_categories(obs[age_col]))}
+    cluster_rank = {c: i for i, c in enumerate(names)}
+    mean = mean.loc[sorted(mean.index, key=lambda ix: (cluster_rank[ix[0]], age_rank[ix[1]]))]
+    mean = mean[list(gep_order) if gep_order is not None else diagonal_order(mean)]
+
+    labels = [f'{blocks[c]}  {c}'.strip() if group_col else c for c, _ in mean.index]
+    row_mm = float(np.clip(180 / max(len(mean), 1), 1.6, 3.2))
+    fig = block_heatmap(mean, labels, [a for _, a in mean.index], USAGE_LABEL, row_height_mm=row_mm, vmax=1,
+                        missing=f'< {min_cells} cells', row_colours=[palettes[age_col][a] for _, a in mean.index])
+    return save_figure(fig, out_base, formats), mean
 
 
 # --- projection summary -----------------------------------------------------------------------------------------
@@ -251,16 +273,28 @@ def plot_projection_summary(adata, basis, columns, palettes, cluster_col, out_ba
 
 
 # --- per-GEP grids and elements ---------------------------------------------------------------------------------
-def _draw_panel(kind, adata, expr, gep, topgenes, results, basis, cmap, ax, top, size, title=None, arrows=False):
-    """Draw panel `kind` for one GEP on `ax`."""
+def panel_genes(genes, gep_col: str, n: int = 3) -> list:
+    """The first `n` genes of a GEP from `genes` (a {'GEP_1': [genes]} mapping, or a table with one column per GEP)."""
+    return [g for g in list(genes[gep_col])[:n] if isinstance(g, str)]
+
+
+def _draw_panel(kind, adata, expr, gep, genes, results, basis, cmap, ax, top, size, title=None, arrows=False):
+    """Draw panel `kind` for one GEP on `ax`. `genes` gives each GEP's genes, best first (`membership.gep_gene_lists`)."""
     gep_col = f'GEP_{gep}'
     if kind == 'usage':
         plot_usage(adata, gep_col, basis, ax, cmap, size, arrows)
     elif kind.startswith('gene'):
-        genes = list(topgenes[gep_col].iloc[:3])
-        plot_gene(expr, genes[int(kind[-1]) - 1], basis, ax, cmap, size, arrows)
-    elif kind in ('gobp', 'collectri'):
-        plot_enrichment(results[kind], gep, ax, cmap, kind, top, title)
+        names = panel_genes(genes, gep_col)
+        i = int(kind[-1]) - 1
+        if i < len(names):
+            plot_gene(expr, names[i], basis, ax, cmap, size, arrows)
+        else:       # the GEP has fewer member genes
+            ax.axis('off')
+    elif kind in ENRICHMENT:
+        if kind in results:
+            plot_enrichment(results[kind], gep, ax, cmap, kind, top, title)
+        else:
+            ax.axis('off')
     else:
         raise ValueError(f'unknown panel {kind}')
 
@@ -271,7 +305,7 @@ def plot_gep_grid(adata, expr, geps, columns, topgenes, results, basis, out_base
     Embedding panels are square and bar-plot panels 1.8x wider. Wide layouts fit a 180 mm page, narrow ones 85 mm.
     """
     cmap = usage_cmap()
-    ratios = [1.8 if c in ('gobp', 'collectri') else 1.0 for c in columns]
+    ratios = [PANEL_WIDTH.get(c, 1.0) for c in columns]
     width = DOUBLE_COLUMN if len(columns) > 2 else SINGLE_COLUMN
     unit = width / sum(ratios)
     has_embedding = any(c == 'usage' or c.startswith('gene') for c in columns)
@@ -289,10 +323,10 @@ def plot_gep_grid(adata, expr, geps, columns, topgenes, results, basis, out_base
 
 def plot_gep_element(adata, expr, gep, kind, topgenes, results, basis, out_base, formats, top=10):
     """A single panel of one GEP as its own figure (e.g. so it can be rearranged in a different layout later)."""
-    fig, ax = plt.subplots(figsize=((SINGLE_COLUMN, 50 * MM) if kind in ('gobp', 'collectri') else (50 * MM, 45 * MM)),
+    fig, ax = plt.subplots(figsize=((SINGLE_COLUMN, 50 * MM) if kind in ENRICHMENT else (50 * MM, 45 * MM)),
                            layout='constrained')
     _draw_panel(kind, adata, expr, gep, topgenes, results, basis, usage_cmap(), ax, top, point_size(adata.n_obs, 50 * MM),
-                f'GEP {gep}' if kind in ('gobp', 'collectri') else None, arrows=True)
+                f'GEP {gep}' if kind in ENRICHMENT else None, arrows=True)
     return save_figure(fig, out_base, formats)
 
 
@@ -314,7 +348,7 @@ def plot_marker_dotplot(logn, dge, cluster_col, group_col, out_base, formats, n_
 
 
 # --- superplots -------------------------------------------------------------------------------------------------
-def superplot_scopes(adata, group_col, min_cells=10):
+def superplot_scopes(adata, group_col, min_cells=MIN_CELLS):
     """(label, boolean mask) pairs: all cells, then each cell type with enough cells (if there is more than one)."""
     scopes = [('all cells', np.ones(adata.n_obs, dtype=bool))]
     if group_col:
@@ -338,7 +372,7 @@ def superplot_colours(design, adata=None, column=None) -> Dict[str, str]:
 
 
 def plot_superplot_figure(panels, design, scopes, group_order, replicate, batch, out_base, formats, title,
-                          max_points=0, min_cells=10, colours=None):
+                          max_points=0, min_cells=MIN_CELLS, colours=None):
     """One figure: a row per scope, a column per panel. Each column has the same y axis, from zero, in every row.
 
     `panels` is a list of (heading, values for every cell, y label, draw cells, italic heading). Cells are drawn as violin outlines; as points only if the
@@ -380,9 +414,10 @@ def _gene_values(expr, gene) -> np.ndarray:
     return np.asarray(values.todense() if hasattr(values, 'todense') else values).ravel()
 
 
-def plot_gep_superplots(adata, expr, geps, topgenes, age_col, replicate, batch, group_col, cutoff, out_dir, formats,
-                        max_points=0, min_cells=10, genes_too=False):
-    """For each GEP: usage and fraction of cells above `cutoff` by age; with `genes_too`, also its top three genes."""
+def plot_gep_superplots(adata, expr, geps, topgenes, age_col, replicate, batch, group_col, out_dir, formats,
+                        max_points=0, min_cells=MIN_CELLS, genes_too=False):
+    """For each GEP: usage by age (markers: mean usage of each replicate; bar: mean over replicates); with
+    `genes_too`, also its first three genes (`topgenes`: each GEP's genes, best first)."""
     design = superplot.design_table(adata.obs, age_col, replicate, batch)
     order = [str(c) for c in _sorted_categories(adata.obs[age_col])]
     scopes = superplot_scopes(adata, group_col, min_cells)
@@ -391,25 +426,23 @@ def plot_gep_superplots(adata, expr, geps, topgenes, age_col, replicate, batch, 
     for gep in geps:
         col = f'GEP_{gep}'
         usage = adata.obs[col].to_numpy(dtype=float)
-        above = np.where(np.isnan(usage), np.nan, usage > cutoff)
         _, summaries = plot_superplot_figure(
-            [('usage per cell', usage, 'usage', True, False),
-             (f'fraction of cells with usage > {cutoff}', above, 'fraction', False, False)],
+            [('usage (cells; markers: mean usage)', usage, 'usage', True, False)],
             design, scopes, order, replicate, batch, Path(out_dir) / f'gep_{gep:02d}_usage', formats, f'GEP {gep}',
             max_points, min_cells, colours)
         for (_, scope), summary in summaries.items():
             dropped.extend((scope, *row) for row in summary.dropped[['group', 'replicate', 'batch', 'n_cells']]
                            .itertuples(index=False))
-        genes = [g for g in topgenes[col].iloc[:3] if g in expr.var_names] if genes_too else []
+        genes = [g for g in panel_genes(topgenes, col) if g in expr.var_names] if genes_too else []
         if genes:
             panels = [(g, _gene_values(expr, g), 'log-normalised', True, True) for g in genes]
             plot_superplot_figure(panels, design, scopes, order, replicate, batch, Path(out_dir) / f'gep_{gep:02d}_genes',
-                                  formats, f'GEP {gep}: top genes', max_points, min_cells, colours)
+                                  formats, f'GEP {gep}: genes', max_points, min_cells, colours)
     return sorted(set(dropped))
 
 
 # --- top genes by age -------------------------------------------------------------------------------------------
-def gene_age_means(values, design, order, min_cells=10) -> pd.Series:
+def gene_age_means(values, design, order, min_cells=MIN_CELLS) -> pd.Series:
     """Mean per age: over replicate means; without replicates over batch means; without either over cells."""
     summary = superplot.summarise(values, design, order, min_cells)
     if (design['replicate'] != '').any():
@@ -418,13 +451,13 @@ def gene_age_means(values, design, order, min_cells=10) -> pd.Series:
 
 
 def plot_gene_heatmap(adata, expr, geps, topgenes, age_col, replicate, batch, group_col, out_base, formats,
-                      min_cells=10, age_colours=None):
-    """The top three genes of each GEP (rows) by age (columns), for all cells and each cell type. Each gene is scaled to
+                      min_cells=MIN_CELLS, age_colours=None):
+    """The first three genes of each GEP (`topgenes`: each GEP's genes, best first; rows) by age (columns), for all cells and each cell type. Each gene is scaled to
     its own maximum over the whole figure; the maximum is written at the end of the row. `age_colours` (age -> colour)
     are shown as a strip under each panel. Returns (paths, values)."""
     genes: Dict[str, List[int]] = {}
     for gep in geps:
-        for g in topgenes[f'GEP_{gep}'].iloc[:3]:
+        for g in panel_genes(topgenes, f'GEP_{gep}'):
             if g in expr.var_names:
                 genes.setdefault(g, []).append(gep)
     if not genes:

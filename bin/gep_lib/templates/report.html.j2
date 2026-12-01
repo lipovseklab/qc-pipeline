@@ -1,6 +1,7 @@
 {% extends "base.html.j2" %}
 {% set tabs = [('overview', 'Overview'), ('projection', 'Projection'), ('explore', 'Explore obs'), ('geps', 'GEP explorer'),
-               ('super', 'SuperPlots'), ('heatmaps', 'Heatmaps'), ('dotplot', 'Dot plot'), ('methods', 'Methods')] %}
+               ('enrichment', 'Enrichment'), ('super', 'SuperPlots'), ('heatmaps', 'Heatmaps'), ('dotplot', 'Dot plot'),
+               ('methods', 'Methods')] %}
 
 {% macro table(header, rows) %}
 <table>
@@ -52,9 +53,33 @@
     <div class="plot" id="gep-gene-0"></div>
     <div class="plot" id="gep-gene-1"></div>
     <div class="plot" id="gep-gene-2"></div>
-    <div class="wide"><h2>GO biological process</h2><div class="plot" id="gep-gobp"></div></div>
-    <div><h2>Transcription factors (CollecTRI)</h2><div class="plot" id="gep-collectri"></div></div>
-    <div class="scroll"><h2>Top genes</h2><table id="gep-genes"></table></div>
+    <div class="scroll"><h2 id="gep-genes-title">Genes</h2><table id="gep-genes"></table></div>
+    <div class="wider">
+      <div class="controls"><h2>Enriched</h2>
+        <div class="segmented" id="gep-database">
+        {% for name, label in payload.databases %}
+          <button type="button" data-value="{{ name }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+        {% endfor %}
+        </div>
+      </div>
+      <div class="plot" id="gep-terms"></div>
+    </div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-enrichment" hidden>
+  <div class="controls">
+    <div class="segmented" id="enrich-database">
+    {% for name, label in payload.databases %}
+      <button type="button" data-value="{{ name }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+    {% endfor %}
+    </div>
+    <label>GEP <span id="pick-enrich-gep"></span></label>
+    <span class="note" id="enrich-note"></span>
+  </div>
+  <div class="row fill">
+    <div class="plot" id="enrich-plot"></div>
+    <div class="scroll"><table id="enrich-table"></table></div>
   </div>
 </section>
 
@@ -66,7 +91,6 @@
   </div>
   <div class="row fill">
     <div class="plot" id="super-usage"></div>
-    <div class="plot" id="super-fraction"></div>
   </div>
   <p class="note" id="super-note"></p>
 </section>
@@ -95,6 +119,20 @@
   <p>Created {{ created }}. It holds per-cell values{% if payload.subsampled %} for a subsample of cells (every cluster kept){% endif %},
      without cell barcodes. Treat it as data when sharing it. Heatmaps, SuperPlot summaries and violins use every cell.</p>
   <p>Cell-level differential expression ranks marker genes; it is not a test between biological replicates.</p>
+  <h2>Conventions</h2>
+  <ul>
+    <li>GEP usage is summarised as the mean usage of each group, on the 0–1 scale of the usages; no cut-off, and every
+        GEP is shown.</li>
+    <li>Groups with fewer than {{ payload.min_cells }} cells are not summarised (grey in the heatmaps, left out of the
+        SuperPlots and of the membership rule).</li>
+    <li>Genes of a GEP: of its top {{ payload.rule.genes }} genes by cNMF score, those whose group-mean log-normalised
+        expression follows the group-mean usage across cluster × age groups (linear regression R² &gt; {{ payload.rule.r2 }}
+        with a positive slope, and Spearman ρ &gt; {{ payload.rule.rho }}), in score order.</li>
+    <li>Enrichment: decoupler ULM on the cNMF gene scores. Plots show enriched gene sets only (p &lt; {{ payload.rule.pval }},
+        positive score); the tables in csvs/ and excel/ keep every gene set in both directions.</li>
+    <li>Gene maps: the colour scale ends at the 99th percentile of the cells, or, for genes detected in fewer than 1% of
+        the cells, at the 99th percentile of the cells that express them.</li>
+  </ul>
   {% if record %}
   <h2>How the analysis was run</h2>
   <p><code>{{ record.command }}</code></p>

@@ -28,10 +28,11 @@ def _format_sheet(ws, number_formats: Dict[str, str] | None = None) -> None:
 
 
 def write_gep_workbook(results: pd.DataFrame, path: str | Path, info: Dict[str, object], n_geps: int) -> None:
-    """One sheet per GEP (`GEP_1`, `GEP_2`, ...) of gene set scores, plus an `info` sheet describing the analysis.
+    """One sheet per GEP (`GEP_1`, `GEP_2`, ...), plus an `info` sheet describing the analysis.
 
-    `results` has columns gep, geneset, score, pval. GEPs with no significant gene sets get a sheet with only headers,
-    so the workbook always has one sheet for each of the `n_geps` GEPs.
+    `results` is a long table with a `gep` column, e.g. gene set scores (gep, geneset, score, pval, padj, significant)
+    or the membership table. A GEP with no rows gets a sheet with only headers, so the workbook always has one sheet for
+    each of the `n_geps` GEPs.
     """
     with pd.ExcelWriter(path, engine='openpyxl') as writer:
         pd.DataFrame({'setting': list(info.keys()), 'value': [str(v) for v in info.values()]}).to_excel(
@@ -40,7 +41,8 @@ def write_gep_workbook(results: pd.DataFrame, path: str | Path, info: Dict[str, 
             sub = results[results['gep'] == gep].drop(columns='gep')
             sub.to_excel(writer, sheet_name=f'GEP_{gep}', index=False)
         for ws in writer.book.worksheets:
-            _format_sheet(ws, {'score': '0.000', 'pval': '0.00E+00'})
+            _format_sheet(ws, {'score': '0.000', 'pval': '0.00E+00', 'padj': '0.00E+00', 'r2': '0.000',
+                               'spearman': '0.000'})
 
 
 def write_table_workbook(table: pd.DataFrame, path: str | Path, sheet_name: str = 'top_genes') -> None:

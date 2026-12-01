@@ -41,7 +41,7 @@ def design_table(obs: pd.DataFrame, group: str, replicate: Optional[str], batch:
     return table
 
 
-def summarise(values: np.ndarray, design: pd.DataFrame, group_order: Sequence[str], min_cells: int = 10) -> SuperSummary:
+def summarise(values: np.ndarray, design: pd.DataFrame, group_order: Sequence[str], min_cells: int = 20) -> SuperSummary:
     """Two-level means. Cells -> mean per group x replicate x batch -> mean per group x replicate -> mean per group.
 
     Without a replicate column only the marker level is given: batches are technical, so there is no n, mean or SD.
@@ -100,7 +100,7 @@ def colour_by(design: pd.DataFrame) -> str:
 
 
 def draw(ax: matplotlib.axes.Axes, values, design: pd.DataFrame, group_order: Sequence[str], colours: Dict[str, str],
-         violins: bool, min_cells: int = 10, cells: bool = True, seed: int = 0) -> SuperSummary:
+         violins: bool, min_cells: int = 20, cells: bool = True, seed: int = 0) -> SuperSummary:
     """Draw one panel. `colours` maps batch (or replicate, without batches) to a colour.
 
     Every group has one position on the x axis: the batches are overlaid there (cells, or violin outlines in their
