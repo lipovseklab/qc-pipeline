@@ -22,6 +22,11 @@
   (`celltype_group`) without frames, on a fixed 0-100 scale and with one GEP order; projection panels have corner
   arrows, italic gene names, the percentage of nuclei each gene is detected in, and colour bars labelled with 0 and
   their maximum; enrichment plots are thin lines with dots instead of bars.
+- Every step writes its AnnData files with plain strings (`bin/plain_strings.py`, `write_plain`): names, text columns
+  and categories of obs, var and `.raw`, and DataFrames in `obsm`, `varm` and `uns`, are converted from pandas'
+  nullable `string` type right before the write (values unchanged). `conf/base.config` no longer sets
+  `ANNDATA_ALLOW_WRITE_NULLABLE_STRINGS`, so pipeline outputs can be read and written again with anndata's default
+  settings (files written with it broke `write_h5ad` in downstream code, and cNMF's `consensus`, docs/cnmf.md).
 
 ### `Fixed`
 
