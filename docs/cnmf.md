@@ -56,9 +56,14 @@ datasets:
   `<outdir>/cnmf/<dataset name>`. TopOMetry selects its HVGs, unless the entry gives `hvgs:` (a gene list, one per
   line), which skips TopOMetry and starts from `cnmf prepare` on `adata`.
 - Results of an earlier analysis in `adata` are set aside before TopOMetry, so they can't be mistaken for this run's:
-  GEP usage columns (`GEP_<n>`), clusterings (`topo_clusters_*`, `pca_leiden_*`) and every embedding in `obsm` get the
-  prefix `parent_` (e.g. `parent_GEP_3`, `parent_projection`); `obsp`, `varm` and `uns` (except colours) are dropped.
-  Annotations (cell types, ages, replicate, batch, `clusters`) are kept.
+  GEP usage columns (`GEP_<n>`) and clusterings (`topo_clusters_*`, `pca_leiden_*`, with their colours) get the prefix
+  `parent_` (e.g. `parent_GEP_3`); `obsp`, `varm` and `uns` (except colours) are dropped. TopOMetry keeps the
+  parent's `basis` and `projection` as `X_basis_before_<tag>` / `X_projection_before_<tag>` and compares them with its
+  own. Annotations (cell types, ages, replicate, batch, `clusters`) are kept. The exception is a whole-dataset entry
+  with `hvgs:`, which uses `adata` as it is: give it an `adata` without earlier GEP columns.
+- Each subset's definition (selection, input path and size) is saved as `anndatas/subset_<tag>.json`. Step `cnmf`
+  reuses a published clustering only if it matches; if the subset or input changed, the run stops (use a new `name`
+  or outdir, or `recluster: true`).
 - The `adata` needs raw counts in `.raw` (or `layers['counts']`); a subset with 0 cells stops the run.
 
 | setting | step | default | meaning |

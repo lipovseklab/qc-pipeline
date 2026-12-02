@@ -32,6 +32,7 @@ def parent_adata():
     adata.obsp['connectivities'] = np.eye(8)
     adata.varm['PCs'] = np.zeros((3, 2))
     adata.uns['age_colors'] = ['#000000', '#111111', '#222222', '#333333']
+    adata.uns['topo_clusters_ms_res0.4_colors'] = ['#444444']
     adata.uns['basis'] = 'msDM'
     return adata
 
@@ -47,6 +48,16 @@ def test_select_numeric_column_from_text():
     assert select(obs, {'batch': ['2']}).sum() == 4
 
 
+def test_select_wrong_type_stops():
+    obs = parent_adata().obs
+    obs['doublet'] = [True, False] * 4
+    assert select(obs, {'doublet': ['false']}).sum() == 4
+    with pytest.raises(SystemExit):
+        select(obs, {'batch': ['plate1']})
+    with pytest.raises(SystemExit):
+        select(obs, {'doublet': ['maybe']})
+
+
 def test_select_unknown_column_stops():
     with pytest.raises(SystemExit):
         select(parent_adata().obs, {'stage': ['x']})
@@ -58,10 +69,10 @@ def test_parent_results_set_aside():
     assert {'parent_GEP_1', 'parent_GEP_12', 'parent_topo_clusters_ms_res0.4'} <= set(adata.obs.columns)
     assert not {'GEP_1', 'GEP_12', 'topo_clusters_ms_res0.4'} & set(adata.obs.columns)
     assert {'GEPx', 'clusters', 'age'} <= set(adata.obs.columns)          # annotations stay
-    assert list(adata.obsm) == ['parent_projection']
+    assert list(adata.obsm) == ['projection']                             # topometry.py handles embeddings
     assert len(adata.obsp) == 0 and len(adata.varm) == 0
-    assert list(adata.uns) == ['age_colors']
-    assert len(done) == 5
+    assert sorted(adata.uns) == ['age_colors', 'parent_topo_clusters_ms_res0.4_colors']
+    assert len(done) == 4
 
 
 def test_parent_prefix_clash_stops():
@@ -84,7 +95,7 @@ def test_cli_where_keeps_categories(tmp_path):
     out = ad.read_h5ad(tmp_path / 'adata_late.h5ad')
     assert out.n_obs == 4
     assert list(out.obs['age'].cat.categories) == ['P1', 'P2', 'P3', 'P4']   # colours stay aligned
-    assert 'parent_GEP_1' in out.obs and 'parent_projection' in out.obsm
+    assert 'parent_GEP_1' in out.obs and 'projection' in out.obsm
 
 
 def test_cli_column_value_and_whole_dataset(tmp_path):

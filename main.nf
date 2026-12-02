@@ -257,20 +257,31 @@ def cnmfRuns(ds) {
         if( run_name != null && !(run_name ==~ /[\w.-]+/) )
             error "${where}: run name '${run_name}' may only use letters, digits, _, . and -"
 
-        // step cnmf: reuse the subset + topometry files that step cluster published into this outdir
+        // what the subset is made from; cnmf_subset publishes it next to the subset (anndatas/subset_<tag>.json)
+        def definition = groovy.json.JsonOutput.toJson([
+            column: value != null ? s.column : null, value: value, where: cond,
+            adata : ds.adata.toString(), bytes: file(ds.adata).size() ])
+
+        // step cnmf: reuse the subset + topometry files that step cluster (or an earlier step cnmf) published into
+        // this outdir, if they were made from the same subset of the same input
         def dir = "${params.outdir}/cnmf/${tag}"
         def published = [counts: file("${dir}/anndatas/counts_${tag}.h5ad"), hvgs: file("${dir}/hvgs_${tag}.csv"),
                          adata : file("${dir}/anndatas/adata_topometry_${tag}.h5ad")]
+        def recordedDef = file("${dir}/anndatas/subset_${tag}.json")
         def reuse = params.step == 'cnmf' && !s.recluster && s.hvgs == null &&
-                    published.values().every { f -> f.exists() }
+                    published.values().every { f -> f.exists() } && recordedDef.exists()
+        if( reuse && recordedDef.text.trim() != definition )
+            error "${where}: ${dir} holds a clustering of another subset or input (${recordedDef.text.trim()}; now ${definition}). " +
+                  "Use a new name or outdir, or `recluster: true` to replace it"
         if( reuse )
-            log.info "cnmf ${tag}: using the clustering published by step cluster (${dir}); `recluster: true` redoes it"
+            log.info "cnmf ${tag}: using the clustering published earlier in ${dir}; `recluster: true` redoes it"
 
         def n_jobs = k.size() * s.n_iters
         s + [
             tag          : tag,
             value        : value,
             where        : cond,
+            definition   : definition,
             subset       : isSubset,
             reuse        : reuse ? [counts: published.counts.toString(), hvgs: published.hvgs.toString()] : null,
             label        : label,

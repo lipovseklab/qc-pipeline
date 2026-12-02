@@ -25,7 +25,7 @@ include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
 // subset and topometry only get the fields they use: Nextflow hashes val inputs, so the whole run settings
 // (k, n_iters, stride, ...) would otherwise invalidate their cache whenever one of those changed
 def smallMeta(m) {
-    [tag: m.tag, column: m.column, value: m.value, where: m.where, label: m.label]
+    [tag: m.tag, column: m.column, value: m.value, where: m.where, label: m.label, definition: m.definition]
 }
 
 workflow CNMF {

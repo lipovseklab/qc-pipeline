@@ -8,11 +8,13 @@ The subset is one of:
   neither                            all cells (the whole dataset)
 
 The parent's results that the cNMF steps compute again for the subset are renamed with --parent-prefix (default
-`parent_`), so they can't be mistaken for the subset's own: GEP usage columns (GEP_<n>), TopOMetry and PCA
-clusterings (topo_clusters_*, pca_leiden_*) and every obsm embedding (`projection` -> `parent_projection`). obsp
-graphs, varm loadings and the analysis results in uns (everything except colours, `<column>_colors`) are dropped,
-because they describe the parent's cells. Annotations (cell types, ages, replicate, batch, `clusters`) stay as they
-are. --keep-parent-results leaves everything in place.
+`parent_`), so they can't be mistaken for the subset's own: GEP usage columns (GEP_<n>) and TopOMetry and PCA
+clusterings (topo_clusters_*, pca_leiden_*), with their colours (`<column>_colors`). obsp graphs, varm loadings and
+the analysis results in uns (everything except colours) are dropped, because they describe the parent's cells.
+Embeddings in obsm are left as they are: topometry.py keeps the parent's `basis` and `projection` as
+`X_basis_before_<label>` / `X_projection_before_<label>` and compares them with the subset's own.
+Annotations (cell types, ages, replicate, batch, `clusters`) stay as they are. --keep-parent-results leaves
+everything in place.
 """
 import argparse
 import json
@@ -45,8 +47,16 @@ def build_parser():
 def as_column_type(column: pd.Series, values: list) -> list:
     """The values arrive as text (or JSON numbers): compare as numbers when the column is numeric."""
     dtype = column.cat.categories.dtype if isinstance(column.dtype, pd.CategoricalDtype) else column.dtype
+    if pd.api.types.is_bool_dtype(dtype):
+        truth = {'true': True, 'false': False}
+        if not all(str(v).lower() in truth for v in values):
+            sys.exit(f'column {column.name!r} holds true/false: got {values}')
+        return [truth[str(v).lower()] for v in values]
     if pd.api.types.is_numeric_dtype(dtype):
-        return [pd.to_numeric(v) for v in values]
+        try:
+            return [pd.to_numeric(v) for v in values]
+        except (TypeError, ValueError):
+            sys.exit(f'column {column.name!r} holds numbers: got {values}')
     return [str(v) for v in values]
 
 
@@ -91,11 +101,10 @@ def set_aside_parent_results(adata, prefix: str) -> list:
         sys.exit(f'obs already has {clash}: choose another --parent-prefix')
     if rename:
         adata.obs = adata.obs.rename(columns=rename)
+        for old, new in rename.items():         # their colours go with them (a new clustering gets its own)
+            if f'{old}_colors' in adata.uns:
+                adata.uns[f'{new}_colors'] = adata.uns.pop(f'{old}_colors')
         done.append(f'obs renamed with prefix {prefix}: {", ".join(rename)}')
-    if len(adata.obsm):
-        keys = list(adata.obsm)
-        adata.obsm = {f'{prefix}{k}': adata.obsm[k] for k in keys}
-        done.append(f'obsm renamed with prefix {prefix}: {", ".join(keys)}')
     if len(adata.obsp):
         done.append(f'obsp dropped: {", ".join(adata.obsp)}')
         adata.obsp = {}

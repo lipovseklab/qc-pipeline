@@ -208,6 +208,7 @@ nextflow_pipeline {
                 assert path("$outputDir/cnmf/${tag}/anndatas/adata_${tag}.h5ad").exists()
                 assert path("$outputDir/cnmf/${tag}/anndatas/adata_topometry_${tag}.h5ad").exists()
                 assert path("$outputDir/cnmf/${tag}/anndatas/counts_${tag}.h5ad").exists()
+                assert path("$outputDir/cnmf/${tag}/anndatas/subset_${tag}.json").exists()
                 assert path("$outputDir/cnmf/${tag}/hvgs_${tag}.csv").exists()
                 assert path("$outputDir/cnmf/${tag}/clustering/clustree_topo_ms.png").exists()
             }
@@ -226,6 +227,9 @@ nextflow_pipeline {
                 dir.mkdirs()
                 ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
                 new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
+                def input = "${projectDir}/test/adata_test.h5ad"
+                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([column: null, value: null,
+                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length()]) + '\n'
                 step     = 'cnmf'
                 datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
                               cnmf: [ column: 'sample', k: [2], n_iters: 2, stride: 2,
@@ -238,6 +242,30 @@ nextflow_pipeline {
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_subset') }.size() == 1
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_topometry') }.size() == 1
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_prep') }.size() == 2
+        }
+    }
+
+    test("step cnmf stops when the published clustering is of another subset") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                def dir = new File("$outputDir/cnmf/late/anndatas")
+                dir.mkdirs()
+                ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
+                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
+                def input = "${projectDir}/test/adata_test.h5ad"
+                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([column: null, value: null,
+                    where: [sample: ['LN_C']], adata: input, bytes: new File(input).length()]) + '\n'
+                step     = 'cnmf'
+                datasets = [[ name: 'test', adata: input,
+                              cnmf: [ k: [2], n_iters: 2, stride: 2,
+                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]]] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('holds a clustering of another subset or input') }
         }
     }
 
