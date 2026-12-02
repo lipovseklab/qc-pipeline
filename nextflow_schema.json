@@ -171,6 +171,12 @@
           "format": "file-path",
           "fa_icon": "fas fa-file",
           "description": "cNMF analysis: CollecTRI network (.parquet), from bin/fetch_resources.py."
+        },
+        "progeny": {
+          "type": "string",
+          "format": "file-path",
+          "fa_icon": "fas fa-file",
+          "description": "cNMF analysis: PROGENy pathway footprints (.parquet, top 500 genes per pathway), from bin/fetch_resources.py."
         }
       }
     }

@@ -4,22 +4,51 @@
 
 ### `Added`
 
+- cNMF analysis: `docs/conventions.md` states the rules of the GEP analysis (choosing k and GEPs, mean usage, minimum
+  group size, membership rule, enrichment display, colours, dot plot, SuperPlots) as methods text, with references and the licences of the
+  reference data.
+- cNMF analysis: the genes of each GEP follow a membership rule: of the top 200 genes by cNMF score
+  (`membership_genes`), those whose group-mean log-normalised expression follows the GEP's group-mean usage across
+  cluster x age groups (linear regression R² > 0.5 with a positive slope, `membership_r2`; Spearman rho > 0.5,
+  `membership_rho`). Every tested gene is in `csvs/gep_genes.csv` / `excel/gep_genes.xlsx`; the kept genes, in the
+  layout of `top100_genes.csv` (which is unchanged), are in `top_genes_filtered.csv` / `.xlsx`. With fewer than 5
+  groups no gene is kept by the rule, with a warning in the log and the report. Gene panels, SuperPlots, the
+  gene heatmap and the report use the kept genes in score order, falling back to the top genes by score (with a note)
+  for a GEP that keeps none.
+- cNMF analysis: PROGENy pathway activity per GEP (decoupler ULM; mouse, top 500 genes per pathway), shown first. Needs
+  the new `progeny` file: rerun `python bin/fetch_resources.py` and add `progeny:` to `run.yaml`.
+- cNMF analysis report: an Enrichment tab (PROGENy first, then GO BP and CollecTRI) with a ranked table of gene sets for
+  each GEP; the GEP explorer lists the GEP's genes with R² and Spearman rho.
 - cNMF analysis: `report.html`, a self-contained interactive report with tabs (overview, projection, obs explorer, GEPs,
   SuperPlots, heatmaps, dot plot, methods) in light and dark. Needs the rebuilt `cnmf-analysis` container (plotly,
   jinja2); without them the report is skipped with a warning.
 - cNMF analysis: SuperPlots (Lord et al. 2020) of GEP usage by age (top genes with `superplot_genes`), with means over a
   configurable biological `replicate` column, coloured by `batch`; cells are shown as violin outlines (as points, in
   mixed order, for figures with up to `superplot_max_points` cells; default 0).
-- cNMF analysis: heatmap of each GEP's top genes by age.
-- cNMF analysis: `gep_usage_heatmap_cluster_age` is now one small cluster x age heatmap per GEP.
-- cNMF analysis: figures show only GEPs in use (median usage above `usage_cutoff` in some cluster; `all_geps` for all).
+- cNMF analysis: heatmap of each GEP's genes by age.
 - cNMF analysis: marker dot plot from the cluster DGE table (each gene listed once), split by cell type.
 - `tests/python/` (pytest), run in CI.
 
 ### `Changed`
 
+- cNMF analysis: usage heatmaps (by cluster, by age, cluster x age) show the **mean usage** of each group on a fixed 0-1
+  scale instead of the % of cells above a usage cut-off; every GEP is shown. `usage_cutoff` and `all_geps` are removed
+  (a run.yaml that still sets them stops with an unknown-setting message); `csvs/gep_use.csv` describes each GEP but no
+  longer filters. The SuperPlots drop the "fraction of cells above the cut-off" panel (their markers are mean usages).
+  Figures renamed: `gep_usage_pct_by_*` -> `gep_usage_mean_by_*`, `gep_usage_topgenes_*` -> `gep_usage_genes_*`.
+- cNMF analysis: `gep_usage_heatmap_cluster_age` is one heatmap: a row per cluster x age group (blocks by cluster, age
+  colour strip), a column per GEP.
+- cNMF analysis: the smallest group summarised is 20 cells (`min_cells`, new run.yaml setting; was 10), used for the
+  heatmaps, SuperPlots, membership groups and DGE clusters.
+- cNMF analysis: gene colour scales on projections (figures and report) end at the 99th percentile over all cells, or,
+  for genes detected in under 1% of cells, the 99th percentile among expressing cells (was: the maximum).
+- cNMF analysis: enrichment significance uses the Benjamini-Hochberg adjusted p-value within each GEP (adjusted
+  p < `--pval`, 0.05; previously raw p). Plots show enriched gene sets only (significant, positive score); the CSV
+  tables keep every gene set in both directions, with p, adjusted p and a `significant` column; the Excel workbooks keep
+  the significant sets, both directions. The report lists every PROGENy pathway and at most the 50 strongest
+  significant GO / CollecTRI sets per GEP.
 - cNMF analysis figures use a light-to-dark UCL purple ramp (replaces viridis); heatmaps are split into cell-type blocks
-  (`celltype_group`) without frames, on a fixed 0-100 scale and with one GEP order; projection panels have corner
+  (`celltype_group`) without frames, on a fixed 0-1 scale and with one GEP order; projection panels have corner
   arrows, italic gene names, the percentage of nuclei each gene is detected in, and colour bars labelled with 0 and
   their maximum; enrichment plots are thin lines with dots instead of bars.
 

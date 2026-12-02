@@ -1,9 +1,14 @@
-"""Gene set enrichment of each GEP with decoupler's univariate linear model (ULM): GO biological process and CollecTRI."""
+"""Gene set enrichment of each GEP with decoupler's univariate linear model (ULM): PROGENy pathways, GO biological process
+and CollecTRI transcription factors.
+
+Every gene set is scored against each GEP's gene scores. The tables keep every set in both directions (positive score:
+the set's genes score high in the GEP; negative: low); the plots show enriched sets only (`top_terms`)."""
 from __future__ import annotations
 
 from itertools import chain, repeat
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 
@@ -49,16 +54,38 @@ def load_collectri(path: str | Path) -> pd.DataFrame:
     return pd.read_parquet(path)
 
 
+def load_progeny(path: str | Path) -> pd.DataFrame:
+    """PROGENy pathway footprints (source = pathway, target = gene, weight) saved by bin/fetch_resources.py."""
+    net = pd.read_parquet(path)
+    return net[['source', 'target', 'weight']]
+
+
+def _bh(p: np.ndarray) -> np.ndarray:
+    """Benjamini-Hochberg adjusted p-values over the finite p-values; a missing p-value stays missing (and does not
+    count as a test)."""
+    p = np.asarray(p, dtype=float)
+    out = np.full(len(p), np.nan)
+    finite = np.flatnonzero(np.isfinite(p))
+    n = len(finite)
+    if not n:
+        return out
+    order = finite[np.argsort(p[finite])]
+    ranked = p[order] * n / np.arange(1, n + 1)
+    out[order] = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1)
+    return out
+
+
 def run_ulm(scores: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.DataFrame:
-    """Score every gene set for every GEP at once, and keep the significant ones.
+    """Score every gene set for every GEP at once.
 
     Parameters
     ----------
     scores : genes x GEPs gene scores (columns 'GEP_1'...)
-    net : gene sets as a source/target table (`load_gobp` or `load_collectri`)
-    pval : keep gene sets with p < pval
+    net : gene sets as a source/target(/weight) table (`load_progeny`, `load_gobp` or `load_collectri`)
+    pval : gene sets with an adjusted p (Benjamini-Hochberg within the GEP) below this are marked `significant`
 
-    Returns a long table with columns gep, geneset, score, pval, ordered by GEP number then p-value.
+    Returns a long table of every gene set and GEP, with columns gep, geneset, score, pval, padj (Benjamini-Hochberg
+    within each GEP) and significant, ordered by GEP number, then score (highest first).
     """
     import decoupler as dc
 
@@ -71,13 +98,21 @@ def run_ulm(scores: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.D
         'score': est.to_numpy().ravel(),
         'pval': pvals.to_numpy().ravel(),
     })
-    long = long[long['pval'] < pval].copy()
     long['gep'] = long['gep'].map(lambda g: int(str(g).split('_')[-1]))
-    return long.sort_values(['gep', 'pval']).reset_index(drop=True)
+    long['padj'] = long.groupby('gep')['pval'].transform(lambda p: _bh(p.to_numpy()))
+    long['significant'] = long['padj'] < pval      # NaN compares False
+    return long.sort_values(['gep', 'score'], ascending=[True, False]).reset_index(drop=True)
+
+
+def enriched(results: pd.DataFrame, gep: int) -> pd.DataFrame:
+    """The enriched gene sets of one GEP: significant (if marked) and with a positive score, highest score first."""
+    sub = results[(results['gep'] == gep) & (results['score'] > 0)]
+    if 'significant' in sub:
+        sub = sub[sub['significant']]
+    return sub.sort_values('score', ascending=False)
 
 
 def top_terms(results: pd.DataFrame, gep: int, n: int = 10) -> pd.DataFrame:
-    """The `n` strongest gene sets (by absolute score) for one GEP, as a one-row frame ready for `dc.pl.barplot`."""
-    sub = results[results['gep'] == gep]
-    sub = sub.reindex(sub['score'].abs().sort_values(ascending=False).index).head(n)
+    """The `n` most enriched gene sets (`enriched`) for one GEP, as a one-row frame (columns = gene sets)."""
+    sub = enriched(results, gep).head(n)
     return sub.set_index('geneset')['score'].to_frame(name=str(gep)).T

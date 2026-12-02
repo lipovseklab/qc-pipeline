@@ -7,6 +7,7 @@ import base64
 import gzip
 import json
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -24,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'bin'))
 
 import matplotlib.pyplot as plt   # noqa: E402
 from matplotlib.collections import LineCollection, PathCollection   # noqa: E402
-from gep_lib import blocks, dotplot, figures, report, style, superplot   # noqa: E402
+from gep_lib import blocks, dotplot, enrich, figures, membership, panels, report, style, superplot   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -47,7 +48,7 @@ def frame(rows):
 def test_means_are_taken_over_replicates_not_cells_or_batches():
     # replicate r1 is measured in two batches (technical), r2 in one; cell numbers are very unequal
     values, design = frame([('a', 'r1', 'x', 1.0, 100), ('a', 'r1', 'y', 3.0, 10), ('a', 'r2', 'x', 6.0, 10)])
-    s = superplot.summarise(values, design, ['a'])
+    s = superplot.summarise(values, design, ['a'], min_cells=10)
     assert len(s.points) == 3
     assert s.groups.loc['a', 'n'] == 2
     assert s.groups.loc['a', 'mean'] == pytest.approx((2.0 + 6.0) / 2)
@@ -124,47 +125,97 @@ def test_violins_are_the_default(tmp_path, monkeypatch):
 
 def test_gene_means_by_age_follow_the_design():
     values, design = frame([('a', 'r1', 'x', 1.0, 100), ('a', 'r1', 'y', 3.0, 10), ('a', 'r2', 'x', 6.0, 10)])
-    assert figures.gene_age_means(values, design, ['a', 'b'])['a'] == pytest.approx(4.0)        # over replicates
-    assert figures.gene_age_means(values, design.assign(replicate=''), ['a'])['a'] == pytest.approx((160 / 110 + 3.0) / 2)   # batch x pools its cells
-    assert figures.gene_age_means(values, design.assign(replicate='', batch=''), ['a'])['a'] == pytest.approx(190 / 120)
+    assert figures.gene_age_means(values, design, ['a', 'b'], 10)['a'] == pytest.approx(4.0)        # over replicates
+    assert figures.gene_age_means(values, design.assign(replicate=''), ['a'], 10)['a'] == pytest.approx((160 / 110 + 3.0) / 2)   # batch x pools its cells
+    assert figures.gene_age_means(values, design.assign(replicate='', batch=''), ['a'], 10)['a'] == pytest.approx(190 / 120)
+    # the default smallest group is 20 cells: the two groups of 10 are left out
+    assert figures.MIN_CELLS == 20 and figures.gene_age_means(values, design, ['a'])['a'] == pytest.approx(1.0)
 
 
-def test_only_geps_used_by_some_cluster_count():
-    obs = pd.DataFrame({'cl': ['0'] * 20 + ['1'] * 20, 'GEP_1': [0.5] * 20 + [0.0] * 20,
-                        'GEP_2': [0.9] * 3 + [0.0] * 37}, index=[f'c{i}' for i in range(40)])
-    use = figures.gep_use(ad.AnnData(np.zeros((40, 1)), obs=obs), 'cl', 0.1)
-    assert list(use['used']) == [True, False]                    # a few high cells are not enough
-    assert use.loc[1, 'cluster'] == '0' and use.loc[2, 'cells_above_cutoff'] == 3
+def usage_adata():
+    """Two clusters x two ages; GEP_1 used by cluster a only, GEP_2 by three cells of cluster b only."""
+    n = 60
+    obs = pd.DataFrame({'cl': ['a'] * 40 + ['b'] * 20, 'age': (['E14'] * 25 + ['P0'] * 15) + ['E14'] * 20,
+                        'GEP_1': np.r_[np.linspace(0.2, 0.8, 40), np.zeros(20)]}, index=[f'c{i}' for i in range(n)])
+    obs['GEP_2'] = 0.0
+    obs.loc[obs.index[40:43], 'GEP_2'] = 0.9
+    obs['GEP_3'] = 1 - obs['GEP_1'] - obs['GEP_2']
+    return ad.AnnData(np.zeros((n, 1)), obs=obs)
+
+
+def test_mean_usage_by_group_is_a_plain_mean():
+    a = usage_adata()
+    mean = figures.mean_usage(a, 'cl')
+    obs = a.obs
+    assert mean.loc['a', 1] == pytest.approx(obs['GEP_1'][:40].mean()) == pytest.approx(0.5)
+    assert mean.loc['b', 2] == pytest.approx(3 * 0.9 / 20)               # no cut-off: a few high cells count as their mean
+    assert mean.loc['b'].tolist() == pytest.approx([0.0, 0.135, 0.865])
+    pair = figures.mean_usage(a, ['cl', 'age'])
+    assert pair.loc[('a', 'P0'), 1] == pytest.approx(obs['GEP_1'][25:40].mean())
+    assert np.allclose(pair.sum(axis=1), 1)                                # usages add up to 1 in every cell
+
+
+def test_no_gep_is_dropped(tmp_path):
+    a = usage_adata()
+    use = figures.gep_use(a, 'cl', min_cells=20)
+    assert list(use.index) == [1, 2, 3] and 'used' not in use
+    assert use.loc[1, 'cluster'] == 'a' and use.loc[1, 'max_cluster_mean'] == pytest.approx(0.5)
+    assert use.loc[2, 'mean_usage'] == pytest.approx(2.7 / 60)
+    pal = {'age': {'E14': '#111111', 'P0': '#222222'}}
+    _, by_cluster = figures.plot_usage_by_cluster(a, 'cl', pal, tmp_path / 'c', ['png'], min_cells=20)
+    assert sorted(by_cluster.columns) == [1, 2, 3]                         # GEP_2, barely used, is still a column
+    assert by_cluster.loc['b', 2] == pytest.approx(3 * 0.9 / 20)
+    _, grid = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, tmp_path / 'g', ['png'], 20, None,
+                                                    list(by_cluster.columns))
+    assert list(grid.columns) == list(by_cluster.columns)
+    # one heatmap: rows are the cluster x age groups that have cells, grouped by cluster, ages in order
+    assert list(grid.index) == [('a', 'E14'), ('a', 'P0'), ('b', 'E14')]
+    assert grid.loc[('a', 'E14'), 1] == pytest.approx(a.obs['GEP_1'][:25].mean())
+    assert grid.loc[('a', 'P0')].isna().all()                               # 15 cells < 20: grey
+
+
+def test_cluster_age_heatmap_is_one_block_heatmap(tmp_path, monkeypatch):
+    a = usage_adata()
+    seen = []
+    original = figures.block_heatmap
+    monkeypatch.setattr(figures, 'block_heatmap', lambda *args, **k: seen.append((args, k)) or original(*args, **k))
+    figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', {'age': {'E14': '#111111', 'P0': '#222222'}},
+                                          tmp_path / 'g', ['png'], 10)
+    (table, blocks, rows, label), kwargs = seen[0]
+    assert blocks == ['a', 'a', 'b'] and rows == ['E14', 'P0', 'E14'] and label == 'mean usage'
+    assert kwargs['vmax'] == 1 and kwargs['row_colours'] == ['#111111', '#222222', '#111111']
 
 
 def test_groups_below_min_cells_stay_in_the_figures(tmp_path):
     # cluster 'b' (the only one of cell type B) never reaches min_cells at any age
-    obs = pd.DataFrame({'cl': ['a'] * 20 + ['b'] * 6, 'age': (['E14'] * 10 + ['P0'] * 10) + ['E14', 'P0'] * 3,
-                        'ctype': ['A'] * 20 + ['B'] * 6, 'GEP_1': 0.5, 'GEP_2': 0.0}, index=[str(i) for i in range(26)])
-    a = ad.AnnData(np.zeros((26, 1)), obs=obs)
+    obs = pd.DataFrame({'cl': ['a'] * 40 + ['b'] * 6, 'age': (['E14'] * 20 + ['P0'] * 20) + ['E14', 'P0'] * 3,
+                        'ctype': ['A'] * 40 + ['B'] * 6, 'GEP_1': 0.5, 'GEP_2': 0.5}, index=[str(i) for i in range(46)])
+    a = ad.AnnData(np.zeros((46, 1)), obs=obs)
     pal = {'age': {'E14': '#111111', 'P0': '#222222'}}
-    _, by_cluster = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, 0.1, tmp_path / 'c', ['png'], 10, 'ctype')
-    assert list(by_cluster.index.get_level_values(0).unique()) == ['a', 'b']
-    assert by_cluster.loc['b'].isna().all().all()
-    _, by_age = figures.plot_usage_by_age(a, 'age', pal, 0.1, tmp_path / 'a', ['png'], 'ctype', 10)
+    _, grid = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, tmp_path / 'c', ['png'], 20, 'ctype')
+    assert list(grid.index.get_level_values(0).unique()) == ['a', 'b']
+    assert grid.loc['b'].isna().all().all()
+    _, by_cluster = figures.plot_usage_by_cluster(a, 'cl', pal, tmp_path / 'k', ['png'], 'ctype', 20)
+    assert list(by_cluster.index) == ['a', 'b'] and by_cluster.loc['b'].isna().all()
+    _, by_age = figures.plot_usage_by_age(a, 'age', pal, tmp_path / 'a', ['png'], 'ctype', 20)
     assert [i for i in by_age.index if i.startswith('B')] == ['B | E14', 'B | P0']
     # nothing at all reaches min_cells: still drawn, all grey
-    figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, 0.1, tmp_path / 'c2', ['png'], 100, 'ctype')
-    figures.plot_usage_by_age(a, 'age', pal, 0.1, tmp_path / 'a2', ['png'], 'ctype', 100)
-    use = figures.gep_use(a, 'cl', 0.1, min_cells=100)
-    assert list(use.index) == [1, 2] and not use['used'].any() and (use['cluster'] == '').all()
+    figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, tmp_path / 'c2', ['png'], 100, 'ctype')
+    figures.plot_usage_by_age(a, 'age', pal, tmp_path / 'a2', ['png'], 'ctype', 100)
+    use = figures.gep_use(a, 'cl', min_cells=100)
+    assert list(use.index) == [1, 2] and (use['cluster'] == '').all()
 
 
 def test_cells_without_a_cell_type_form_their_own_block(tmp_path):
-    obs = pd.DataFrame({'cl': ['a'] * 20 + ['b'] * 20, 'age': ['E14', 'P0'] * 20,
-                        'ctype': pd.Categorical(['A'] * 20 + [None] * 20), 'GEP_1': 0.5}, index=[str(i) for i in range(40)])
-    a = ad.AnnData(np.zeros((40, 1)), obs=obs)
+    obs = pd.DataFrame({'cl': ['a'] * 40 + ['b'] * 40, 'age': ['E14', 'P0'] * 40,
+                        'ctype': pd.Categorical(['A'] * 40 + [None] * 40), 'GEP_1': 0.5}, index=[str(i) for i in range(80)])
+    a = ad.AnnData(np.zeros((80, 1)), obs=obs)
     pal = {'age': {'E14': '#111111', 'P0': '#222222'}}
     assert blocks.block_order(a, 'ctype') == ['A', 'unassigned']
     assert blocks.cluster_blocks(a, 'cl', 'ctype').to_dict() == {'a': 'A', 'b': 'unassigned'}
-    _, by_age = figures.plot_usage_by_age(a, 'age', pal, 0.1, tmp_path / 'a', ['png'], 'ctype', 10)
+    _, by_age = figures.plot_usage_by_age(a, 'age', pal, tmp_path / 'a', ['png'], 'ctype')
     assert list(by_age.index) == ['A | E14', 'A | P0', 'unassigned | E14', 'unassigned | P0']
-    _, by_cluster = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, 0.1, tmp_path / 'c', ['png'], 10, 'ctype')
+    _, by_cluster = figures.plot_usage_by_cluster_and_age(a, 'cl', 'age', pal, tmp_path / 'c', ['png'], 20, 'ctype')
     assert list(by_cluster.index.get_level_values(0).unique()) == ['a', 'b']
     assert [name for name, _ in figures.superplot_scopes(a, 'ctype')][-1] == 'unassigned'
 
@@ -203,6 +254,223 @@ def test_celltype_columns():
     assert dict(blocks.cluster_blocks(a, 'cl', 'ctype')) == {'0': 'a', '1': 'b'}
 
 
+# --- colour limit of gene maps ----------------------------------------------------------------------------------
+def test_colour_limit_is_the_99th_percentile():
+    values = np.arange(1, 1001, dtype=float)
+    assert panels.colour_limit(values) == pytest.approx(np.percentile(values, 99))
+
+
+def test_colour_limit_of_a_rare_gene_uses_the_expressing_cells():
+    # detected in 5 of 1000 cells (0.5%): the 99th percentile over all cells is 0
+    values = np.zeros(1000)
+    values[:5] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert np.percentile(values, 99) == 0
+    assert panels.colour_limit(values) == pytest.approx(np.percentile([1, 2, 3, 4, 5], 99))
+    assert panels.colour_limit(sp.csr_matrix(values[:, None])) == pytest.approx(np.percentile([1, 2, 3, 4, 5], 99))
+
+
+def test_colour_limit_of_an_unexpressed_gene_is_none():
+    assert panels.colour_limit(np.zeros(50)) is None
+    assert panels.colour_limit(np.array([np.nan, np.nan])) is None
+
+
+def test_rare_gene_is_drawn_with_a_limit(tmp_path):
+    rng = np.random.default_rng(1)
+    x = np.zeros((500, 1))
+    x[:3, 0] = [2.0, 4.0, 6.0]
+    a = ad.AnnData(x, obs=pd.DataFrame(index=[f'c{i}' for i in range(500)]), var=pd.DataFrame(index=['Rare']))
+    a.obsm['X_p'] = rng.normal(size=(500, 2))
+    fig, ax = plt.subplots()
+    panels.plot_gene(a, 'Rare', 'X_p', ax, style.expression_cmap())
+    assert ax.collections[0].get_clim()[1] == pytest.approx(np.percentile([2, 4, 6], 99))
+    plt.close(fig)
+
+
+# --- membership rule ------------------------------------------------------------------------------------------------
+def membership_example():
+    """Six groups of 30 cells. GEP_1's usage rises from group to group. Gene 'Up' follows it, 'Down' goes the other way,
+    'Flat' does not change, 'Noisy' only roughly follows it, 'Gone' is not in the expression data."""
+    groups = np.repeat(np.arange(6), 30)
+    usage = pd.DataFrame({'GEP_1': groups / 10 + 0.1}, index=[f'c{i}' for i in range(180)])
+    usage['GEP_2'] = 1 - usage['GEP_1']
+    noisy = np.array([0.0, 2.0, 0.5, 2.5, 1.0, 3.0])          # rises, but not in step
+    expr = pd.DataFrame({'Up': groups * 1.0 + 0.5, 'Down': 6.0 - groups, 'Flat': 1.0, 'Noisy': noisy[groups]},
+                        index=usage.index)
+    logn = ad.AnnData(sp.csr_matrix(expr.to_numpy()), obs=pd.DataFrame(index=usage.index),
+                      var=pd.DataFrame(index=expr.columns))
+    scores = pd.DataFrame({'GEP_1': [5.0, 4.0, 3.0, 2.0, 1.0], 'GEP_2': [1.0, 2.0, 3.0, 4.0, 5.0]},
+                          index=['Gone', 'Up', 'Down', 'Flat', 'Noisy'])
+    labels = pd.Series([str(g) for g in groups], index=usage.index)
+    return logn, usage, scores, labels
+
+
+def test_membership_rule_on_a_made_up_example():
+    logn, usage, scores, labels = membership_example()
+    table = membership.gep_membership(logn, usage, scores, labels, top=5)
+    g1 = table[table['gep'] == 1].set_index('gene')
+    assert list(g1.index) == ['Gone', 'Up', 'Down', 'Flat', 'Noisy'] and list(g1['rank']) == [1, 2, 3, 4, 5]
+    assert g1.loc['Up', 'r2'] == pytest.approx(1) and g1.loc['Up', 'spearman'] == pytest.approx(1)
+    assert g1.loc['Up', 'slope_sign'] == 'positive' and g1.loc['Up', 'kept']
+    assert g1.loc['Down', 'r2'] == pytest.approx(1) and g1.loc['Down', 'slope_sign'] == 'negative'
+    assert not g1.loc['Down', 'kept']                                      # follows the GEP the wrong way
+    assert np.isnan(g1.loc['Flat', 'r2']) and not g1.loc['Flat', 'kept']
+    x, y = np.arange(6) / 10, np.array([0.0, 2.0, 0.5, 2.5, 1.0, 3.0])
+    assert g1.loc['Noisy', 'r2'] == pytest.approx(np.corrcoef(x, y)[0, 1] ** 2)
+    assert g1.loc['Noisy', 'r2'] < 0.5 and not g1.loc['Noisy', 'kept']
+    assert np.isnan(g1.loc['Gone', 'r2']) and not g1.loc['Gone', 'kept']
+    assert (table['n_groups'] == 6).all()
+    # GEP_2 falls as GEP_1 rises: 'Down' belongs to it
+    g2 = table[table['gep'] == 2].set_index('gene')
+    assert list(g2.index[g2['kept']]) == ['Down']
+    # thresholds are parameters
+    loose = membership.gep_membership(logn, usage, scores, labels, top=5, min_r2=0.2, min_rho=0.2)
+    assert loose.set_index(['gep', 'gene']).loc[(1, 'Noisy'), 'kept']
+    assert len(membership.gep_membership(logn, usage, scores, labels, top=2)) == 4
+
+
+def test_membership_groups_need_min_cells_and_fall_back_to_clusters():
+    obs = pd.DataFrame({'cl': ['a'] * 30 + ['b'] * 10, 'age': ['E14'] * 20 + ['P0'] * 20})
+    groups = membership.membership_groups(obs, ['cl', 'age'], 20)
+    assert groups.dropna().unique().tolist() == ['a | E14'] and groups.isna().sum() == 20
+    assert membership.membership_groups(obs, ['cl', 'no_age'], 20).dropna().unique().tolist() == ['a']
+
+
+def test_gene_lists_use_kept_genes_or_fall_back():
+    table = pd.DataFrame({'gep': [1, 1, 1, 2, 2], 'gene': ['A', 'B', 'C', 'D', 'E'], 'rank': [1, 2, 3, 1, 2],
+                          'kept': [False, True, True, False, False]})
+    lists, fallback = membership.gep_gene_lists(table)
+    assert lists == {'GEP_1': ['B', 'C'], 'GEP_2': ['D', 'E']} and fallback == [2]
+
+
+def test_filtered_top_genes_table_has_the_top_genes_layout():
+    table = pd.DataFrame({'gep': [1, 1, 1, 2, 2, 3], 'gene': ['C', 'A', 'B', 'D', 'E', 'F'], 'rank': [3, 1, 2, 1, 2, 1],
+                          'kept': [True, False, True, False, True, False]})
+    wide = membership.kept_genes_table(table, [1, 2, 3])
+    assert list(wide.columns) == ['GEP_1', 'GEP_2', 'GEP_3']               # as io.top_genes: one column per GEP
+    assert list(wide['GEP_1']) == ['B', 'C'] and list(wide['GEP_2'].dropna()) == ['E']     # kept only, score order
+    assert wide['GEP_3'].isna().all()                                      # no fallback here
+
+
+# --- enrichment -----------------------------------------------------------------------------------------------------
+def enrichment_results():
+    return pd.DataFrame({'gep': [1, 1, 1, 1, 2], 'geneset': ['up', 'down', 'weak', 'up2', 'x'],
+                         'score': [3.0, -4.0, 1.0, 2.0, -1.0], 'pval': [0.001, 0.001, 0.5, 0.01, 0.01],
+                         'padj': [0.002, 0.002, 0.5, 0.013, 0.01], 'significant': [True, True, False, True, True]})
+
+
+def test_enrichment_plots_show_enriched_terms_only():
+    results = enrichment_results()
+    assert list(enrich.top_terms(results, 1, 10).columns) == ['up', 'up2']
+    assert enrich.top_terms(results, 2, 10).empty
+    fig, ax = plt.subplots()
+    panels.plot_enrichment(results, 1, ax, None, 'progeny')
+    assert [t.get_text() for t in ax.get_yticklabels()] == ['up', 'up2'] and ax.get_xlim()[0] == 0
+    plt.close(fig)
+
+
+def test_enrichment_tables_keep_every_term(monkeypatch):
+    import decoupler as dc
+    est = pd.DataFrame([[3.0, -4.0, 1.0]], index=['GEP_1'], columns=['up', 'down', 'weak'])
+    pvals = pd.DataFrame([[0.001, 0.002, 0.5]], index=['GEP_1'], columns=['up', 'down', 'weak'])
+    monkeypatch.setattr(dc.mt, 'ulm', lambda mat, net: (est, pvals))
+    table = enrich.run_ulm(pd.DataFrame({'GEP_1': [1.0]}, index=['g']), None, 0.05)
+    assert list(table['geneset']) == ['up', 'weak', 'down']                  # every term, by score
+    assert list(table['significant']) == [True, False, True]
+    assert table['padj'].tolist() == pytest.approx([0.003, 0.5, 0.003])      # Benjamini-Hochberg within the GEP
+    assert list(report._enrichment({'progeny': table, 'gobp': table}, [1])['gobp']['1'][i][0] for i in range(2)) == ['up', 'down']
+    assert len(report._enrichment({'progeny': table}, [1])['progeny']['1']) == 3
+
+
+def test_bh_ignores_missing_p_values():
+    adjusted = enrich._bh(np.array([0.01, np.nan, 0.02, 0.04]))
+    assert np.isnan(adjusted[1])
+    assert adjusted[[0, 2, 3]] == pytest.approx([0.03, 0.03, 0.04])          # n = 3 finite p-values
+    assert np.isnan(enrich._bh(np.array([np.nan, np.nan]))).all()
+
+
+def test_significance_uses_the_adjusted_p(monkeypatch):
+    import decoupler as dc
+    names = [f's{i}' for i in range(10)]
+    est = pd.DataFrame([np.arange(10, 0, -1, dtype=float)], index=['GEP_1'], columns=names)
+    pvals = pd.DataFrame([[0.001, 0.04] + [0.9] * 8], index=['GEP_1'], columns=names)
+    monkeypatch.setattr(dc.mt, 'ulm', lambda mat, net: (est, pvals))
+    table = enrich.run_ulm(pd.DataFrame({'GEP_1': [1.0]}, index=['g']), None, 0.05)
+    assert table.loc[table['geneset'] == 's0', 'significant'].item()                  # 0.001 * 10 = 0.01
+    assert not table.loc[table['geneset'] == 's1', 'significant'].item()              # raw 0.04, adjusted 0.04 * 10 / 2
+    assert table['significant'].sum() == 1
+
+
+def test_report_caps_the_large_enrichment_tables():
+    rows = [(1, f'set{i}', float(i - 40), 0.001, 0.001, True) for i in range(100)]
+    table = pd.DataFrame(rows, columns=['gep', 'geneset', 'score', 'pval', 'padj', 'significant'])
+    out = report._enrichment({'progeny': table, 'gobp': table}, [1])
+    assert len(out['progeny']['1']) == 100
+    listed = out['gobp']['1']
+    assert len(listed) == report.TABLE_SETS == 50
+    assert min(abs(r[1]) for r in listed) >= sorted(abs(table['score']))[-50]          # strongest by |score|
+    assert [r[1] for r in listed] == sorted((r[1] for r in listed), reverse=True)
+
+
+def test_panel_genes_skip_genes_not_in_the_data(tmp_path):
+    lists = {'GEP_1': ['Missing', 'A', 'B', 'C', 'D']}
+    assert figures.panel_genes(lists, 'GEP_1', present=['A', 'C', 'D']) == ['A', 'C', 'D']
+    rng = np.random.default_rng(2)
+    a = ad.AnnData(rng.random((30, 2)), obs=pd.DataFrame({'GEP_1': rng.random(30)}, index=[f'c{i}' for i in range(30)]),
+                   var=pd.DataFrame(index=['A', 'B']))
+    a.obsm['X_p'] = rng.normal(size=(30, 2))
+    figures.plot_gep_grid(a, a, [1], figures.USAGE_GENES, lists, {}, 'X_p', tmp_path / 'g', ['png'])   # no crash
+    assert (tmp_path / 'g.png').exists()
+
+
+def test_membership_rule_needs_five_groups():
+    logn, usage, scores, labels = membership_example()
+    few = labels.where(labels.isin(['0', '1', '2', '3']))                   # four groups
+    table = membership.gep_membership(logn, usage, scores, few, top=5)
+    up = table.set_index(['gep', 'gene']).loc[(1, 'Up')]
+    assert up['r2'] == pytest.approx(1) and not up['kept'] and (table['n_groups'] == 4).all()
+    assert not table['kept'].any()
+    assert membership.gep_gene_lists(table)[1] == [1, 2]                   # every GEP falls back
+
+
+def test_membership_groups_count_only_cells_with_usages():
+    logn, usage, scores, labels = membership_example()
+    usage = usage.copy()
+    usage.iloc[:15] = np.nan                    # group '0' keeps 15 cells with usages (< 20)
+    table = membership.gep_membership(logn, usage, scores, labels, top=5, min_cells=20)
+    assert (table['n_groups'] == 5).all()
+
+
+def test_excel_keeps_names_as_text(tmp_path):
+    from openpyxl import load_workbook
+    from gep_lib import excel
+    table = pd.DataFrame({'gep': [1, 1], 'geneset': ['=1+1', '@SUM(A1)'], 'score': [1.0, 2.0]})
+    excel.write_gep_workbook(table, tmp_path / 'x.xlsx', {'name': 'test'}, 1)
+    cells = [c for row in load_workbook(tmp_path / 'x.xlsx')['GEP_1'].iter_rows(min_row=2) for c in row[:1]]
+    assert [c.value for c in cells] == ['=1+1', '@SUM(A1)'] and all(c.data_type == 's' for c in cells)
+    excel.write_table_workbook(pd.DataFrame({'GEP_1': ['=A1', 'Actb']}), tmp_path / 't.xlsx')
+    cell = load_workbook(tmp_path / 't.xlsx')['top_genes']['A2']
+    assert cell.value == '=A1' and cell.data_type == 's'
+
+
+def test_fetch_writes_atomically(tmp_path):
+    sys.path.insert(0, str(ROOT / 'bin'))
+    import fetch_resources
+    target = tmp_path / 'r.parquet'
+
+    def broken(tmp):
+        Path(tmp).write_text('partial')
+        raise OSError('connection lost')
+
+    with pytest.raises(OSError):
+        fetch_resources.write_atomically(target, broken)
+    assert list(tmp_path.iterdir()) == []                 # no partial file left that looks ready
+    fetch_resources.write_atomically(target, lambda tmp: Path(tmp).write_text('done'))
+    assert target.read_text() == 'done' and list(tmp_path.iterdir()) == [target]
+    umask = os.umask(0)
+    os.umask(umask)
+    assert (target.stat().st_mode & 0o777) == (0o666 & ~umask)   # readable like a normal file, not owner-only
+
+
 # --- the whole script --------------------------------------------------------------------------------------------
 @pytest.fixture(scope='module')
 def inputs(tmp_path_factory):
@@ -236,12 +504,16 @@ def inputs(tmp_path_factory):
             f.write('\t'.join([f'SET {i}%GOBP%GO:000000{i}', 'x', *rng.choice(genes, 40, replace=False)]) + '\n')
     pd.DataFrame([(f'Tf{i}', g, 1.0) for i in range(5) for g in rng.choice(genes, 30, replace=False)],
                  columns=['source', 'target', 'weight']).to_parquet(tmp / 'net.parquet')
+    # PROGENy-like footprints: signed weights and adjusted p-values, as decoupler gives them
+    pd.DataFrame([(f'Pathway{i}', g, rng.normal(), 0.01) for i in range(4) for g in rng.choice(genes, 60, replace=False)],
+                 columns=['source', 'target', 'weight', 'padj']).to_parquet(tmp / 'progeny.parquet')
     return tmp
 
 
 def run_analysis(tmp, out, *extra):
     cmd = [sys.executable, str(ROOT / 'bin' / 'gep_analysis.py'), '--adata', tmp / 'adata.h5ad', '--run_dir', tmp / 'run',
            '--run_name', 'r', '--k', '3', '--threshold', '2', '--gmt', tmp / 'sets.gmt', '--collectri', tmp / 'net.parquet',
+           '--progeny', tmp / 'progeny.parquet',
            '--out', tmp / out, '--formats', 'png', '--dpi', '60', '--no_elements', '--pval', '1.0', *extra]
     done = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
@@ -253,7 +525,20 @@ def test_script_with_replicates(inputs):
     assert (figs / 'superplots' / 'gep_01_usage.png').exists()
     assert not (figs / 'superplots' / 'gep_01_genes.png').exists()      # only with --superplot_genes
     assert (figs / 'gene_heatmap_by_age.png').exists()
-    assert (figs / 'gep_usage_pct_by_cluster.png').exists()
+    assert (figs / 'gep_usage_mean_by_cluster.png').exists()
+    assert (figs / 'gep_progeny_GEP01-03.png').exists()
+    filtered = pd.read_csv(figs.parent / 'csvs' / 'top_genes_filtered.csv')
+    top = pd.read_csv(figs.parent / 'csvs' / 'top100_genes.csv')
+    kept = pd.read_csv(figs.parent / 'csvs' / 'gep_genes.csv').query('kept')
+    assert list(filtered.columns) == list(top.columns) == ['GEP_1', 'GEP_2', 'GEP_3']
+    for gep in (1, 2, 3):
+        assert list(filtered[f'GEP_{gep}'].dropna()) == list(kept[kept['gep'] == gep].sort_values('rank')['gene'])
+    assert (figs.parent / 'excel' / 'top_genes_filtered.xlsx').exists()
+    # the enrichment workbooks hold the significant sets only; the CSVs every set
+    gsea = pd.read_csv(figs.parent / 'csvs' / 'gsea_progeny.csv')
+    sheets = pd.read_excel(figs.parent / 'excel' / 'gsea_progeny.xlsx', sheet_name=None)
+    assert sum(len(sheets[f'GEP_{g}']) for g in (1, 2, 3)) == int(gsea['significant'].sum())
+    assert len(gsea) == 3 * 4
     assert (figs / 'gep_usage_heatmap_cluster_age.png').exists()
     assert 'cell type split: ctype' in log
 
@@ -278,10 +563,24 @@ def test_script_writes_the_report(inputs):
     assert 'Plotly' in unpacked(html, 'plotly-gz')
     assert data['cells']['columns']['GEP_1']['group'] == 'GEP usage'
     assert data['cells']['columns']['donor']['group'] == 'Design'
-    assert data['super'] and set(data['super']['data']) == {str(g) for g in data['shown']}
+    assert data['super'] and set(data['super']['data']) == {str(g) for g in data['all']} == {'1', '2', '3'}
     assert data['dotplot'] is None or len(data['dotplot']['pct']) == len(data['dotplot']['rows'])
-    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'geps', 'super', 'heatmaps',
-                                                       'dotplot', 'methods'))
+    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'geps', 'enrichment', 'super',
+                                                       'heatmaps', 'dotplot', 'methods'))
+    # PROGENy first, every pathway listed for every GEP, ranked by score; the plots' terms are enriched only
+    assert [name for name, _ in data['databases']] == ['progeny', 'gobp', 'collectri']
+    assert html.index('data-value="progeny"') < html.index('data-value="gobp"') < html.index('data-value="collectri"')
+    for gep in ('1', '2', '3'):
+        rows = data['enrichment']['progeny'][gep]
+        assert len(rows) == 4 and [r[1] for r in rows] == sorted((r[1] for r in rows), reverse=True)
+        assert all(score > 0 for _, score in data['geps'][gep]['terms']['progeny'])
+    # one cluster x age heatmap, mean usage on 0-1
+    grid = data['heatmaps']['cluster_age']
+    assert len(grid['rows']) == len(grid['z']) == len(grid['colours']) and sorted(grid['geps']) == [1, 2, 3]
+    assert all(v is None or 0 <= v <= 1 for row in grid['z'] for v in row)
+    # gene maps carry a colour limit, and the GEP gene lists say whether they fell back to the top genes
+    assert set(data['cells']['limits']) == set(data['cells']['expression'])
+    assert all(isinstance(data['geps'][g]['fallback'], bool) for g in data['geps'])
 
 
 def test_report_can_be_switched_off_and_needs_no_replicate(inputs):
@@ -337,7 +636,8 @@ def test_a_failing_report_does_not_fail_the_analysis(inputs):
     out = inputs / 'broken'
     done = subprocess.run([sys.executable, '-c', script, '--adata', inputs / 'adata.h5ad', '--run_dir', inputs / 'run',
                            '--run_name', 'r', '--k', '3', '--threshold', '2', '--gmt', inputs / 'sets.gmt',
-                           '--collectri', inputs / 'net.parquet', '--out', out, '--formats', 'png', '--dpi', '60',
+                           '--collectri', inputs / 'net.parquet', '--progeny', inputs / 'progeny.parquet', '--out', out,
+                           '--formats', 'png', '--dpi', '60',
                            '--no_elements', '--pval', '1.0'], capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
     assert 'report.html could not be written' in done.stdout and 'ZeroDivisionError' in done.stderr

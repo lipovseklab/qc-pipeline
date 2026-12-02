@@ -95,12 +95,14 @@ workflow CNMF_ANALYSIS {
     runs       // runs with a selected_k, each with `analysis_adata` set (main.nf)
     gmt        // path: GO BP gene sets (bin/fetch_resources.py)
     collectri  // path: CollecTRI network (bin/fetch_resources.py)
+    progeny    // path: PROGENy pathway footprints (bin/fetch_resources.py)
 
     main:
     cnmf_analysis(
         channel.fromList(runs).map { m -> tuple(m, file(m.analysis_adata)) },
         gmt,
-        collectri
+        collectri,
+        progeny
     )
 
     emit:

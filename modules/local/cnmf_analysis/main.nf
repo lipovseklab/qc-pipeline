@@ -1,6 +1,7 @@
 /*
- * GEP analysis of one subset after consensus: merges the GEP usages into the AnnData, top genes, GO BP + CollecTRI
- * enrichment, DGE by cluster and the figures. Writes <outdir>/cnmf/<tag>/<analysis_dir>/.
+ * GEP analysis of one subset after consensus: merges the GEP usages into the AnnData, top genes, the genes of each GEP
+ * (membership rule), PROGENy + GO BP + CollecTRI enrichment, DGE by cluster and the figures (docs/conventions.md).
+ * Writes <outdir>/cnmf/<tag>/<analysis_dir>/.
  */
 
 process cnmf_analysis {
@@ -13,6 +14,7 @@ process cnmf_analysis {
     tuple val(meta), path(adata)
     path gmt
     path collectri
+    path progeny
 
     output:
     path "${meta.analysis_dir}"
@@ -39,23 +41,26 @@ NXF_INFO
         --run_name ${meta.run_name} \\
         --k ${meta.selected_k} \\
         --threshold ${meta.threshold} \\
-        --gmt ${gmt} \\
-        --collectri ${collectri} \\
+        --gmt '${gmt}' \\
+        --collectri '${collectri}' \\
+        --progeny '${progeny}' \\
         --sample ${meta.tag} \\
         --out ${meta.analysis_dir} \\
         --projection ${meta.projection} \\
         --clusters ${meta.clusters} \\
         --age ${meta.age} \\
         ${meta.summary_cols ? "--summary_cols '${meta.summary_cols.join(',')}'" : ''} \\
-        --usage_cutoff ${meta.usage_cutoff} \\
+        --min_cells ${meta.min_cells} \\
         --n_top_genes ${meta.n_top_genes} \\
+        --membership_genes ${meta.membership_genes} \\
+        --membership_r2 ${meta.membership_r2} \\
+        --membership_rho ${meta.membership_rho} \\
         --geps_per_page ${meta.geps_per_page} \\
         ${meta.replicate ? "--replicate ${meta.replicate}" : ''} \\
         ${meta.batch ? "--batch ${meta.batch}" : ''} \\
         ${meta.celltype_group ? "--celltype_group ${meta.celltype_group}" : ''} \\
         --superplot_max_points ${meta.superplot_max_points} \\
         ${meta.superplot_genes ? '--superplot_genes' : ''} \\
-        ${meta.all_geps ? '--all_geps' : ''} \\
         ${meta.report ? '' : '--no_report'} \\
         --report_cells ${meta.report_cells} \\
         --formats ${meta.formats} \\

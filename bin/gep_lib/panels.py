@@ -14,10 +14,24 @@ from .enrich import top_terms
 from .style import DARKPUR
 
 
-def _p99_or_max(values) -> float:
-    """Colour limit: the 99th percentile, or the maximum when that is 0 (genes expressed in under 1% of the cells)."""
-    top = np.nanpercentile(values, 99)
-    return float(top if top > 0 else np.nanmax(values))        # scanpy ignores NumPy float32
+def colour_limit(values, q: float = 99) -> float | None:
+    """Top of the colour scale for one gene (or usage) on a projection.
+
+    The `q`th percentile over all cells; if that is 0 (a gene detected in fewer than 1% of the cells), the `q`th
+    percentile among the cells with a value above 0; if no cell has one, None (no limit). Values above the limit get the
+    top colour. Taking the percentile over all cells alone would give 0 for rare genes and draw them as unexpressed.
+    """
+    values = np.asarray(values.toarray() if hasattr(values, 'toarray') else values, dtype=float).ravel()
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return None
+    top = np.percentile(values, q)
+    if top <= 0:
+        positive = values[values > 0]
+        if not len(positive):
+            return None
+        top = np.percentile(positive, q)
+    return float(top)        # a plain float: scanpy ignores NumPy float32
 
 
 def basis_label(basis: str) -> str:
@@ -40,8 +54,10 @@ def _embedding(adata: ad.AnnData, basis: str, color: str, ax: matplotlib.axes.Ax
                italic: bool = False, arrows: bool = False) -> None:
     """One projection panel. Every panel is the same square, whatever the shape of the embedding: the axes are given a
     square box, and the colour bar is a small inset to the right instead of taking space from the axes."""
+    values = adata.obs[color].to_numpy(dtype=float) if color in adata.obs else adata[:, color].X
+    values = values.toarray() if hasattr(values, 'toarray') else np.asarray(values)
     sc.pl.embedding(adata, basis=basis, color=color, ax=ax, cmap=cmap, vmin=vmin,
-                    vmax=_p99_or_max, sort_order=True,
+                    vmax=colour_limit(values), sort_order=True,
                     size=size, frameon=False, title='', colorbar_loc=None, show=False)
     ax.set_title(title, loc='left', fontsize=7, fontstyle='italic' if italic else 'normal', pad=2)
     ax.set_box_aspect(1)
@@ -49,8 +65,6 @@ def _embedding(adata: ad.AnnData, basis: str, color: str, ax: matplotlib.axes.Ax
     cbar.outline.set_visible(False)
     # only the ends are labelled; '≥' says that higher values were clipped to the top colour
     top = ax.collections[0].get_clim()[1]
-    values = adata.obs[color].to_numpy(dtype=float) if color in adata.obs else adata[:, color].X
-    values = values.toarray() if hasattr(values, 'toarray') else np.asarray(values)
     clipped = np.nanmax(values) > top * (1 + 1e-6)
     cbar.set_ticks([0, top])
     cbar.set_ticklabels(['0', f"{'≥' if clipped else ''}{top:.2g}"])
@@ -66,7 +80,7 @@ def _embedding(adata: ad.AnnData, basis: str, color: str, ax: matplotlib.axes.Ax
 
 def plot_usage(adata: ad.AnnData, gep_col: str, basis: str, ax: matplotlib.axes.Axes, cmap, size: float | None = None,
                arrows: bool = False) -> None:
-    """GEP usage on the projection (cells with the highest usage drawn on top, colour capped at the 99th percentile)."""
+    """GEP usage on the projection (cells with the highest usage drawn on top, colour limit from `colour_limit`)."""
     _embedding(adata, basis, gep_col, ax, cmap, size, gep_col.replace('_', ' '), arrows=arrows)
 
 
@@ -95,15 +109,16 @@ def id_first(term: str, width: int = 42) -> str:
 
 def plot_enrichment(results, gep: int, ax: matplotlib.axes.Axes, cmap, kind: str, top: int = 10,
                     title: str | None = None) -> None:
-    """The strongest gene sets for one GEP: a thin line ending in a dot (length = ULM score), named beside it.
+    """The most enriched gene sets for one GEP: a thin line ending in a dot (length = ULM score), named beside it.
 
-    `results` is the long table from `run_ulm`; `kind` is 'gobp' or 'collectri'. `title` is written above the panel.
-    `cmap` is not used (length alone shows the score).
+    Only enriched sets are drawn (significant, positive score; `enrich.top_terms`); the tables keep every set.
+    `results` is the long table from `run_ulm`; `kind` is 'progeny', 'gobp' or 'collectri'. `title` is written above
+    the panel. `cmap` is not used (length alone shows the score).
     """
     wide = top_terms(results, gep, top)
     if wide.empty:
         ax.axis('off')
-        ax.text(0.5, 0.5, 'no significant\ngene sets', ha='center', va='center', transform=ax.transAxes)
+        ax.text(0.5, 0.5, 'no enriched\ngene sets', ha='center', va='center', transform=ax.transAxes)
         return
 
     terms = [id_first(t, 58) if kind == 'gobp' else str(t) for t in wide.columns]
@@ -111,13 +126,11 @@ def plot_enrichment(results, gep: int, ax: matplotlib.axes.Axes, cmap, kind: str
     y = np.arange(len(scores))
     ax.hlines(y, 0, scores, color=DARKPUR, linewidth=0.6)
     ax.plot(scores, y, 'o', color=DARKPUR, markersize=2.2, markeredgewidth=0)
-    if scores.min() < 0:
-        ax.axvline(0, color='#c9c7cf', linewidth=0.5, zorder=0)
     ax.set_ylim(len(scores) - 0.5, -0.5)
     ax.set_yticks(y)
     ax.set_yticklabels(terms, fontsize=4.5)
     ax.tick_params(axis='y', length=0, pad=1)
-    ax.set_xlim(min(0, scores.min() * 1.08), max(0, scores.max() * 1.08))
+    ax.set_xlim(0, scores.max() * 1.08)
     ax.set_title(title or '', loc='left', fontsize=8)
     ax.grid(False)
     ax.set_xlabel('ULM score', fontsize=6)

@@ -66,7 +66,10 @@ code { overflow-wrap: anywhere; background: var(--panel); padding: 2px 4px; bord
 .gep-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: minmax(220px, 1fr) minmax(240px, 1fr); gap: 8px; }
 .gep-grid > div { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .gep-grid > .wide { grid-column: span 2; }
-.gep-grid .wide .plot, .gep-grid > div > .plot { flex: 1; }
+.gep-grid > .wider { grid-column: span 3; }
+.gep-grid .wide .plot, .gep-grid .wider .plot, .gep-grid > div > .plot { flex: 1; }
+.gep-grid .wider .controls { padding-bottom: 2px; }
+.gep-grid .wider h2 { margin: 0; }
 
 .small-multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
 
@@ -76,7 +79,7 @@ code { overflow-wrap: anywhere; background: var(--panel); padding: 2px 4px; bord
   section[role="tabpanel"] { height: auto; }
   .row { flex-direction: column; }
   .gep-grid { grid-template-columns: 1fr; grid-template-rows: none; }
-  .gep-grid > .wide { grid-column: auto; }
+  .gep-grid > .wide, .gep-grid > .wider { grid-column: auto; }
   .gep-grid > div { min-height: 260px; }
   .fill.plot, .row.fill > .plot { height: 70vh; flex: none; }
 }
