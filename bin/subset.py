@@ -11,6 +11,8 @@ The parent's results that the cNMF steps compute again for the subset are rename
 `parent_`), so they can't be mistaken for the subset's own: GEP usage columns (GEP_<n>) and TopOMetry and PCA
 clusterings (topo_clusters_*, pca_leiden_*), with their colours (`<column>_colors`). obsp graphs, varm loadings and
 the analysis results in uns (everything except colours) are dropped, because they describe the parent's cells.
+If the input already holds results set aside earlier (a subset of a subset), they keep their names and this level
+gets the next free prefix: parent2_, parent3_, ...
 Embeddings in obsm are left as they are: topometry.py keeps the parent's `basis` and `projection` as
 `X_basis_before_<label>` / `X_projection_before_<label>` and compares them with the subset's own.
 Annotations (cell types, ages, replicate, batch, `clusters`) stay as they are. --keep-parent-results leaves
@@ -95,10 +97,14 @@ def select(obs: pd.DataFrame, where: dict):
 def set_aside_parent_results(adata, prefix: str) -> list:
     """Rename or drop the parent's analysis results (see the module docstring), in place; returns what was done."""
     done = []
-    rename = {c: f'{prefix}{c}' for c in adata.obs.columns if RECOMPUTED_OBS.match(c)}
-    clash = [new for new in rename.values() if new in adata.obs.columns]
-    if clash:
-        sys.exit(f'obs already has {clash}: choose another --parent-prefix')
+    recomputed = [c for c in adata.obs.columns if RECOMPUTED_OBS.match(c)]
+    # results set aside by an earlier subset step (e.g. a subset of a subset) keep their prefix: this level gets the
+    # first free one of parent_, parent2_, parent3_, ...
+    base, n = prefix.rstrip('_'), 1
+    while any(f'{prefix}{c}' in adata.obs.columns or f'{prefix}{c}_colors' in adata.uns for c in recomputed):
+        n += 1
+        prefix = f'{base}{n}_'
+    rename = {c: f'{prefix}{c}' for c in recomputed}
     if rename:
         adata.obs = adata.obs.rename(columns=rename)
         for old, new in rename.items():         # their colours go with them (a new clustering gets its own)

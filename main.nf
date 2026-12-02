@@ -262,7 +262,7 @@ def cnmfRuns(ds) {
             error "${where}: run name '${run_name}' may only use letters, digits, _, . and -"
 
         // what the subset is made from: selection, input path, size and modification time. cnmf_topometry publishes
-        // it (anndatas/subset_<tag>.json) with the byte sizes of the files it wrote, so reuse can tell a complete set
+        // it (anndatas/subset_<tag>.json) with the sha256 of the files it wrote, so reuse can tell a complete set
         def input = file(ds.adata)
         def definition = groovy.json.JsonOutput.toJson([
             column  : value != null ? s.column : null, value: value, where: cond,
@@ -283,14 +283,15 @@ def cnmfRuns(ds) {
             def slurper = new groovy.json.JsonSlurper()
             def record = slurper.parseText(recordedDef.text)
             def recSubset = (record instanceof Map) ? record.subset : null
-            def recFiles = (record instanceof Map && record.files instanceof Map) ? record.files : [:]
+            def recSha = (record instanceof Map && record.sha256 instanceof Map) ? record.sha256 : [:]
             if( recSubset != slurper.parseText(definition) )
                 error "${where}: ${dir} holds a clustering of another subset or input (${recordedDef.text.trim()}; now ${definition}). " +
                       "Use a new name or outdir, or `recluster: true` to replace it"
-            def mixed = published.findAll { name, f -> recFiles[name]?.toString() != f.size().toString() }.keySet()
-            if( mixed )
-                error "${where}: in ${dir}, ${mixed.join(', ')} ${mixed.size() == 1 ? 'is' : 'are'} not the file(s) recorded in " +
-                      "${recordedDef.name} (size differs; an interrupted copy?). Use `recluster: true` to redo the clustering"
+            def missing = published.keySet().findAll { name -> !(recSha[name] ==~ /[0-9a-f]{64}/) }
+            if( missing )
+                error "${where}: ${recordedDef} has no checksum for ${missing.join(', ')} (written by an older version?). " +
+                      "Use `recluster: true` to redo the clustering"
+            // the files themselves are checked against these checksums by cnmf_reuse_check, on a compute node
         }
         if( reuse )
             log.info "cnmf ${tag}: using the clustering published earlier in ${dir}; `recluster: true` redoes it"
@@ -302,7 +303,9 @@ def cnmfRuns(ds) {
             where        : cond,
             definition   : definition,
             subset       : isSubset,
-            reuse        : reuse ? [counts: published.counts.toString(), hvgs: published.hvgs.toString()] : null,
+            reuse        : reuse ? [counts: published.counts.toString(), hvgs: published.hvgs.toString(),
+                                    adata : published.adata.toString(),
+                                    sha256: new groovy.json.JsonSlurper().parseText(recordedDef.text).sha256] : null,
             label        : label,
             k            : k,
             hvgs         : s.hvgs,

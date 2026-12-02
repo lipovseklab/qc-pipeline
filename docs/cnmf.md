@@ -57,14 +57,15 @@ datasets:
   line), which skips TopOMetry and starts from `cnmf prepare` on `adata`.
 - Results of an earlier analysis in `adata` are set aside before TopOMetry, so they can't be mistaken for this run's:
   GEP usage columns (`GEP_<n>`) and clusterings (`topo_clusters_*`, `pca_leiden_*`, with their colours) get the prefix
-  `parent_` (e.g. `parent_GEP_3`); `obsp`, `varm` and `uns` (except colours) are dropped. TopOMetry keeps the
+  `parent_` (e.g. `parent_GEP_3`; in a subset of a subset, results already set aside keep their names and the next
+  level gets `parent2_`, `parent3_`, ...); `obsp`, `varm` and `uns` (except colours) are dropped. TopOMetry keeps the
   parent's `basis` and `projection` as `X_basis_before_<label>` / `X_projection_before_<label>` and compares them
   with its own. The label is the `name` of a `where` subset, the dataset name for the whole dataset, and the `value`
   for a value subset (with characters other than letters, digits, `_`, `.` and `-` replaced by `_`; the folder is
   `<column>_<label>`). Annotations (cell types, ages, replicate, batch, `clusters`) are kept. A whole-dataset entry
   with `hvgs:` goes through the same step (then straight to `cnmf prepare`), and its analysis uses that AnnData.
 - Each subset's definition (selection, input path, size and modification time) is saved as
-  `anndatas/subset_<tag>.json` once TopOMetry has finished, with the byte size of each file it wrote. Step `cnmf`
+  `anndatas/subset_<tag>.json` once TopOMetry has finished, with the sha256 of each file it wrote. Step `cnmf`
   reuses a published clustering only if both match; if the subset or input changed, or the files don't match the
   record (an interrupted copy), the run stops (use a new `name` or outdir, or `recluster: true`).
 - The `adata` needs raw counts in `.raw` (or `layers['counts']`); a subset with 0 cells stops the run.

@@ -13,6 +13,7 @@
 
 include { cnmf_subset          } from '../modules/local/cnmf_subset/main.nf'
 include { cnmf_topometry       } from '../modules/local/cnmf_topometry/main.nf'
+include { cnmf_reuse_check     } from '../modules/local/cnmf_reuse_check/main.nf'
 include { cnmf_prep            } from '../modules/local/cnmf_prep/main.nf'
 include { cnmf_factorize       } from '../modules/local/cnmf_factorize/main.nf'
 include { cnmf_combine         } from '../modules/local/cnmf_combine/main.nf'
@@ -51,6 +52,8 @@ workflow CNMF {
         topometry : true
     }
     cnmf_topometry( ch_subset.topometry )
+    // published files are checked against their recorded checksums before prepare
+    cnmf_reuse_check( ch_input.reuse.map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs), file(m.reuse.adata)) } )
 
     // the full settings are joined back on the tag
     ch_by_tag = ch_runs.map { m -> tuple(m.tag, m) }
@@ -59,7 +62,7 @@ workflow CNMF {
         .join(ch_by_tag)
         .map { _tag, counts, hvgs, m -> tuple(m, counts, hvgs) }
         .mix( ch_subset.direct.map { sm, a -> tuple(sm.tag, a) }.join(ch_by_tag).map { _tag, a, m -> tuple(m, a, file(m.hvgs)) } )
-        .mix( ch_input.reuse.map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs)) } )
+        .mix( cnmf_reuse_check.out.meta.map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs)) } )
         .filter { _m, _counts, _hvgs -> factorize }
     cnmf_prep(ch_prep)
 

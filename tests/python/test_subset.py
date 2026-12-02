@@ -75,11 +75,14 @@ def test_parent_results_set_aside():
     assert len(done) == 4
 
 
-def test_parent_prefix_clash_stops():
-    adata = parent_adata()
-    adata.obs['parent_GEP_1'] = 0.0
-    with pytest.raises(SystemExit):
-        set_aside_parent_results(adata, 'parent_')
+def test_parent_prefix_taken_uses_next():
+    adata = parent_adata()                                # a subset of a subset: parent_ results already there
+    adata.obs['parent_GEP_1'] = 0.5
+    adata.obs['parent2_GEP_12'] = 0.5
+    set_aside_parent_results(adata, 'parent_')
+    assert (adata.obs['parent_GEP_1'] == 0.5).all() and (adata.obs['parent2_GEP_12'] == 0.5).all()   # kept
+    assert {'parent3_GEP_1', 'parent3_GEP_12', 'parent3_topo_clusters_ms_res0.4'} <= set(adata.obs.columns)
+    assert 'parent3_topo_clusters_ms_res0.4_colors' in adata.uns
 
 
 def run(tmp_path, *args):
