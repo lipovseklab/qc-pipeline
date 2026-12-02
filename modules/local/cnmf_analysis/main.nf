@@ -41,9 +41,9 @@ NXF_INFO
         --run_name ${meta.run_name} \\
         --k ${meta.selected_k} \\
         --threshold ${meta.threshold} \\
-        --gmt ${gmt} \\
-        --collectri ${collectri} \\
-        --progeny ${progeny} \\
+        --gmt '${gmt}' \\
+        --collectri '${collectri}' \\
+        --progeny '${progeny}' \\
         --sample ${meta.tag} \\
         --out ${meta.analysis_dir} \\
         --projection ${meta.projection} \\

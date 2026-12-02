@@ -7,6 +7,7 @@ import base64
 import gzip
 import json
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -465,6 +466,9 @@ def test_fetch_writes_atomically(tmp_path):
     assert list(tmp_path.iterdir()) == []                 # no partial file left that looks ready
     fetch_resources.write_atomically(target, lambda tmp: Path(tmp).write_text('done'))
     assert target.read_text() == 'done' and list(tmp_path.iterdir()) == [target]
+    umask = os.umask(0)
+    os.umask(umask)
+    assert (target.stat().st_mode & 0o777) == (0o666 & ~umask)   # readable like a normal file, not owner-only
 
 
 # --- the whole script --------------------------------------------------------------------------------------------
