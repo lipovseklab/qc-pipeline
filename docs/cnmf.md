@@ -99,7 +99,9 @@ are fine. With plain names the result is correct.
 
 The pipeline therefore stores names and text columns as plain strings when the subset, TopOMetry, counts and
 analysis scripts read their input, and every script does so again right before it writes an h5ad file
-(`bin/plain_strings.py`), so no pipeline output holds `string` arrays.
+(`bin/plain_strings.py`), so no pipeline output holds `string` arrays. (Code running with pandas 3 still shows text
+read from these files as pandas' default `str` type, whose missing value is NaN: that is how pandas 3 reads plain
+strings, and anndata writes it with its default settings.)
 The `consensus` step still runs `bin/refit_usage.py` afterwards: it repeats the refit on plain arrays with cNMF's own
 function and settings, writes `<run_name>.usages.k_<k>.dt_<threshold>.consensus.refit.txt` next to cNMF's files, and
 **stops if cNMF's own usages differ from it** (any GEP with r < 0.99; `--min_r`). That can happen for run folders

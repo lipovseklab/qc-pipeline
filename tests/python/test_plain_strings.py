@@ -14,6 +14,11 @@ from plain_strings import plain_strings, write_plain   # noqa: E402
 S = 'string'    # pandas' nullable string type (missing value pd.NA)
 
 
+def nullable(dtype):
+    """pandas' nullable string type; not pandas 3's default `str` (missing value NaN), which anndata writes as is."""
+    return isinstance(dtype, pd.StringDtype) and dtype.na_value is pd.NA
+
+
 def nullable_adata():
     """Nullable `string` names and columns in obs, var, .raw, obsm and (nested) uns frames, next to a categorical and
     a numeric column that must come through unchanged."""
@@ -34,22 +39,29 @@ def nullable_adata():
                                        'score': [0.5, 1.5]},
                                       index=pd.Index(['r0', 'r1'], dtype=S))
     adata.uns['nested'] = {'deeper': {'frame': pd.DataFrame({'t': pd.array(['u', 'v'], dtype=S)})}}
+    # bare arrays, e.g. .unique() of a string column, also inside lists
+    adata.uns['labels'] = pd.array(['a', 'b', None], dtype=S)
+    adata.uns['series'] = pd.Series(['c', 'd'], dtype=S)
+    adata.uns['index'] = pd.Index(['e', 'f'], dtype=S)
+    adata.uns['list'] = [pd.array(['g', 'h'], dtype=S), pd.array(['i', 'j'], dtype=S)]
     return adata
 
 
 def nullable_left(adata):
     """Every place still holding a nullable string type."""
     def frame(df, name):
-        found = [f'{name}.index'] if isinstance(df.index.dtype, pd.StringDtype) else []
+        found = [f'{name}.index'] if nullable(df.index.dtype) else []
         for col in df.columns:
             dtype = df[col].dtype
-            if isinstance(dtype, pd.StringDtype) or (
-                    isinstance(dtype, pd.CategoricalDtype) and isinstance(dtype.categories.dtype, pd.StringDtype)):
+            if nullable(dtype) or (isinstance(dtype, pd.CategoricalDtype) and nullable(dtype.categories.dtype)):
                 found.append(f'{name}.{col}')
         return found
     found = frame(adata.obs, 'obs') + frame(adata.var, 'var') + frame(adata.raw.var, 'raw.var')
     found += frame(adata.obsm['meta'], 'obsm.meta') + frame(adata.uns['table'], 'uns.table')
     found += frame(adata.uns['nested']['deeper']['frame'], 'uns.nested.deeper.frame')
+    arrays = {'uns.labels': adata.uns['labels'], 'uns.series': adata.uns['series'], 'uns.index': adata.uns['index'],
+              'uns.list[0]': adata.uns['list'][0], 'uns.list[1]': adata.uns['list'][1]}
+    found += [name for name, a in arrays.items() if nullable(a.dtype)]
     return found
 
 
@@ -59,7 +71,8 @@ def test_converts_everything_to_plain_strings():
     assert nullable_left(adata) == []
     assert {'obs_names', 'var_names', 'obs.sample', 'obs.empty', 'obs.group_s', 'var.gene_id', 'raw.var_names',
             'raw.var.gene_id', 'obsm.meta.label', 'uns.table.index', 'uns.table.gene', 'uns.table.note',
-            'uns.nested.deeper.frame.t'} <= set(changed)
+            'uns.nested.deeper.frame.t', 'uns.labels', 'uns.series', 'uns.index', 'uns.list[0]',
+            'uns.list[1]'} <= set(changed)
     assert adata.obs_names.dtype == object and adata.var_names.dtype == object
     assert adata.raw.var_names.dtype == object
     assert plain_strings(adata) == []           # nothing left to do
@@ -86,6 +99,33 @@ def test_values_unchanged():
     assert list(table.index) == ['r0', 'r1'] and table['score'].tolist() == [0.5, 1.5]
     assert adata.obsm['meta']['label'].tolist() == ['p', 'q', 'p', 'q']
     np.testing.assert_array_equal(adata.X, np.arange(12).reshape(4, 3))
+    # bare arrays: object arrays, or categoricals when they have missing values
+    labels = adata.uns['labels']
+    assert isinstance(labels, pd.Categorical) and list(labels[:2]) == ['a', 'b'] and pd.isna(labels[2])
+    for key, expected in [('series', ['c', 'd']), ('index', ['e', 'f'])]:
+        assert isinstance(adata.uns[key], np.ndarray) and adata.uns[key].dtype == object
+        assert adata.uns[key].tolist() == expected
+    assert adata.uns['list'][0].tolist() == ['g', 'h'] and adata.uns['list'][1].tolist() == ['i', 'j']
+
+
+def test_nested_lists_and_dicts():
+    nested = {'a': [{'b': pd.array(['x', None], dtype=S)}, 'plain', 3], 'c': pd.Series(['y'], dtype=S)}
+    adata = ad.AnnData(np.ones((1, 1), dtype=np.float32))
+    adata.uns['nested'] = nested
+    changed = plain_strings(adata)
+    assert set(changed) == {'uns.nested.a[0].b', 'uns.nested.c'}
+    inner = adata.uns['nested']['a'][0]['b']
+    assert isinstance(inner, pd.Categorical) and inner[0] == 'x' and pd.isna(inner[1])
+    assert adata.uns['nested']['a'][1:] == ['plain', 3] and adata.uns['nested']['c'].tolist() == ['y']
+
+
+def test_default_str_left_alone():
+    """pandas 3's default `str` type (missing value NaN) is written by anndata as is, so it is not reported."""
+    if pd.StringDtype(na_value=np.nan) == pd.StringDtype():
+        pytest.skip('this pandas has no NaN-variant string type')
+    obs = pd.DataFrame({'s': pd.array(['a', 'b'], dtype=pd.StringDtype(na_value=np.nan))}, index=['c0', 'c1'])
+    adata = ad.AnnData(np.ones((2, 1), dtype=np.float32), obs=obs)
+    assert plain_strings(adata) == []
 
 
 def test_default_settings_refuse_nullable_strings(tmp_path):
@@ -108,6 +148,8 @@ def test_write_plain_round_trip(tmp_path):
     assert back.uns['table']['gene'].tolist() == ['g0', 'g1']
     assert back.uns['nested']['deeper']['frame']['t'].tolist() == ['u', 'v']
     assert back.obsm['meta']['label'].tolist() == ['p', 'q', 'p', 'q']
+    assert list(back.uns['labels'][:2]) == ['a', 'b'] and pd.isna(back.uns['labels'][2])
+    assert list(back.uns['index']) == ['e', 'f'] and np.asarray(back.uns['list']).tolist() == [['g', 'h'], ['i', 'j']]
 
 
 def test_write_plain_view(tmp_path):

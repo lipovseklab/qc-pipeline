@@ -13,7 +13,9 @@ import pandas as pd
 
 
 def _is_nullable_string(dtype) -> bool:
-    return isinstance(dtype, pd.StringDtype)
+    """pandas' nullable ``string`` type (missing value ``pd.NA``). pandas 3's default ``str`` type (missing value NaN)
+    is written by anndata as plain strings and is left alone."""
+    return isinstance(dtype, pd.StringDtype) and getattr(dtype, 'na_value', pd.NA) is pd.NA
 
 
 def _plain_index(index):
@@ -52,21 +54,37 @@ def _plain_frame(df, prefix: str, index_name: str, text: str = 'category') -> li
     return changed
 
 
-def _plain_mapping(mapping, prefix: str) -> list:
-    """Convert the DataFrames in a (nested) mapping such as ``uns`` or ``obsm`` in place."""
-    changed = []
-    for key, value in mapping.items():
-        name = f'{prefix}.{key}'
-        if isinstance(value, pd.DataFrame):
-            changed += _plain_frame(value, name, f'{name}.index', text='object')
-        elif isinstance(value, MutableMapping):
-            changed += _plain_mapping(value, name)
-    return changed
+def _plain_array(values):
+    """A ``string`` array, Series or Index as a plain object array (a categorical if it has missing values)."""
+    values = pd.Series(values).astype(object)
+    values = values.where(values.notna(), None)
+    if values.notna().all():
+        return values.to_numpy(dtype=object)
+    return pd.Categorical(values, categories=pd.Index(sorted(values.dropna().unique()), dtype=object))
+
+
+def _plain_value(value, name: str, changed: list):
+    """``value`` with its ``string`` parts as plain strings: DataFrames are converted in place, dicts and lists
+    searched recursively (in place), and ``string`` arrays, Series and Index returned as new arrays."""
+    if isinstance(value, pd.DataFrame):
+        changed += _plain_frame(value, name, f'{name}.index', text='object')
+    elif isinstance(value, (pd.Series, pd.Index, pd.api.extensions.ExtensionArray)):
+        if _is_nullable_string(value.dtype):
+            changed.append(name)
+            return _plain_array(value)
+    elif isinstance(value, MutableMapping):
+        for key in list(value.keys()):
+            value[key] = _plain_value(value[key], f'{name}.{key}', changed)
+    elif isinstance(value, list):
+        for i, item in enumerate(value):
+            value[i] = _plain_value(item, f'{name}[{i}]', changed)
+    return value
 
 
 def plain_strings(adata) -> list:
     """Convert ``string``-typed names, columns and categories of ``adata`` to plain strings, in place: obs, var, the
-    var table of ``.raw``, and DataFrames in ``obsm``, ``varm`` and (at any depth) ``uns``. Values are unchanged.
+    var table of ``.raw``, DataFrames and arrays in ``obsm`` and ``varm``, and DataFrames, arrays, Series and Index
+    at any depth of ``uns`` (also inside lists). Values are unchanged.
     Returns the names of what was converted (empty if nothing was), e.g. ``['var_names', 'obs.sample']``.
     """
     changed = []
@@ -81,14 +99,14 @@ def plain_strings(adata) -> list:
         adata.var_names = adata.var.index
     changed += obs_changed + var_changed
     for attr in ('obsm', 'varm'):
-        for key in list(getattr(adata, attr).keys()):
-            frame = getattr(adata, attr)[key]
-            if isinstance(frame, pd.DataFrame):
-                frame_changed = _plain_frame(frame, f'{attr}.{key}', f'{attr}.{key}.index', text='object')
-                if frame_changed:
-                    getattr(adata, attr)[key] = frame     # in case the mapping handed out a copy
-                changed += frame_changed
-    changed += _plain_mapping(adata.uns, 'uns')
+        mapping = getattr(adata, attr)
+        for key in list(mapping.keys()):
+            value_changed = []
+            value = _plain_value(mapping[key], f'{attr}.{key}', value_changed)
+            if value_changed:
+                mapping[key] = value        # also in case the mapping handed out a copy
+            changed += value_changed
+    _plain_value(adata.uns, 'uns', changed)
     return changed
 
 

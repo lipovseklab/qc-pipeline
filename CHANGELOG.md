@@ -27,6 +27,8 @@
   nullable `string` type right before the write (values unchanged). `conf/base.config` no longer sets
   `ANNDATA_ALLOW_WRITE_NULLABLE_STRINGS`, so pipeline outputs can be read and written again with anndata's default
   settings (files written with it broke `write_h5ad` in downstream code, and cNMF's `consensus`, docs/cnmf.md).
+  obs/var text columns that were stored as `string` now come back as categoricals, so downstream code that assigns
+  new labels to them must add the categories first (e.g. `.cat.add_categories`) or convert them with `.astype(str)`.
 
 ### `Fixed`
 
