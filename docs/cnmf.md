@@ -59,8 +59,8 @@ datasets:
   GEP usage columns (`GEP_<n>`) and clusterings (`topo_clusters_*`, `pca_leiden_*`, with their colours) get the prefix
   `parent_` (e.g. `parent_GEP_3`); `obsp`, `varm` and `uns` (except colours) are dropped. TopOMetry keeps the
   parent's `basis` and `projection` as `X_basis_before_<tag>` / `X_projection_before_<tag>` and compares them with its
-  own. Annotations (cell types, ages, replicate, batch, `clusters`) are kept. The exception is a whole-dataset entry
-  with `hvgs:`, which uses `adata` as it is: give it an `adata` without earlier GEP columns.
+  own. Annotations (cell types, ages, replicate, batch, `clusters`) are kept. A whole-dataset entry with `hvgs:` goes
+  through the same step (then straight to `cnmf prepare`), and its analysis uses that AnnData.
 - Each subset's definition (selection, input path, size and modification time) is saved as `anndatas/subset_<tag>.json` once TopOMetry has finished. Step `cnmf`
   reuses a published clustering only if it matches; if the subset or input changed, the run stops (use a new `name`
   or outdir, or `recluster: true`).

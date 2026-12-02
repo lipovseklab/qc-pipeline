@@ -303,6 +303,25 @@ nextflow_pipeline {
         }
     }
 
+    test("step cnmf: a given HVG list skips topometry but not the subset step (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'cnmf'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ k: [2], n_iters: 2, stride: 2, subsets: [[hvgs: "${projectDir}/test/celltype_test.csv"]] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_subset') }.size() == 1
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_topometry') }.size() == 0
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_prep') }.size() == 1
+            assert path("$outputDir/cnmf/test/anndatas/adata_test.h5ad").exists()
+        }
+    }
+
     test("step cluster rejects an entry with hvgs") {
         options "-stub-run"
         when {

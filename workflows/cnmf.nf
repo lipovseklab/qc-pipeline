@@ -25,7 +25,8 @@ include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
 // subset and topometry only get the fields they use: Nextflow hashes val inputs, so the whole run settings
 // (k, n_iters, stride, ...) would otherwise invalidate their cache whenever one of those changed
 def smallMeta(m) {
-    [tag: m.tag, column: m.column, value: m.value, where: m.where, label: m.label, definition: m.definition]
+    [tag: m.tag, column: m.column, value: m.value, where: m.where, label: m.label, definition: m.definition,
+     hvgs: m.hvgs]
 }
 
 workflow CNMF {
@@ -40,12 +41,16 @@ workflow CNMF {
 
     ch_input = ch_runs.branch { m ->
         reuse     : m.reuse != null                 // step cluster published subset + topometry: straight to prepare
-        direct    : m.hvgs != null                  // whole dataset with a given HVG list: straight to prepare
-        topometry : true                            // subset (or the whole dataset, parent results set aside), topometry
+        fresh     : true                            // subset (or the whole dataset), parent results set aside
     }
 
-    cnmf_subset( ch_input.topometry.map { m -> tuple(smallMeta(m), adata) } )
-    cnmf_topometry( cnmf_subset.out.adata )
+    cnmf_subset( ch_input.fresh.map { m -> tuple(smallMeta(m), adata) } )
+    // a whole dataset with a given HVG list skips topometry and goes to prepare with the set-aside AnnData
+    ch_subset = cnmf_subset.out.adata.branch { sm, _a ->
+        direct    : sm.hvgs != null
+        topometry : true
+    }
+    cnmf_topometry( ch_subset.topometry )
 
     // the full settings are joined back on the tag
     ch_by_tag = ch_runs.map { m -> tuple(m.tag, m) }
@@ -53,7 +58,7 @@ workflow CNMF {
         .map { sm, counts, hvgs -> tuple(sm.tag, counts, hvgs) }
         .join(ch_by_tag)
         .map { _tag, counts, hvgs, m -> tuple(m, counts, hvgs) }
-        .mix( ch_input.direct.map { m -> tuple(m, adata, file(m.hvgs)) } )
+        .mix( ch_subset.direct.map { sm, a -> tuple(sm.tag, a) }.join(ch_by_tag).map { _tag, a, m -> tuple(m, a, file(m.hvgs)) } )
         .mix( ch_input.reuse.map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs)) } )
         .filter { _m, _counts, _hvgs -> factorize }
     cnmf_prep(ch_prep)

@@ -326,10 +326,11 @@ def cnmfRuns(ds) {
     }
     if( params.step == 'analysis' ) {
         chosen = chosen.collect { m ->
-            // subsets and topometry runs use the topometry AnnData; a run with a given HVG list uses the dataset's adata
-            def a = m.subset || m.hvgs == null
+            // topometry runs use the topometry AnnData; a run with a given HVG list uses its subset AnnData (the
+            // dataset with earlier results set aside)
+            def a = m.hvgs == null
                 ? "${params.outdir}/cnmf/${m.tag}/anndatas/adata_topometry_${m.tag}.h5ad"
-                : ds.adata
+                : "${params.outdir}/cnmf/${m.tag}/anndatas/adata_${m.tag}.h5ad"
             if( !workflow.stubRun && !file(a).exists() )
                 error "cnmf ${m.tag}: ${a} not found (run step cnmf into this outdir first)"
             m + [analysis_adata: a]

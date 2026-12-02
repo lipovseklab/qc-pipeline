@@ -35,6 +35,41 @@ Everything about a run goes in **one file**, `run.yaml`; copy one of the example
 | `consensus` | cNMF consensus for the chosen k + usage refit | same as `cnmf`, same outdir |
 | `analysis` | GEP analysis: usages, top genes, enrichment, DGE, figures | same as `cnmf`, same outdir |
 
+### The run file (instead of a samplesheet)
+
+There is no samplesheet. `run.yaml` holds what a samplesheet would: one entry under `datasets` with the input
+`adata` and its columns (`batch`, `sample`), plus the settings of the step. For the cNMF steps, the `cnmf:` block
+lists the subsets. Each subset is one cNMF run:
+
+```yaml
+datasets:
+  - name: atlas
+    adata: /path/to/annotated.h5ad
+    cnmf:
+      column: ctype
+      k: [20, 30, 40]
+      subsets:
+        - value: HC                  # cells with ctype == HC
+        - name: late_stroma          # cells that match every column (any of the listed values)
+          where:
+            timepoint: [day7, day14]
+            tissue: stroma
+        - {}                         # the whole dataset
+```
+
+Keep the same file for every step of an analysis. Change only `step`, and add each choice when you make it
+(`k`, `selected_k`, `threshold`, `clusters`). The file is then the record of the run.
+
+### cNMF in order
+
+1. `step: cluster`: look at the clustree plots. Choose the clusters, and set `k` from their number.
+2. `step: cnmf`: look at the k selection plot. Add `selected_k` and `threshold`.
+3. `step: consensus`.
+4. `step: analysis`: add `clusters` first.
+
+All four use the same `outdir`. Step `cnmf` uses the clusters from step `cluster`. If you change a subset or the
+input, it stops; give the subset a new `name`, or set `recluster: true`.
+
 Outputs go to `<outdir>/qc/...`, `<outdir>/outliers/...` and `<outdir>/cnmf/<subset>/...`. The cNMF steps are
 separate runs because the k and the clusters are chosen from plots in between: see **[docs/cnmf.md](docs/cnmf.md)**
 for their settings (a `cnmf:` block under the dataset) and outputs, and **[docs/conventions.md](docs/conventions.md)**
