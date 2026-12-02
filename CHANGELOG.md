@@ -25,7 +25,9 @@
 - Every step writes its AnnData files with plain strings (`bin/plain_strings.py`, `write_plain`): names, text columns
   and categories of obs, var and `.raw` (including `.raw.varm`), and DataFrames and arrays in `obsm`, `varm` and
   `uns`, are converted from pandas' nullable `string` type right before the write, as are text columns, arrays and
-  indexes of any string type that have missing values (values unchanged; missing values stay missing).
+  indexes of any string type that have missing values (values unchanged; missing values stay missing), and text
+  Series and Index in `uns` are stored as arrays. Missing cell or gene names are the exception: the write stops with
+  an error naming `obs_names`/`var_names`, so correct them before writing.
   `conf/base.config` no longer sets `ANNDATA_ALLOW_WRITE_NULLABLE_STRINGS`, so pipeline outputs can be read and
   written again with anndata's default settings (files written with it broke `write_h5ad` in downstream code, and cNMF's `consensus`, docs/cnmf.md).
   obs/var text columns that were stored as `string` now come back as categoricals, so downstream code that assigns

@@ -9,6 +9,7 @@ h5ad file (``write_plain``), so no pipeline output holds ``string`` arrays.
 """
 from collections.abc import MutableMapping
 
+import numpy as np
 import pandas as pd
 
 
@@ -54,13 +55,11 @@ def _plain_array(values):
     return pd.Series(values).astype(object).to_numpy(dtype=object)
 
 
-def _plain_index(index, name: str, names: bool = False):
+def _plain_index(index):
     """``index`` with plain strings: an object index, or a categorical index if it has missing values (which anndata
-    writes and reads back as missing). Cell and gene names (``names=True``) cannot be missing."""
+    writes and reads back as missing)."""
     if not index.hasnans:
         return index.astype(object)
-    if names:
-        raise ValueError(f'{name} has missing values ({int(index.isna().sum())}); cell and gene names cannot be missing')
     return pd.CategoricalIndex(_plain_categorical(index), name=index.name)
 
 
@@ -76,9 +75,12 @@ def _plain_frame(df, prefix: str, index_name: str, text: str = 'category', apply
     plain strings. ``names=True``: the index holds cell or gene names, which must not be missing.
     """
     changed = []
+    if names and df.index.hasnans:      # whatever the index type (e.g. a categorical index)
+        raise ValueError(f'{index_name} has missing values ({int(df.index.isna().sum())}); '
+                         'cell and gene names cannot be missing')
     if _needs_plain(df.index):
         if apply:
-            df.index = _plain_index(df.index, index_name, names=names)
+            df.index = _plain_index(df.index)
         changed.append(index_name)
     if _is_nullable_string(df.columns.dtype):
         if apply:
@@ -104,14 +106,19 @@ def _plain_frame(df, prefix: str, index_name: str, text: str = 'category', apply
 
 def _plain_value(value, name: str, changed: list, apply: bool = True):
     """``value`` with its ``string`` parts as plain strings: DataFrames are converted in place, dicts and lists
-    searched recursively (in place), and ``string`` arrays, Series and Index returned as new arrays. With
-    ``apply=False`` only records what would be converted."""
+    searched recursively (in place), and ``string`` arrays, text Series and Index (which anndata has no writer for)
+    and object text arrays with missing values returned as new arrays. With ``apply=False`` only records what would
+    be converted."""
     if isinstance(value, pd.DataFrame):
         changed += _plain_frame(value, name, f'{name}.index', text='object', apply=apply)
     elif isinstance(value, (pd.Series, pd.Index, pd.api.extensions.ExtensionArray)):
-        if _needs_plain(value):
+        if _needs_plain(value) or (isinstance(value, (pd.Series, pd.Index)) and _is_text(value)):
             changed.append(name)
             return _plain_array(value) if apply else value
+    elif isinstance(value, np.ndarray):
+        if value.ndim == 1 and _needs_plain(value):
+            changed.append(name)
+            return _plain_categorical(value) if apply else value
     elif isinstance(value, MutableMapping):
         for key in list(value.keys()):
             new = _plain_value(value[key], f'{name}.{key}', changed, apply)
@@ -172,8 +179,9 @@ def report(path, changed) -> None:
 
 def write_plain(adata, path, **kwargs) -> None:
     """Write ``adata`` to ``path`` (``write_h5ad``) after storing its strings as plain strings, so the file can be
-    written and read with anndata's default settings. ``adata`` is converted in place. A view is written as it is
-    when nothing needs converting, and copied first otherwise."""
+    written and read with anndata's default settings. ``adata`` is converted in place. A view is handed to anndata
+    as it is when nothing needs converting, and copied first otherwise (anndata itself still turns a view into a copy
+    when it stores text columns as categoricals)."""
     if adata.is_view:
         if not plain_strings(adata, apply=False):
             adata.write_h5ad(path, **kwargs)

@@ -246,3 +246,30 @@ def test_dry_run_changes_nothing():
     # the dry run also lists obsm.meta.index, which the real run converts through obs_names
     assert set(plain_strings(nullable_adata())) <= set(plain_strings(adata, apply=False))
     assert 'obs.sample' in nullable_left(adata) and 'uns.labels' in nullable_left(adata)
+
+
+def test_missing_names_in_categorical_index():
+    """Missing cell names are an error whatever the index type."""
+    obs = pd.DataFrame({'n': [1, 2]}, index=pd.CategoricalIndex(['c0', None]))
+    with pytest.raises(ValueError, match='obs_names has missing values'):
+        _plain_frame(obs, 'obs', 'obs_names', names=True)
+
+
+def test_uns_text_series_index_and_object_arrays(tmp_path):
+    """anndata has no writer for Series or Index in uns, and none for missing values in an object text array."""
+    adata = ad.AnnData(np.ones((2, 1), dtype=np.float32), obs=pd.DataFrame(index=['c0', 'c1']))
+    adata.uns['series'] = pd.Series(['a', 'b'], dtype=object)
+    adata.uns['index'] = pd.Index(['c', 'd'])
+    adata.uns['object_missing'] = np.array(['e', None], dtype=object)
+    adata.uns['object_full'] = np.array(['f', 'g'], dtype=object)
+    adata.uns['numbers'] = np.array([1, 2])
+    assert set(plain_strings(adata)) == {'uns.series', 'uns.index', 'uns.object_missing'}
+    assert isinstance(adata.uns['series'], np.ndarray) and adata.uns['series'].tolist() == ['a', 'b']
+    assert isinstance(adata.uns['index'], np.ndarray) and adata.uns['index'].tolist() == ['c', 'd']
+    missing = adata.uns['object_missing']
+    assert isinstance(missing, pd.Categorical) and missing[0] == 'e' and pd.isna(missing[1])
+    with ad.settings.override(allow_write_nullable_strings=False):
+        write_plain(adata, tmp_path / 'uns.h5ad')
+    back = ad.read_h5ad(tmp_path / 'uns.h5ad').uns
+    assert list(back['series']) == ['a', 'b'] and back['object_missing'][0] == 'e' and pd.isna(back['object_missing'][1])
+    assert list(back['object_full']) == ['f', 'g'] and list(back['numbers']) == [1, 2]
