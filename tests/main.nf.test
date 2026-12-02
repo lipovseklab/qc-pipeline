@@ -285,6 +285,22 @@ nextflow_pipeline {
         }
     }
 
+    test("a where name may not leave the cnmf folder") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'cluster'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ subsets: [[name: '..', where: [sample: 'LN_A']]] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("name may not start with '.'") }
+        }
+    }
+
     test("where and value together are rejected") {
         options "-stub-run"
         when {

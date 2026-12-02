@@ -245,6 +245,8 @@ def cnmfRuns(ds) {
         def label = cond != null ? entry.name.toString()
                   : value != null ? value.toString().replaceAll(/[^\w.-]+/, '_') : ds.name
         def tag   = cond != null ? label : value != null ? "${s.column}_${label}" : ds.name
+        if( cond != null && label.startsWith('.') )
+            error "${where}: name may not start with '.' (it is a folder name)"
 
         // run name: as given, else the one recorded by an earlier cnmf run into this outdir, else a new one
         def recorded = file("${params.outdir}/cnmf/${tag}/pipeline_info/run_name.txt")
