@@ -245,8 +245,10 @@ def cnmfRuns(ds) {
         def label = cond != null ? entry.name.toString()
                   : value != null ? value.toString().replaceAll(/[^\w.-]+/, '_') : ds.name
         def tag   = cond != null ? label : value != null ? "${s.column}_${label}" : ds.name
-        if( cond != null && label.startsWith('.') )
-            error "${where}: name may not start with '.' (it is a folder name)"
+        if( tag.toString().startsWith('.') )
+            error "${where}: the folder name '${tag}' may not start with '.' (from the subset name or the dataset name)"
+        if( params.step == 'cluster' && s.hvgs )
+            error "${where}: an entry with hvgs skips TopOMetry, so step cluster has nothing to do for it (leave it out, or drop hvgs)"
 
         // run name: as given, else the one recorded by an earlier cnmf run into this outdir, else a new one
         def recorded = file("${params.outdir}/cnmf/${tag}/pipeline_info/run_name.txt")
@@ -259,10 +261,14 @@ def cnmfRuns(ds) {
         if( run_name != null && !(run_name ==~ /[\w.-]+/) )
             error "${where}: run name '${run_name}' may only use letters, digits, _, . and -"
 
-        // what the subset is made from; cnmf_subset publishes it next to the subset (anndatas/subset_<tag>.json)
+        // what the subset is made from: selection, input path, size and modification time. cnmf_topometry publishes
+        // it (anndatas/subset_<tag>.json) together with its results, so it only appears once they are complete
+        def input = file(ds.adata)
         def definition = groovy.json.JsonOutput.toJson([
-            column: value != null ? s.column : null, value: value, where: cond,
-            adata : ds.adata.toString(), bytes: file(ds.adata).size() ])
+            column  : value != null ? s.column : null, value: value, where: cond,
+            adata   : ds.adata.toString(),
+            bytes   : input.exists() ? input.size() : -1,             // stub runs accept a placeholder path
+            modified: input.exists() ? input.lastModified() : -1 ])
 
         // step cnmf: reuse the subset + topometry files that step cluster (or an earlier step cnmf) published into
         // this outdir, if they were made from the same subset of the same input

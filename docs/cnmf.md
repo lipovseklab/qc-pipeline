@@ -61,7 +61,7 @@ datasets:
   parent's `basis` and `projection` as `X_basis_before_<tag>` / `X_projection_before_<tag>` and compares them with its
   own. Annotations (cell types, ages, replicate, batch, `clusters`) are kept. The exception is a whole-dataset entry
   with `hvgs:`, which uses `adata` as it is: give it an `adata` without earlier GEP columns.
-- Each subset's definition (selection, input path and size) is saved as `anndatas/subset_<tag>.json`. Step `cnmf`
+- Each subset's definition (selection, input path, size and modification time) is saved as `anndatas/subset_<tag>.json` once TopOMetry has finished. Step `cnmf`
   reuses a published clustering only if it matches; if the subset or input changed, the run stops (use a new `name`
   or outdir, or `recluster: true`).
 - The `adata` needs raw counts in `.raw` (or `layers['counts']`); a subset with 0 cells stops the run.

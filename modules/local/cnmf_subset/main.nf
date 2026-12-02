@@ -8,14 +8,13 @@ process cnmf_subset {
     label 'cnmf_small'
     container "${params.container_dir}/cnmf_env.sif"
     tag "${meta.tag}"
-    publishDir { "${params.outdir}/cnmf/${meta.tag}/anndatas" }, pattern: '{adata_*.h5ad,subset_*.json}', mode: 'copy'
+    publishDir { "${params.outdir}/cnmf/${meta.tag}/anndatas" }, pattern: 'adata_*.h5ad', mode: 'copy'
 
     input:
     tuple val(meta), path(adata)
 
     output:
     tuple val(meta), path("adata_${meta.tag}.h5ad"), emit: adata
-    path "subset_${meta.tag}.json"                  // what the subset was made from (main.nf checks it before reusing)
 
     script:
     // values may hold spaces: the single value is single-quoted for the shell; `where` goes in a JSON file through
@@ -29,10 +28,6 @@ process cnmf_subset {
     cat > where.json <<'JSON'
     ${whereJson}
     JSON
-    cat > subset_${meta.tag}.json <<'JSON'
-    ${meta.definition}
-    JSON
-
     subset.py \\
         --counts ${adata} \\
         ${select} \\
@@ -43,8 +38,5 @@ process cnmf_subset {
     stub:
     """
     touch adata_${meta.tag}.h5ad
-    cat > subset_${meta.tag}.json <<'JSON'
-    ${meta.definition}
-    JSON
     """
 }

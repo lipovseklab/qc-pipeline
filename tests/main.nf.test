@@ -229,7 +229,8 @@ nextflow_pipeline {
                 new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
                 def input = "${projectDir}/test/adata_test.h5ad"
                 new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([column: null, value: null,
-                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length()]) + '\n'
+                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
+                    modified: new File(input).lastModified()]) + '\n'
                 step     = 'cnmf'
                 datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
                               cnmf: [ column: 'sample', k: [2], n_iters: 2, stride: 2,
@@ -256,7 +257,8 @@ nextflow_pipeline {
                 new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
                 def input = "${projectDir}/test/adata_test.h5ad"
                 new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([column: null, value: null,
-                    where: [sample: ['LN_C']], adata: input, bytes: new File(input).length()]) + '\n'
+                    where: [sample: ['LN_C']], adata: input, bytes: new File(input).length(),
+                    modified: new File(input).lastModified()]) + '\n'
                 step     = 'cnmf'
                 datasets = [[ name: 'test', adata: input,
                               cnmf: [ k: [2], n_iters: 2, stride: 2,
@@ -297,7 +299,23 @@ nextflow_pipeline {
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains("name may not start with '.'") }
+            assert (workflow.stdout + workflow.stderr).any { it.contains("may not start with '.'") }
+        }
+    }
+
+    test("step cluster rejects an entry with hvgs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'cluster'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ subsets: [[hvgs: "${projectDir}/test/celltype_test.csv"]] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('step cluster has nothing to do for it') }
         }
     }
 
