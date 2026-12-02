@@ -11,6 +11,9 @@ process cnmf_topometry {
     // published under the tag
     publishDir { "${params.outdir}/cnmf/${meta.tag}/anndatas" }, pattern: 'adata_topometry_*.h5ad', mode: 'copy',
         saveAs: { _fn -> "adata_topometry_${meta.tag}.h5ad" }
+    // the raw counts cnmf prepare reads, so step cnmf can start from what step cluster published
+    publishDir { "${params.outdir}/cnmf/${meta.tag}/anndatas" }, pattern: 'counts_*.h5ad', mode: 'copy',
+        saveAs: { _fn -> "counts_${meta.tag}.h5ad" }
     publishDir { "${params.outdir}/cnmf/${meta.tag}" }, pattern: 'hvgs_*.csv', mode: 'copy',
         saveAs: { _fn -> "hvgs_${meta.tag}.csv" }
     publishDir { "${params.outdir}/cnmf/${meta.tag}/topometry" }, pattern: '{*.png,*.pkl}', mode: 'copy'

@@ -1,4 +1,5 @@
-# cNMF gene expression programs on an annotated dataset, in three runs on the same outdir:
+# cNMF gene expression programs on an annotated dataset, in separate runs on the same outdir:
+#   0. step: cluster    (optional) subsets + TopOMetry + clustree only: choose the clusters, and from them the range of k
 #   1. step: cnmf       factorize every subset for each k; look at <outdir>/cnmf/<tag>/<run_name>/*.k_selection.png
 #                       and <outdir>/cnmf/<tag>/clustering/clustree_*.png
 #   2. step: consensus  add selected_k (and threshold) to the subsets you have chosen, then run again
@@ -31,3 +32,7 @@ datasets:
           # clusters: topo_clusters_ms_res0.6 # step analysis
         - value: SC
         - value: MES
+        - name: late_HC                       # several columns / several values: `where` + a folder `name`
+          where:
+            timepoint: [day7, day14]
+            ctype: HC

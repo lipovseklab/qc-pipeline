@@ -1,17 +1,21 @@
 # cNMF: gene expression programs
 
 The cNMF steps run [cNMF](https://github.com/dylkot/cNMF) on an annotated dataset, on the whole dataset or on
-subsets of it (e.g. one cell type each), and then analyse the gene expression programs (GEPs). They are three
-runs on the same `outdir`, because two choices have to be made by looking at plots in between:
+subsets of it (e.g. one cell type each), and then analyse the gene expression programs (GEPs). They are separate
+runs on the same `outdir`, because choices have to be made by looking at plots in between:
 
 | step | does | you then choose |
 |---|---|---|
-| `cnmf` | per subset: subset → TopOMetry (HVGs, clusterings) → `cnmf prepare` → `factorize` → `combine` + k selection plot; cluster comparison + clustree plots | `selected_k` and `threshold` from the k selection plot |
+| `cluster` (optional) | per subset: subset → TopOMetry (HVGs, clusterings); cluster comparison + clustree plots. No factorizing | which clusters are stable, and from their number the range of `k` |
+| `cnmf` | per subset: subset → TopOMetry (HVGs, clusterings) → `cnmf prepare` → `factorize` → `combine` + k selection plot; cluster comparison + clustree plots | `selected_k` and `threshold` from the k selection plot (`docs/conventions.md`, Choosing k and GEPs) |
 | `consensus` | `cnmf consensus` for the chosen k + usage refit (below) | `clusters` from the clustree plots |
 | `analysis` | GEP usages into the AnnData, top genes, the genes of each GEP, PROGENy + GO BP + CollecTRI enrichment, DGE by cluster, figures | |
 
 Copy `examples/cnmf.yaml`, edit it, and run each step with the same file, changing only `step` and adding the
-choices (`selected_k`, `threshold`, `clusters`) to the subsets. The file then records every choice of the run.
+choices (`k`, `selected_k`, `threshold`, `clusters`) to the subsets. The file then records every choice of the run.
+After step `cluster`, step `cnmf` starts each subset from the files step `cluster` published (`anndatas/counts_<tag>.h5ad`,
+`hvgs_<tag>.csv`, `anndatas/adata_topometry_<tag>.h5ad`), so the clusters you chose are the ones cNMF and the analysis
+use; `recluster: true` makes it subset and run TopOMetry again.
 
 ```bash
 nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
@@ -40,15 +44,30 @@ datasets:
 - Each entry under `subsets` is one cNMF run on the cells with `obs[column] == value`, in the folder
   `<outdir>/cnmf/<column>_<value>` (characters other than letters, digits, `.`, `_` and `-` in the value become
   `_`, so `Hair cell` gives `ctype_Hair_cell`).
-- An entry without `value` (`- {}`), or no `subsets` at all, runs on the **whole dataset**, in
+- For several columns or several values, give `where` and a `name` instead of `value`: the cells matching every
+  column (any of its values), in the folder `<outdir>/cnmf/<name>`. For example, two time points in one tissue:
+  ```yaml
+        - name: late_stroma
+          where:
+            timepoint: [day7, day14]
+            tissue: stroma
+  ```
+- An entry without `value` or `where` (`- {}`), or no `subsets` at all, runs on the **whole dataset**, in
   `<outdir>/cnmf/<dataset name>`. TopOMetry selects its HVGs, unless the entry gives `hvgs:` (a gene list, one per
   line), which skips TopOMetry and starts from `cnmf prepare` on `adata`.
+- Results of an earlier analysis in `adata` are set aside before TopOMetry, so they can't be mistaken for this run's:
+  GEP usage columns (`GEP_<n>`), clusterings (`topo_clusters_*`, `pca_leiden_*`) and every embedding in `obsm` get the
+  prefix `parent_` (e.g. `parent_GEP_3`, `parent_projection`); `obsp`, `varm` and `uns` (except colours) are dropped.
+  Annotations (cell types, ages, replicate, batch, `clusters`) are kept.
 - The `adata` needs raw counts in `.raw` (or `layers['counts']`); a subset with 0 cells stops the run.
 
 | setting | step | default | meaning |
 |---|---|---|---|
 | `column` | cnmf | — | obs column the subsets are taken from (needed with `value`) |
-| `value` | cnmf | — | per subset: the value of `column` to keep |
+| `value` | cluster, cnmf | — | per subset: the value of `column` to keep |
+| `where` | cluster, cnmf | — | per subset, instead of `value`: `{column: value or [values]}`, cells matching every column |
+| `name` | all | — | with `where`: the subset's folder name (letters, digits, `_`, `.`, `-`) |
+| `recluster` | cnmf | `false` | subset and run TopOMetry again even when step `cluster` has published them |
 | `k` | cnmf | `[20, 30, 40]` | numbers of components to factorize |
 | `n_iters` | cnmf | `100` | iterations (replicates) per k |
 | `stride` | cnmf | `10` | factorize iterations per job |
@@ -172,7 +191,7 @@ analysis_call.txt, analysis_call.json                                 (how it wa
 ```
 <outdir>/cnmf/<tag>/
     <run_name>/                 cNMF run folder (k selection plot, spectra, usages, consensus files)
-    anndatas/                   adata_<tag>.h5ad (subset), adata_topometry_<tag>.h5ad
+    anndatas/                   adata_<tag>.h5ad (subset), adata_topometry_<tag>.h5ad, counts_<tag>.h5ad (cNMF input)
     hvgs_<tag>.csv              the HVGs given to cNMF
     topometry/                  TopOMetry plots and object
     clustering/                 clustree_<series>.png, cluster_comparison_on_embedding_<series>.png

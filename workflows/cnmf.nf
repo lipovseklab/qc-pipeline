@@ -1,7 +1,9 @@
 /*
 * cNMF on one dataset, one chain per entry under `cnmf.subsets` in run.yaml (see main.nf `cnmfRuns`).
 *
-*   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot), plus clustree
+*   step cluster    subset -> topometry, plus cluster comparison and clustree (choose clusters and the range of k)
+*   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot), plus clustree;
+*                   subsets whose topometry step cluster published already start at prepare (main.nf `reuse`)
 *   step consensus  consensus + usage refit, for the subsets with a `selected_k`
 *   step analysis   GEP analysis, for the subsets with a `selected_k`
 *
@@ -23,26 +25,27 @@ include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
 // subset and topometry only get the fields they use: Nextflow hashes val inputs, so the whole run settings
 // (k, n_iters, stride, ...) would otherwise invalidate their cache whenever one of those changed
 def smallMeta(m) {
-    [tag: m.tag, column: m.column, value: m.value, label: m.label]
+    [tag: m.tag, column: m.column, value: m.value, where: m.where, label: m.label]
 }
 
 workflow CNMF {
 
     take:
-    runs     // list of run settings (main.nf cnmfRuns)
-    adata    // path: the dataset's AnnData (raw counts)
+    runs       // list of run settings (main.nf cnmfRuns)
+    adata      // path: the dataset's AnnData (raw counts)
+    factorize  // boolean: false for step cluster (stop after topometry, cluster comparison and clustree)
 
     main:
     ch_runs = channel.fromList(runs)
 
     ch_input = ch_runs.branch { m ->
-        subset    : m.value != null                 // subset, then topometry
-        topometry : m.hvgs == null                  // whole dataset, topometry for the HVGs
-        direct    : true                            // whole dataset with a given HVG list: straight to prepare
+        reuse     : m.reuse != null                 // step cluster published subset + topometry: straight to prepare
+        direct    : m.hvgs != null                  // whole dataset with a given HVG list: straight to prepare
+        topometry : true                            // subset (or the whole dataset, parent results set aside), topometry
     }
 
-    cnmf_subset( ch_input.subset.map { m -> tuple(smallMeta(m), adata) } )
-    cnmf_topometry( cnmf_subset.out.adata.mix( ch_input.topometry.map { m -> tuple(smallMeta(m), adata) } ) )
+    cnmf_subset( ch_input.topometry.map { m -> tuple(smallMeta(m), adata) } )
+    cnmf_topometry( cnmf_subset.out.adata )
 
     // the full settings are joined back on the tag
     ch_by_tag = ch_runs.map { m -> tuple(m.tag, m) }
@@ -51,6 +54,8 @@ workflow CNMF {
         .join(ch_by_tag)
         .map { _tag, counts, hvgs, m -> tuple(m, counts, hvgs) }
         .mix( ch_input.direct.map { m -> tuple(m, adata, file(m.hvgs)) } )
+        .mix( ch_input.reuse.map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs)) } )
+        .filter { _m, _counts, _hvgs -> factorize }
     cnmf_prep(ch_prep)
 
     // chunks of `stride` worker indices per task

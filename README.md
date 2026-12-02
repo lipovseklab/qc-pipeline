@@ -30,7 +30,8 @@ Everything about a run goes in **one file**, `run.yaml`; copy one of the example
 | `qc` | cell calling (optional) → QC plots/stats → minimal filter → TopOMetry → clustering → doublets | raw / cell-called adata |
 | `outliers` | MAD-based outlier removal per cluster → QC plots → filtering summary → TopOMetry → clustering | `qc/anndatas/adata_doublets.h5ad` from a qc run |
 | `all` | `qc`, then `outliers` on its output | raw / cell-called adata |
-| `cnmf` | cNMF per subset: subset → TopOMetry (HVGs) → prepare → factorize → combine + k selection plot; clustree | annotated adata (raw counts) |
+| `cluster` | optional, before `cnmf`: subset → TopOMetry → clusterings + clustree, to choose clusters and the range of k | annotated adata (raw counts) |
+| `cnmf` | cNMF per subset: subset → TopOMetry (HVGs) → prepare → factorize → combine + k selection plot; clustree | annotated adata (raw counts); reuses step `cluster`'s output |
 | `consensus` | cNMF consensus for the chosen k + usage refit | same as `cnmf`, same outdir |
 | `analysis` | GEP analysis: usages, top genes, enrichment, DGE, figures | same as `cnmf`, same outdir |
 
@@ -69,7 +70,7 @@ One entry under `datasets:` (one dataset per run for now).
 | `clusters` | outliers, all | — | obs column with the clusters MADs are computed in, e.g. `topo_clusters_ms_res0.4` |
 | `doublet_column` | outliers, all | `scDblFinder_calls` | obs column with `doublet`/`singlet` calls |
 | `qc_stats` | outliers | — | the qc run's `qc/reports/stats` folder, so the filtering summary covers every stage |
-| `cnmf` | cnmf, consensus, analysis | — | cNMF settings and subsets ([docs/cnmf.md](docs/cnmf.md)) |
+| `cnmf` | cluster, cnmf, consensus, analysis | — | cNMF settings and subsets ([docs/cnmf.md](docs/cnmf.md)) |
 
 Run-wide settings: `outdir` (default `results`) and `container_dir` (folder with the `.sif` images; default
 `<pipeline>/containers`; `~/Scratch/containers` with `-profile ucl_myriad`). The images are not in git: build them once
