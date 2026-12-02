@@ -262,7 +262,7 @@ def cnmfRuns(ds) {
             error "${where}: run name '${run_name}' may only use letters, digits, _, . and -"
 
         // what the subset is made from: selection, input path, size and modification time. cnmf_topometry publishes
-        // it (anndatas/subset_<tag>.json) together with its results, so it only appears once they are complete
+        // it (anndatas/subset_<tag>.json) with the byte sizes of the files it wrote, so reuse can tell a complete set
         def input = file(ds.adata)
         def definition = groovy.json.JsonOutput.toJson([
             column  : value != null ? s.column : null, value: value, where: cond,
@@ -278,9 +278,20 @@ def cnmfRuns(ds) {
         def recordedDef = file("${dir}/anndatas/subset_${tag}.json")
         def reuse = params.step == 'cnmf' && !s.recluster && s.hvgs == null &&
                     published.values().every { f -> f.exists() } && recordedDef.exists()
-        if( reuse && recordedDef.text.trim() != definition )
-            error "${where}: ${dir} holds a clustering of another subset or input (${recordedDef.text.trim()}; now ${definition}). " +
-                  "Use a new name or outdir, or `recluster: true` to replace it"
+        if( reuse ) {
+            // the record: {subset: <definition>, files: {counts, hvgs, adata: byte sizes}}, compared as parsed JSON
+            def slurper = new groovy.json.JsonSlurper()
+            def record = slurper.parseText(recordedDef.text)
+            def recSubset = (record instanceof Map) ? record.subset : null
+            def recFiles = (record instanceof Map && record.files instanceof Map) ? record.files : [:]
+            if( recSubset != slurper.parseText(definition) )
+                error "${where}: ${dir} holds a clustering of another subset or input (${recordedDef.text.trim()}; now ${definition}). " +
+                      "Use a new name or outdir, or `recluster: true` to replace it"
+            def mixed = published.findAll { name, f -> recFiles[name]?.toString() != f.size().toString() }.keySet()
+            if( mixed )
+                error "${where}: in ${dir}, ${mixed.join(', ')} ${mixed.size() == 1 ? 'is' : 'are'} not the file(s) recorded in " +
+                      "${recordedDef.name} (size differs; an interrupted copy?). Use `recluster: true` to redo the clustering"
+        }
         if( reuse )
             log.info "cnmf ${tag}: using the clustering published earlier in ${dir}; `recluster: true` redoes it"
 

@@ -11,7 +11,7 @@ process cnmf_subset {
     publishDir { "${params.outdir}/cnmf/${meta.tag}/anndatas" }, pattern: 'adata_*.h5ad', mode: 'copy'
 
     input:
-    tuple val(meta), path(adata)
+    tuple val(meta), path(adata, stageAs: 'input/*')   // own folder: the output may have the input's name
 
     output:
     tuple val(meta), path("adata_${meta.tag}.h5ad"), emit: adata

@@ -110,3 +110,13 @@ def test_cli_empty_subset_fails(tmp_path):
     (tmp_path / 'where.json').write_text(json.dumps({'age': 'P1', 'tissue': 'b', 'batch': 1}))
     with pytest.raises(subprocess.CalledProcessError):
         run(tmp_path, '--where', str(tmp_path / 'where.json'), '--label', 'none')
+
+
+def test_cli_never_overwrites_its_input(tmp_path):
+    src = tmp_path / 'adata_all.h5ad'                   # the input already has the output's name
+    parent_adata().write_h5ad(src)
+    before = src.read_bytes()
+    result = subprocess.run([sys.executable, str(BIN / 'subset.py'), '--counts', str(src), '--label', 'all',
+                             '--output-dir', str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode != 0 and 'refusing to overwrite' in result.stderr
+    assert src.read_bytes() == before

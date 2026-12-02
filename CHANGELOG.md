@@ -8,6 +8,8 @@
   number the range of k) are chosen before factorizing. Step `cnmf` on the same outdir then starts each subset from
   the files step `cluster` published (`anndatas/counts_<tag>.h5ad`, `hvgs_<tag>.csv`, `anndatas/adata_topometry_<tag>.h5ad`)
   if they were made from the same subset of the same input, and stops otherwise; `recluster: true` redoes them.
+  The record (`anndatas/subset_<tag>.json`) also holds the byte size of each file, so a set left mixed by an
+  interrupted copy is not reused.
 - cNMF: subsets by several columns and several values: `where: {column: value or [values]}` with a folder `name`, e.g.
   a range of ages within one tissue. `column` + `value` still works.
 - cNMF analysis: `docs/conventions.md` states the rules of the GEP analysis (choosing k and GEPs, mean usage, minimum

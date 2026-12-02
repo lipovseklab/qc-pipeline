@@ -146,7 +146,10 @@ def main():
         for line in set_aside_parent_results(adata, args.parent_prefix):
             print(line)
 
-    write_plain(adata, outpath / f'adata_{label}.h5ad')
+    out = outpath / f'adata_{label}.h5ad'
+    if out.exists() and out.resolve() == Path(args.counts).resolve():
+        sys.exit(f'{out} is the input file ({args.counts}): refusing to overwrite it')
+    write_plain(adata, out)
 
 
 if __name__ == '__main__':

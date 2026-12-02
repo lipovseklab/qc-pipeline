@@ -228,9 +228,9 @@ nextflow_pipeline {
                 ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
                 new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
                 def input = "${projectDir}/test/adata_test.h5ad"
-                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([column: null, value: null,
+                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
                     where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
-                    modified: new File(input).lastModified()]) + '\n'
+                    modified: new File(input).lastModified()], files: [counts: 0, hvgs: 3, adata: 0]]) + '\n'
                 step     = 'cnmf'
                 datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
                               cnmf: [ column: 'sample', k: [2], n_iters: 2, stride: 2,
@@ -256,9 +256,9 @@ nextflow_pipeline {
                 ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
                 new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
                 def input = "${projectDir}/test/adata_test.h5ad"
-                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([column: null, value: null,
+                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
                     where: [sample: ['LN_C']], adata: input, bytes: new File(input).length(),
-                    modified: new File(input).lastModified()]) + '\n'
+                    modified: new File(input).lastModified()], files: [counts: 0, hvgs: 3, adata: 0]]) + '\n'
                 step     = 'cnmf'
                 datasets = [[ name: 'test', adata: input,
                               cnmf: [ k: [2], n_iters: 2, stride: 2,
@@ -268,6 +268,33 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             assert (workflow.stdout + workflow.stderr).any { it.contains('holds a clustering of another subset or input') }
+        }
+    }
+
+    test("step cnmf stops when the published files don't match their record (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                // an interrupted copy: the record is new, the counts file is from an earlier clustering
+                def dir = new File("$outputDir/cnmf/late/anndatas")
+                dir.mkdirs()
+                new File(dir, 'counts_late.h5ad').text = 'older'
+                new File(dir, 'adata_topometry_late.h5ad').text = ''
+                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
+                def input = "${projectDir}/test/adata_test.h5ad"
+                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
+                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
+                    modified: new File(input).lastModified()], files: [counts: 0, hvgs: 3, adata: 0]]) + '\n'
+                step     = 'cnmf'
+                datasets = [[ name: 'test', adata: input,
+                              cnmf: [ k: [2], n_iters: 2, stride: 2,
+                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]]] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('not the file(s) recorded') }
         }
     }
 
