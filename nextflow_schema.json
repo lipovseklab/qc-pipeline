@@ -21,11 +21,12 @@
             "qc",
             "outliers",
             "all",
+            "cluster",
             "cnmf",
             "consensus",
             "analysis"
           ],
-          "description": "qc, outliers (outlier removal on a qc output), all (qc then outliers), or the cNMF steps on an annotated adata: cnmf, then consensus, then analysis (separate runs on the same outdir)."
+          "description": "qc, outliers (outlier removal on a qc output), all (qc then outliers), or the cNMF steps on an annotated adata: cluster (optional: subsets, topometry and clusterings only, to choose clusters and k), cnmf, then consensus, then analysis (separate runs on the same outdir)."
         },
         "datasets": {
           "type": "array",
@@ -118,7 +119,7 @@
                   },
                   "subsets": {
                     "type": "array",
-                    "description": "One entry per cNMF run: `value` (of `column`), plus any setting to override; `selected_k`, `threshold` and `clusters` for the consensus and analysis steps. Leave out for the whole dataset.",
+                    "description": "One entry per cNMF run: `value` (of `column`), or `where` ({column: value or [values]}, cells matching every column) with a `name`, plus any setting to override; `selected_k`, `threshold` and `clusters` for the consensus and analysis steps. Leave out for the whole dataset.",
                     "items": {
                       "type": "object"
                     }

@@ -36,7 +36,7 @@ def datasetDefaults() { [
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
 ] }
 
-def cnmfStep() { params.step in ['cnmf', 'consensus', 'analysis'] }
+def cnmfStep() { params.step in ['cluster', 'cnmf', 'consensus', 'analysis'] }
 
 def datasetSettings() {
     if( !params.datasets || params.datasets.size() != 1 )
@@ -95,7 +95,15 @@ def datasetSettings() {
 *         selected_k: 15       consensus/analysis: the k chosen from the k selection plot
 *         threshold: 0.1       consensus/analysis: local density threshold
 *         clusters: topo_clusters_ms_res0.6   analysis: obs column with the clusters (from clustree)
+*       - name: late_stroma    several columns and/or several values: `where` (cells matching every column, any
+*         where:               of its values) and a `name` for the folder
+*           timepoint: [day7, day14]
+*           tissue: stroma
 *       - {}                   no value: the whole dataset (topometry selects the HVGs, or give `hvgs:`)
+*
+* step cluster runs only subset -> topometry -> cluster comparison + clustree, so the clusters (and from them the
+* range of k) can be chosen before factorizing; step cnmf then reuses those published files (`recluster: true`
+* makes it start again).
 *
 * Without `subsets`, the whole dataset is one run. Each run gets a folder <outdir>/cnmf/<tag>, tag = <column>_<value>
 * (other characters than letters, digits, . _ - in the value become _) or the dataset name for the whole dataset.
@@ -128,6 +136,7 @@ def cnmfDefaults() { [
     geps_per_page : 6,              // analysis: GEPs per page in the multi-GEP figures (0 = one page)
     formats       : 'png,pdf',      // analysis: figure formats
     analysis_dir  : 'analysis',     // analysis: output folder name in <outdir>/cnmf/<tag>
+    recluster     : false,          // cnmf: redo subset + topometry even when step cluster has published them
 ] }
 
 def cnmfRuns(ds) {
@@ -135,7 +144,7 @@ def cnmfRuns(ds) {
     if( !(c instanceof Map) )
         error "step ${params.step} needs a `cnmf:` block under the dataset in run.yaml (see examples/cnmf.yaml)"
     def blockKeys  = cnmfDefaults().keySet() + ['subsets']
-    def subsetKeys = cnmfDefaults().keySet() + ['value', 'run_name', 'hvgs']
+    def subsetKeys = cnmfDefaults().keySet() + ['value', 'where', 'name', 'run_name', 'hvgs']
     def unknown = c.keySet() - blockKeys
     if( unknown )
         error "Unknown cnmf setting(s) in run.yaml: ${unknown.join(', ')}. Allowed: ${blockKeys.join(', ')}"
@@ -145,7 +154,7 @@ def cnmfRuns(ds) {
     def today = new Date().format('yyyyMMdd')
 
     def runs = entries.withIndex().collect { entry, i ->
-        def where = "cnmf.subsets[${i}]${entry.value != null ? " (value ${entry.value})" : ''}"
+        def where = "cnmf.subsets[${i}]${entry.value != null ? " (value ${entry.value})" : (entry.name ? " (${entry.name})" : '')}"
         def bad = entry.keySet() - subsetKeys
         if( bad )
             error "Unknown setting(s) in ${where}: ${bad.join(', ')}. Allowed: ${subsetKeys.join(', ')}"
@@ -162,7 +171,7 @@ def cnmfRuns(ds) {
             if( !(s[key] instanceof Integer) || s[key] < low )
                 error "${where}: ${key} must be a whole number of at least ${low} (got ${s[key]})"
         }
-        ['superplot_genes', 'report'].each { key ->
+        ['superplot_genes', 'report', 'recluster'].each { key ->
             if( !(s[key] instanceof Boolean) )
                 error "${where}: ${key} must be true or false (got ${s[key]})"
         }
@@ -201,17 +210,50 @@ def cnmfRuns(ds) {
         }
         if( value != null && !s.column )
             error "${where}: a subset needs `column` (in the cnmf block or the entry)"
-        if( value != null && s.hvgs )
+
+        // several columns / several values: `where` {column: value or [values]}, named by `name`
+        def cond = entry.where
+        if( cond != null ) {
+            if( value != null )
+                error "${where}: give either `value` or `where`, not both"
+            if( !(cond instanceof Map) || !cond )
+                error "${where}: where must be a block of `column: value` or `column: [values]` lines"
+            def checked = [:]
+            cond.each { col, vals ->
+                if( !(col ==~ /[\w.-]+/) )
+                    error "${where}: where column '${col}' may only use letters, digits, _, . and -"
+                def list = vals instanceof List ? vals : [vals]
+                if( !list || !list.every { v -> (v instanceof CharSequence || v instanceof Number) &&
+                                                !v.toString().isEmpty() && v.toString().trim() == v.toString() &&
+                                                !(v.toString() =~ /[\t\r\n]/).find() } )
+                    error "${where}: where.${col} must be a value or a list of values (no blanks, tabs or line breaks; got ${vals})"
+                checked[col.toString()] = list.collect { v -> (v instanceof Number) ? v : v.toString() }
+            }
+            cond = checked
+        }
+        if( entry.name != null && !(entry.name instanceof CharSequence && entry.name ==~ /[\w.-]+/) )
+            error "${where}: name may only use letters, digits, _, . and - (got '${entry.name}')"
+        if( cond != null && !entry.name )
+            error "${where}: a `where` subset needs a `name` (its folder name)"
+        if( entry.name && cond == null )
+            error "${where}: name is only used with `where` (a `value` subset is named <column>_<value>)"
+        def isSubset = value != null || cond != null
+        if( isSubset && s.hvgs )
             error "${where}: hvgs is only used for the whole dataset (subsets get their HVGs from topometry)"
         if( s.hvgs && !workflow.stubRun && !file(s.hvgs).exists() )
             error "${where}: hvgs file not found: ${s.hvgs}"
-        def label = value != null ? value.toString().replaceAll(/[^\w.-]+/, '_') : ds.name
-        def tag   = value != null ? "${s.column}_${label}" : ds.name
+        def label = cond != null ? entry.name.toString()
+                  : value != null ? value.toString().replaceAll(/[^\w.-]+/, '_') : ds.name
+        def tag   = cond != null ? label : value != null ? "${s.column}_${label}" : ds.name
+        if( tag.toString().startsWith('.') )
+            error "${where}: the folder name '${tag}' may not start with '.' (from the subset name or the dataset name)"
+        if( params.step == 'cluster' && s.hvgs )
+            error "${where}: an entry with hvgs skips TopOMetry, so step cluster has nothing to do for it (leave it out, or drop hvgs)"
 
         // run name: as given, else the one recorded by an earlier cnmf run into this outdir, else a new one
         def recorded = file("${params.outdir}/cnmf/${tag}/pipeline_info/run_name.txt")
         def run_name = s.run_name ?: (recorded.exists() ? recorded.text.trim() : null)
-        if( !run_name ) {
+        if( !run_name && params.step != 'cluster' ) {
             if( params.step == 'cnmf' || workflow.stubRun ) run_name = "cnmf_${tag}_${today}"
             else if( s.selected_k == null ) run_name = null      // skipped by consensus/analysis below
             else error "${where}: no cNMF run found for '${tag}' (${recorded} is missing): run step cnmf into this outdir first, or give run_name"
@@ -219,10 +261,51 @@ def cnmfRuns(ds) {
         if( run_name != null && !(run_name ==~ /[\w.-]+/) )
             error "${where}: run name '${run_name}' may only use letters, digits, _, . and -"
 
+        // what the subset is made from: selection, input path, size and modification time. cnmf_topometry publishes
+        // it (anndatas/subset_<tag>.json) with the sha256 of the files it wrote, so reuse can tell a complete set
+        def input = file(ds.adata)
+        def definition = groovy.json.JsonOutput.toJson([
+            column  : value != null ? s.column : null, value: value, where: cond,
+            adata   : ds.adata.toString(),
+            bytes   : input.exists() ? input.size() : -1,             // stub runs accept a placeholder path
+            modified: input.exists() ? input.lastModified() : -1 ])
+
+        // step cnmf: reuse the subset + topometry files that step cluster (or an earlier step cnmf) published into
+        // this outdir, if they were made from the same subset of the same input
+        def dir = "${params.outdir}/cnmf/${tag}"
+        def published = [counts: file("${dir}/anndatas/counts_${tag}.h5ad"), hvgs: file("${dir}/hvgs_${tag}.csv"),
+                         adata : file("${dir}/anndatas/adata_topometry_${tag}.h5ad")]
+        def recordedDef = file("${dir}/anndatas/subset_${tag}.json")
+        def reuse = params.step == 'cnmf' && !s.recluster && s.hvgs == null &&
+                    published.values().every { f -> f.exists() } && recordedDef.exists()
+        if( reuse ) {
+            // the record: {subset: <definition>, files: {counts, hvgs, adata: byte sizes}}, compared as parsed JSON
+            def slurper = new groovy.json.JsonSlurper()
+            def record = slurper.parseText(recordedDef.text)
+            def recSubset = (record instanceof Map) ? record.subset : null
+            def recSha = (record instanceof Map && record.sha256 instanceof Map) ? record.sha256 : [:]
+            if( recSubset != slurper.parseText(definition) )
+                error "${where}: ${dir} holds a clustering of another subset or input (${recordedDef.text.trim()}; now ${definition}). " +
+                      "Use a new name or outdir, or `recluster: true` to replace it"
+            def missing = published.keySet().findAll { name -> !(recSha[name] ==~ /[0-9a-f]{64}/) }
+            if( missing )
+                error "${where}: ${recordedDef} has no checksum for ${missing.join(', ')} (written by an older version?). " +
+                      "Use `recluster: true` to redo the clustering"
+            // the files themselves are checked against these checksums by cnmf_reuse_check, on a compute node
+        }
+        if( reuse )
+            log.info "cnmf ${tag}: using the clustering published earlier in ${dir}; `recluster: true` redoes it"
+
         def n_jobs = k.size() * s.n_iters
         s + [
             tag          : tag,
             value        : value,
+            where        : cond,
+            definition   : definition,
+            subset       : isSubset,
+            reuse        : reuse ? [counts: published.counts.toString(), hvgs: published.hvgs.toString(),
+                                    adata : published.adata.toString(),
+                                    sha256: new groovy.json.JsonSlurper().parseText(recordedDef.text).sha256] : null,
             label        : label,
             k            : k,
             hvgs         : s.hvgs,
@@ -240,7 +323,7 @@ def cnmfRuns(ds) {
     if( dupName )
         error "cnmf.subsets give the same run_name more than once: ${dupName.join(', ')}"
 
-    if( params.step == 'cnmf' )
+    if( params.step in ['cluster', 'cnmf'] )
         return runs
 
     // consensus / analysis: the subsets whose k has been chosen
@@ -257,10 +340,11 @@ def cnmfRuns(ds) {
     }
     if( params.step == 'analysis' ) {
         chosen = chosen.collect { m ->
-            // subsets and topometry runs use the topometry AnnData; a run with a given HVG list uses the dataset's adata
-            def a = m.value != null || m.hvgs == null
+            // topometry runs use the topometry AnnData; a run with a given HVG list uses its subset AnnData (the
+            // dataset with earlier results set aside)
+            def a = m.hvgs == null
                 ? "${params.outdir}/cnmf/${m.tag}/anndatas/adata_topometry_${m.tag}.h5ad"
-                : ds.adata
+                : "${params.outdir}/cnmf/${m.tag}/anndatas/adata_${m.tag}.h5ad"
             if( !workflow.stubRun && !file(a).exists() )
                 error "cnmf ${m.tag}: ${a} not found (run step cnmf into this outdir first)"
             m + [analysis_adata: a]
@@ -301,8 +385,8 @@ workflow {
     def outliers = params.step in ['outliers', 'all']
     def runs     = cnmfStep() ? cnmfRuns(ds) : []
 
-    if( params.step == 'cnmf' ) {
-        CNMF(runs, file(ds.adata))
+    if( params.step in ['cluster', 'cnmf'] ) {
+        CNMF(runs, file(ds.adata), params.step == 'cnmf')
     }
     if( params.step == 'consensus' ) {
         CNMF_CONSENSUS(runs)

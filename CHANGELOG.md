@@ -4,6 +4,14 @@
 
 ### `Added`
 
+- cNMF: `step: cluster` runs only subset → TopOMetry → cluster comparison + clustree, so the clusters (and from their
+  number the range of k) are chosen before factorizing. Step `cnmf` on the same outdir then starts each subset from
+  the files step `cluster` published (`anndatas/counts_<tag>.h5ad`, `hvgs_<tag>.csv`, `anndatas/adata_topometry_<tag>.h5ad`)
+  if they were made from the same subset of the same input, and stops otherwise; `recluster: true` redoes them.
+  The record (`anndatas/subset_<tag>.json`) also holds the sha256 of each file, checked on a compute node
+  (`cnmf_reuse_check`) before prepare, so a set left mixed by an interrupted copy is not reused.
+- cNMF: subsets by several columns and several values: `where: {column: value or [values]}` with a folder `name`, e.g.
+  a range of ages within one tissue. `column` + `value` still works.
 - cNMF analysis: `docs/conventions.md` states the rules of the GEP analysis (choosing k and GEPs, mean usage, minimum
   group size, membership rule, enrichment display, colours, dot plot, SuperPlots) as methods text, with references and the licences of the
   reference data.
@@ -30,6 +38,12 @@
 - `tests/python/` (pytest), run in CI.
 
 ### `Changed`
+
+- cNMF: results of an earlier analysis in the input AnnData are set aside before TopOMetry, for subsets and the whole
+  dataset alike, so they can't be mistaken for the run's own: `GEP_<n>`, `topo_clusters_*` and `pca_leiden_*` columns
+  (and their colours) get the prefix `parent_`; `obsp`, `varm` and `uns` (except colours) are dropped. The whole
+  dataset now also goes through the subset process (published as `anndatas/adata_<name>.h5ad`, with the subset's
+  definition in `subset_<name>.json`); `cnmf_subset` gets memory from the input's size.
 
 - cNMF analysis: usage heatmaps (by cluster, by age, cluster x age) show the **mean usage** of each group on a fixed 0-1
   scale instead of the % of cells above a usage cut-off; every GEP is shown. `usage_cutoff` and `all_geps` are removed
