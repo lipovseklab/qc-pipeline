@@ -9,9 +9,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
 
-from plain_strings import plain_strings, write_plain   # noqa: E402
+from plain_strings import _plain_frame, plain_strings, write_plain   # noqa: E402
 
 S = 'string'    # pandas' nullable string type (missing value pd.NA)
+PANDAS_STR_DEFAULT = isinstance(pd.Series(['a']).dtype, pd.StringDtype)     # pandas 3
 
 
 def nullable(dtype):
@@ -121,8 +122,8 @@ def test_nested_lists_and_dicts():
 
 def test_default_str_left_alone():
     """pandas 3's default `str` type (missing value NaN) is written by anndata as is, so it is not reported."""
-    if pd.StringDtype(na_value=np.nan) == pd.StringDtype():
-        pytest.skip('this pandas has no NaN-variant string type')
+    if not PANDAS_STR_DEFAULT:
+        pytest.skip('pandas 2: str is not the default type, and anndata refuses it')
     obs = pd.DataFrame({'s': pd.array(['a', 'b'], dtype=pd.StringDtype(na_value=np.nan))}, index=['c0', 'c1'])
     adata = ad.AnnData(np.ones((2, 1), dtype=np.float32), obs=obs)
     assert plain_strings(adata) == []
@@ -159,3 +160,89 @@ def test_write_plain_view(tmp_path):
         write_plain(adata[:, ['g0', 'g2']], tmp_path / 'view.h5ad')
     back = ad.read_h5ad(tmp_path / 'view.h5ad')
     assert list(back.var_names) == ['g0', 'g2']
+
+
+def test_text_with_missing_values_any_string_type(tmp_path):
+    """pandas 3's default `str` (missing value NaN) and object text are left alone, unless they have missing values,
+    which anndata will not write in a uns frame or an array."""
+    strnan = pd.StringDtype(na_value=np.nan)
+    adata = ad.AnnData(np.ones((2, 1), dtype=np.float32), obs=pd.DataFrame(index=['c0', 'c1']))
+    adata.uns['table'] = pd.DataFrame({
+        'str_missing': pd.array(['a', None], dtype=strnan),
+        'str_full': pd.array(['a', 'b'], dtype=strnan),
+        'object_missing': pd.Series(['a', None], dtype=object),
+        'object_full': pd.Series(['a', 'b'], dtype=object),
+    })
+    adata.uns['array'] = pd.array(['x', None], dtype=strnan)
+    expected = {'uns.table.str_missing', 'uns.table.object_missing', 'uns.array'}
+    assert set(plain_strings(adata)) == expected | (set() if PANDAS_STR_DEFAULT else {'uns.table.str_full'})
+    table = adata.uns['table']
+    for col in ['str_missing', 'object_missing']:
+        assert table[col].dtype == 'category' and table[col].iloc[0] == 'a' and pd.isna(table[col].iloc[1])
+    assert table['object_full'].dtype == object
+    if PANDAS_STR_DEFAULT:
+        assert table['str_full'].dtype == strnan
+    else:   # under pandas 2 anndata refuses any string type, so it is converted too
+        assert table['str_full'].dtype == object
+    with ad.settings.override(allow_write_nullable_strings=False):
+        write_plain(adata, tmp_path / 'missing.h5ad')
+    back = ad.read_h5ad(tmp_path / 'missing.h5ad')
+    assert back.uns['table']['str_missing'].iloc[0] == 'a' and pd.isna(back.uns['table']['str_missing'].iloc[1])
+
+
+def test_index_with_missing_values(tmp_path):
+    """A missing index value of a uns frame stays missing (categorical index); missing cell names are an error."""
+    adata = ad.AnnData(np.ones((2, 1), dtype=np.float32), obs=pd.DataFrame(index=['c0', 'c1']))
+    adata.uns['table'] = pd.DataFrame({'v': [1, 2, 3]}, index=pd.Index(['r0', None, 'r2'], dtype=S))
+    assert plain_strings(adata) == ['uns.table.index']
+    index = adata.uns['table'].index
+    assert isinstance(index, pd.CategoricalIndex) and index.categories.dtype == object
+    assert index[0] == 'r0' and pd.isna(index[1])
+    with ad.settings.override(allow_write_nullable_strings=False):
+        write_plain(adata, tmp_path / 'index.h5ad')
+    back = ad.read_h5ad(tmp_path / 'index.h5ad').uns['table']
+    assert back.index[2] == 'r2' and pd.isna(back.index[1]) and back['v'].tolist() == [1, 2, 3]
+
+    obs = pd.DataFrame({'n': [1, 2]})
+    obs.index = pd.Index(['c0', None], dtype=S)
+    with pytest.raises(ValueError, match='obs_names has missing values'):
+        _plain_frame(obs, 'obs', 'obs_names', names=True)
+
+
+def test_raw_varm(tmp_path):
+    """A nullable column only in .raw.varm is converted, without copying .raw's matrix."""
+    full = ad.AnnData(np.ones((2, 3), dtype=np.float32), obs=pd.DataFrame(index=['c0', 'c1']),
+                      var=pd.DataFrame(index=['g0', 'g1', 'g2']))
+    full.varm['info'] = pd.DataFrame({'t': pd.array(['a', 'b', None], dtype=S)}, index=full.var_names)
+    adata = full[:, ['g0', 'g1']].copy()
+    del adata.varm['info']
+    adata.raw = full
+    raw_x = adata.raw.X
+    assert plain_strings(adata) == ['raw.varm.info.t']
+    assert adata.raw.X is raw_x
+    t = adata.raw.varm['info']['t']
+    assert t.dtype == 'category' and t.tolist()[:2] == ['a', 'b'] and pd.isna(t.iloc[2])
+    with ad.settings.override(allow_write_nullable_strings=False):
+        write_plain(adata, tmp_path / 'raw.h5ad')
+    assert ad.read_h5ad(tmp_path / 'raw.h5ad').raw.varm['info']['t'].tolist()[:2] == ['a', 'b']
+
+
+def test_write_plain_view_without_conversion_is_not_copied(tmp_path, monkeypatch):
+    adata = ad.AnnData(np.ones((3, 2), dtype=np.float32), obs=pd.DataFrame(index=['c0', 'c1', 'c2']),
+                       var=pd.DataFrame(index=['g0', 'g1']))
+    view = adata[:2]
+    snapshot = view.obs.copy()
+
+    def no_copy(self, *args, **kwargs):
+        raise AssertionError('copied')
+    monkeypatch.setattr(ad.AnnData, 'copy', no_copy)
+    write_plain(view, tmp_path / 'view.h5ad')
+    pd.testing.assert_frame_equal(view.obs, snapshot)
+    assert ad.read_h5ad(tmp_path / 'view.h5ad').n_obs == 2
+
+
+def test_dry_run_changes_nothing():
+    adata = nullable_adata()
+    # the dry run also lists obsm.meta.index, which the real run converts through obs_names
+    assert set(plain_strings(nullable_adata())) <= set(plain_strings(adata, apply=False))
+    assert 'obs.sample' in nullable_left(adata) and 'uns.labels' in nullable_left(adata)

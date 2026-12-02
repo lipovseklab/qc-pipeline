@@ -23,12 +23,14 @@
   arrows, italic gene names, the percentage of nuclei each gene is detected in, and colour bars labelled with 0 and
   their maximum; enrichment plots are thin lines with dots instead of bars.
 - Every step writes its AnnData files with plain strings (`bin/plain_strings.py`, `write_plain`): names, text columns
-  and categories of obs, var and `.raw`, and DataFrames in `obsm`, `varm` and `uns`, are converted from pandas'
-  nullable `string` type right before the write (values unchanged). `conf/base.config` no longer sets
-  `ANNDATA_ALLOW_WRITE_NULLABLE_STRINGS`, so pipeline outputs can be read and written again with anndata's default
-  settings (files written with it broke `write_h5ad` in downstream code, and cNMF's `consensus`, docs/cnmf.md).
+  and categories of obs, var and `.raw` (including `.raw.varm`), and DataFrames and arrays in `obsm`, `varm` and
+  `uns`, are converted from pandas' nullable `string` type right before the write, as are text columns, arrays and
+  indexes of any string type that have missing values (values unchanged; missing values stay missing).
+  `conf/base.config` no longer sets `ANNDATA_ALLOW_WRITE_NULLABLE_STRINGS`, so pipeline outputs can be read and
+  written again with anndata's default settings (files written with it broke `write_h5ad` in downstream code, and cNMF's `consensus`, docs/cnmf.md).
   obs/var text columns that were stored as `string` now come back as categoricals, so downstream code that assigns
-  new labels to them must add the categories first (e.g. `.cat.add_categories`) or convert them with `.astype(str)`.
+  new labels to them must add the categories first (e.g. `.cat.add_categories`) or convert them with
+  `.astype(object)`, which keeps missing values (`.astype(str)` turns them into the text `nan` under pandas 2).
 
 ### `Fixed`
 
