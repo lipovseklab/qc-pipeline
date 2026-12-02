@@ -11,8 +11,18 @@ from openpyxl.utils import get_column_letter
 HEADER_FILL = PatternFill('solid', start_color='EEDEFF')   # UCL pale purple
 
 
+def _as_text(ws) -> None:
+    """Keep every text cell as text: openpyxl stores a string starting with '=' as a formula, so a gene or gene set
+    name such as '=X' would be evaluated by Excel. Such cells are written as plain strings instead."""
+    for row in ws.iter_rows():
+        for cell in row:
+            if isinstance(cell.value, str) and cell.data_type == 'f':
+                cell.data_type = 's'
+
+
 def _format_sheet(ws, number_formats: Dict[str, str] | None = None) -> None:
-    """Bold header, frozen top row, sensible column widths and number formats."""
+    """Text kept as text, bold header, frozen top row, sensible column widths and number formats."""
+    _as_text(ws)
     ws.freeze_panes = 'A2'
     header = [c.value for c in ws[1]]
     for col_idx, name in enumerate(header, start=1):

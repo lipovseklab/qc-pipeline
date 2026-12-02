@@ -14,10 +14,25 @@ The files are not part of the repository; compute nodes may not have internet ac
 files instead of downloading anything. See docs/conventions.md for how they are used.
 """
 import argparse
+import os
+import tempfile
 import urllib.request
 from pathlib import Path
 
 GMT_URL = 'https://download.baderlab.org/EM_Genesets/current_release/Mouse/symbol/GO/MOUSE_GO_bp_no_GO_iea_symbol.gmt'
+
+
+def write_atomically(path: Path, write) -> None:
+    """Call `write(temporary path)`, then rename the result to `path`, so an interrupted download leaves no partial file
+    that looks complete."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.', suffix='.part')
+    os.close(fd)
+    try:
+        write(tmp)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def main():
@@ -33,14 +48,15 @@ def main():
         print(f'{gmt} already exists, skipping')
     else:
         print(f'Downloading {GMT_URL}')
-        urllib.request.urlretrieve(GMT_URL, gmt)
+        write_atomically(gmt, lambda tmp: urllib.request.urlretrieve(GMT_URL, tmp))
 
     tf = out / 'collectri_mouse.parquet'
     if tf.exists():
         print(f'{tf} already exists, skipping')
     else:
         import decoupler as dc
-        dc.op.collectri(organism='mouse', verbose=True).to_parquet(tf)
+        net = dc.op.collectri(organism='mouse', verbose=True)
+        write_atomically(tf, net.to_parquet)
         print(f'Wrote {tf}')
 
     pathways = out / f'progeny_mouse_top{args.progeny_top}.parquet'
@@ -48,7 +64,8 @@ def main():
         print(f'{pathways} already exists, skipping')
     else:
         import decoupler as dc
-        dc.op.progeny(organism='mouse', top=args.progeny_top, verbose=True).to_parquet(pathways)
+        net = dc.op.progeny(organism='mouse', top=args.progeny_top, verbose=True)
+        write_atomically(pathways, net.to_parquet)
         print(f'Wrote {pathways}')
 
 

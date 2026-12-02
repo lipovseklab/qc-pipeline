@@ -172,8 +172,7 @@ def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_
     """Per GEP: its genes (the kept genes in score order, or the top genes by score if none is kept), the genes on the
     maps, the lollipop terms of each database (enriched only) and its usage summary."""
     out = {}
-    names = [g for g in dict.fromkeys(g for gep in geps for g in list(gene_lists[f'GEP_{gep}'])[:max(TABLE_GENES, 200)])
-             if g in logn.var_names]
+    names = [g for g in dict.fromkeys(g for gep in geps for g in gene_lists[f'GEP_{gep}']) if g in logn.var_names]
     sub = logn[:, names]
     detected = dict(zip(names, np.asarray((sub.X > 0).sum(axis=0)).ravel() / max(sub.n_obs, 1) * 100))
     for gep in geps:

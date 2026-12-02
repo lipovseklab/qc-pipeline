@@ -75,7 +75,7 @@ def _correlations(x: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
 
 def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, labels: pd.Series,
                    top: int = TOP_GENES, min_r2: float = MIN_R2, min_rho: float = MIN_RHO,
-                   min_groups: int = MIN_GROUPS) -> pd.DataFrame:
+                   min_groups: int = MIN_GROUPS, min_cells: int = 20) -> pd.DataFrame:
     """The membership rule for every GEP.
 
     Parameters
@@ -88,12 +88,15 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
     min_r2, min_rho : a gene is kept if R² > min_r2 with a positive slope and Spearman rho > min_rho
     min_groups : with fewer groups than this, R² and rho are still reported but no gene is kept (every GEP then falls
         back to its top genes by score, see `gep_gene_lists`)
+    min_cells : smallest group, counting only cells with a usage for every GEP (cells without one are left out first)
 
     Returns one row per tested gene: gep, gene, rank (by score), score, r2, spearman, slope_sign ('positive',
     'negative' or ''), kept; and the number of groups used (n_groups). Genes not in `logn` have no r2 and are not kept.
     """
     labels = pd.Series(np.asarray(labels, dtype=object), index=usage.index)
     labels = labels.where(usage.notna().all(axis=1).to_numpy())
+    sizes = labels.value_counts()          # cells with usages only
+    labels = labels.where(labels.isin(sizes.index[sizes >= min_cells]))
     mean_usage, groups = group_means(usage.fillna(0).to_numpy(dtype=float), labels)
 
     tested = {gep: scores[gep].dropna().sort_values(ascending=False).index[:top] for gep in scores.columns}

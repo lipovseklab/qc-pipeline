@@ -431,6 +431,42 @@ def test_membership_rule_needs_five_groups():
     assert membership.gep_gene_lists(table)[1] == [1, 2]                   # every GEP falls back
 
 
+def test_membership_groups_count_only_cells_with_usages():
+    logn, usage, scores, labels = membership_example()
+    usage = usage.copy()
+    usage.iloc[:15] = np.nan                    # group '0' keeps 15 cells with usages (< 20)
+    table = membership.gep_membership(logn, usage, scores, labels, top=5, min_cells=20)
+    assert (table['n_groups'] == 5).all()
+
+
+def test_excel_keeps_names_as_text(tmp_path):
+    from openpyxl import load_workbook
+    from gep_lib import excel
+    table = pd.DataFrame({'gep': [1, 1], 'geneset': ['=1+1', '@SUM(A1)'], 'score': [1.0, 2.0]})
+    excel.write_gep_workbook(table, tmp_path / 'x.xlsx', {'name': 'test'}, 1)
+    cells = [c for row in load_workbook(tmp_path / 'x.xlsx')['GEP_1'].iter_rows(min_row=2) for c in row[:1]]
+    assert [c.value for c in cells] == ['=1+1', '@SUM(A1)'] and all(c.data_type == 's' for c in cells)
+    excel.write_table_workbook(pd.DataFrame({'GEP_1': ['=A1', 'Actb']}), tmp_path / 't.xlsx')
+    cell = load_workbook(tmp_path / 't.xlsx')['top_genes']['A2']
+    assert cell.value == '=A1' and cell.data_type == 's'
+
+
+def test_fetch_writes_atomically(tmp_path):
+    sys.path.insert(0, str(ROOT / 'bin'))
+    import fetch_resources
+    target = tmp_path / 'r.parquet'
+
+    def broken(tmp):
+        Path(tmp).write_text('partial')
+        raise OSError('connection lost')
+
+    with pytest.raises(OSError):
+        fetch_resources.write_atomically(target, broken)
+    assert list(tmp_path.iterdir()) == []                 # no partial file left that looks ready
+    fetch_resources.write_atomically(target, lambda tmp: Path(tmp).write_text('done'))
+    assert target.read_text() == 'done' and list(tmp_path.iterdir()) == [target]
+
+
 # --- the whole script --------------------------------------------------------------------------------------------
 @pytest.fixture(scope='module')
 def inputs(tmp_path_factory):

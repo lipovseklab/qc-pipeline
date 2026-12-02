@@ -205,7 +205,7 @@ def main():
         # groups: cluster x age with >= min_cells cells (clusters alone without an age column)
         labels = gl.membership.membership_groups(adata.obs, [args.clusters, args.age], args.min_cells)
         membership = gl.gep_membership(logn, adata.obs[gl.gep_columns(adata)], scores, labels, args.membership_genes,
-                                       args.membership_r2, args.membership_rho)
+                                       args.membership_r2, args.membership_rho, min_cells=args.min_cells)
         membership.to_csv(csvs / 'gep_genes.csv', index=False)
         gl.write_gep_workbook(membership, excel / 'gep_genes.xlsx',
                               {'rule': f'top {args.membership_genes} genes by cNMF score; kept if R² > {args.membership_r2} '
