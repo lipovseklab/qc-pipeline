@@ -2,6 +2,11 @@
 import argparse
 import anndata as ad
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from plain_strings import write_plain
+
 
 def build_parser():
     p = argparse.ArgumentParser()
@@ -24,11 +29,11 @@ def main():
     # needs to be a real column on the all-gene object, not just .uns
     adata.var['highly_variable'] = adata.var_names.isin(hvg_genes)
     adata.uns['hvg_list'] = hvg_genes
-    adata.write_h5ad('adata_scDblFinder_in.h5ad')
+    write_plain(adata, 'adata_scDblFinder_in.h5ad')
 
     adata.uns = {}
     adata = adata[:, adata.var_names.isin(hvg_genes)]
-    adata.write_h5ad('adata_vaeda_in.h5ad')
+    write_plain(adata, 'adata_vaeda_in.h5ad')
 
 
 if __name__ == '__main__':

@@ -7,6 +7,11 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from plain_strings import write_plain
+
 
 def add_doublet_results(adata, results_csv):
     results = pd.read_csv(results_csv, index_col=0)
@@ -75,7 +80,7 @@ def main():
 
     plot_doublets(adata, doublet_columns=doublet_columns)
     report_doublets(adata, doublet_columns, batch=args.batch)
-    adata.write('adata_doublets.h5ad')
+    write_plain(adata, 'adata_doublets.h5ad')
 
 
 if __name__ == '__main__':

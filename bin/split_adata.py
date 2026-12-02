@@ -2,6 +2,11 @@
 import argparse
 import anndata as ad
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from plain_strings import write_plain
+
 
 def build_parser():
     p = argparse.ArgumentParser()
@@ -17,7 +22,7 @@ def main():
     if adata.raw:
         adata = adata.raw.to_adata().copy()
     bdata = adata[adata.obs[args.batch_col] == args.batch].copy()
-    bdata.write_h5ad(f'adata_split_{args.batch}.h5ad')
+    write_plain(bdata, f'adata_split_{args.batch}.h5ad')
 
 
 if __name__ == '__main__':

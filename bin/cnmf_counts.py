@@ -12,7 +12,7 @@ import anndata as ad
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from plain_strings import plain_strings, report
+from plain_strings import plain_strings, report, write_plain
 import numpy as np
 import scipy.sparse as sp
 
@@ -42,7 +42,7 @@ def main():
     if not whole_numbers(counts.X):
         raise SystemExit(f'{args.adata}: no raw counts found (.raw, layers["counts"] or X with whole numbers)')
     print(f'{args.adata}: counts from {source}, {counts.n_obs} cells x {counts.n_vars} genes')
-    counts.write_h5ad(args.out)
+    write_plain(counts, args.out)
 
 
 if __name__ == '__main__':

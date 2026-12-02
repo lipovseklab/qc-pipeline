@@ -4,6 +4,11 @@ import anndata as ad
 import pandas as pd
 import cellbender.remove_background.downstream as cb
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from plain_strings import write_plain
+
 
 def build_parser():
     p = argparse.ArgumentParser()
@@ -26,10 +31,10 @@ def main():
 
     adata = ad.read_h5ad(args.raw_adata)
     adata.obs = adata.obs.join(cell_probs_col)
-    adata.write_h5ad('adata_cellbender_unfiltered.h5ad')
+    write_plain(adata, 'adata_cellbender_unfiltered.h5ad')
 
     adata = adata[adata.obs.cell_probability > 0.5].copy()
-    adata.write_h5ad('adata_cellbender_filtered.h5ad')
+    write_plain(adata, 'adata_cellbender_filtered.h5ad')
 
 
 if __name__ == '__main__':

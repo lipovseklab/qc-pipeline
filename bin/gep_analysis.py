@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # so `gep_lib` import
 
 import anndata as ad
 import pandas as pd
-from plain_strings import plain_strings, report
+from plain_strings import plain_strings, report, write_plain
 import matplotlib
 import scanpy as sc
 matplotlib.use('Agg')
@@ -283,7 +283,7 @@ def main():
                                         figs / 'elements' / f'gep_{gep:02d}_{kind}', formats, args.top_terms)
 
     with stage('save AnnData'):
-        adata.write_h5ad(anndatas / f'adata_cnmf_{args.sample}.h5ad')
+        write_plain(adata, anndatas / f'adata_cnmf_{args.sample}.h5ad')
 
     if not args.no_report:
         try:

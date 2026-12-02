@@ -13,7 +13,7 @@ import topo as tp
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from plain_strings import plain_strings, report
+from plain_strings import plain_strings, report, write_plain
 
 sc.settings.figdir = '.'
 
@@ -204,9 +204,9 @@ def main():
         # the full raw count matrix (genes in >= min_cells cells) for cnmf -- X of the topometry adata is scaled
         counts = adata.raw.to_adata()
         sc.pp.filter_genes(counts, min_cells=args.min_cells)
-        counts.write(f'counts_{args.descriptor}.h5ad')
+        write_plain(counts, f'counts_{args.descriptor}.h5ad')
 
-    adata.write(f'adata_topometry_{args.descriptor}.h5ad')
+    write_plain(adata, f'adata_topometry_{args.descriptor}.h5ad')
     tp.save_topograph(tg, f'topometry_object_{args.descriptor}.pkl')
 
 

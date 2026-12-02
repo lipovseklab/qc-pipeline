@@ -13,6 +13,11 @@ import warnings
 import re
 import logging
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from plain_strings import write_plain
+
 ###################
 # OUTLIER BOOL ####
 ###################
@@ -357,7 +362,7 @@ def main():
             logging.warning(f'Remaining reads for plate {plate}: {adata[adata.obs.plate == plate].obs.mread_count.sum():,.2e}')
     
     # save filtered adata
-    adata.write_h5ad(f'adata_final_filter_{args.descriptor}.h5ad')
+    write_plain(adata, f'adata_final_filter_{args.descriptor}.h5ad')
 
 
 if __name__ == '__main__':
