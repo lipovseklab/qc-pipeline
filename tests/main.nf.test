@@ -429,7 +429,7 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").exists()
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == ''   // no --cluster_labels
         }
     }
 
@@ -447,9 +447,8 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            def task = workflow.trace.tasks().find { it.name.contains('cnmf_analysis') }
-            assert task != null
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").exists()
+            // the stub writes the labels argument it was given
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == '--cluster_labels labels/celltype_test.csv'
         }
     }
 

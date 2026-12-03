@@ -1,6 +1,7 @@
 """Read cNMF consensus results and merge them into the AnnData."""
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 from typing import Tuple
 
@@ -81,13 +82,20 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
     """Join cell labels from a CSV into `adata.obs` (in place), e.g. clusters chosen or merged outside the pipeline.
 
     The CSV's first column holds the cell barcodes (`adata.obs_names`), each further column one labelling. Every cell
-    of `adata` needs a non-empty label in every column; barcodes not in `adata` are ignored (a file for a whole dataset
+    of `adata` needs a non-empty label in every column (spaces around labels are dropped); barcodes not in `adata` are ignored (a file for a whole dataset
     can serve its subsets). A column already in `adata.obs` is an error rather than replaced. Labels are kept as plain
     strings in a categorical, in numeric order when they are all whole numbers. Returns the added column names.
     """
+    with open(path, newline='') as f:                          # pandas would rename a repeated column to 'x.1'
+        header = [c.strip() for c in next(csv.reader(f), [])[1:]]
+    repeated = sorted({c for c in header if header.count(c) > 1})
+    if repeated:
+        raise ValueError(f'{path}: column name(s) {repeated} appear more than once')
+    if adata.obs_names.duplicated().any():
+        raise ValueError(f'{path}: the adata has repeated cell barcodes, so labels cannot be joined by barcode')
     labels = pd.read_csv(path, index_col=0, dtype=str, keep_default_na=False)
-    labels.index = labels.index.astype(str)
-    cols = [str(c) for c in labels.columns]
+    labels.index = labels.index.astype(str).str.strip()
+    cols = [str(c).strip() for c in labels.columns]
     labels.columns = cols
     if not cols:
         raise ValueError(f'{path}: no label columns (first column = cell barcodes, then one column per labelling)')
@@ -103,14 +111,14 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
     missing = adata.obs_names.difference(labels.index)
     if len(missing):
         raise ValueError(f'{path}: {len(missing):,} of {adata.n_obs:,} cells have no label, e.g. {list(missing[:3])}')
-    extra = len(labels.index) - adata.n_obs                    # barcodes of other cells, ignored
+    extra = len(labels.index.difference(adata.obs_names))      # barcodes of other cells, ignored
     labels = labels.loc[adata.obs_names]
     for c in cols:
-        values = labels[c].to_numpy(dtype=object)
-        empty = int((labels[c].str.strip() == '').sum())
+        values = labels[c].str.strip().to_numpy(dtype=object)    # 'c1, 1' gives '1', not ' 1'
+        empty = int((values == '').sum())
         if empty:
             raise ValueError(f'{path}: {empty:,} cells have an empty label in column {c!r}')
-        cats = sorted(set(values), key=lambda v: (0, int(v), '') if v.isdigit() else (1, 0, v))
+        cats = sorted(set(values), key=lambda v: (0, int(v), '') if v.isascii() and v.isdigit() else (1, 0, v))
         adata.obs[c] = pd.Categorical(values, categories=pd.Index(cats, dtype=object))
         adata.uns.pop(f'{c}_colors', None)                      # colours of an older column of that name
     print(f'cluster labels from {path}: {", ".join(cols)} '

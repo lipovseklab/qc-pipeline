@@ -349,6 +349,8 @@ def cnmfRuns(ds) {
                 : "${params.outdir}/cnmf/${m.tag}/anndatas/adata_${m.tag}.h5ad"
             if( !workflow.stubRun && !file(a).exists() )
                 error "cnmf ${m.tag}: ${a} not found (run step cnmf into this outdir first)"
+            if( m.cluster_labels && !m.cluster_labels.toString().startsWith('/') )
+                error "cnmf ${m.tag}: cluster_labels must be an absolute path (got ${m.cluster_labels})"
             if( m.cluster_labels && !workflow.stubRun && !file(m.cluster_labels).isFile() )
                 error "cnmf ${m.tag}: cluster_labels ${m.cluster_labels} not found"
             m + [analysis_adata: a]

@@ -697,7 +697,21 @@ def test_cluster_labels_are_joined_by_barcode_in_numeric_order(tmp_path):
     ('barcode,merged\nc1,0\nc2,\nc3,1\nc4,1\n', 'empty label'),
     ('barcode,merged\nc1,0\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
     ('barcode\nc1\nc2\nc3\nc4\n', 'no label columns'),
+    ('barcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),
 ])
 def test_cluster_labels_refuse_incomplete_or_clashing_files(tmp_path, text, message):
     with pytest.raises(ValueError, match=message):
         io.add_cluster_labels(labels_adata(), write_labels(tmp_path, text))
+
+
+def test_cluster_labels_drop_surrounding_spaces(tmp_path):
+    a = labels_adata()
+    io.add_cluster_labels(a, write_labels(tmp_path, 'barcode, merged\nc1, 10\nc2, 2\nc3, 2\nc4, 0\n'))
+    assert list(a.obs['merged'].cat.categories) == ['0', '2', '10']
+
+
+def test_cluster_labels_need_unique_barcodes_in_the_adata(tmp_path):
+    a = labels_adata()
+    a.obs_names = ['c1', 'c1', 'c3', 'c4']
+    with pytest.raises(ValueError, match='repeated cell barcodes'):
+        io.add_cluster_labels(a, write_labels(tmp_path, 'barcode,merged\nc1,0\nc3,1\nc4,1\n'))

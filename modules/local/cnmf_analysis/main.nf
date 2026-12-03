@@ -71,6 +71,7 @@ NXF_INFO
     stub:
     """
     mkdir -p ${meta.analysis_dir}/figures ${meta.analysis_dir}/csvs
-    touch ${meta.analysis_dir}/csvs/top${meta.n_top_genes}_genes.csv ${meta.analysis_dir}/analysis_call.txt
+    touch ${meta.analysis_dir}/csvs/top${meta.n_top_genes}_genes.csv
+    echo "${labels ? "--cluster_labels ${labels}" : ''}" > ${meta.analysis_dir}/analysis_call.txt   # tests read it
     """
 }
