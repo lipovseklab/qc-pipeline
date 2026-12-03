@@ -698,6 +698,8 @@ def test_cluster_labels_are_joined_by_barcode_in_numeric_order(tmp_path):
     ('barcode,merged\nc1,0\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
     ('barcode\nc1\nc2\nc3\nc4\n', 'no label columns'),
     ('barcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),
+    ('barcode,barcode\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
+    ('barcode,GEP_merged\nc1,0\nc2,0\nc3,1\nc4,1\n', 'start with GEP_'),
 ])
 def test_cluster_labels_refuse_incomplete_or_clashing_files(tmp_path, text, message):
     with pytest.raises(ValueError, match=message):
@@ -715,3 +717,11 @@ def test_cluster_labels_need_unique_barcodes_in_the_adata(tmp_path):
     a.obs_names = ['c1', 'c1', 'c3', 'c4']
     with pytest.raises(ValueError, match='repeated cell barcodes'):
         io.add_cluster_labels(a, write_labels(tmp_path, 'barcode,merged\nc1,0\nc3,1\nc4,1\n'))
+
+
+def test_cluster_labels_change_nothing_when_a_column_is_invalid(tmp_path):
+    a = labels_adata()
+    a.uns['merged_colors'] = ['#000000']
+    with pytest.raises(ValueError, match='empty label'):
+        io.add_cluster_labels(a, write_labels(tmp_path, 'barcode,merged,state\nc1,0,x\nc2,0,\nc3,1,y\nc4,1,y\n'))
+    assert 'merged' not in a.obs and 'merged_colors' in a.uns

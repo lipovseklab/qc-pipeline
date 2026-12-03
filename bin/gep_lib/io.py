@@ -83,11 +83,12 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
 
     The CSV's first column holds the cell barcodes (`adata.obs_names`), each further column one labelling. Every cell
     of `adata` needs a non-empty label in every column (spaces around labels are dropped); barcodes not in `adata` are ignored (a file for a whole dataset
-    can serve its subsets). A column already in `adata.obs` is an error rather than replaced. Labels are kept as plain
+    can serve its subsets). A column already in `adata.obs`, or starting with `GEP_`, is an error rather than replaced;
+    nothing is changed unless the whole file is valid. Labels are kept as plain
     strings in a categorical, in numeric order when they are all whole numbers. Returns the added column names.
     """
     with open(path, newline='') as f:                          # pandas would rename a repeated column to 'x.1'
-        header = [c.strip() for c in next(csv.reader(f), [])[1:]]
+        header = [c.strip() for c in next(csv.reader(f), [])]   # the barcode column too: 'barcode,barcode'
     repeated = sorted({c for c in header if header.count(c) > 1})
     if repeated:
         raise ValueError(f'{path}: column name(s) {repeated} appear more than once')
@@ -105,6 +106,9 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
     bad = [c for c in cols if not c or c.startswith('Unnamed:')]
     if bad:
         raise ValueError(f'{path}: every label column needs a name')
+    reserved = [c for c in cols if c.startswith('GEP_')]
+    if reserved:
+        raise ValueError(f'{path}: column(s) {reserved} start with GEP_, which is kept for the GEP usages')
     clash = [c for c in cols if c in adata.obs.columns]
     if clash:
         raise ValueError(f'{path}: column(s) {clash} already in adata.obs; rename them in the file')
@@ -113,13 +117,16 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
         raise ValueError(f'{path}: {len(missing):,} of {adata.n_obs:,} cells have no label, e.g. {list(missing[:3])}')
     extra = len(labels.index.difference(adata.obs_names))      # barcodes of other cells, ignored
     labels = labels.loc[adata.obs_names]
-    for c in cols:
+    new = {}
+    for c in cols:                                             # check every column before changing adata
         values = labels[c].str.strip().to_numpy(dtype=object)    # 'c1, 1' gives '1', not ' 1'
         empty = int((values == '').sum())
         if empty:
             raise ValueError(f'{path}: {empty:,} cells have an empty label in column {c!r}')
         cats = sorted(set(values), key=lambda v: (0, int(v), '') if v.isascii() and v.isdigit() else (1, 0, v))
-        adata.obs[c] = pd.Categorical(values, categories=pd.Index(cats, dtype=object))
+        new[c] = pd.Categorical(values, categories=pd.Index(cats, dtype=object))
+    for c, values in new.items():
+        adata.obs[c] = values
         adata.uns.pop(f'{c}_colors', None)                      # colours of an older column of that name
     print(f'cluster labels from {path}: {", ".join(cols)} '
           f'({", ".join(str(adata.obs[c].nunique()) for c in cols)} labels); {extra:,} barcodes not in the adata ignored')
