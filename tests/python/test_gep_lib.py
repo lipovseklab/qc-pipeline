@@ -493,7 +493,6 @@ def inputs(tmp_path_factory):
     run = tmp / 'run'
     run.mkdir()
     usage = pd.DataFrame(rng.dirichlet([0.5, 0.5, 0.5], n), index=a.obs_names, columns=['1', '2', '3'])
-    usage.to_csv(run / 'r.usages.k_3.dt_2_0.consensus.refit.txt', sep='\t')
     usage.to_csv(run / 'r.usages.k_3.dt_2_0.consensus.txt', sep='\t')
     scores = pd.DataFrame(rng.normal(size=(3, a.n_vars)), index=[1, 2, 3], columns=a.var_names)
     scores.to_csv(run / 'r.gene_spectra_score.k_3.dt_2_0.txt', sep='\t')
@@ -700,6 +699,9 @@ def test_cluster_labels_are_joined_by_barcode_in_numeric_order(tmp_path):
     ('barcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),
     ('barcode,barcode\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
     ('\nbarcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),   # blank first line
+    ('\ufeffbarcode,barcode\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),              # byte-order mark
+    ('barcode,\nc1,0\nc2,0\nc3,1\nc4,1\n', 'needs a name'),
+    ('   \nbarcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),   # spaces-only first line
     ('barcode,GEP_merged\nc1,0\nc2,0\nc3,1\nc4,1\n', 'start with GEP_'),
 ])
 def test_cluster_labels_refuse_incomplete_or_clashing_files(tmp_path, text, message):
@@ -726,3 +728,11 @@ def test_cluster_labels_change_nothing_when_a_column_is_invalid(tmp_path):
     with pytest.raises(ValueError, match='empty label'):
         io.add_cluster_labels(a, write_labels(tmp_path, 'barcode,merged,state\nc1,0,x\nc2,0,\nc3,1,y\nc4,1,y\n'))
     assert 'merged' not in a.obs and 'merged_colors' in a.uns
+
+
+def test_cluster_labels_with_a_byte_order_mark(tmp_path):
+    a = labels_adata()
+    f = tmp_path / 'labels.csv'
+    f.write_text('barcode,merged\nc1,0\nc2,0\nc3,1\nc4,1\n', encoding='utf-8-sig')
+    assert io.add_cluster_labels(a, f) == ['merged']
+    assert list(a.obs['merged']) == ['0', '0', '1', '1']

@@ -413,7 +413,6 @@ nextflow_pipeline {
             assert workflow.success
             // LN_C has no selected_k, so only LN_A runs
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_consensus') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_refit_usage') }.size() == 1
         }
     }
 

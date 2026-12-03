@@ -8,7 +8,7 @@ runs on the same `outdir`, because choices have to be made by looking at plots i
 |---|---|---|
 | `cluster` (optional) | per subset: subset → TopOMetry (HVGs, clusterings); cluster comparison + clustree plots. No factorizing | which clusters are stable, and from their number the range of `k` |
 | `cnmf` | per subset: subset → TopOMetry (HVGs, clusterings) → `cnmf prepare` → `factorize` → `combine` + k selection plot; cluster comparison + clustree plots | `selected_k` and `threshold` from the k selection plot (`docs/conventions.md`, Choosing k and GEPs) |
-| `consensus` | `cnmf consensus` for the chosen k + usage refit (below) | `clusters` from the clustree plots |
+| `consensus` | `cnmf consensus` for the chosen k (see Gene names below) | `clusters` from the clustree plots |
 | `analysis` | GEP usages into the AnnData, top genes, the genes of each GEP, PROGENy + GO BP + CollecTRI enrichment, DGE by cluster, figures | |
 
 Copy `examples/cnmf.yaml`, edit it, and run each step with the same file, changing only `step` and adding the
@@ -114,7 +114,7 @@ datasets:
 **Resuming.** `-resume` continues the latest run in the launch folder; to continue a specific run, give its session
 ID (`nextflow log`), not its run name. Don't resume while one of its jobs is still running (`qstat`).
 
-## Usage refit
+## Gene names (cNMF 1.7.1 usages)
 
 cNMF 1.7.1 ends `consensus` with a refit of the usages:
 
@@ -130,16 +130,13 @@ are fine. With plain names the result is correct.
 
 The pipeline therefore stores names and text columns as plain strings when the subset, TopOMetry, counts and
 analysis scripts read their input, and every script does so again right before it writes an h5ad file
-(`bin/plain_strings.py`), so no pipeline output holds `string` arrays. (Code running with pandas 3 still shows text
-read from these files as pandas' default `str` type, whose missing value is NaN: that is how pandas 3 reads plain
-strings, and anndata writes it with its default settings.)
-The `consensus` step still runs `bin/refit_usage.py` afterwards: it repeats the refit on plain arrays with cNMF's own
-function and settings, writes `<run_name>.usages.k_<k>.dt_<threshold>.consensus.refit.txt` next to cNMF's files, and
-**stops if cNMF's own usages differ from it** (any GEP with r < 0.99; `--min_r`). That can happen for run folders
-prepared before this change from an input with `string` gene names (folders prepared from plain names are fine):
-their `consensus.txt` usages are wrong and the `refit.txt` ones right. To rebuild such a folder, rerun the `cnmf`
-step without `-resume`, or into a new `outdir`, so that `cnmf prepare` runs again. It also prints how well each GEP's usage follows the mean expression of its top 10
-genes (about 0.5–0.9 when right, about 0 when the genes are mispaired). The analysis reads the refitted file.
+(`bin/plain_strings.py`), so no pipeline output holds `string` arrays and cNMF's own usages are used as they are.
+(Code running with pandas 3 still shows text read from these files as pandas' default `str` type, whose missing value
+is NaN: that is how pandas 3 reads plain strings, and anndata writes it with its default settings.)
+
+Run folders prepared by versions before 1.0.0 from an input with `string` gene names may hold wrong usages, and nothing
+checks this any more: rebuild such a folder by rerunning the `cnmf` step without `-resume`, or into a new `outdir`, so
+that `cnmf prepare` runs again.
 
 ## Analysis
 

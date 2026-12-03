@@ -10,6 +10,13 @@
   with `GEP_` is an error, and nothing is changed unless the whole file is valid. The file is listed in
   `analysis_call.json`.
 
+### `Removed`
+
+- cNMF: the usage refit check after consensus (`cnmf_refit_usage`, `bin/refit_usage.py`, the
+  `*.consensus.refit.txt` files) and the analysis option `--usage_source`. Gene names reach cNMF as plain strings
+  (since 1.0.0), so cNMF's own `*.usages.k_*.consensus.txt` is correct, and the analysis reads it. Older run folders
+  prepared from `string` gene names are no longer caught (docs/cnmf.md, Gene names).
+
 ## [1.0.0] - 2026-12-02
 
 ### `Added`

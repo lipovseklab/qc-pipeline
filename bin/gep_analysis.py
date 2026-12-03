@@ -83,9 +83,6 @@ def parse_args():
                    help='also draw SuperPlots of each GEP\'s first three genes (e.g. for a supplement)')
     o.add_argument('--dot_genes', type=int, default=5, help='marker genes per cluster in the dot plot')
     o.add_argument('--dot_padj', type=float, default=0.05, help='adjusted p-value a dot plot marker must be below')
-    o.add_argument('--usage_source', choices=['refit', 'file'], default='refit',
-                   help="'refit' repeats the final cNMF usage refit with genes in matching order (cNMF 1.7.1 writes wrong "
-                        "usages); 'file' reads the usages file from cNMF as it is")
     o.add_argument('--min_cells', type=int, default=gl.MIN_CELLS,
                    help='smallest group of cells summarised anywhere: heatmap rows, SuperPlot markers, membership groups')
     o.add_argument('--n_top_genes', type=int, default=100, help='genes saved per GEP')
@@ -131,8 +128,8 @@ def main():
     with stage('load and merge'):
         adata = ad.read_h5ad(args.adata)
         report(args.adata, plain_strings(adata))
-        usage, scores = gl.load_gep_results(args.run_dir, args.run_name, args.k, args.threshold, args.usage_source)
-        gl.merge_gep_results(adata, usage, scores, args.run_name, args.k, args.threshold, args.usage_source)
+        usage, scores = gl.load_gep_results(args.run_dir, args.run_name, args.k, args.threshold)
+        gl.merge_gep_results(adata, usage, scores, args.run_name, args.k, args.threshold)
         geps = [gl.gep_number(c) for c in gl.gep_columns(adata)]       # every GEP is shown; none is left out
         if args.cluster_labels:
             try:

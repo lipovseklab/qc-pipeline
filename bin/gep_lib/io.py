@@ -1,7 +1,6 @@
 """Read cNMF consensus results and merge them into the AnnData."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 from typing import Tuple
 
@@ -14,8 +13,7 @@ def _dt(threshold: float) -> str:
     return str(float(threshold)).replace('.', '_')
 
 
-def load_gep_results(run_dir: str | Path, run_name: str, k: int, threshold: float,
-                     usage_source: str = 'refit') -> Tuple[pd.DataFrame, pd.DataFrame]:
+def load_gep_results(run_dir: str | Path, run_name: str, k: int, threshold: float) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Read the consensus usages and gene scores written by `cnmf consensus`.
 
     Parameters
@@ -23,9 +21,6 @@ def load_gep_results(run_dir: str | Path, run_name: str, k: int, threshold: floa
     run_dir : folder holding the cNMF results, e.g. results/cnmf/ctype_MEL/cnmf_ctype_MEL_20261124
     run_name : cNMF run name (the prefix of the files)
     k, threshold : the number of components and local density threshold given to `cnmf consensus`
-    usage_source : 'refit' (default) reads `*.usages.k_*.consensus.refit.txt` from `bin/refit_usage.py` (run by
-        the pipeline's consensus step), which repeats cNMF's final usage refit with the genes in matching order; cNMF 1.7.1 pairs
-        them wrongly in its own file. 'file' takes `*.usages.k_*.consensus.txt` as written by cNMF
 
     Returns
     -------
@@ -39,13 +34,6 @@ def load_gep_results(run_dir: str | Path, run_name: str, k: int, threshold: floa
         if not f.exists():
             raise FileNotFoundError(f'{f} not found. Has `cnmf consensus` been run for k={k}, threshold={threshold}?')
 
-    if usage_source == 'refit':
-        usage_file = run_dir / f'{run_name}.usages.k_{k}.dt_{dt}.consensus.refit.txt'
-        if not usage_file.exists():
-            raise FileNotFoundError(f'{usage_file} not found. Run the consensus step of the pipeline for this subset first '
-                                    f'(cNMF 1.7.1 writes wrong usages), or use --usage_source file.')
-    elif usage_source != 'file':
-        raise ValueError(f"usage_source must be 'refit' or 'file', not {usage_source!r}")
     # cell IDs as text: numeric IDs, leading zeros and IDs such as 'NA' stay as written, so they match obs names
     id_col = pd.read_csv(usage_file, sep='\t', nrows=0).columns[0]
     usage = pd.read_csv(usage_file, sep='\t', index_col=0, dtype={id_col: str}, keep_default_na=False)
@@ -58,7 +46,7 @@ def load_gep_results(run_dir: str | Path, run_name: str, k: int, threshold: floa
 
 
 def merge_gep_results(adata: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, run_name: str, k: int,
-                      threshold: float, usage_source: str = 'refit') -> ad.AnnData:
+                      threshold: float) -> ad.AnnData:
     """Add GEP usages to `adata.obs` and GEP gene scores to `adata.varm['gep_scores']` (in place).
 
     Usages are joined on the cell barcode; cells without a usage get NaN. Gene scores are aligned to `adata.var_names`
@@ -74,7 +62,7 @@ def merge_gep_results(adata: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFra
 
     adata.varm['gep_scores'] = scores.reindex(adata.var_names).to_numpy()
     adata.uns['gep_names'] = list(scores.columns)
-    adata.uns['cnmf'] = {'run_name': run_name, 'k': int(k), 'threshold': float(threshold), 'usage_source': usage_source}
+    adata.uns['cnmf'] = {'run_name': run_name, 'k': int(k), 'threshold': float(threshold)}
     return adata
 
 
@@ -87,24 +75,25 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
     nothing is changed unless the whole file is valid. Labels are kept as plain
     strings in a categorical, in numeric order when they are all whole numbers. Returns the added column names.
     """
-    with open(path, newline='') as f:                          # pandas would rename a repeated column to 'x.1'
-        # the line pandas takes as header (it skips blank lines), barcode column included: 'barcode,barcode'
-        header = [c.strip() for c in next((row for row in csv.reader(f) if row), [])]
+    # one parse with no header, so pandas neither renames repeated names ('x.1') nor reads the header elsewhere than
+    # the checks below; utf-8-sig drops a byte-order mark
+    raw = pd.read_csv(path, header=None, dtype=str, keep_default_na=False, encoding='utf-8-sig')
+    if raw.empty:
+        raise ValueError(f'{path}: empty file')
+    header = [str(c).strip() for c in raw.iloc[0]]
     repeated = sorted({c for c in header if header.count(c) > 1})
     if repeated:
         raise ValueError(f'{path}: column name(s) {repeated} appear more than once')
     if adata.obs_names.duplicated().any():
         raise ValueError(f'{path}: the adata has repeated cell barcodes, so labels cannot be joined by barcode')
-    labels = pd.read_csv(path, index_col=0, dtype=str, keep_default_na=False)
-    labels.index = labels.index.astype(str).str.strip()
-    cols = [str(c).strip() for c in labels.columns]
-    labels.columns = cols
+    cols = header[1:]
+    labels = pd.DataFrame(raw.iloc[1:, 1:].to_numpy(), index=raw.iloc[1:, 0].str.strip().to_numpy(), columns=cols)
     if not cols:
         raise ValueError(f'{path}: no label columns (first column = cell barcodes, then one column per labelling)')
     if labels.index.duplicated().any():
         dup = labels.index[labels.index.duplicated()].unique()
         raise ValueError(f'{path}: {len(dup)} barcodes appear more than once, e.g. {list(dup[:3])}')
-    bad = [c for c in cols if not c or c.startswith('Unnamed:')]
+    bad = [c for c in cols if not c]
     if bad:
         raise ValueError(f'{path}: every label column needs a name')
     reserved = [c for c in cols if c.startswith('GEP_')]
