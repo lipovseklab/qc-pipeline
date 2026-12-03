@@ -413,7 +413,6 @@ nextflow_pipeline {
             assert workflow.success
             // LN_C has no selected_k, so only LN_A runs
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_consensus') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_refit_usage') }.size() == 1
         }
     }
 
@@ -429,7 +428,26 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").exists()
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == ''   // no --cluster_labels
+        }
+    }
+
+    test("step analysis with cluster_labels (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                // any existing file: a stub run stages the labels file but does not read it
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged',
+                                                                   cluster_labels: "${projectDir}/test/celltype_test.csv"]] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            // the stub writes the labels argument it was given
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == '--cluster_labels labels/celltype_test.csv'
         }
     }
 

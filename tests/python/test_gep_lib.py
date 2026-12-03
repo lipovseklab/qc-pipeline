@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'bin'))
 
 import matplotlib.pyplot as plt   # noqa: E402
 from matplotlib.collections import LineCollection, PathCollection   # noqa: E402
-from gep_lib import blocks, dotplot, enrich, figures, membership, panels, report, style, superplot   # noqa: E402
+from gep_lib import blocks, dotplot, enrich, figures, io, membership, panels, report, style, superplot   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -493,7 +493,6 @@ def inputs(tmp_path_factory):
     run = tmp / 'run'
     run.mkdir()
     usage = pd.DataFrame(rng.dirichlet([0.5, 0.5, 0.5], n), index=a.obs_names, columns=['1', '2', '3'])
-    usage.to_csv(run / 'r.usages.k_3.dt_2_0.consensus.refit.txt', sep='\t')
     usage.to_csv(run / 'r.usages.k_3.dt_2_0.consensus.txt', sep='\t')
     scores = pd.DataFrame(rng.normal(size=(3, a.n_vars)), index=[1, 2, 3], columns=a.var_names)
     scores.to_csv(run / 'r.gene_spectra_score.k_3.dt_2_0.txt', sep='\t')
@@ -663,3 +662,91 @@ def test_script_without_replicate_batch_or_celltype(inputs):
     assert (figs / 'gene_heatmap_by_age.png').exists()
     saved = ad.read_h5ad(inputs / 'without' / 'anndatas' / 'adata_cnmf_sample.h5ad')
     assert 'GEP_1' in saved.obs
+
+
+# ---- cluster labels from a file (setting cluster_labels) ------------------------------------------------------------
+
+def labels_adata():
+    a = ad.AnnData(np.zeros((4, 2)))
+    a.obs_names = ['c1', 'c2', 'c3', 'c4']
+    a.obs['ctype'] = ['A', 'A', 'B', 'B']
+    return a
+
+
+def write_labels(tmp_path, text):
+    f = tmp_path / 'labels.csv'
+    f.write_text(text)
+    return f
+
+
+def test_cluster_labels_are_joined_by_barcode_in_numeric_order(tmp_path):
+    a = labels_adata()
+    f = write_labels(tmp_path, 'barcode,merged,state\nc4,10,x\nc3,2,y\nc2,2,x\nc1,0,y\nother,5,z\n')
+    a.uns['merged_colors'] = ['#000000']
+    assert io.add_cluster_labels(a, f) == ['merged', 'state']
+    assert list(a.obs['merged']) == ['0', '2', '2', '10']
+    assert list(a.obs['merged'].cat.categories) == ['0', '2', '10']        # numeric, not '0', '10', '2'
+    assert a.obs['merged'].cat.categories.dtype == object                  # plain strings
+    assert 'merged_colors' not in a.uns                                    # stale colours dropped
+
+
+@pytest.mark.parametrize('text, message', [
+    ('barcode,merged\nc1,0\nc2,0\nc3,1\n', 'have no label'),
+    ('barcode,ctype\nc1,0\nc2,0\nc3,1\nc4,1\n', 'already in adata.obs'),
+    ('barcode,merged\nc1,0\nc2,\nc3,1\nc4,1\n', 'empty label'),
+    ('barcode,merged\nc1,0\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
+    ('barcode\nc1\nc2\nc3\nc4\n', 'no label columns'),
+    ('barcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),
+    ('barcode,barcode\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
+    ('\nbarcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),   # blank first line
+    ('\ufeffbarcode,barcode\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),              # byte-order mark
+    ('barcode,\nc1,0\nc2,0\nc3,1\nc4,1\n', 'needs a name'),
+    ('   \nbarcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),   # spaces-only first line
+    ('barcode,GEP_merged\nc1,0\nc2,0\nc3,1\nc4,1\n', 'start with GEP_'),
+    ('barcode,merged\nc1,0\nc2,=1+1\nc3,1\nc4,1\n', 'must not start with'),           # spreadsheet formula
+])
+def test_cluster_labels_refuse_incomplete_or_clashing_files(tmp_path, text, message):
+    with pytest.raises(ValueError, match=message):
+        io.add_cluster_labels(labels_adata(), write_labels(tmp_path, text))
+
+
+def test_cluster_labels_drop_surrounding_spaces(tmp_path):
+    a = labels_adata()
+    io.add_cluster_labels(a, write_labels(tmp_path, 'barcode, merged\nc1, 10\nc2, 2\nc3, 2\nc4, 0\n'))
+    assert list(a.obs['merged'].cat.categories) == ['0', '2', '10']
+
+
+def test_cluster_labels_need_unique_barcodes_in_the_adata(tmp_path):
+    a = labels_adata()
+    a.obs_names = ['c1', 'c1', 'c3', 'c4']
+    with pytest.raises(ValueError, match='repeated cell barcodes'):
+        io.add_cluster_labels(a, write_labels(tmp_path, 'barcode,merged\nc1,0\nc3,1\nc4,1\n'))
+
+
+def test_cluster_labels_change_nothing_when_a_column_is_invalid(tmp_path):
+    a = labels_adata()
+    a.uns['merged_colors'] = ['#000000']
+    with pytest.raises(ValueError, match='empty label'):
+        io.add_cluster_labels(a, write_labels(tmp_path, 'barcode,merged,state\nc1,0,x\nc2,0,\nc3,1,y\nc4,1,y\n'))
+    assert 'merged' not in a.obs and 'merged_colors' in a.uns
+
+
+def test_cluster_labels_with_a_byte_order_mark(tmp_path):
+    a = labels_adata()
+    f = tmp_path / 'labels.csv'
+    f.write_text('barcode,merged\nc1,0\nc2,0\nc3,1\nc4,1\n', encoding='utf-8-sig')
+    assert io.add_cluster_labels(a, f) == ['merged']
+    assert list(a.obs['merged']) == ['0', '0', '1', '1']
+
+
+def test_script_cluster_labels_do_not_choose_the_default_celltype_split(inputs):
+    # an imported `tissue` column would come before the adata's own `ctype` in the default order
+    obs_names = ad.read_h5ad(inputs / 'adata.h5ad', backed='r').obs_names
+    labels = pd.DataFrame({'merged': np.arange(len(obs_names)) % 3, 'tissue': np.where(np.arange(len(obs_names)) % 2, 'X', 'Y')},
+                          index=pd.Index(obs_names, name='barcode'))
+    labels.to_csv(inputs / 'labels.csv')
+    _, log = run_analysis(inputs, 'labels_default', '--cluster_labels', inputs / 'labels.csv', '--clusters', 'merged')
+    assert 'cell type split: ctype;' in log
+    _, log = run_analysis(inputs, 'labels_chosen', '--cluster_labels', inputs / 'labels.csv', '--clusters', 'merged',
+                          '--celltype_group', 'tissue')
+    assert 'cell type split: tissue;' in log

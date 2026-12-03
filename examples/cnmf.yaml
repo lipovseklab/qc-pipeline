@@ -30,6 +30,7 @@ datasets:
           # selected_k: 15                    # step consensus / analysis
           # threshold: 0.1
           # clusters: topo_clusters_ms_res0.6 # step analysis
+          # cluster_labels: /path/to/labels.csv  # step analysis: barcode + label columns (e.g. merged clusters); clusters: <one of them>
         - value: SC
         - value: MES
         - name: late_HC                       # several columns / several values: `where` + a folder `name`

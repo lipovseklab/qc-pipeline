@@ -119,7 +119,7 @@
                   },
                   "subsets": {
                     "type": "array",
-                    "description": "One entry per cNMF run: `value` (of `column`), or `where` ({column: value or [values]}, cells matching every column) with a `name`, plus any setting to override; `selected_k`, `threshold` and `clusters` for the consensus and analysis steps. Leave out for the whole dataset.",
+                    "description": "One entry per cNMF run: `value` (of `column`), or `where` ({column: value or [values]}, cells matching every column) with a `name`, plus any setting to override; `selected_k`, `threshold`, `clusters` (and `cluster_labels`) for the consensus and analysis steps. Leave out for the whole dataset.",
                     "items": {
                       "type": "object"
                     }

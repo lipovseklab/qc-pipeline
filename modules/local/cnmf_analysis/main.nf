@@ -11,7 +11,7 @@ process cnmf_analysis {
     publishDir { "${params.outdir}/cnmf/${meta.tag}" }, mode: 'copy'
 
     input:
-    tuple val(meta), path(adata)
+    tuple val(meta), path(adata), path(labels, stageAs: 'labels/*')   // labels: [] without cluster_labels
     path gmt
     path collectri
     path progeny
@@ -47,6 +47,7 @@ NXF_INFO
         --sample ${meta.tag} \\
         --out ${meta.analysis_dir} \\
         --projection ${meta.projection} \\
+        ${labels ? "--cluster_labels ${labels}" : ''} \\
         --clusters ${meta.clusters} \\
         --age ${meta.age} \\
         ${meta.summary_cols ? "--summary_cols '${meta.summary_cols.join(',')}'" : ''} \\
@@ -70,6 +71,7 @@ NXF_INFO
     stub:
     """
     mkdir -p ${meta.analysis_dir}/figures ${meta.analysis_dir}/csvs
-    touch ${meta.analysis_dir}/csvs/top${meta.n_top_genes}_genes.csv ${meta.analysis_dir}/analysis_call.txt
+    touch ${meta.analysis_dir}/csvs/top${meta.n_top_genes}_genes.csv
+    echo "${labels ? "--cluster_labels ${labels}" : ''}" > ${meta.analysis_dir}/analysis_call.txt   # tests read it
     """
 }

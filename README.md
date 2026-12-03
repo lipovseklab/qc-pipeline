@@ -32,7 +32,7 @@ Everything about a run goes in **one file**, `run.yaml`; copy one of the example
 | `all` | `qc`, then `outliers` on its output | raw / cell-called adata |
 | `cluster` | optional, before `cnmf`: subset → TopOMetry → clusterings + clustree, to choose clusters and the range of k | annotated adata (raw counts) |
 | `cnmf` | cNMF per subset: subset → TopOMetry (HVGs) → prepare → factorize → combine + k selection plot; clustree | annotated adata (raw counts); reuses step `cluster`'s output |
-| `consensus` | cNMF consensus for the chosen k + usage refit | same as `cnmf`, same outdir |
+| `consensus` | cNMF consensus for the chosen k | same as `cnmf`, same outdir |
 | `analysis` | GEP analysis: usages, top genes, enrichment, DGE, figures | same as `cnmf`, same outdir |
 
 ### The run file (instead of a samplesheet)

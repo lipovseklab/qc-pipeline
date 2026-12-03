@@ -95,6 +95,7 @@ def datasetSettings() {
 *         selected_k: 15       consensus/analysis: the k chosen from the k selection plot
 *         threshold: 0.1       consensus/analysis: local density threshold
 *         clusters: topo_clusters_ms_res0.6   analysis: obs column with the clusters (from clustree)
+*         cluster_labels: labels.csv      analysis: cell labels joined into obs first (barcode, label columns)
 *       - name: late_stroma    several columns and/or several values: `where` (cells matching every column, any
 *         where:               of its values) and a `name` for the folder
 *           timepoint: [day7, day14]
@@ -118,6 +119,7 @@ def cnmfDefaults() { [
     selected_k    : null,           // consensus/analysis: chosen k
     threshold     : 2,              // consensus/analysis: local density threshold (2 = no filtering)
     clusters      : 'clusters',     // analysis: obs column with the cluster labels
+    cluster_labels: null,           // analysis: CSV of cell labels (barcode, then label columns) joined into obs first
     projection    : 'projection',   // obsm key of the embedding to plot on
     age           : 'age_pretty',   // analysis: obs column with the age labels
     summary_cols  : null,           // analysis: projection summary columns (default: age, clusters, ctype_detailed)
@@ -187,7 +189,7 @@ def cnmfRuns(ds) {
         // text: goes unquoted into task commands
         s.batch = s.batch ?: ds.batch
         def text = ['column', 'cluster_color', 'clusters', 'projection', 'age', 'formats', 'analysis_dir', 'run_name', 'hvgs',
-                    'replicate', 'batch', 'celltype_group']
+                    'replicate', 'batch', 'celltype_group', 'cluster_labels']
         text.each { key ->
             def v = s[key]
             if( v != null && !(v instanceof CharSequence && v.toString() ==~ /[\w.,:\/+@%=~-]+/) )
@@ -347,6 +349,10 @@ def cnmfRuns(ds) {
                 : "${params.outdir}/cnmf/${m.tag}/anndatas/adata_${m.tag}.h5ad"
             if( !workflow.stubRun && !file(a).exists() )
                 error "cnmf ${m.tag}: ${a} not found (run step cnmf into this outdir first)"
+            if( m.cluster_labels && !m.cluster_labels.toString().startsWith('/') )
+                error "cnmf ${m.tag}: cluster_labels must be an absolute path (got ${m.cluster_labels})"
+            if( m.cluster_labels && !workflow.stubRun && !file(m.cluster_labels).isFile() )
+                error "cnmf ${m.tag}: cluster_labels ${m.cluster_labels} not found"
             m + [analysis_adata: a]
         }
         ['progeny', 'gmt', 'collectri'].each { key ->

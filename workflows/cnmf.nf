@@ -4,7 +4,7 @@
 *   step cluster    subset -> topometry, plus cluster comparison and clustree (choose clusters and the range of k)
 *   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot), plus clustree;
 *                   subsets whose topometry step cluster published already start at prepare (main.nf `reuse`)
-*   step consensus  consensus + usage refit, for the subsets with a `selected_k`
+*   step consensus  consensus, for the subsets with a `selected_k`
 *   step analysis   GEP analysis, for the subsets with a `selected_k`
 *
 * cNMF keeps its run folders under <outdir>/cnmf/<tag>/<run_name>, outside the Nextflow work directory, so the
@@ -18,7 +18,6 @@ include { cnmf_prep            } from '../modules/local/cnmf_prep/main.nf'
 include { cnmf_factorize       } from '../modules/local/cnmf_factorize/main.nf'
 include { cnmf_combine         } from '../modules/local/cnmf_combine/main.nf'
 include { cnmf_consensus       } from '../modules/local/cnmf_consensus/main.nf'
-include { cnmf_refit_usage     } from '../modules/local/cnmf_refit_usage/main.nf'
 include { cnmf_analysis        } from '../modules/local/cnmf_analysis/main.nf'
 include { cnmf_cluster_compare } from '../modules/local/cnmf_cluster_compare/main.nf'
 include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
@@ -96,10 +95,9 @@ workflow CNMF_CONSENSUS {
 
     main:
     cnmf_consensus( channel.fromList(runs) )
-    cnmf_refit_usage(cnmf_consensus.out.meta)    // cNMF 1.7.1's own usages are wrong, see the module
 
     emit:
-    refit = cnmf_refit_usage.out.meta
+    consensus = cnmf_consensus.out.meta
 }
 
 workflow CNMF_ANALYSIS {
@@ -112,7 +110,7 @@ workflow CNMF_ANALYSIS {
 
     main:
     cnmf_analysis(
-        channel.fromList(runs).map { m -> tuple(m, file(m.analysis_adata)) },
+        channel.fromList(runs).map { m -> tuple(m, file(m.analysis_adata), m.cluster_labels ? file(m.cluster_labels) : []) },
         gmt,
         collectri,
         progeny
