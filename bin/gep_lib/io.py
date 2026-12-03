@@ -73,7 +73,8 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
     of `adata` needs a non-empty label in every column (spaces around labels are dropped); barcodes not in `adata` are ignored (a file for a whole dataset
     can serve its subsets). A column already in `adata.obs`, or starting with `GEP_`, is an error rather than replaced;
     nothing is changed unless the whole file is valid. Labels are kept as plain
-    strings in a categorical, in numeric order when they are all whole numbers. Returns the added column names.
+    strings in a categorical, in numeric order when they are all whole numbers; a label may not start with =, +, - or @
+    (a spreadsheet would read it as a formula in the CSV tables). Returns the added column names.
     """
     # one parse with no header, so pandas neither renames repeated names ('x.1') nor reads the header elsewhere than
     # the checks below; utf-8-sig drops a byte-order mark
@@ -113,6 +114,10 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
         empty = int((values == '').sum())
         if empty:
             raise ValueError(f'{path}: {empty:,} cells have an empty label in column {c!r}')
+        # labels reach the CSV tables, where a spreadsheet would read text starting with these as a formula
+        formula = sorted({v for v in values if v[0] in '=+-@'})
+        if formula:
+            raise ValueError(f'{path}: labels in column {c!r} must not start with =, +, - or @, e.g. {formula[:3]}')
         cats = sorted(set(values), key=lambda v: (0, int(v), '') if v.isascii() and v.isdigit() else (1, 0, v))
         new[c] = pd.Categorical(values, categories=pd.Index(cats, dtype=object))
     for c, values in new.items():

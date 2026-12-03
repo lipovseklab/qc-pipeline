@@ -87,7 +87,7 @@ datasets:
 | `selected_k` | consensus, analysis | — | the k chosen from the k selection plot; subsets without it are skipped |
 | `threshold` | consensus, analysis | `2` | local density threshold (`2` = no filtering) |
 | `clusters` | analysis | `clusters` | obs column with the clusters, chosen from the clustree plots, e.g. `topo_clusters_ms_res0.6` |
-| `cluster_labels` | analysis | — | CSV of cell labels joined into `obs` before the analysis, for clusters chosen or merged after the pipeline's clustering (e.g. after stability checks). First column: the cell barcodes; then one column per labelling, whose name `clusters` can give. Every cell of the subset needs a label; extra barcodes are ignored; a column already in `obs` is an error. Absolute path |
+| `cluster_labels` | analysis | — | CSV of cell labels joined into `obs` before the analysis, for clusters chosen or merged after the pipeline's clustering (e.g. after stability checks). First column: the cell barcodes; then one column per labelling, whose name `clusters` can give. Every cell of the subset needs a label, not starting with `=`, `+`, `-` or `@`; extra barcodes are ignored; a column already in `obs` is an error. Absolute path |
 | `projection` | cnmf, analysis | `projection` | obsm key of the embedding to plot on |
 | `age` | analysis | `age_pretty` | obs column with the age labels |
 | `summary_cols` | analysis | age, clusters, `ctype_detailed` | columns for the projection summary (missing ones are skipped) |
