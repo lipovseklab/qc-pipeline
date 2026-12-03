@@ -130,7 +130,7 @@ def writeProvenance(Map code, Map dataset, Map extra = [:]) {
 
 // write to a temporary file beside the target, then move it over the target, so a reader never sees half a record
 def replaceText(target, String text) {
-    def tmp = target.resolveSibling(".${target.name}.tmp")
+    def tmp = target.resolveSibling(".${target.name}.${workflow.sessionId}.tmp")       // one per launch
     tmp.text = text
     java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                              java.nio.file.StandardCopyOption.ATOMIC_MOVE)
