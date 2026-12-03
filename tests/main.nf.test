@@ -488,6 +488,21 @@ nextflow_pipeline {
         }
     }
 
+    test("a trace_report_suffix that can't name a file is rejected") {
+        options "-stub-run"
+        when {
+            params {
+                outdir              = "$outputDir"
+                step                = 'qc'
+                trace_report_suffix = '2026-12-03_10:00:00'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('trace_report_suffix') }
+        }
+    }
+
     test("a subset needs a column") {
         options "-stub-run"
         when {

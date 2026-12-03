@@ -159,7 +159,8 @@
           "type": "string",
           "fa_icon": "far calendar",
           "hidden": true,
-          "description": "Suffix for the execution report files in pipeline_info/ (default: date and time of the run)."
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "description": "Suffix for the execution report files and this run's provenance record in pipeline_info/ (default: date and time of the run). Letters, digits, '_', '.' and '-' only."
         },
         "gmt": {
           "type": "string",

@@ -123,16 +123,23 @@ def writeProvenance(Map code, Map dataset, Map extra = [:]) {
     def text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)) + '\n'
     def out = file("${params.outdir}/pipeline_info/provenance.json")              // the latest run
     out.parent.mkdirs()
-    out.text = text
-    runProvenanceFile().text = text                                               // this run (a copy, not a link)
+    replaceText(out, text)
+    replaceText(runProvenanceFile(), text)                                        // this run (a copy, not a link)
     return out
 }
 
-// this run's own provenance file: same suffix as its execution trace/report/timeline, then the step
+// write to a temporary file beside the target, then move it over the target, so a reader never sees half a record
+def replaceText(target, String text) {
+    def tmp = target.resolveSibling(".${target.name}.tmp")
+    tmp.text = text
+    java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                             java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+}
+
+// this run's own provenance file: same suffix as its execution trace/report/timeline (checked by the schema: letters,
+// digits, '_', '.', '-'), then the step (one of the schema's steps)
 def runProvenanceFile() {
-    def suffix = params.trace_report_suffix.toString().replaceAll(/[^\w.-]/, '_')
-    def step = (params.step ?: 'run').toString().replaceAll(/[^\w.-]/, '_')
-    return file("${params.outdir}/pipeline_info/provenance_${suffix}_${step}.json")
+    return file("${params.outdir}/pipeline_info/provenance_${params.trace_report_suffix}_${params.step ?: 'run'}.json")
 }
 
 // container images in params.container_dir with their sha256 (skipped for stub runs)
