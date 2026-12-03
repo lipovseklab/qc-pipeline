@@ -87,6 +87,10 @@ missing required settings and missing input files all stop the run with a messag
   (if `--allow_dirty`), run name and session ID, command line, profile, Nextflow version, the dataset settings
   after defaults, all parameters, the final status, and the sha256 of each container image in `container_dir`
   (cached next to the image as `<image>.sif.sha256`).
+- `provenance.json` always describes the latest run into that outdir. Each run also keeps its own copy,
+  `provenance_<date-time>_<step>.json`, named like its execution trace, report and timeline files, so steps run one
+  after another into the same outdir (e.g. `cnmf`, `consensus`, `analysis`) each keep their record. `run.record` in
+  the JSON names that copy.
 
 ## Dataset settings
 

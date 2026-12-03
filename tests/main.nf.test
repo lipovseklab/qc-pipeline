@@ -19,6 +19,11 @@ nextflow_pipeline {
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
+            // this run's own copy, named like its trace files plus the step, identical to provenance.json
+            def own = new File("$outputDir/pipeline_info").listFiles().findAll { f -> f.name ==~ /provenance_.+_all\.json/ }
+            assert own.size() == 1
+            assert own[0].name == prov.run.record
+            assert own[0].text == path("$outputDir/pipeline_info/provenance.json").text
         }
     }
 
