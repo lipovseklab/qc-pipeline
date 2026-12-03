@@ -699,6 +699,7 @@ def test_cluster_labels_are_joined_by_barcode_in_numeric_order(tmp_path):
     ('barcode\nc1\nc2\nc3\nc4\n', 'no label columns'),
     ('barcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),
     ('barcode,barcode\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
+    ('\nbarcode,merged,merged\nc1,0,1\nc2,0,1\nc3,1,1\nc4,1,1\n', 'more than once'),   # blank first line
     ('barcode,GEP_merged\nc1,0\nc2,0\nc3,1\nc4,1\n', 'start with GEP_'),
 ])
 def test_cluster_labels_refuse_incomplete_or_clashing_files(tmp_path, text, message):

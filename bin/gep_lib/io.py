@@ -88,7 +88,8 @@ def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
     strings in a categorical, in numeric order when they are all whole numbers. Returns the added column names.
     """
     with open(path, newline='') as f:                          # pandas would rename a repeated column to 'x.1'
-        header = [c.strip() for c in next(csv.reader(f), [])]   # the barcode column too: 'barcode,barcode'
+        # the line pandas takes as header (it skips blank lines), barcode column included: 'barcode,barcode'
+        header = [c.strip() for c in next((row for row in csv.reader(f) if row), [])]
     repeated = sorted({c for c in header if header.count(c) > 1})
     if repeated:
         raise ValueError(f'{path}: column name(s) {repeated} appear more than once')
