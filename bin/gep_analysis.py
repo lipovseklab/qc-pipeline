@@ -131,6 +131,8 @@ def main():
         usage, scores = gl.load_gep_results(args.run_dir, args.run_name, args.k, args.threshold)
         gl.merge_gep_results(adata, usage, scores, args.run_name, args.k, args.threshold)
         geps = [gl.gep_number(c) for c in gl.gep_columns(adata)]       # every GEP is shown; none is left out
+        # the default cell-type split comes from the adata's own columns, never from an imported label column
+        group_col = gl.celltype_column(adata) if args.celltype_group is None else None
         if args.cluster_labels:
             try:
                 gl.add_cluster_labels(adata, args.cluster_labels)
@@ -141,7 +143,8 @@ def main():
             raise SystemExit(f'--clusters {args.clusters!r} is not a column of adata.obs. Clustering columns: {candidates}')
         summary_cols = args.summary_cols.split(',') if args.summary_cols else [args.age, args.clusters, 'ctype_detailed']
 
-        group_col = gl.celltype_column(adata, args.celltype_group)
+        if args.celltype_group is not None:                         # an explicit choice may name an imported column
+            group_col = gl.celltype_column(adata, args.celltype_group)
         replicate, batch = args.replicate, args.batch
         if replicate and replicate not in adata.obs:
             raise SystemExit(f'--replicate {replicate!r} is not a column of adata.obs')

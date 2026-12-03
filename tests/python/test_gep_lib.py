@@ -736,3 +736,16 @@ def test_cluster_labels_with_a_byte_order_mark(tmp_path):
     f.write_text('barcode,merged\nc1,0\nc2,0\nc3,1\nc4,1\n', encoding='utf-8-sig')
     assert io.add_cluster_labels(a, f) == ['merged']
     assert list(a.obs['merged']) == ['0', '0', '1', '1']
+
+
+def test_script_cluster_labels_do_not_choose_the_default_celltype_split(inputs):
+    # an imported `tissue` column would come before the adata's own `ctype` in the default order
+    obs_names = ad.read_h5ad(inputs / 'adata.h5ad', backed='r').obs_names
+    labels = pd.DataFrame({'merged': np.arange(len(obs_names)) % 3, 'tissue': np.where(np.arange(len(obs_names)) % 2, 'X', 'Y')},
+                          index=pd.Index(obs_names, name='barcode'))
+    labels.to_csv(inputs / 'labels.csv')
+    _, log = run_analysis(inputs, 'labels_default', '--cluster_labels', inputs / 'labels.csv', '--clusters', 'merged')
+    assert 'cell type split: ctype;' in log
+    _, log = run_analysis(inputs, 'labels_chosen', '--cluster_labels', inputs / 'labels.csv', '--clusters', 'merged',
+                          '--celltype_group', 'tissue')
+    assert 'cell type split: tissue;' in log
