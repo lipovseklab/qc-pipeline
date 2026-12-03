@@ -58,6 +58,9 @@ def parse_args():
 
     o = p.add_argument_group('options')
     o.add_argument('--projection', default='projection', help='obsm key of the embedding to plot on')
+    o.add_argument('--cluster_labels', default=None,
+                   help='CSV of cell labels joined into adata.obs first: first column the cell barcodes, then one column '
+                        'per labelling (e.g. clusters merged after checks); --clusters may name one of its columns')
     o.add_argument('--clusters', default='clusters',
                    help='obs column with the cluster labels to use, e.g. topo_clusters_ms_res0.6 as chosen from clustree.png')
     o.add_argument('--age', default='age_pretty', help='obs column with age labels')
@@ -119,7 +122,8 @@ def main():
     # record how this was run before doing anything else, so it is there even if a later step fails
     gl.write_call_record(out, 'gep_analysis.py', {k: v for k, v in vars(args).items() if k != 'nextflow_info'},
                          inputs={'adata': args.adata, 'run_dir': args.run_dir, 'gmt': args.gmt, 'collectri': args.collectri,
-                                 'progeny': args.progeny},
+                                 'progeny': args.progeny,
+                                 **({'cluster_labels': args.cluster_labels} if args.cluster_labels else {})},
                          typed=shlex.join(['gep_analysis.py'] + sys.argv[1:]), nextflow_info=args.nextflow_info)
     t0 = time.time()
     dge_min_cells = args.min_cells if args.dge_min_cells is None else args.dge_min_cells
@@ -130,6 +134,11 @@ def main():
         usage, scores = gl.load_gep_results(args.run_dir, args.run_name, args.k, args.threshold, args.usage_source)
         gl.merge_gep_results(adata, usage, scores, args.run_name, args.k, args.threshold, args.usage_source)
         geps = [gl.gep_number(c) for c in gl.gep_columns(adata)]       # every GEP is shown; none is left out
+        if args.cluster_labels:
+            try:
+                gl.add_cluster_labels(adata, args.cluster_labels)
+            except ValueError as e:
+                raise SystemExit(f'--cluster_labels: {e}')
         if args.clusters not in adata.obs:
             candidates = [c for c in adata.obs.columns if 'cluster' in c or 'leiden' in c]
             raise SystemExit(f'--clusters {args.clusters!r} is not a column of adata.obs. Clustering columns: {candidates}')

@@ -112,7 +112,7 @@ workflow CNMF_ANALYSIS {
 
     main:
     cnmf_analysis(
-        channel.fromList(runs).map { m -> tuple(m, file(m.analysis_adata)) },
+        channel.fromList(runs).map { m -> tuple(m, file(m.analysis_adata), m.cluster_labels ? file(m.cluster_labels) : []) },
         gmt,
         collectri,
         progeny

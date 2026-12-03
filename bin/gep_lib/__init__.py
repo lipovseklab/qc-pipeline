@@ -11,7 +11,7 @@ from .excel import write_gep_workbook, write_table_workbook
 from .figures import (MEGAPLOT, MIN_CELLS, USAGE_GENES, group_palettes, mean_usage, page_label, page_ranges,
                       plot_gep_element, plot_gep_grid, gep_use, plot_gene_heatmap, plot_gep_superplots, plot_marker_dotplot,
                       plot_projection_summary, plot_usage_by_age, plot_usage_by_cluster, plot_usage_by_cluster_and_age)
-from .io import gep_columns, gep_number, load_gep_results, merge_gep_results, top_genes
+from .io import add_cluster_labels, gep_columns, gep_number, load_gep_results, merge_gep_results, top_genes
 from .membership import gep_gene_lists, gep_membership, kept_genes_table
 from .panels import colour_limit
 from .record import write_call_record

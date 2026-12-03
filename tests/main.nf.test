@@ -433,6 +433,26 @@ nextflow_pipeline {
         }
     }
 
+    test("step analysis with cluster_labels (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                // any existing file: a stub run stages the labels file but does not read it
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged',
+                                                                   cluster_labels: "${projectDir}/test/celltype_test.csv"]] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            def task = workflow.trace.tasks().find { it.name.contains('cnmf_analysis') }
+            assert task != null
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").exists()
+        }
+    }
+
     test("consensus without any selected_k is rejected") {
         options "-stub-run"
         when {

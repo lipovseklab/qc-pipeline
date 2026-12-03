@@ -77,6 +77,47 @@ def merge_gep_results(adata: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFra
     return adata
 
 
+def add_cluster_labels(adata: ad.AnnData, path: str | Path) -> list:
+    """Join cell labels from a CSV into `adata.obs` (in place), e.g. clusters chosen or merged outside the pipeline.
+
+    The CSV's first column holds the cell barcodes (`adata.obs_names`), each further column one labelling. Every cell
+    of `adata` needs a non-empty label in every column; barcodes not in `adata` are ignored (a file for a whole dataset
+    can serve its subsets). A column already in `adata.obs` is an error rather than replaced. Labels are kept as plain
+    strings in a categorical, in numeric order when they are all whole numbers. Returns the added column names.
+    """
+    labels = pd.read_csv(path, index_col=0, dtype=str, keep_default_na=False)
+    labels.index = labels.index.astype(str)
+    cols = [str(c) for c in labels.columns]
+    labels.columns = cols
+    if not cols:
+        raise ValueError(f'{path}: no label columns (first column = cell barcodes, then one column per labelling)')
+    if labels.index.duplicated().any():
+        dup = labels.index[labels.index.duplicated()].unique()
+        raise ValueError(f'{path}: {len(dup)} barcodes appear more than once, e.g. {list(dup[:3])}')
+    bad = [c for c in cols if not c or c.startswith('Unnamed:')]
+    if bad:
+        raise ValueError(f'{path}: every label column needs a name')
+    clash = [c for c in cols if c in adata.obs.columns]
+    if clash:
+        raise ValueError(f'{path}: column(s) {clash} already in adata.obs; rename them in the file')
+    missing = adata.obs_names.difference(labels.index)
+    if len(missing):
+        raise ValueError(f'{path}: {len(missing):,} of {adata.n_obs:,} cells have no label, e.g. {list(missing[:3])}')
+    extra = len(labels.index) - adata.n_obs                    # barcodes of other cells, ignored
+    labels = labels.loc[adata.obs_names]
+    for c in cols:
+        values = labels[c].to_numpy(dtype=object)
+        empty = int((labels[c].str.strip() == '').sum())
+        if empty:
+            raise ValueError(f'{path}: {empty:,} cells have an empty label in column {c!r}')
+        cats = sorted(set(values), key=lambda v: (0, int(v), '') if v.isdigit() else (1, 0, v))
+        adata.obs[c] = pd.Categorical(values, categories=pd.Index(cats, dtype=object))
+        adata.uns.pop(f'{c}_colors', None)                      # colours of an older column of that name
+    print(f'cluster labels from {path}: {", ".join(cols)} '
+          f'({", ".join(str(adata.obs[c].nunique()) for c in cols)} labels); {extra:,} barcodes not in the adata ignored')
+    return cols
+
+
 def top_genes(scores: pd.DataFrame, n: int = 100) -> pd.DataFrame:
     """Top `n` genes per GEP by score: an (n x GEPs) table, one column per GEP, best gene first."""
     return pd.DataFrame(

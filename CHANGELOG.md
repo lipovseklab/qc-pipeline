@@ -1,6 +1,15 @@
 # utricleqc: Changelog
 
-## [Unreleased]
+## [1.1.0] - 2026-12-03
+
+### `Added`
+
+- cNMF analysis: `cluster_labels`, a CSV of cell labels (barcodes in the first column, then one column per
+  labelling) joined into `obs` before the analysis, so `clusters` can name clusters chosen or merged after the
+  pipeline's clustering, e.g. after stability checks. Every cell needs a label, a column already in `obs` is an error,
+  and the file is listed in `analysis_call.json`.
+
+## [1.0.0] - 2026-12-02
 
 ### `Added`
 

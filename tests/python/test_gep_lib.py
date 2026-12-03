@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'bin'))
 
 import matplotlib.pyplot as plt   # noqa: E402
 from matplotlib.collections import LineCollection, PathCollection   # noqa: E402
-from gep_lib import blocks, dotplot, enrich, figures, membership, panels, report, style, superplot   # noqa: E402
+from gep_lib import blocks, dotplot, enrich, figures, io, membership, panels, report, style, superplot   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -663,3 +663,41 @@ def test_script_without_replicate_batch_or_celltype(inputs):
     assert (figs / 'gene_heatmap_by_age.png').exists()
     saved = ad.read_h5ad(inputs / 'without' / 'anndatas' / 'adata_cnmf_sample.h5ad')
     assert 'GEP_1' in saved.obs
+
+
+# ---- cluster labels from a file (setting cluster_labels) ------------------------------------------------------------
+
+def labels_adata():
+    a = ad.AnnData(np.zeros((4, 2)))
+    a.obs_names = ['c1', 'c2', 'c3', 'c4']
+    a.obs['ctype'] = ['A', 'A', 'B', 'B']
+    return a
+
+
+def write_labels(tmp_path, text):
+    f = tmp_path / 'labels.csv'
+    f.write_text(text)
+    return f
+
+
+def test_cluster_labels_are_joined_by_barcode_in_numeric_order(tmp_path):
+    a = labels_adata()
+    f = write_labels(tmp_path, 'barcode,merged,state\nc4,10,x\nc3,2,y\nc2,2,x\nc1,0,y\nother,5,z\n')
+    a.uns['merged_colors'] = ['#000000']
+    assert io.add_cluster_labels(a, f) == ['merged', 'state']
+    assert list(a.obs['merged']) == ['0', '2', '2', '10']
+    assert list(a.obs['merged'].cat.categories) == ['0', '2', '10']        # numeric, not '0', '10', '2'
+    assert a.obs['merged'].cat.categories.dtype == object                  # plain strings
+    assert 'merged_colors' not in a.uns                                    # stale colours dropped
+
+
+@pytest.mark.parametrize('text, message', [
+    ('barcode,merged\nc1,0\nc2,0\nc3,1\n', 'have no label'),
+    ('barcode,ctype\nc1,0\nc2,0\nc3,1\nc4,1\n', 'already in adata.obs'),
+    ('barcode,merged\nc1,0\nc2,\nc3,1\nc4,1\n', 'empty label'),
+    ('barcode,merged\nc1,0\nc1,0\nc2,0\nc3,1\nc4,1\n', 'more than once'),
+    ('barcode\nc1\nc2\nc3\nc4\n', 'no label columns'),
+])
+def test_cluster_labels_refuse_incomplete_or_clashing_files(tmp_path, text, message):
+    with pytest.raises(ValueError, match=message):
+        io.add_cluster_labels(labels_adata(), write_labels(tmp_path, text))
