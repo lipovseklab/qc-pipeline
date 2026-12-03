@@ -135,8 +135,9 @@ analysis scripts read their input, and every script does so again right before i
 is NaN: that is how pandas 3 reads plain strings, and anndata writes it with its default settings.)
 
 Run folders prepared by versions before 1.0.0 from an input with `string` gene names may hold wrong usages, and nothing
-checks this any more: rebuild such a folder by rerunning the `cnmf` step without `-resume`, or into a new `outdir`, so
-that `cnmf prepare` runs again.
+checks this any more. Rebuild such a run into a new `outdir`, or in the same `outdir` with `recluster: true` on the
+subset: without it, step `cnmf` reuses the published subset files (counts included) whenever their record matches,
+with or without `-resume`, and the old gene names would reach `cnmf prepare` again.
 
 ## Analysis
 
