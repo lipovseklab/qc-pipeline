@@ -1,5 +1,14 @@
 # utricleqc: Changelog
 
+## [Unreleased]
+
+### `Fixed`
+
+- Provenance of several runs into one outdir: each run now also writes its own
+  `pipeline_info/provenance_<date-time>_<step>.json` (same date-time as its execution trace/report/timeline), so a
+  later run (e.g. step `analysis` after `consensus`) no longer leaves only the latest record. `provenance.json` still
+  describes the latest run; `run.record` names the run's own copy.
+
 ## [1.1.0] - 2026-12-03
 
 ### `Added`

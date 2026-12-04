@@ -205,7 +205,8 @@ analysis_call.txt, analysis_call.json                                 (how it wa
     clustering/                 clustree_<series>.png, cluster_comparison_on_embedding_<series>.png
     analysis/                   see above
     pipeline_info/run_name.txt
-<outdir>/pipeline_info/         provenance.json, execution trace/report/timeline of each run
+<outdir>/pipeline_info/         provenance.json (latest run), provenance_<date-time>_<step>.json and execution
+                                trace/report/timeline of each run
 ```
 
 The clustree and cluster comparison plots are made for every clustering series in the TopOMetry AnnData — `pca`

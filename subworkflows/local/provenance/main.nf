@@ -2,7 +2,10 @@
 * Provenance: refuse to run uncommitted code, and record exactly what ran.
 *
 *   checkCodeState()           call first in the entry workflow; stops on uncommitted changes unless --allow_dirty
-*   writeProvenance(...)       writes <outdir>/pipeline_info/provenance.json (at the start, and again on completion)
+*   writeProvenance(...)       writes <outdir>/pipeline_info/provenance.json (at the start, and again on completion),
+*                              plus a copy for this run, provenance_<trace_report_suffix>_<step>.json, so that several
+*                              runs into one outdir (e.g. steps cnmf, consensus, analysis) each keep their own record;
+*                              the suffix is the one on this run's execution trace/report/timeline files
 *
 * With `nextflow run lipovseklab/qc-pipeline -r <tag>` the code is a clean checkout of that tag, so the check passes and
 * provenance.json names the tag and commit. Running a local folder with edits needs --allow_dirty, and the edited
@@ -101,6 +104,7 @@ def writeProvenance(Map code, Map dataset, Map extra = [:]) {
         pipeline   : [name: workflow.manifest.name, version: workflow.manifest.version] + code,
         run        : [
             name        : workflow.runName,
+            record      : runProvenanceFile().name,
             session_id  : workflow.sessionId?.toString(),
             started     : workflow.start?.toString(),
             command_line: workflow.commandLine,
@@ -116,10 +120,26 @@ def writeProvenance(Map code, Map dataset, Map extra = [:]) {
         dataset    : plain(dataset),
         params     : plain(params.findAll { k, _v -> k != 'datasets' }),
     ] + plain(extra)
-    def out = file("${params.outdir}/pipeline_info/provenance.json")
+    def text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)) + '\n'
+    def out = file("${params.outdir}/pipeline_info/provenance.json")              // the latest run
     out.parent.mkdirs()
-    out.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)) + '\n'
+    replaceText(out, text)
+    replaceText(runProvenanceFile(), text)                                        // this run (a copy, not a link)
     return out
+}
+
+// write to a temporary file beside the target, then move it over the target, so a reader never sees half a record
+def replaceText(target, String text) {
+    def tmp = target.resolveSibling(".${target.name}.${workflow.sessionId}.tmp")       // one per launch
+    tmp.text = text
+    java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                             java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+}
+
+// this run's own provenance file: same suffix as its execution trace/report/timeline (checked by the schema: letters,
+// digits, '_', '.', '-'), then the step (one of the schema's steps)
+def runProvenanceFile() {
+    return file("${params.outdir}/pipeline_info/provenance_${params.trace_report_suffix}_${params.step ?: 'run'}.json")
 }
 
 // container images in params.container_dir with their sha256 (skipped for stub runs)

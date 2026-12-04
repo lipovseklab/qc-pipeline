@@ -19,6 +19,11 @@ nextflow_pipeline {
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
+            // this run's own copy, named like its trace files plus the step, identical to provenance.json
+            def own = new File("$outputDir/pipeline_info").listFiles().findAll { f -> f.name ==~ /provenance_.+_all\.json/ }
+            assert own.size() == 1
+            assert own[0].name == prov.run.record
+            assert own[0].text == path("$outputDir/pipeline_info/provenance.json").text
         }
     }
 
@@ -480,6 +485,21 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             assert (workflow.stdout + workflow.stderr).any { it.contains('Unknown setting(s) in cnmf.subsets[0] (value LN_A): n_iter') }
+        }
+    }
+
+    test("a trace_report_suffix that can't name a file is rejected") {
+        options "-stub-run"
+        when {
+            params {
+                outdir              = "$outputDir"
+                step                = 'qc'
+                trace_report_suffix = '2026-12-03_10:00:00'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('trace_report_suffix') }
         }
     }
 
