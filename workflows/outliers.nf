@@ -34,7 +34,9 @@ workflow OUTLIERS {
         adata,
         ds.clusters,
         ds.doublet_column,
-        ds.name
+        ds.name,
+        ds.mito_max,
+        ds.mito_mad_floor
     )
 
     // qc plots

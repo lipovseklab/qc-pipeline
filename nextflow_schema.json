@@ -85,6 +85,16 @@
                 "type": "string",
                 "description": "outliers: obs column with doublet calls 'doublet'/'singlet' (default: scDblFinder_calls)."
               },
+              "mito_max": {
+                "type": "number",
+                "minimum": 0,
+                "description": "outliers: flag every nucleus above this mitochondrial % (default: 5)."
+              },
+              "mito_mad_floor": {
+                "type": "number",
+                "minimum": 0,
+                "description": "outliers: nuclei more than 5 MADs above their cluster's median mitochondrial % are flagged only above this % (default: 1)."
+              },
               "qc_stats": {
                 "type": "string",
                 "format": "directory-path",

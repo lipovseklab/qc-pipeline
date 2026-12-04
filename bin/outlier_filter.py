@@ -189,7 +189,7 @@ def calculate_qc(adata):
 # GET OUTLIERS ####
 ###################
 
-def get_outliers(adata, filter_list, clusters, doublet_column, descriptor):
+def get_outliers(adata, filter_list, clusters, doublet_column, descriptor, mito_max=5.0, mito_mad_floor=1.0):
 
     # calculate qc metrics if needed
     if 'pct_counts_mito' not in adata.obs.columns:
@@ -238,8 +238,10 @@ def get_outliers(adata, filter_list, clusters, doublet_column, descriptor):
     
     # initialise obs column
     adata.obs['outlier_pct_counts_mito'] = False
-    # identify outliers in singlets only - 5 mads upper bound and >1%, or >5% regardless of mads
-    mito_flagged = survivors.groupby(clusters, group_keys=False).apply(is_outlier, 'pct_counts_mito', 5, 'upper') & (survivors.pct_counts_mito > 1) | (survivors.pct_counts_mito > 5)
+    # identify outliers in singlets only - 5 mads upper bound and > mito_mad_floor %, or > mito_max % regardless of mads
+    logging.warning(f'mito% rule: > 5 MADs above the cluster median and > {mito_mad_floor:g}%, or > {mito_max:g}%')
+    mito_flagged = (survivors.groupby(clusters, group_keys=False).apply(is_outlier, 'pct_counts_mito', 5, 'upper')
+                    & (survivors.pct_counts_mito > mito_mad_floor)) | (survivors.pct_counts_mito > mito_max)
     # mark flagged outliers in obs column
     adata.obs.loc[mito_flagged.index, 'outlier_pct_counts_mito'] = mito_flagged
     # report total outliers
@@ -299,6 +301,10 @@ def build_parser():
     p.add_argument('--clusters', required=True)
     p.add_argument('--doublets', required=True)
     p.add_argument('--descriptor', required=True)
+    p.add_argument('--mito_max', type=float, default=5.0,
+                   help='flag every nucleus above this mito%% (default 5)')
+    p.add_argument('--mito_mad_floor', type=float, default=1.0,
+                   help='nuclei > 5 MADs above their cluster median mito%% are flagged only above this mito%% (default 1)')
     return p
 
 
@@ -329,7 +335,8 @@ def main():
     # setup outliers
     with warnings.catch_warnings():
         warnings.simplefilter(action='ignore', category=FutureWarning)
-        outlier_cols = get_outliers(adata, filter_list, args.clusters, args.doublets, args.descriptor)   
+        outlier_cols = get_outliers(adata, filter_list, args.clusters, args.doublets, args.descriptor,
+                                    mito_max=args.mito_max, mito_mad_floor=args.mito_mad_floor)   
 
     # plot boolean summary
     fig = plt_clusterwise_bool(adata, args.clusters, outlier_cols)

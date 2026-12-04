@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### `Added`
+
+- Outliers: `mito_max` (default 5) and `mito_mad_floor` (default 1) set the mitochondrial % rule, which was fixed at
+  "> 5 MADs above the cluster median and > 1%, or > 5%". Defaults keep the old rule.
+
 ### `Fixed`
 
 - Provenance of several runs into one outdir: each run now also writes its own

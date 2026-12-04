@@ -11,4 +11,6 @@ datasets:
     celltype_csv: /path/to/celltype_markers.csv
     clusters: topo_clusters_ms_res0.4                   # clusters the MADs are computed in
     doublet_column: scDblFinder_calls                   # default
+    # mito_max: 5                                       # default: flag every nucleus above 5% mitochondrial
+    # mito_mad_floor: 1                                 # default: > 5 MADs (per cluster) flagged only above 1%
     skip_scSHC: true
