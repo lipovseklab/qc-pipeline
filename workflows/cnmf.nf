@@ -2,6 +2,8 @@
 * cNMF on one dataset, one chain per entry under `cnmf.subsets` in run.yaml (see main.nf `cnmfRuns`).
 *
 *   step cluster    subset -> topometry, plus cluster comparison and clustree (choose clusters and the range of k)
+*   step cluster_checks  count splits of what step cluster published: TopOMetry on half A, edgeR on half B, the merge
+*                   and reproducibility rules, the final clustering and the cluster DGEs (docs/cnmf-reference.md)
 *   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot), plus clustree;
 *                   subsets whose topometry step cluster published already start at prepare (main.nf `reuse`)
 *   step consensus  consensus, for the subsets with a `selected_k`
@@ -21,6 +23,10 @@ include { cnmf_consensus       } from '../modules/local/cnmf_consensus/main.nf'
 include { cnmf_analysis        } from '../modules/local/cnmf_analysis/main.nf'
 include { cnmf_cluster_compare } from '../modules/local/cnmf_cluster_compare/main.nf'
 include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
+include { cluster_checks_split   } from '../modules/local/cluster_checks_split/main.nf'
+include { cluster_checks_test    } from '../modules/local/cluster_checks_test/main.nf'
+include { cluster_checks_combine } from '../modules/local/cluster_checks_combine/main.nf'
+include { cluster_checks_dge     } from '../modules/local/cluster_checks_dge/main.nf'
 
 // subset and topometry only get the fields they use: Nextflow hashes val inputs, so the whole run settings
 // (k, n_iters, stride, ...) would otherwise invalidate their cache whenever one of those changed
@@ -86,6 +92,40 @@ workflow CNMF {
 
     emit:
     combined = cnmf_combine.out.meta
+}
+
+// the settings the cluster checks use, so other changes to the run settings don't invalidate their cache
+def checksMeta(m) {
+    [tag: m.tag, replicate: m.replicate, cluster_color: m.cluster_color] +
+        m.findAll { k, _v -> k.toString().startsWith('countsplit_') }
+}
+
+workflow CLUSTER_CHECKS {
+
+    take:
+    runs     // runs whose subset and topometry step cluster published (m.reuse set; main.nf cnmfRuns)
+    gmt      // path: GO BP gene sets for camera, or [] (no camera)
+
+    main:
+    // the published files are checked against their recorded sha256 first, as for step cnmf
+    cnmf_reuse_check( channel.fromList(runs).map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs), file(m.reuse.adata)) } )
+    ch_inputs = cnmf_reuse_check.out.meta.map { m -> tuple(checksMeta(m), file(m.reuse.counts), file(m.reuse.adata)) }
+    ch_splits = ch_inputs.flatMap { cm, counts, adata ->
+        (0..<cm.countsplit_splits).collect { seed -> tuple(cm, seed, counts, adata) }
+    }
+    cluster_checks_split(ch_splits)
+    cluster_checks_test(cluster_checks_split.out.split)
+    ch_combine = cluster_checks_test.out.split
+        .map { cm, _seed, dir -> tuple(groupKey(cm.tag, cm.countsplit_splits), cm, dir) }
+        .groupTuple()
+        .map { _key, cms, dirs -> tuple(cms[0].tag, cms[0], dirs) }
+        .join( ch_inputs.map { cm, counts, adata -> tuple(cm.tag, counts, adata) } )
+        .map { _tag, cm, dirs, counts, adata -> tuple(cm, dirs, counts, adata) }
+    cluster_checks_combine(ch_combine)
+    cluster_checks_dge(cluster_checks_combine.out.pseudobulk, gmt)
+
+    emit:
+    labels = cluster_checks_combine.out.labels
 }
 
 workflow CNMF_CONSENSUS {

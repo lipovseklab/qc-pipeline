@@ -20,7 +20,7 @@
 include { validateParameters } from 'plugin/nf-schema'
 include { QC }       from './workflows/qc.nf'
 include { OUTLIERS } from './workflows/outliers.nf'
-include { CNMF; CNMF_CONSENSUS; CNMF_ANALYSIS } from './workflows/cnmf.nf'
+include { CNMF; CNMF_CONSENSUS; CNMF_ANALYSIS; CLUSTER_CHECKS } from './workflows/cnmf.nf'
 include { checkCodeState; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
 
 // Settings every dataset gets unless run.yaml says otherwise. Keep in sync with nextflow_schema.json.
@@ -38,7 +38,7 @@ def datasetDefaults() { [
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
 ] }
 
-def cnmfStep() { params.step in ['cluster', 'cnmf', 'consensus', 'analysis'] }
+def cnmfStep() { params.step in ['cluster', 'cluster_checks', 'cnmf', 'consensus', 'analysis'] }
 
 def datasetSettings() {
     if( !params.datasets || params.datasets.size() != 1 )
@@ -146,6 +146,18 @@ def cnmfDefaults() { [
     formats       : 'png,pdf',      // analysis: figure formats
     analysis_dir  : 'analysis',     // analysis: output folder name in <outdir>/cnmf/<tag>
     recluster     : false,          // cnmf: redo subset + topometry even when step cluster has published them
+    // cluster_checks: count splitting (docs/cnmf-reference.md, Cluster checks)
+    countsplit_splits          : 10,     // number of count splits (seeds 0 .. n-1)
+    countsplit_start           : 0.6,    // start resolution of the half-A multiscale clusters ...
+    countsplit_max_start       : 1.0,    // ... moved up to this while the median number of merges across splits is 0
+    countsplit_theta_groups    : 'topo_clusters_ms_res0.4',  // obs column: theta is estimated within these x replicate
+    countsplit_min_share       : 0.02,   // neighbouring clusters: share of half-A graph weight to the other (either way)
+    countsplit_lfc             : 1,      // merge rule: genes beyond 2^lfc-fold (glmTreat) ...
+    countsplit_fdr             : 0.05,   // ... at this FDR; a pair with none is merged
+    countsplit_min_replicates  : 3,      // pairs in fewer shared replicates are not tested or merged
+    countsplit_min_jaccard     : 0.6,    // a cluster is found in another split if its best Jaccard is at least this ...
+    countsplit_min_found       : 6,      // ... and kept if found in at least this many splits (itself included)
+    countsplit_min_nuclei      : 10,     // cluster DGEs: pseudobulk samples with fewer nuclei are dropped
 ] }
 
 def cnmfRuns(ds) {
@@ -180,6 +192,24 @@ def cnmfRuns(ds) {
             if( !(s[key] instanceof Integer) || s[key] < low )
                 error "${where}: ${key} must be a whole number of at least ${low} (got ${s[key]})"
         }
+        def splitsMin = [countsplit_splits: 2, countsplit_min_found: 1, countsplit_min_replicates: 1, countsplit_min_nuclei: 1]
+        splitsMin.each { key, low ->
+            if( !(s[key] instanceof Integer) || s[key] < low )
+                error "${where}: ${key} must be a whole number of at least ${low} (got ${s[key]})"
+        }
+        if( s.countsplit_min_found > s.countsplit_splits )
+            error "${where}: countsplit_min_found (${s.countsplit_min_found}) can't be above countsplit_splits (${s.countsplit_splits})"
+        def resolutions = [0.2, 0.4, 0.6, 0.8, 1, 1.2]       // the TopOMetry multiscale resolutions (bin/topometry.py)
+        ['countsplit_start', 'countsplit_max_start'].each { key ->
+            if( !(s[key] instanceof Number) || !resolutions.any { r -> Math.abs(r - s[key]) < 1e-9 } )
+                error "${where}: ${key} must be one of the TopOMetry resolutions ${resolutions} (got ${s[key]})"
+        }
+        if( s.countsplit_max_start < s.countsplit_start )
+            error "${where}: countsplit_max_start (${s.countsplit_max_start}) can't be below countsplit_start (${s.countsplit_start})"
+        ['countsplit_min_share', 'countsplit_fdr', 'countsplit_min_jaccard', 'countsplit_lfc'].each { key ->
+            if( !(s[key] instanceof Number) || s[key] < 0 || (key != 'countsplit_lfc' && s[key] > 1) )
+                error "${where}: ${key} must be a number${key == 'countsplit_lfc' ? ' >= 0' : ' between 0 and 1'} (got ${s[key]})"
+        }
         ['superplot_genes', 'report', 'recluster'].each { key ->
             if( !(s[key] instanceof Boolean) )
                 error "${where}: ${key} must be true or false (got ${s[key]})"
@@ -196,7 +226,7 @@ def cnmfRuns(ds) {
         // text: goes unquoted into task commands
         s.batch = s.batch ?: ds.batch
         def text = ['column', 'cluster_color', 'clusters', 'projection', 'age', 'formats', 'analysis_dir', 'run_name', 'hvgs',
-                    'replicate', 'batch', 'celltype_group', 'cluster_labels']
+                    'replicate', 'batch', 'celltype_group', 'cluster_labels', 'countsplit_theta_groups']
         text.each { key ->
             def v = s[key]
             if( v != null && !(v instanceof CharSequence && v.toString() ==~ /[\w.,:\/+@%=~-]+/) )
@@ -285,8 +315,16 @@ def cnmfRuns(ds) {
         def published = [counts: file("${dir}/anndatas/counts_${tag}.h5ad"), hvgs: file("${dir}/hvgs_${tag}.csv"),
                          adata : file("${dir}/anndatas/adata_topometry_${tag}.h5ad")]
         def recordedDef = file("${dir}/anndatas/subset_${tag}.json")
-        def reuse = params.step == 'cnmf' && !s.recluster && s.hvgs == null &&
+        def reuse = ((params.step == 'cnmf' && !s.recluster) || params.step == 'cluster_checks') && s.hvgs == null &&
                     published.values().every { f -> f.exists() } && recordedDef.exists()
+        if( params.step == 'cluster_checks' ) {
+            if( s.hvgs != null )
+                error "${where}: an entry with hvgs skips TopOMetry, so it has no clusters to check (leave it out, or drop hvgs)"
+            if( !reuse )
+                error "${where}: step cluster_checks needs what step cluster published in ${dir} (anndatas/, hvgs_${tag}.csv): run step cluster first"
+        }
+        if( params.step == 'cluster_checks' && !s.replicate )
+            error "${where}: step cluster_checks needs `replicate`, the obs column with the biological replicate (no default is assumed)"
         if( reuse ) {
             // the record: {subset: <definition>, files: {counts, hvgs, adata: byte sizes}}, compared as parsed JSON
             def slurper = new groovy.json.JsonSlurper()
@@ -333,6 +371,8 @@ def cnmfRuns(ds) {
         error "cnmf.subsets give the same run_name more than once: ${dupName.join(', ')}"
 
     if( params.step in ['cluster', 'cnmf'] )
+        return runs
+    if( params.step == 'cluster_checks' )
         return runs
 
     // consensus / analysis: the subsets whose k has been chosen
@@ -403,6 +443,9 @@ workflow {
     }
     if( params.step == 'consensus' ) {
         CNMF_CONSENSUS(runs)
+    }
+    if( params.step == 'cluster_checks' ) {
+        CLUSTER_CHECKS(runs, file(params.gmt).exists() ? file(params.gmt) : [])
     }
     if( params.step == 'analysis' ) {
         CNMF_ANALYSIS(runs, file(params.gmt), file(params.collectri), file(params.progeny))
