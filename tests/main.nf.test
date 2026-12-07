@@ -260,6 +260,53 @@ nextflow_pipeline {
         }
     }
 
+    test("step cluster_checks: splits, test, combine and DGEs on what step cluster published (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                def dir = new File("$outputDir/cnmf/late/anndatas")
+                dir.mkdirs()
+                ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
+                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
+                def input = "${projectDir}/test/adata_test.h5ad"
+                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
+                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
+                    modified: new File(input).lastModified()], sha256: [counts: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', hvgs: '701e086a16e749fbcbc321d65b295460772a320a18149e7a8ba77e469872e7f1', adata: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']]) + '\n'
+                step     = 'cluster_checks'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', replicate: 'sample', countsplit_splits: 3, countsplit_min_found: 2,
+                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]]] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_reuse_check') }.size() == 1
+            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_split') }.size() == 3
+            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_test') }.size() == 3
+            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_combine') }.size() == 1
+            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_dge') }.size() == 1
+            assert new File("$outputDir/cnmf/late/cluster_checks/clusters_countsplit.csv").exists()
+            assert new File("$outputDir/cnmf/late/cluster_checks/pairwise_de.csv.gz").exists()
+        }
+    }
+
+    test("step cluster_checks needs step cluster first, and a replicate column") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'cluster_checks'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A']] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('run step cluster first') || it.contains('needs `replicate`') }
+        }
+    }
+
     test("step cnmf starts from what step cluster published (stub)") {
         options "-stub-run"
         when {
