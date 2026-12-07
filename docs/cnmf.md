@@ -7,13 +7,14 @@ These steps use [cNMF](https://github.com/dylkot/cNMF) to find gene expression p
 They work on the whole dataset or on subsets of it, for example one cell type each. This page shows only the settings that
 you choose. [cnmf-reference.md](cnmf-reference.md) lists all the other settings. Each has a default.
 
-## The four steps
+## The steps
 
-Use the same `run.yaml` and the same `outdir` for all four steps. Before each step, change `step` in `run.yaml`:
+Use the same `run.yaml` and the same `outdir` for all steps. Before each step, change `step` in `run.yaml`:
 
 | step | what it does | then look at | then add to `run.yaml` |
 |---|---|---|---|
 | `cluster` | makes the subsets, runs TopOMetry, and clusters each subset at several resolutions | `clustering/clustree_*.png`: the resolution that gives stable clusters | `k`: a range that starts near the number of stable clusters |
+| `cluster_checks` (optional) | tests the clusters of step `cluster` by count splitting. Needs `replicate`. About 1 hour for 50,000 cells | `cluster_checks/clusters.csv` and `lineage.csv`: which clusters the checks kept and merged | `cluster_labels` and `clusters: clusters_countsplit`, to use these clusters in step `analysis` |
 | `cnmf` | runs cNMF for each value of `k`. This is the longest step | `<run_name>/*.k_selection.png`: stability (high is good) against error (low is good) | `selected_k` |
 | `consensus` | makes the GEPs for `selected_k` | `<run_name>/*.clustering.k_*.png`: the local-density histogram | `clusters`. If the histogram shows outliers, set `threshold` and run `consensus` again first |
 | `analysis` | calculates usages, genes and enrichment, and makes the figures and `report.html`. About 10 minutes for 10,000 cells | `analysis/report.html` | nothing. The analysis is complete |
@@ -24,12 +25,15 @@ The command for each step:
 nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
 ```
 
+Step `cluster_checks` is optional. It finds the clusters that the data supports, so that you do not choose a
+resolution by eye. [clusters.md](clusters.md) tells you how to run it and how it works.
+
 You can start at step `cnmf`. It then runs TopOMetry itself. But step `cluster` shows you which values of `k` to
 try. [conventions.md](conventions.md) tells you how to read each plot and which rules the analysis follows.
 
 ## `run.yaml`
 
-Start from `examples/cnmf.yaml`. This example has two cell types, after all four steps:
+Start from `examples/cnmf.yaml`. This example has two cell types, after all steps:
 
 ```yaml
 step: analysis
@@ -73,7 +77,7 @@ A setting directly under `cnmf:` applies to every subset. A setting inside a sub
 | `selected_k` | `consensus` | the value of `k` that you chose. The pipeline does not continue with a subset that has no `selected_k` |
 | `threshold` | `analysis` | removes outlier components before the consensus. The default `2` removes nothing. Set it only if the histogram from `consensus` shows a clear separate group of high values. Then run `consensus` again, because `analysis` reads the consensus files of this threshold |
 | `clusters` | `analysis` | the clustering that the analysis uses to summarise usages, for example `topo_clusters_ms_res0.6` |
-| `replicate` | `analysis` | the obs column with the biological replicate (animal, pool or donor). Without it, the analysis shows no per-replicate summaries |
+| `replicate` | `cluster_checks` or `analysis` | the obs column with the biological replicate (animal, pool or donor). Without it, the analysis shows no per-replicate summaries |
 
 ## Reference files for step `analysis`
 

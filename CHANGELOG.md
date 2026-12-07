@@ -4,6 +4,14 @@
 
 ### `Added`
 
+- Step `cluster_checks` (optional, between `cluster` and `cnmf`): tests the clusters of step `cluster` by negative
+  binomial count splitting (Neufeld et al. 2024; arXiv:2307.12985). In each of 10 splits, TopOMetry clusters half A
+  and edgeR tests neighbouring clusters on half B; neighbours with 0 genes beyond 2-fold merge. The start resolution
+  is 0.6, moved up to at most 1.0 while the median number of merged pairs across splits is 0. The medoid split gives the clusters; a cluster is kept if it
+  is found in 6 of 10 splits. Also writes the cluster DGEs (every pair of the final clusters that have samples of at least
+  `countsplit_min_nuclei` nuclei; edgeR on half B; camera GO sets with `gmt`).
+  `clusters_countsplit.csv` can go to step `analysis` as `cluster_labels`. Settings `countsplit_*`; see
+  `docs/clusters.md`.
 - Outliers: `mito_max` and `mito_mad_floor` set the mitochondrial % rule, which was fixed at "> 5 MADs above the
   cluster median and > 1%, or > 5%".
 - `docs/getting-started.md`: setup on Myriad, a test run, making the input AnnData (Parse `split-pipe`), what to

@@ -8,6 +8,8 @@ Use this page to look up a setting or an output. To run the cNMF steps, start wi
 4. [Outputs](#outputs)
 5. [Containers and resources](#containers)
 
+Step `cluster_checks` has its own page: [clusters.md](clusters.md).
+
 A [technical note for maintainers](#technical-note-for-maintainers-gene-names-and-cnmf-171-usages) is at the end.
 
 ## Settings
@@ -167,6 +169,7 @@ running (`squeue -u $USER` shows the jobs).
     hvgs_<tag>.csv              the HVGs given to cNMF
     topometry/                  TopOMetry plots and object
     clustering/                 clustree_<series>.png, cluster_comparison_on_embedding_<series>.png
+    cluster_checks/             step cluster_checks (see clusters.md)
     analysis/                   step analysis, see below
     pipeline_info/run_name.txt
 <outdir>/pipeline_info/         provenance.json (latest run), provenance_<date-time>_<step>.json, and the
@@ -244,6 +247,8 @@ licences.
 13,000 cells. When a job stops for memory or time, the pipeline runs it once more with twice the resources. Two
 steps differ. `cnmf_combine` tries up to three times (4, 8, then 12 GB). `cnmf_factorize` tries again after any
 failure, because a new attempt skips the runs that finished. A much larger subset can need more.
+
+Step `cluster_checks` has its own resources: see [clusters.md](clusters.md#resources).
 
 ## Technical note for maintainers: gene names and cNMF 1.7.1 usages
 

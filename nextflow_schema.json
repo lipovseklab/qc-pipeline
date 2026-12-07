@@ -22,11 +22,12 @@
             "outliers",
             "all",
             "cluster",
+            "cluster_checks",
             "cnmf",
             "consensus",
             "analysis"
           ],
-          "description": "qc, outliers (outlier removal on a qc output), all (qc then outliers), or the cNMF steps on an annotated adata: cluster (optional: subsets, topometry and clusterings only, to choose clusters and k), cnmf, then consensus, then analysis (separate runs on the same outdir)."
+          "description": "qc, outliers (outlier removal on a qc output), all (qc then outliers), or the cNMF steps on an annotated adata: cluster (optional: subsets, topometry and clusterings only, to choose clusters and k), cluster_checks (optional: count-split clusters of what step cluster made), cnmf, then consensus, then analysis (separate runs on the same outdir)."
         },
         "datasets": {
           "type": "array",

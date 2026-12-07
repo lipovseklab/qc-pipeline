@@ -22,6 +22,7 @@ The layout follows nf-core conventions (`main.nf`, `workflows/`, `modules/local/
 | page | read it when |
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | you use the pipeline for the first time |
+| [docs/clusters.md](docs/clusters.md) | you check clusters by count splitting (step `cluster_checks`) |
 | [docs/cnmf.md](docs/cnmf.md) | you run the cNMF steps |
 | [docs/cnmf-reference.md](docs/cnmf-reference.md) | you look up a cNMF setting or output |
 | [docs/conventions.md](docs/conventions.md) | you write a methods section, or want to know why the analysis does something |
@@ -57,6 +58,7 @@ cNMF steps (see [docs/cnmf.md](docs/cnmf.md)):
 | step | what it does | input `adata` |
 |---|---|---|
 | `cluster` | optional, before `cnmf`: subset → TopOMetry → clusterings and clustree. Use it to choose clusters and the range of k | annotated adata (raw counts) |
+| `cluster_checks` | optional, after `cluster`: count-split cluster checks and cluster DGEs (see [docs/clusters.md](docs/clusters.md)). Needs `replicate` | the same as `cluster`, same outdir |
 | `cnmf` | cNMF for each subset: subset → TopOMetry (HVGs) → prepare → factorize → combine, and the k selection plot | annotated adata (raw counts). It uses the output of step `cluster` |
 | `consensus` | cNMF consensus for the chosen k | the same as `cnmf`, same outdir |
 | `analysis` | GEP analysis: usages, top genes, enrichment, DGE and figures | the same as `cnmf`, same outdir |
