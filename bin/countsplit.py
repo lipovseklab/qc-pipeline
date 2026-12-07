@@ -11,7 +11,7 @@ does not reuse the counts that made the clusters. Three commands, one per task:
            (rule 2), keep the clusters found in enough splits (rule 3), then write the final clustering, the evidence
            tables and the half-B pseudobulk of the final clusters (medoid split) for the cluster DGEs.
 
-The rules, and why, are in docs/cnmf-reference.md (Cluster checks).
+The rules, and why, are in docs/clusters.md.
 
 Count splitting:
 - Neufeld A, Gao LL, Popp J, Battle A, Witten D (2024). Inference after latent variable estimation for single-cell

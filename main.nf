@@ -146,7 +146,7 @@ def cnmfDefaults() { [
     formats       : 'png,pdf',      // analysis: figure formats
     analysis_dir  : 'analysis',     // analysis: output folder name in <outdir>/cnmf/<tag>
     recluster     : false,          // cnmf: redo subset + topometry even when step cluster has published them
-    // cluster_checks: count splitting (docs/cnmf-reference.md, Cluster checks)
+    // cluster_checks: count splitting (docs/clusters.md)
     countsplit_splits          : 10,     // number of count splits (seeds 0 .. n-1)
     countsplit_start           : 0.6,    // start resolution of the half-A multiscale clusters ...
     countsplit_max_start       : 1.0,    // ... moved up to this while the median number of merges across splits is 0
