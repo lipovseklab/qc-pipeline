@@ -33,6 +33,8 @@ def datasetDefaults() { [
     skip_scSHC      : false,                // scSHC is memory hungry
     clusters        : null,                 // outliers: obs column with the clusters to compute MADs in
     doublet_column  : 'scDblFinder_calls',  // outliers: obs column with doublet calls ('doublet'/'singlet')
+    mito_max        : 1,                    // outliers: flag every nucleus above this mito% (paper run: 5)
+    mito_mad_floor  : 1,                    // outliers: MAD-flagged nuclei (> 5 MADs, per cluster) only above this mito%
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
 ] }
 
@@ -48,9 +50,14 @@ def datasetSettings() {
     if( ds.cnmf != null && !(ds.cnmf instanceof Map) )
         error "Dataset setting cnmf must be a block of settings (got '${ds.cnmf}')"
     // types (nf-schema can't check list entries here, see nextflow.config `validation`); the cnmf block is checked in cnmfRuns
-    def wrong = ds.findAll { k, v -> k != 'cnmf' && v != null && (k.startsWith('skip_') ? !(v instanceof Boolean) : !(v instanceof CharSequence)) }
+    def numeric = ['mito_max', 'mito_mad_floor']
+    // a blank numeric setting would replace its default with null, so it is wrong too
+    def wrong = ds.findAll { k, v -> k != 'cnmf' && (v != null || k in numeric) && (k.startsWith('skip_') ? !(v instanceof Boolean)
+                                                               : k in numeric ? !(v instanceof Number && v >= 0)
+                                                               : !(v instanceof CharSequence)) }
     if( wrong )
-        error "Wrong type in run.yaml: " + wrong.collect { k, v -> k.startsWith('skip_') ? "${k} must be true/false (got '${v}')" : "${k} must be text (got ${v})" }.join('; ')
+        error "Wrong type in run.yaml: " + wrong.collect { k, v -> k.startsWith('skip_') ? "${k} must be true/false (got '${v}')"
+                                                     : k in numeric ? "${k} must be a number >= 0 (got ${v == null ? 'a blank' : "'${v}'"})" : "${k} must be text (got ${v})" }.join('; ')
     // input files must exist (stub runs use placeholders)
     if( !workflow.stubRun ) {
         def absent = ['adata', 'celltype_csv', 'cellbender_csv', 'qc_stats'].findAll { ds[it] && !file(ds[it]).exists() }

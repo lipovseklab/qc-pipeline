@@ -11,4 +11,6 @@ datasets:
     celltype_csv: /path/to/celltype_markers.csv
     clusters: topo_clusters_ms_res0.4                   # clusters the MADs are computed in
     doublet_column: scDblFinder_calls                   # default
+    mito_max: 5                                         # the rule of v1.1.0 and earlier (default now 1: every nucleus above 1%)
+    mito_mad_floor: 1                                   # ... and > 5 MADs above the cluster median, if above 1% (default)
     skip_scSHC: true

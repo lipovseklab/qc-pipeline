@@ -9,6 +9,8 @@ process outlier_filter {
     val clusters
     val doublets
     val descriptor
+    val mito_max
+    val mito_mad_floor
 
     output:
     path "plt_mads*${descriptor}.png", emit : madplots
@@ -18,7 +20,7 @@ process outlier_filter {
 
     script:
     """
-    outlier_filter.py --adata ${adata} --clusters ${clusters} --doublets ${doublets} --descriptor ${descriptor}
+    outlier_filter.py --adata ${adata} --clusters ${clusters} --doublets ${doublets} --descriptor ${descriptor} --mito_max ${mito_max} --mito_mad_floor ${mito_mad_floor}
     """
 
     stub:

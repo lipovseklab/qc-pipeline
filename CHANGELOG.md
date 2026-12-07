@@ -4,8 +4,8 @@
 
 ### `Added`
 
-- `ucl_myriad` profile: every job asks for at least 2 cores, because Myriad's default QOS refuses 1-core jobs. Users
-  no longer set a QOS in `~/.nextflow/config`.
+- Outliers: `mito_max` and `mito_mad_floor` set the mitochondrial % rule, which was fixed at "> 5 MADs above the
+  cluster median and > 1%, or > 5%".
 - `docs/getting-started.md`: setup on Myriad, a test run, making the input AnnData (Parse `split-pipe`), what to
   look at after each step, and common errors; linked from the README.
 - `docs/cnmf.md` is now a short guide with only the settings a user chooses; everything else moved to
@@ -14,8 +14,20 @@
   (v1.1.0, checked against their sha256; `utricle-qc` is the image of the v1.1.0 QC runs) instead of building them;
   `--build` builds them as before.
 
+### `Changed`
+
+- Outliers: **every nucleus above 1% mitochondrial is now an outlier** (`mito_max` default 1; was 5). Nuclei are
+  expected to have very few mitochondrial reads, and a fixed 1% replaces the per-cluster MAD rule between 1% and 5%.
+  To reproduce a run of v1.1.0 or earlier, set `mito_max: 5` (as `examples/outliers.yaml` does).
+- Outlier plots: the zoomed mito% panel shows up to twice the lower of `mito_max` and `mito_mad_floor` (was up to 1%),
+  so outliers near the cut-off are visible.
+- `ucl_myriad` profile: every job asks for at least 2 cores, because Myriad's default QOS refuses 1-core jobs. Users
+  no longer set a QOS in `~/.nextflow/config`.
+
 ### `Fixed`
 
+- Outlier plots: the library-size scatter and the zoomed mito% boxen could draw outliers grey and kept nuclei
+  red (the scatter's palette was a set, which has no order); outliers are now always red.
 - Provenance of several runs into one outdir: each run now also writes its own
   `pipeline_info/provenance_<date-time>_<step>.json` (same date-time as its execution trace/report/timeline), so a
   later run (e.g. step `analysis` after `consensus`) no longer leaves only the latest record. `provenance.json` still
