@@ -50,7 +50,7 @@ workflow CNMF {
         fresh     : true                            // subset (or the whole dataset), parent results set aside
     }
 
-    cnmf_subset( ch_input.fresh.map { m -> tuple(smallMeta(m), adata) } )
+    cnmf_subset( ch_input.fresh.map { m -> smallMeta(m) }.combine(adata) )
     // a whole dataset with a given HVG list skips topometry and goes to prepare with the set-aside AnnData
     ch_subset = cnmf_subset.out.adata.branch { sm, _a ->
         direct    : sm.hvgs != null

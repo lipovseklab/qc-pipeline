@@ -101,6 +101,19 @@ The pipeline checks the run file before it starts. These stop the run with a mes
 - A value of the wrong type (`skip_cellbender: "yes"`)
 - A required setting that is missing
 - An input file that does not exist
+- A container image that the step needs and that is not in `container_dir`
+
+Then the first task checks the input AnnData (`bin/check_input.py`), before any other task reads it. It lists every
+problem at once, and writes what it found to `pipeline_info/input_check_<step>.txt`:
+
+- Barcodes (`obs_names`) or gene names that occur more than once
+- An obs column that the step needs and that is missing or has empty values (for step `qc`: the batch and sample
+  columns, `tscp_count`, `mread_count`, `gene_count`)
+- Counts that are not raw: negative, not whole numbers, or not finite
+- No mitochondrial genes (names that start with `mt-`), for steps `qc` and `outliers`
+
+A run that is not from a release tag (for example from a branch) gives a warning. Use a release for results that
+you keep.
 
 ### Provenance: every result has a commit
 

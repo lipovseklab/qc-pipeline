@@ -63,6 +63,7 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/qc/anndatas/adata_doublets.h5ad").exists()
             assert !path("$outputDir/qc/csv/doublets_vaeda.csv").exists()     // default: scDblFinder only
+            assert path("$outputDir/pipeline_info/input_check_qc.txt").exists()   // the input check ran first
             assert !path("$outputDir/outliers").exists()
         }
     }

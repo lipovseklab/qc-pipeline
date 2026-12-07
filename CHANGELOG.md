@@ -17,6 +17,11 @@
   `countsplit_min_nuclei` nuclei; edgeR on half B; camera GO sets with `gmt`).
   `clusters_countsplit.csv` can go to step `analysis` as `cluster_labels`. Settings `countsplit_*`; see
   `docs/clusters.md`.
+- Pre-run checks. The run stops at the start if a container image that the step needs is missing, with the
+  command that gets it. The first task checks the input AnnData (`bin/check_input.py`): unique barcodes and gene
+  names, the obs columns the step needs, raw counts, and `mt-` genes for steps qc and outliers; it lists every
+  problem at once and writes `pipeline_info/input_check_<step>.txt`. A run that is not from a release tag gives a
+  warning.
 - Outliers: `mito_max` and `mito_mad_floor` set the mitochondrial % rule, which was fixed at "> 5 MADs above the
   cluster median and > 1%, or > 5%".
 - `docs/getting-started.md`: setup on Myriad, a test run, making the input AnnData (Parse `split-pipe`), what to

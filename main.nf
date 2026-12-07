@@ -18,6 +18,7 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
+include { check_input } from './modules/local/check_input/main.nf'
 include { QC }       from './workflows/qc.nf'
 include { OUTLIERS } from './workflows/outliers.nf'
 include { CNMF; CNMF_CONSENSUS; CNMF_ANALYSIS; CLUSTER_CHECKS } from './workflows/cnmf.nf'
@@ -38,6 +39,52 @@ def datasetDefaults() { [
     mito_mad_floor  : 1,                    // outliers: MAD-flagged nuclei (> 5 MADs, per cluster) only above this mito%
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
 ] }
+
+// The container images a step uses (modules/local/*/main.nf), so a missing one stops the run at the start, not hours in
+def requiredImages(ds) {
+    def qc       = ['utricle-qc', 'clustree'] + (ds.skip_cellbender ? [] : ['cellbender']) +
+                   (ds.doublets in ['scdblfinder', 'both'] ? ['r-clustering'] : []) + (ds.doublets in ['vaeda', 'both'] ? ['vaeda'] : [])
+    def outliers = ['utricle-qc', 'clustree']
+    def images   = [qc: qc, outliers: outliers, all: qc + outliers,
+                    cluster: ['cnmf_env', 'utricle-qc', 'cnmf-analysis', 'clustree'],
+                    cnmf: ['cnmf_env', 'utricle-qc', 'cnmf-analysis', 'clustree'],
+                    cluster_checks: ['cnmf_env', 'utricle-qc', 'r-clustering'],
+                    consensus: ['cnmf_env'], analysis: ['cnmf-analysis']]
+    return (images[params.step] ?: []).unique()
+}
+
+def checkImages(ds) {
+    if( workflow.stubRun || !params.container_dir ) return
+    def missing = requiredImages(ds).findAll { !file("${params.container_dir}/${it}.sif").exists() }
+    if( missing )
+        error "Step ${params.step} needs these container images, not found in ${params.container_dir}: " +
+              missing.collect { "${it}.sif" }.join(', ') + "\n" +
+              "Get them with: bin/helpers/setup-containers.sh --dest ${params.container_dir} ${missing.join(' ')}"
+}
+
+// Release check: results meant to be kept should come from a release tag (vX.Y.Z), so they can be tied to a version
+def warnIfNotRelease(code) {
+    if( workflow.stubRun || params.allow_dirty ) return
+    if( !(code.describe ==~ /v\d+\.\d+\.\d+/) )
+        log.warn "This run is not from a release tag (code: ${code.describe ?: code.commit}). For results you will keep, " +
+                 "run a release: nextflow run lipovseklab/qc-pipeline -r <version, e.g. v1.2.0>"
+}
+
+// What the input check (bin/check_input.py) looks for, per step: obs columns, where counts are read, mt- genes.
+// Steps consensus, analysis and cluster_checks read the pipeline's own outputs, so they have no input check.
+def inputCheck(ds, runs) {
+    def parse = ['tscp_count', 'mread_count', 'gene_count']      // Parse split-pipe metrics (docs/getting-started.md)
+    if( params.step in ['qc', 'all'] )
+        return [columns: [ds.batch, ds.sample] + parse, counts: 'x', mito: true]
+    if( params.step == 'outliers' )
+        return [columns: [ds.batch, ds.clusters, ds.doublet_column] + parse, counts: 'raw', mito: true]
+    if( params.step in ['cluster', 'cnmf'] ) {
+        def cols = runs.collectMany { m -> [m.column] + (m.where ? m.where.keySet() as List : []) +
+                                           [m.replicate, m.batch == 'none' ? null : m.batch] }
+        return [columns: cols.findAll { it }.collect { it.toString() }.unique(), counts: 'raw_or_layer', mito: false]
+    }
+    return null
+}
 
 def cnmfStep() { params.step in ['cluster', 'cluster_checks', 'cnmf', 'consensus', 'analysis'] }
 
@@ -88,9 +135,6 @@ def datasetSettings() {
     if( !(ds.doublets in methods) )
         error "doublets must be one of ${methods.keySet().join(', ')} (got '${ds.doublets}')"
     ds.doublet_column = ds.doublet_column ?: methods[ds.doublets]
-    if( ds.doublets != 'scdblfinder' && params.step in ['qc', 'all'] && !workflow.stubRun &&
-        !file("${params.container_dir}/vaeda.sif").exists() )
-        error "doublets: ${ds.doublets} needs the vaeda image, not found in ${params.container_dir}. Get it with: bin/helpers/setup-containers.sh --dest ${params.container_dir} vaeda"
     if( params.step == 'outliers' && !ds.qc_stats )
         log.warn "No qc_stats folder given: the filtering summary will only show the outlier stage"
     // relative paths are taken from the launch folder (tasks need absolute ones); URIs such as s3:// stay as given.
@@ -450,6 +494,8 @@ workflow {
     validateParameters()
     def code = checkCodeState()     // stops on uncommitted pipeline code unless --allow_dirty
     def ds = datasetSettings()
+    checkImages(ds)                 // every image the step needs, before anything runs
+    warnIfNotRelease(code)
     writeProvenance(code, ds, [status: 'running'])
     def wf = workflow                 // `workflow` and `params` are not visible inside the handler closure
     def container_dir = params.container_dir
@@ -466,8 +512,13 @@ workflow {
     def outliers = params.step in ['outliers', 'all']
     def runs     = cnmfStep() ? cnmfRuns(ds) : []
 
+    // the input AnnData is checked first; the steps that read it take it from the check, so they wait for it
+    def spec  = inputCheck(ds, runs)
+    def adata = spec ? check_input(file(ds.adata), params.step, spec.columns, spec.counts, spec.mito).adata.first()
+                     : channel.value(file(ds.adata))
+
     if( params.step in ['cluster', 'cnmf'] ) {
-        CNMF(runs, file(ds.adata), params.step == 'cnmf')
+        CNMF(runs, adata, params.step == 'cnmf')
     }
     if( params.step == 'consensus' ) {
         CNMF_CONSENSUS(runs)
@@ -480,12 +531,12 @@ workflow {
     }
 
     if( qc ) {
-        QC(ds)
+        QC(ds, adata)
     }
     if( outliers ) {
         def stats_dir = ds.qc_stats ? file(ds.qc_stats) : null
         OUTLIERS(
-            qc ? QC.out.adata_doublets : file(ds.adata),
+            qc ? QC.out.adata_doublets : adata,
             ds,
             qc ? QC.out.stats_all
                : (stats_dir ? channel.fromPath("${stats_dir}/report_stats_*.csv").filter { !it.name.endsWith('_batch.csv') } : channel.empty()),
