@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sb
 
-from . import superplot
+from . import checks, superplot
 from .blocks import block_order, cluster_blocks
 from .dotplot import dot_values, scale_genes
 from .enrich import top_terms
@@ -322,6 +322,16 @@ def _dotplot(logn, clusters, group_col, markers) -> Optional[dict]:
             'pct': _matrix(pct), 'scaled': _matrix(scale_genes(mean)), 'mean': _matrix(mean)}
 
 
+def _cluster_names(adata, clusters, group_col) -> dict:
+    """Cluster -> 'cluster · most common cell type (share)' for labels, from `ctype_detailed` or the cell-type group."""
+    col = next((c for c in ('ctype_detailed', group_col) if c and c in adata.obs), None)
+    lab = adata.obs[clusters].astype(str)
+    if col is None:
+        return {c: c for c in lab.unique()}
+    share = pd.crosstab(lab, adata.obs[col].astype(str), normalize='index')
+    return {c: f'{c} · {clean_label(share.loc[c].idxmax())} {share.loc[c].max():.0%}' for c in share.index}
+
+
 # --- overview ---------------------------------------------------------------------------------------------------
 def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take) -> dict:
     ages = [str(c) for c in _sorted_categories(adata.obs[age])]
@@ -366,14 +376,15 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback,
 # --- the report -------------------------------------------------------------------------------------------------
 def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallback, results, tables, markers,
                   palettes, projection, summary_cols, clusters, age, replicate, batch, group_col, min_cells=20,
-                  max_cells=30000, top_terms_n=10, rule=None) -> dict:
+                  max_cells=30000, top_terms_n=10, rule=None, cluster_checks=None, gep_checks=None) -> dict:
     """Everything the report shows, as JSON-ready values.
 
     `geps` are all GEP numbers (every GEP is shown); `use` the GEP summary (`figures.gep_use`); `membership` the
     membership table and `gene_lists` / `fallback` the genes of each GEP (`membership.gep_gene_lists`); `expr` holds
     log-normalised values of the map genes; `logn` the log-normalised values of all genes (dot plot, % detected);
     `tables` the heatmap tables returned by the figure functions (`by_cluster`, `by_age`, `cluster_age`, `genes`);
-    `markers` the dot plot's genes per cluster; `rule` the membership and enrichment settings (genes, r2, rho, pval).
+    `markers` the dot plot's genes per cluster; `rule` the membership and enrichment settings (genes, r2, rho, pval);
+    `cluster_checks` / `gep_checks` optional folders of check tables (gep_lib.checks).
     """
     rule = {'genes': 200, 'r2': 0.5, 'rho': 0.5, 'pval': 0.05, **(rule or {})}
     take = subsample(adata.obs[clusters], max_cells)
@@ -389,12 +400,11 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         'geps': _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n),
         'databases': [[name, title] for name, title in DATABASES if name in results],
         'full_tables': [name for name in FULL_TABLES if name in results], 'table_sets': TABLE_SETS,
-        'enrichment': _enrichment(results, geps),
-        'super': _superplots(adata, geps, age, replicate, batch, group_col, min_cells),
         'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),
-        'dotplot': _dotplot(logn, clusters, group_col, markers),
-        'dotplot_note': ('Differential expression was skipped (fewer than two clusters large enough).' if markers is None
-                         else 'No cluster has significant marker genes.'),
+        'cluster_checks': checks.cluster_payload(cluster_checks, logn, clusters, clean_label),
+        'programmes': checks.programme_payload(gep_checks, adata, geps, clusters, age, replicate, results, membership,
+                                               rule['pval'], min_cells, clean_label),
+        'cluster_names': _cluster_names(adata, clusters, group_col),
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
         'subsampled': bool(len(take) < adata.n_obs),
