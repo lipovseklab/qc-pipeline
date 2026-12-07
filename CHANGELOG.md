@@ -15,6 +15,8 @@
 
 ### `Fixed`
 
+- Outlier plots: the library-size scatter and the zoomed mito% boxen could draw outliers grey and kept nuclei
+  red (the scatter's palette was a set, which has no order); outliers are now always red.
 - Provenance of several runs into one outdir: each run now also writes its own
   `pipeline_info/provenance_<date-time>_<step>.json` (same date-time as its execution trace/report/timeline), so a
   later run (e.g. step `analysis` after `consensus`) no longer leaves only the latest record. `provenance.json` still

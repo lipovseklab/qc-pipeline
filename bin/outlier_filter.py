@@ -34,6 +34,9 @@ def is_outlier(df, metadata, nmads, which):
         outlier = upper | lower
         return outlier
 
+# outlier = red, kept = grey; a dict, so the colours can't swap (a set has no order; a list follows the hue order)
+OUTLIER_COLOURS = {False: 'gray', True: 'tab:red'}
+
 ###################
 #### BOOL PLOT ####
 ###################
@@ -120,7 +123,7 @@ def plt_clusterwise_boxen(adata, clusters, outlier_cols):
             x=clusters,
             y="pct_counts_mito",
             hue=mito_col,
-            palette=['gray', 'tab:red'],
+            palette=OUTLIER_COLOURS,
             legend=False,
             ax=axs[ax_i]
         )
@@ -153,7 +156,7 @@ def plt_library_size(adata, metric_list):
             x='log1p_total_counts', 
             y=metric, 
             hue=outlier_metric, 
-            palette={'gray', 'tab:red'},
+            palette=OUTLIER_COLOURS,
             legend=False,
             ax=axs[i]
             )
