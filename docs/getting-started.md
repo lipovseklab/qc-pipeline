@@ -192,7 +192,7 @@ This step does:
 2. QC metrics
 3. A minimal filter: at least 200 genes per nucleus, and genes in at least 3 nuclei
 4. TopOMetry, and clusterings at Leiden resolutions 0.2 to 1.2
-5. Doublet calls (scDblFinder)
+5. Doublet calls (scDblFinder by default; set `doublets: vaeda` or `both` for vaeda)
 
 Then look at these folders:
 

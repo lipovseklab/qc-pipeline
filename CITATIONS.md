@@ -18,6 +18,11 @@
   > noise from droplet-based single-cell experiments using CellBender.
   > Nat Methods 20, 1323–1335 (2023).
 
+- [vaeda](https://doi.org/10.1093/bioinformatics/btac720) (optional: `doublets: vaeda` or `both`)
+  > Schriever, H. C. & Kang, J. B. vaeda computationally annotates
+  > doublets in single-cell RNA sequencing data. Bioinformatics 39(1),
+  > btac720 (2023).
+
 - [scDblFinder](https://doi.org/10.12688/f1000research.73600.2)
   > Germain, P.-L., Lun, A., Meixide, C. G., Macnair, W. & Robinson, M. D.
   > Doublet identification in single-cell sequencing data using

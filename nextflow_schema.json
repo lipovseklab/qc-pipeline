@@ -64,6 +64,11 @@
                 "format": "file-path",
                 "description": "Optional marker table for simple cell typing: names clusters in the QC and outlier plots."
               },
+              "doublets": {
+                "type": "string",
+                "enum": ["scdblfinder", "vaeda", "both"],
+                "description": "qc: doublet method: scdblfinder (default), vaeda, or both (doublet_union = a doublet by either)."
+              },
               "skip_cellbender": {
                 "type": "boolean",
                 "description": "qc: skip CellBender cell calling because the adata is already cell-called (default: true)."
@@ -79,7 +84,7 @@
               },
               "doublet_column": {
                 "type": "string",
-                "description": "outliers: obs column with doublet calls 'doublet'/'singlet' (default: scDblFinder_calls)."
+                "description": "outliers: obs column with doublet calls 'doublet'/'singlet' (default from doublets: scDblFinder_calls, vaeda_calls, or doublet_union for both)."
               },
               "mito_max": {
                 "type": "number",
@@ -151,7 +156,7 @@
           "type": "string",
           "format": "directory-path",
           "fa_icon": "fas fa-box",
-          "description": "Folder containing the apptainer images (utricle-qc.sif, r-clustering.sif, cellbender.sif, clustree.sif; cNMF: cnmf_env.sif, cnmf-analysis.sif).",
+          "description": "Folder containing the apptainer images (utricle-qc.sif, r-clustering.sif, vaeda.sif (doublets: vaeda or both), cellbender.sif, clustree.sif; cNMF: cnmf_env.sif, cnmf-analysis.sif).",
           "help_text": "The images are not stored in git. Defaults to <pipeline>/containers; set per machine via a profile or --container_dir."
         },
         "allow_dirty": {

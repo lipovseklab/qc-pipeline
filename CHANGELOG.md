@@ -16,6 +16,11 @@
 
 ### `Changed`
 
+- Doublets: **scDblFinder only by default** (was scDblFinder and vaeda). The new setting `doublets` chooses
+  `scdblfinder` (default), `vaeda` or `both`; `doublet_column` now defaults to the matching column
+  (`scDblFinder_calls`, `vaeda_calls`, or `doublet_union` for `both`). The outlier step already used
+  `scDblFinder_calls`, so its results do not change. To reproduce a v1.1.0 QC run, set `doublets: both`. The `vaeda`
+  image is downloaded only when named (`setup-containers.sh vaeda`).
 - `celltype_csv` is optional. Without it, the QC and outlier plots show the clusters without rough cell-type labels.
 - Outliers: **every nucleus above 1% mitochondrial is now an outlier** (`mito_max` default 1; was 5). Nuclei are
   expected to have very few mitochondrial reads, and a fixed 1% replaces the per-cluster MAD rule between 1% and 5%.
@@ -27,9 +32,6 @@
 
 ### `Removed`
 
-- **vaeda** (doublets): the pipeline calls doublets with scDblFinder only. The outlier step already used
-  `scDblFinder_calls`, so its results do not change; `doublet_union` is now the scDblFinder calls. The `vaeda` image
-  is no longer downloaded or built.
 - **scSHC** (cluster stability) and the setting `skip_scSHC`: step `cluster_checks` (count splitting) replaces it.
   A run file that still sets `skip_scSHC` runs, with a warning. The `r-clustering` image is unchanged (it still
   contains scSHC), so the v1.1.0 image and its sha256 stay valid.

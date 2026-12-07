@@ -9,7 +9,7 @@ account to a first real run.
 This pipeline does quality control of mouse single-nucleus RNA-seq data, then finds gene expression programs with
 cNMF:
 
-1. Cell calling (CellBender), doublet detection (scDblFinder) and a minimal filter
+1. Cell calling (CellBender), doublet detection (scDblFinder, or vaeda as an option) and a minimal filter
 2. Dimensionality reduction (TopOMetry) and clustering (Leiden, with clustree)
 3. Outlier removal
 4. Gene expression programs (cNMF) in the annotated data
@@ -134,6 +134,7 @@ For steps `qc` and `all`:
 | setting | default | what |
 |---|---|---|
 | `celltype_csv` | — | optional: a marker table for simple cell typing (format below). It gives each cluster a rough label in the plots |
+| `doublets` | `scdblfinder` | the doublet method: `scdblfinder`, `vaeda`, or `both`. vaeda needs the `vaeda` image: `setup-containers.sh vaeda` |
 | `skip_cellbender` | `true` | `adata` is already cell-called (see below) |
 | `cellbender_csv` | — | CellBender settings for each batch: `batch, total_droplets_included, expected_cells` (example: `examples/cellbender.csv`) |
 
@@ -142,7 +143,7 @@ For steps `outliers` and `all`:
 | setting | default | what |
 |---|---|---|
 | `clusters` | — | the obs column with the clusters for the MADs, for example `topo_clusters_ms_res0.4` |
-| `doublet_column` | `scDblFinder_calls` | the obs column with the `doublet` and `singlet` calls |
+| `doublet_column` | from `doublets` | the obs column with the `doublet` and `singlet` calls: `scDblFinder_calls`, `vaeda_calls`, or `doublet_union` for `both` |
 | `mito_max` | `1` | remove every nucleus above this mitochondrial %. v1.1.0 and earlier used 5 |
 | `mito_mad_floor` | `1` | with a higher `mito_max`: also remove nuclei more than 5 MADs above their cluster median mitochondrial %, if above this % |
 | `qc_stats` | — | step `outliers` alone: the `qc/reports/stats` folder of the qc run, so that the filtering summary covers every stage |
@@ -174,7 +175,8 @@ that nuclei with `cell_probability < 0.5` are removed, for example by a separate
 pipeline removes no empty droplets.
 
 With `skip_cellbender: false`, `adata` must be the full unfiltered matrix, and the machine needs an NVIDIA GPU.
-`run_cellbender` runs with `--cuda`, and the container gets `--nv`.
+`run_cellbender` runs with `--cuda`, and the container gets `--nv`. vaeda runs on the CPU. On the data it was
+developed with, a GPU run of vaeda ran out of GPU memory.
 
 **`celltype_csv`** has **no header row**. Column 1 is a cell-type label. The other columns are marker gene symbols.
 Rows can have different lengths (see `test/celltype_test.csv`). The pipeline ignores markers that are not in

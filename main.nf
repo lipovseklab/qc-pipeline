@@ -31,7 +31,9 @@ def datasetDefaults() { [
     skip_cellbender : true,                 // true when the adata is already cell-called
     cellbender_csv  : null,                 // optional per-batch CellBender settings
     clusters        : null,                 // outliers: obs column with the clusters to compute MADs in
-    doublet_column  : 'scDblFinder_calls',  // outliers: obs column with doublet calls ('doublet'/'singlet')
+    doublets        : 'scdblfinder',        // qc: doublet method: scdblfinder, vaeda or both
+    doublet_column  : null,                 // outliers: obs column with doublet calls ('doublet'/'singlet'); default
+                                            //   from doublets: scDblFinder_calls, vaeda_calls or doublet_union (both)
     mito_max        : 1,                    // outliers: flag every nucleus above this mito% (paper run: 5)
     mito_mad_floor  : 1,                    // outliers: MAD-flagged nuclei (> 5 MADs, per cluster) only above this mito%
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
@@ -80,6 +82,10 @@ def datasetSettings() {
         error "Dataset settings must not be blank or contain spaces: ${spaced.keySet().join(', ')}"
     if( !ds.adata.toString().endsWith('.h5ad') )
         error "adata must be an .h5ad file (got ${ds.adata})"
+    def methods = ['scdblfinder': 'scDblFinder_calls', 'vaeda': 'vaeda_calls', 'both': 'doublet_union']
+    if( !(ds.doublets in methods) )
+        error "doublets must be one of ${methods.keySet().join(', ')} (got '${ds.doublets}')"
+    ds.doublet_column = ds.doublet_column ?: methods[ds.doublets]
     if( params.step == 'outliers' && !ds.qc_stats )
         log.warn "No qc_stats folder given: the filtering summary will only show the outlier stage"
     // relative paths are taken from the launch folder (tasks need absolute ones); URIs such as s3:// stay as given.
@@ -436,6 +442,7 @@ workflow {
     qc_cellbender_metrics        = qc ? QC.out.cellbender_metrics : channel.empty()
     qc_adata_doublets            = qc ? QC.out.adata_doublets : channel.empty()
     qc_csv_scdblfinder           = qc ? QC.out.csv_scdblfinder : channel.empty()
+    qc_csv_vaeda                 = qc ? QC.out.csv_vaeda : channel.empty()
     qc_plot_doublets_comparison  = qc ? QC.out.plot_doublets_comparison : channel.empty()
     qc_sessionInfo_scdblfinder   = qc ? QC.out.sessionInfo_scdblfinder : channel.empty()
     qc_plot_topo_pca             = qc ? QC.out.plot_topo_pca : channel.empty()
@@ -592,6 +599,10 @@ output {
 
     // csvs
     qc_csv_scdblfinder {
+        path 'qc/csv'
+        mode 'copy'
+    }
+    qc_csv_vaeda {
         path 'qc/csv'
         mode 'copy'
     }

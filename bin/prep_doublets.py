@@ -31,6 +31,10 @@ def main():
     adata.uns['hvg_list'] = hvg_genes
     write_plain(adata, 'adata_scDblFinder_in.h5ad')
 
+    adata.uns = {}
+    adata = adata[:, adata.var_names.isin(hvg_genes)]
+    write_plain(adata, 'adata_vaeda_in.h5ad')
+
 
 if __name__ == '__main__':
     main()

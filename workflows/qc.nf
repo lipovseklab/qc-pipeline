@@ -8,6 +8,7 @@ include { run_cellbender }    from '../modules/local/run_cellbender/main.nf'
 include { join_adatas }       from '../modules/local/join_adatas/main.nf'
 
 include { prep_doublets }    from '../modules/local/prep_doublets/main.nf'
+include { run_vaeda }        from '../modules/local/run_vaeda/main.nf'
 include { run_scDblFinder }  from '../modules/local/run_scdblfinder/main.nf'
 include { combine_doublets } from '../modules/local/combine_doublets/main.nf'
 
@@ -182,16 +183,24 @@ workflow QC {
     * Doublet analysis
     */
 
-    // all-gene raw counts with the HVGs marked, for scDblFinder
+    // inputs for the doublet methods: all genes with the HVGs marked (scDblFinder), HVGs only (vaeda)
     prep_doublets(run_topometry.out.adata)
 
-    // run scDblFinder
-    run_scDblFinder(prep_doublets.out.scDblFinder, ds.batch)
+    // doublet calls with the method(s) in `doublets`: scdblfinder (default), vaeda or both
+    def use_scdbl = ds.doublets in ['scdblfinder', 'both']
+    def use_vaeda = ds.doublets in ['vaeda', 'both']
+    if (use_scdbl) {
+        run_scDblFinder(prep_doublets.out.scDblFinder, ds.batch)
+    }
+    if (use_vaeda) {
+        run_vaeda(prep_doublets.out.vaeda, ds.batch)
+    }
 
-    // add the doublet calls to the adata
+    // add the doublet calls to the adata (and doublet_union: a doublet by any method used)
     combine_doublets(
         combine_clusters.out.adata,
-        run_scDblFinder.out.csv,
+        use_scdbl ? run_scDblFinder.out.csv : [],
+        use_vaeda ? run_vaeda.out.csv : [],
         ds.batch
     )
 
@@ -221,13 +230,14 @@ workflow QC {
     adata_doublets = combine_doublets.out.adata
 
     // csvs
-    csv_scdblfinder = run_scDblFinder.out.csv
+    csv_scdblfinder = use_scdbl ? run_scDblFinder.out.csv : channel.empty()
+    csv_vaeda       = use_vaeda ? run_vaeda.out.csv : channel.empty()
 
     // plots
     plot_doublets_comparison = combine_doublets.out.plot
 
     // session info
-    sessionInfo_scdblfinder = run_scDblFinder.out.session
+    sessionInfo_scdblfinder = use_scdbl ? run_scDblFinder.out.session : channel.empty()
 
     /*
     * Dimensionality reduction

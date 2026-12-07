@@ -60,6 +60,7 @@ def build_parser():
     p = argparse.ArgumentParser()
     p.add_argument('--adata', required=True)
     p.add_argument('--scdblfinder-csv', required=False)
+    p.add_argument('--vaeda-csv', required=False)
     p.add_argument('--batch', required=True)
     return p
 
@@ -68,7 +69,9 @@ def main():
     args = build_parser().parse_args()
 
     adata = ad.read_h5ad(args.adata)
-    arg_csvs = [csv for csv in [args.scdblfinder_csv] if csv is not None]
+    arg_csvs = [csv for csv in [args.vaeda_csv, args.scdblfinder_csv] if csv is not None]
+    if not arg_csvs:
+        raise SystemExit('no doublet calls given (--scdblfinder-csv and/or --vaeda-csv)')
 
     for csv in arg_csvs:
         add_doublet_results(adata, csv)
