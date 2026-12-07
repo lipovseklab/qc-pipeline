@@ -4,6 +4,11 @@
 
 ### `Added`
 
+- Analysis report: a **cluster tab** (count-split clusters, merges, ARI between splits, cluster DGEs with dot plots
+  and GO sets) and a **programme tab** (per GEP: using clusters, programme genes by within-cluster ρ, enrichment,
+  usage per cluster and age as decile boxen with a marker per replicate). The cluster tab uses what step
+  `cluster_checks` wrote for the subset; `cluster_checks: none` leaves it out. The programme tab takes extra tables
+  from `gep_checks` (see `docs/cnmf-reference.md`, GEP checks).
 - Step `cluster_checks` (optional, between `cluster` and `cnmf`): tests the clusters of step `cluster` by negative
   binomial count splitting (Neufeld et al. 2024; arXiv:2307.12985). In each of 10 splits, TopOMetry clusters half A
   and edgeR tests neighbouring clusters on half B; neighbours with 0 genes beyond 2-fold merge. The start resolution

@@ -87,6 +87,8 @@ datasets:
 | `summary_cols` | age, clusters, `ctype_detailed` | the columns of the projection summary. The analysis does not use a column that is missing |
 | `report` | `true` | write `report.html`, one interactive file. It needs a browser from 2023 or later |
 | `report_cells` | `30000` | the number of cells in the maps of the report. The sample keeps every cluster. `0` means all cells |
+| `cluster_checks` | what step `cluster_checks` wrote | the folder of cluster-check tables for the report's cluster tab. By default the report uses `<outdir>/cnmf/<tag>/cluster_checks/` if step `cluster_checks` made it. `none` leaves the tab out. Another folder must be an absolute path |
+| `gep_checks` | — | the folder of GEP-check tables for the report's programme tab (absolute path). See [GEP checks](#gep-checks) |
 
 ### Other settings
 
@@ -149,6 +151,20 @@ do one of these:
 - Add `recluster: true` to the subset
 
 **Input.** `adata` needs raw counts in `.raw` or in `layers['counts']`. A subset with 0 cells stops the run.
+
+## GEP checks
+
+The report's programme tab can show more about each GEP. Give a folder with some or all of these tables as
+`gep_checks`. The report shows what it finds, and leaves out the rest. No pipeline step makes these tables yet.
+
+| file | columns | what |
+|---|---|---|
+| `reliability.csv` | `gep`, then any columns | for example the share of the cNMF runs that find the GEP again |
+| `eta2.csv` | `gep`, `eta2` | the share of the variance of usage that the clusters explain |
+| `using.csv` | `gep`, `using` | the clusters that use the GEP, separated by `;`. Without this file, the report takes the clusters before the knee of the cluster mean usages |
+| `within.csv.gz` | `gep`, `cluster`, `gene`, `score rank`, `within rho` | the Spearman ρ of each gene's expression with usage, inside each using cluster. Genes above `programme rho` are the programme genes |
+| `ulm_within.csv.gz` | `db`, `gep`, `cluster`, `set`, `score`, `padj` | enrichment on the within-cluster ρ |
+| `meta.json` | text | a description of each table, and `programme rho` (default `0.2`) |
 
 ## Run name and `-resume`
 

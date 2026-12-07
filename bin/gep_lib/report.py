@@ -23,11 +23,11 @@ import numpy as np
 import pandas as pd
 import seaborn as sb
 
-from . import checks, superplot
+from . import checks
 from .blocks import block_order, cluster_blocks
 from .dotplot import dot_values, scale_genes
 from .enrich import top_terms
-from .figures import _sorted_categories, panel_genes, stored_palette, superplot_colours, superplot_scopes
+from .figures import _sorted_categories, panel_genes, stored_palette
 from .io import gep_columns, gep_number
 from .panels import colour_limit
 from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette
@@ -222,59 +222,6 @@ def _enrichment(results, geps) -> dict:
             out[name][str(gep)] = [[clean_label(t), *_numbers([sc, p, q])]
                                    for t, sc, p, q in zip(sub['geneset'], sub['score'], sub['pval'], padj)]
     return out
-
-
-# --- SuperPlots -------------------------------------------------------------------------------------------------
-def _super_panel(values, design, order, colours, min_cells, outlines: bool) -> list:
-    """One entry per group: violin outlines (from every cell), replicate markers, mean and SD."""
-    summary = superplot.summarise(values, design, order, min_cells)
-    key = superplot.colour_by(design)
-    markers = superplot.replicate_markers(summary.points) if len(summary.replicates) else {}
-    frame = design.assign(value=np.asarray(values, dtype=float)).dropna()
-    kept = set(summary.points[['group', 'replicate', 'batch']].itertuples(index=False, name=None))
-    shapes = dict(zip(superplot.MARKERS, ('circle', 'triangle-up', 'square', 'diamond', 'triangle-down', 'cross', 'x',
-                                           'triangle-left', 'triangle-right', 'hexagon')))
-    panel = []
-    for group in order:
-        here = frame[frame['group'] == group]
-        levels = sorted({getattr(r, key) for r in summary.points[summary.points['group'] == group].itertuples()})
-        offset = dict(zip(levels, (np.arange(len(levels)) - (len(levels) - 1) / 2) * 0.16))
-        violins = []
-        for level in levels if outlines else []:
-            in_kept = np.array([t in kept for t in here[['group', 'replicate', 'batch']].itertuples(index=False, name=None)],
-                               dtype=bool)
-            subset = here[(here[key] == level).to_numpy() & in_kept]
-            outline = superplot.violin_outline(subset['value'].to_numpy())
-            if outline is not None:
-                violins.append({'c': colours[level], 'y': _numbers(outline[0]), 'w': _numbers(outline[1])})
-        points = [{'o': float(round(offset[getattr(r, key)], 3)), 'y': _numbers([r.value])[0], 'c': colours[getattr(r, key)],
-                   's': shapes[markers.get((group, r.replicate), 'o')], 'replicate': clean_label(r.replicate),
-                   'batch': clean_label(r.batch), 'n': int(r.n_cells)}
-                  for r in summary.points[summary.points['group'] == group].itertuples()]
-        stats = summary.groups.loc[group] if group in summary.groups.index else None
-        panel.append({'violins': violins, 'points': points,
-                      'mean': None if stats is None else _numbers([stats['mean']])[0],
-                      'sd': None if stats is None else _numbers([stats['sd']])[0],
-                      'n': None if stats is None or pd.isna(stats['n']) else int(stats['n'])})
-    return panel
-
-
-def _superplots(adata, geps, age, replicate, batch, group_col, min_cells) -> Optional[dict]:
-    if not (replicate or batch):
-        return None
-    design = superplot.design_table(adata.obs, age, replicate, batch)
-    order = [str(c) for c in _sorted_categories(adata.obs[age]) if str(c) in set(design['group'].dropna())]
-    scopes = superplot_scopes(adata, group_col, min_cells)
-    colours = {k: _hex(v) for k, v in superplot_colours(design, adata, batch or replicate).items()}
-    data = {}
-    for gep in geps:
-        usage = adata.obs[f'GEP_{gep}'].to_numpy(dtype=float)
-        data[str(gep)] = [{'usage': _super_panel(usage[mask], design[mask], order, colours, min_cells, outlines=True)}
-                          for _, mask in scopes]
-    return {'groups': [clean_label(g) for g in order], 'scopes': [clean_label(s) for s, _ in scopes], 'data': data,
-            'legend': [[clean_label(level), colour] for level, colour in colours.items()],
-            'legend_title': batch if superplot.colour_by(design) == 'batch' else replicate,
-            'replicate': replicate, 'batch': batch}
 
 
 # --- heatmaps and dot plot --------------------------------------------------------------------------------------

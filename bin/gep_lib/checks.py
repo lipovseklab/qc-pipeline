@@ -1,7 +1,7 @@
 """Report data from cluster checks (count-split clusters and their differential expression) and GEP checks (reliability,
 eta², using clusters, within-cluster gene correlations and enrichment).
 
-Both are optional folders of tables (see docs/cnmf.md, "Cluster and GEP checks"):
+Both are optional folders of tables (see docs/clusters.md and docs/cnmf-reference.md, "GEP checks"):
 
 cluster_checks/  ari.csv, clusters.csv, pairwise_de.csv.gz, camera.csv.gz, unique_markers.csv, logcpm.csv, meta.json
 gep_checks/      reliability.csv, eta2.csv, using.csv, within.csv.gz, ulm_within.csv.gz, meta.json

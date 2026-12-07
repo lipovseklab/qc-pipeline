@@ -69,7 +69,8 @@ different clusters.
 
 ## Use the clusters in step `analysis`
 
-Add these two settings to the subset. `cluster_labels` must be an absolute path:
+Step `analysis` shows these results in the cluster tab of `report.html` by itself. To use the clusters for the
+usage summaries too, add these two settings to the subset. `cluster_labels` must be an absolute path:
 
 ```yaml
 cluster_labels: /home/<user>/Scratch/my-analysis/results/cnmf/<tag>/cluster_checks/clusters_countsplit.csv

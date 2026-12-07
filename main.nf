@@ -127,6 +127,9 @@ def cnmfDefaults() { [
     threshold     : 2,              // consensus/analysis: local density threshold (2 = no filtering)
     clusters      : 'clusters',     // analysis: obs column with the cluster labels
     cluster_labels: null,           // analysis: CSV of cell labels (barcode, then label columns) joined into obs first
+    cluster_checks: null,           // analysis: folder of cluster-check tables for the report (default: what step
+                                    //   cluster_checks wrote for this subset, if anything; 'none' to leave out)
+    gep_checks    : null,           // analysis: folder of GEP-check tables for the report (absolute path; optional)
     projection    : 'projection',   // obsm key of the embedding to plot on
     age           : 'age_pretty',   // analysis: obs column with the age labels
     summary_cols  : null,           // analysis: projection summary columns (default: age, clusters, ctype_detailed)
@@ -226,7 +229,8 @@ def cnmfRuns(ds) {
         // text: goes unquoted into task commands
         s.batch = s.batch ?: ds.batch
         def text = ['column', 'cluster_color', 'clusters', 'projection', 'age', 'formats', 'analysis_dir', 'run_name', 'hvgs',
-                    'replicate', 'batch', 'celltype_group', 'cluster_labels', 'countsplit_theta_groups']
+                    'replicate', 'batch', 'celltype_group', 'cluster_labels', 'countsplit_theta_groups', 'cluster_checks',
+                    'gep_checks']
         text.each { key ->
             def v = s[key]
             if( v != null && !(v instanceof CharSequence && v.toString() ==~ /[\w.,:\/+@%=~-]+/) )
@@ -400,7 +404,17 @@ def cnmfRuns(ds) {
                 error "cnmf ${m.tag}: cluster_labels must be an absolute path (got ${m.cluster_labels})"
             if( m.cluster_labels && !workflow.stubRun && !file(m.cluster_labels).isFile() )
                 error "cnmf ${m.tag}: cluster_labels ${m.cluster_labels} not found"
-            m + [analysis_adata: a]
+            // check tables for the report: cluster checks default to what step cluster_checks wrote
+            def published = file("${params.outdir}/cnmf/${m.tag}/cluster_checks")
+            def cc = m.cluster_checks == 'none' ? null
+                   : m.cluster_checks ?: (published.resolve('clusters.csv').exists() ? published.toString() : null)
+            ['cluster_checks': cc, 'gep_checks': m.gep_checks].each { key, v ->
+                if( v && !v.toString().startsWith('/') )
+                    error "cnmf ${m.tag}: ${key} must be an absolute path (got ${v})"
+                if( v && !workflow.stubRun && !file(v).isDirectory() )
+                    error "cnmf ${m.tag}: ${key} folder ${v} not found"
+            }
+            m + [analysis_adata: a, cluster_checks: cc]
         }
         ['progeny', 'gmt', 'collectri'].each { key ->
             if( !workflow.stubRun && !file(params[key]).exists() )

@@ -11,7 +11,9 @@ process cnmf_analysis {
     publishDir { "${params.outdir}/cnmf/${meta.tag}" }, mode: 'copy'
 
     input:
-    tuple val(meta), path(adata), path(labels, stageAs: 'labels/*')   // labels: [] without cluster_labels
+    tuple val(meta), path(adata), path(labels, stageAs: 'labels/*'),   // labels: [] without cluster_labels
+          path(cluster_checks, stageAs: 'checks/clusters'),            // report check tables: [] without
+          path(gep_checks, stageAs: 'checks/geps')
     path gmt
     path collectri
     path progeny
@@ -63,6 +65,8 @@ NXF_INFO
         --superplot_max_points ${meta.superplot_max_points} \\
         ${meta.superplot_genes ? '--superplot_genes' : ''} \\
         ${meta.report ? '' : '--no_report'} \\
+        ${cluster_checks ? "--cluster_checks ${cluster_checks}" : ''} \\
+        ${gep_checks ? "--gep_checks ${gep_checks}" : ''} \\
         --report_cells ${meta.report_cells} \\
         --formats ${meta.formats} \\
         --nextflow_info nextflow_info.txt
@@ -73,5 +77,6 @@ NXF_INFO
     mkdir -p ${meta.analysis_dir}/figures ${meta.analysis_dir}/csvs
     touch ${meta.analysis_dir}/csvs/top${meta.n_top_genes}_genes.csv
     echo "${labels ? "--cluster_labels ${labels}" : ''}" > ${meta.analysis_dir}/analysis_call.txt   # tests read it
+    echo "${cluster_checks ? "--cluster_checks ${cluster_checks}" : ''} ${gep_checks ? "--gep_checks ${gep_checks}" : ''}" > ${meta.analysis_dir}/checks_call.txt
     """
 }

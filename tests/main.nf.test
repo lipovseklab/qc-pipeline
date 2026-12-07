@@ -519,6 +519,7 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == ''   // no --cluster_labels
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.trim() == ''     // no check folders
         }
     }
 
@@ -538,6 +539,42 @@ nextflow_pipeline {
             assert workflow.success
             // the stub writes the labels argument it was given
             assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == '--cluster_labels labels/celltype_test.csv'
+        }
+    }
+
+    test("step analysis with check folders for the report (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                // any existing folders: a stub run stages them but does not read them
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged',
+                                                                   cluster_checks: "${projectDir}/test",
+                                                                   gep_checks: "${projectDir}/examples"]] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.trim() ==
+                '--cluster_checks checks/clusters --gep_checks checks/geps'
+        }
+    }
+
+    test("a relative gep_checks folder is rejected") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, gep_checks: 'checks']] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains('gep_checks must be an absolute path') }
         }
     }
 

@@ -79,10 +79,10 @@ def parse_args():
     o.add_argument('--no_report', action='store_true', help='skip the interactive HTML report (report.html)')
     o.add_argument('--cluster_checks', default=None,
                    help='folder of cluster-check tables for the report\'s Clusters tab (ari.csv, clusters.csv, '
-                        'pairwise_de.csv.gz, camera.csv.gz, unique_markers.csv, logcpm.csv; see docs/cnmf.md)')
+                        'pairwise_de.csv.gz, camera.csv.gz, unique_markers.csv, logcpm.csv; see docs/clusters.md)')
     o.add_argument('--gep_checks', default=None,
                    help='folder of GEP-check tables for the report\'s Programmes tab (reliability.csv, eta2.csv, '
-                        'using.csv, within.csv.gz, ulm_within.csv.gz; see docs/cnmf.md)')
+                        'using.csv, within.csv.gz, ulm_within.csv.gz; see docs/cnmf-reference.md, GEP checks)')
     o.add_argument('--report_cells', type=int, default=30000,
                    help='cells shown in the interactive maps of the report: a subsample keeping every cluster (0 = all)')
     o.add_argument('--superplot_genes', action='store_true',
