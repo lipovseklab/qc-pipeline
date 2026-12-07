@@ -1,0 +1,27 @@
+"""bin/combine_doublets.py: doublet calls are matched to nuclei by barcode, not by row order."""
+import sys
+from pathlib import Path
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
+from combine_doublets import add_doublet_results   # noqa: E402
+
+
+def test_calls_follow_the_barcodes_not_the_row_order(tmp_path):
+    a = ad.AnnData(X=np.zeros((4, 1)), obs=pd.DataFrame(index=['c1', 'c2', 'c3', 'c4']))
+    # vaeda writes cells batch by batch, so its rows can come in another order
+    pd.DataFrame({'vaeda_calls': ['doublet', 'singlet', 'singlet', 'doublet']},
+                 index=['c3', 'c1', 'c2', 'c4']).to_csv(tmp_path / 'v.csv')
+    assert add_doublet_results(a, tmp_path / 'v.csv') == 'vaeda_calls'
+    assert list(a.obs['vaeda_calls']) == ['singlet', 'singlet', 'doublet', 'doublet']
+
+
+def test_other_barcodes_stop_the_step(tmp_path):
+    a = ad.AnnData(X=np.zeros((2, 1)), obs=pd.DataFrame(index=['c1', 'c2']))
+    pd.DataFrame({'scDblFinder_calls': ['singlet', 'doublet']}, index=['c1', 'c9']).to_csv(tmp_path / 's.csv')
+    with pytest.raises(SystemExit, match='do not match'):
+        add_doublet_results(a, tmp_path / 's.csv')

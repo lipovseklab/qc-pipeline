@@ -14,10 +14,14 @@ from plain_strings import write_plain
 
 
 def add_doublet_results(adata, results_csv):
-    results = pd.read_csv(results_csv, index_col=0)
+    results = pd.read_csv(results_csv, index_col=0, dtype=str, keep_default_na=False)
     colname = results.columns[0]
-    results = pd.Categorical(results[colname], ordered=True, categories=['singlet', 'doublet'])
-    adata.obs[colname] = results
+    # matched by barcode: a method may write its cells in another order (vaeda writes them batch by batch)
+    if results.index.has_duplicates or set(results.index) != set(adata.obs_names):
+        raise SystemExit(f'{results_csv}: its barcodes do not match the AnnData\'s '
+                         f'({len(results):,} rows, {adata.n_obs:,} nuclei)')
+    calls = results[colname].reindex(adata.obs_names)
+    adata.obs[colname] = pd.Categorical(calls, ordered=True, categories=['singlet', 'doublet'])
     return colname
 
 
