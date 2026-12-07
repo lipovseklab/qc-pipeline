@@ -173,7 +173,8 @@ workflow QC {
     // cluster comparison plot
     combine_clusters(
         run_topometry.out.adata,
-        celltype_csv
+        celltype_csv,
+        'qc'
     )
 
     // clustree of the same clusterings (combine_clusters writes its input table)

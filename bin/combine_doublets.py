@@ -28,8 +28,8 @@ def _to_bool(series):
 
 def find_doublet_union(adata, doublet_columns):
     bool_df = adata.obs[doublet_columns].apply(_to_bool)
-    adata.obs['doublet_union'] = (bool_df.sum(axis=1) >= 1).map({True: 'doublet', False: 'singlet'}).astype('category')
-    adata.obs.doublet_union.cat.reorder_categories(['singlet', 'doublet'])
+    adata.obs['doublet_union'] = pd.Categorical((bool_df.sum(axis=1) >= 1).map({True: 'doublet', False: 'singlet'}),
+                                                categories=['singlet', 'doublet'])
 
 
 def plot_doublets(adata, doublet_columns, basis='projection'):

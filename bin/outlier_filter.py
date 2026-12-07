@@ -214,6 +214,10 @@ def get_outliers(adata, filter_list, clusters, doublet_column, descriptor, mito_
 
     # doublets are excluded first, ahead of MAD calculation, so per-cluster
     # medians/MADs used below reflect the post-doublet-removal population
+    if doublet_column not in adata.obs.columns:
+        found = [c for c in adata.obs.columns if c in ('scDblFinder_calls', 'vaeda_calls', 'doublet_union')]
+        raise SystemExit(f'no obs column {doublet_column!r} with doublet calls. Set doublet_column (or doublets: vaeda '
+                         f'for a vaeda-only qc run). Doublet columns in this adata: {found or "none"}')
     adata.obs['outlier_doublet'] = (adata.obs[doublet_column] == 'doublet')
     logging.warning(f'total doublets: {adata.obs.outlier_doublet.sum():,.0f}')
 

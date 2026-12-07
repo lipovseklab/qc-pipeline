@@ -33,7 +33,7 @@ def datasetDefaults() { [
     clusters        : null,                 // outliers: obs column with the clusters to compute MADs in
     doublets        : 'scdblfinder',        // qc: doublet method: scdblfinder, vaeda or both
     doublet_column  : null,                 // outliers: obs column with doublet calls ('doublet'/'singlet'); default
-                                            //   from doublets: scDblFinder_calls, vaeda_calls or doublet_union (both)
+                                            //   vaeda_calls for doublets: vaeda, else scDblFinder_calls (as in v1.1.0)
     mito_max        : 1,                    // outliers: flag every nucleus above this mito% (paper run: 5)
     mito_mad_floor  : 1,                    // outliers: MAD-flagged nuclei (> 5 MADs, per cluster) only above this mito%
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
@@ -82,10 +82,15 @@ def datasetSettings() {
         error "Dataset settings must not be blank or contain spaces: ${spaced.keySet().join(', ')}"
     if( !ds.adata.toString().endsWith('.h5ad') )
         error "adata must be an .h5ad file (got ${ds.adata})"
-    def methods = ['scdblfinder': 'scDblFinder_calls', 'vaeda': 'vaeda_calls', 'both': 'doublet_union']
+    // outliers remove the calls of scDblFinder whenever it ran (as v1.1.0 did with both methods); doublet_union
+    // (a doublet by either method) only when asked for with doublet_column
+    def methods = ['scdblfinder': 'scDblFinder_calls', 'vaeda': 'vaeda_calls', 'both': 'scDblFinder_calls']
     if( !(ds.doublets in methods) )
         error "doublets must be one of ${methods.keySet().join(', ')} (got '${ds.doublets}')"
     ds.doublet_column = ds.doublet_column ?: methods[ds.doublets]
+    if( ds.doublets != 'scdblfinder' && params.step in ['qc', 'all'] && !workflow.stubRun &&
+        !file("${params.container_dir}/vaeda.sif").exists() )
+        error "doublets: ${ds.doublets} needs the vaeda image, not found in ${params.container_dir}. Get it with: bin/helpers/setup-containers.sh --dest ${params.container_dir} vaeda"
     if( params.step == 'outliers' && !ds.qc_stats )
         log.warn "No qc_stats folder given: the filtering summary will only show the outlier stage"
     // relative paths are taken from the launch folder (tasks need absolute ones); URIs such as s3:// stay as given.

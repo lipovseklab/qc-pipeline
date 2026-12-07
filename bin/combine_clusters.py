@@ -28,14 +28,14 @@ def main():
     args = build_parser().parse_args()
 
     adata = ad.read_h5ad(args.adata)
-    # rename old clusters & cell typing if they exist
-    tag = 'qc' if args.descriptor == 'postqc' else f'before_{args.descriptor}'
-    for key in ['shc_clusters', 'predicted_celltype']:
-        if key in adata.obs:
-            adata.obs[f'{key}_{tag}'] = adata.obs[key]
-            del adata.obs[key]
-
+    # new simple cell types replace the ones of an earlier run, which are kept under a suffix; without a new
+    # celltype_csv the earlier labels stay as they are
     if args.celltype_csv:
+        tag = 'qc' if args.descriptor == 'postqc' else f'before_{args.descriptor}'
+        for key in ['shc_clusters', 'predicted_celltype']:
+            if key in adata.obs:
+                adata.obs[f'{key}_{tag}'] = adata.obs[key]
+                del adata.obs[key]
         ctype = pd.read_csv(args.celltype_csv, index_col=0, header=0)
         adata.obs = adata.obs.join(ctype.predicted_celltype)
         adata.obs['predicted_celltype'] = adata.obs['predicted_celltype'].astype('category')

@@ -81,3 +81,9 @@ def test_doublets_are_not_counted_as_mito_outliers():
 @pytest.mark.parametrize('mito_max, floor, expected', [(1, 1, 2), (5, 1, 2), (0, 1, 2), (0, 0, 1), (300, 200, 100)])
 def test_mito_zoom_is_positive_and_bounded(mito_max, floor, expected):
     assert mito_zoom(mito_max, floor) == expected
+
+
+def test_missing_doublet_column_stops_with_a_clear_message():
+    a = make_adata()
+    with pytest.raises(SystemExit, match="no obs column 'scDblFinder_calls'"):
+        get_outliers(a, FILTERS, 'cluster', 'scDblFinder_calls', 'test')

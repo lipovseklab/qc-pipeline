@@ -98,7 +98,8 @@ workflow OUTLIERS {
     // cluster comparison plot
     combine_clusters(
         run_topometry.out.adata,
-        celltype_csv
+        celltype_csv,
+        'postqc'
     )
 
     // clustree of the same clusterings (combine_clusters writes its input table)

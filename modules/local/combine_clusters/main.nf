@@ -7,6 +7,7 @@ process combine_clusters {
     input:
     path adata
     path celltype_csv         // simple_cell_types_*.csv, or [] without a celltype_csv
+    val descriptor            // qc or postqc: the suffix of earlier labels replaced by new ones
 
     output:
     path 'cluster_comparison_on_embedding.png', emit : plot
@@ -16,7 +17,7 @@ process combine_clusters {
     script:
     def ctype = celltype_csv ? "--celltype-csv ${celltype_csv}" : ''
     """
-    combine_clusters.py --adata ${adata} ${ctype}
+    combine_clusters.py --adata ${adata} ${ctype} --descriptor ${descriptor}
     """
 
     stub:

@@ -143,7 +143,7 @@ For steps `outliers` and `all`:
 | setting | default | what |
 |---|---|---|
 | `clusters` | — | the obs column with the clusters for the MADs, for example `topo_clusters_ms_res0.4` |
-| `doublet_column` | from `doublets` | the obs column with the `doublet` and `singlet` calls: `scDblFinder_calls`, `vaeda_calls`, or `doublet_union` for `both` |
+| `doublet_column` | `scDblFinder_calls` | the obs column with the `doublet` and `singlet` calls. With `doublets: vaeda` the default is `vaeda_calls`. `doublet_union` removes a doublet called by either method. For an outlier run on a vaeda-only QC output, set `doublets: vaeda` or this column |
 | `mito_max` | `1` | remove every nucleus above this mitochondrial %. v1.1.0 and earlier used 5 |
 | `mito_mad_floor` | `1` | with a higher `mito_max`: also remove nuclei more than 5 MADs above their cluster median mitochondrial %, if above this % |
 | `qc_stats` | — | step `outliers` alone: the `qc/reports/stats` folder of the qc run, so that the filtering summary covers every stage |

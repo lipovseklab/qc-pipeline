@@ -84,7 +84,7 @@
               },
               "doublet_column": {
                 "type": "string",
-                "description": "outliers: obs column with doublet calls 'doublet'/'singlet' (default from doublets: scDblFinder_calls, vaeda_calls, or doublet_union for both)."
+                "description": "outliers: obs column with doublet calls 'doublet'/'singlet' (default: vaeda_calls with doublets: vaeda, else scDblFinder_calls; doublet_union removes a doublet by either method)."
               },
               "mito_max": {
                 "type": "number",
