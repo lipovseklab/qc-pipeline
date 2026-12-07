@@ -292,7 +292,7 @@ def cnmfRuns(ds) {
         // run name: as given, else the one recorded by an earlier cnmf run into this outdir, else a new one
         def recorded = file("${params.outdir}/cnmf/${tag}/pipeline_info/run_name.txt")
         def run_name = s.run_name ?: (recorded.exists() ? recorded.text.trim() : null)
-        if( !run_name && params.step != 'cluster' ) {
+        if( !run_name && !(params.step in ['cluster', 'cluster_checks']) ) {      // the cluster steps need no cNMF run
             if( params.step == 'cnmf' || workflow.stubRun ) run_name = "cnmf_${tag}_${today}"
             else if( s.selected_k == null ) run_name = null      // skipped by consensus/analysis below
             else error "${where}: no cNMF run found for '${tag}' (${recorded} is missing): run step cnmf into this outdir first, or give run_name"

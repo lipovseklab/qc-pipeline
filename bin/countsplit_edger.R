@@ -46,7 +46,10 @@ fit_all <- function(pb) {
   }
   dge <- DGEList(pb)
   dge <- normLibSizes(dge[filterByExpr(dge, design = design), , keep.lib.sizes = FALSE])
-  list(fit = glmQLFit(dge, design), dge = dge, design = design, cl = cl, rep = rep,
+  # no residual degrees of freedom (as many samples as design columns): nothing can be tested
+  fit <- if (ncol(pb) > ncol(design)) glmQLFit(dge, design) else NULL
+  if (is.null(fit)) message("no residual degrees of freedom (", ncol(pb), " samples, ", ncol(design), " design columns): no tests")
+  list(fit = fit, dge = dge, design = design, cl = cl, rep = rep,
        aliased = if (is.null(aliased)) "" else paste(aliased, collapse = ";"))
 }
 contrast <- function(m, a, b) {
@@ -79,7 +82,7 @@ if (mode == "pairs") {
     m <- fit_all(d$pb)
     one <- function(i) {
       a <- pairs$a[i]; b <- pairs$b[i]; n <- shared(m, a, b)
-      if (n < MIN_REP) return(c(replicates = n, tested = NA, de_treat = NA, de_qlf_lfc = NA))
+      if (n < MIN_REP || is.null(m$fit)) return(c(replicates = n, tested = NA, de_treat = NA, de_qlf_lfc = NA))
       con <- contrast(m, a, b)
       tr <- topTags(glmTreat(m$fit, contrast = con, lfc = LFC), n = Inf)$table
       ql <- topTags(glmQLFTest(m$fit, contrast = con), n = Inf)$table
@@ -88,32 +91,46 @@ if (mode == "pairs") {
     r <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one, mc.cores = cores)))
     write.csv(cbind(pairs, r), out, row.names = FALSE)
     message(key, ": ", nrow(pairs), " pairs, ", sum(r[, "de_treat"] == 0, na.rm = TRUE), " with 0 genes, ",
-            sum(is.na(r[, "tested"])), " untested; QL prior df ", round(median(m$fit$df.prior), 1))
+            sum(is.na(r[, "tested"])), " untested; QL prior df ",
+            if (is.null(m$fit)) "none" else round(median(m$fit$df.prior), 1))
   }
 } else if (mode == "dge") {
   MIN_NUCLEI <- as.integer(args[5]); gmt <- if (length(args) > 5) args[6] else ""
   pb <- read.csv("pb_B_clusters_countsplit.csv.gz", row.names = 1, check.names = FALSE)
   all_cl <- unique(sub("\\|.*", "", colnames(pb)))
   d <- drop_small(pb, "nuclei_per_sample.csv", MIN_NUCLEI); pb <- d$pb; small <- d$small
+  # camera.csv.gz is always written (header only without a GMT or matching sets), so a rerun into the same outdir
+  # never leaves an older camera table beside new DGE tables
+  write_camera <- function(cam) {
+    if (is.null(cam)) cam <- data.frame(a = character(), b = character(), set = character(), NGenes = integer(),
+                                        Direction = character(), PValue = numeric(), FDR = numeric())
+    gz <- gzfile("camera.csv.gz", "w"); write.csv(cam, gz, row.names = FALSE); close(gz)
+  }
   lost <- setdiff(all_cl, unique(sub("\\|.*", "", colnames(pb))))
   if (length(lost))
     warning("clusters with every sample below ", MIN_NUCLEI, " nuclei, left out of the DGEs: ", paste(lost, collapse = ", "))
-  if (length(setdiff(all_cl, lost)) < 2) {
-    # one cluster (everything merged) or none left: nothing to compare; write empty tables so the step finishes
-    message("fewer than 2 clusters with samples of >= ", MIN_NUCLEI, " nuclei: no cluster DGEs")
+  # empty tables with the same columns as a full run, so readers get zero rows, not missing columns
+  no_dges <- function(reason) {
+    message(reason, ": no cluster DGEs")
     write.csv(data.frame(a = character(), b = character(), shared_replicates = integer(), kind = character(),
                          up_in_a = integer(), up_in_b = integer(), total = integer()), "pairs.csv", row.names = FALSE)
     gz <- gzfile("pairwise_de.csv.gz", "w")
-    write.csv(data.frame(a = character(), b = character(), gene = character()), gz, row.names = FALSE); close(gz)
+    write.csv(data.frame(a = character(), b = character(), gene = character(), logFC = numeric(), logCPM = numeric(),
+                         F = numeric(), PValue = numeric(), FDR = numeric(), PValue_treat = numeric(),
+                         FDR_treat = numeric()), gz, row.names = FALSE); close(gz)
+    write_camera(NULL)
     write.csv(data.frame(cluster = character(), gene = character(), min_logFC = numeric(), median_logFC = numeric(),
                          max_FDR = numeric(), rank = integer()), "unique_markers.csv", row.names = FALSE)
     write.csv(data.frame(gene = character()), "logcpm.csv", row.names = FALSE)
     writeLines(c(paste("edgeR", packageVersion("edgeR"), "limma", packageVersion("limma"), R.version.string),
-                 paste("no cluster DGEs: fewer than 2 clusters; left out (all samples < min nuclei):",
-                       paste(lost, collapse = ";"))), "fit_info.txt")
+                 paste("no cluster DGEs:", reason),
+                 paste("clusters left out (all samples < min nuclei)", paste(lost, collapse = ";"))), "fit_info.txt")
     quit(save = "no", status = 0)
   }
+  if (length(setdiff(all_cl, lost)) < 2)
+    no_dges(paste("fewer than 2 clusters with samples of >=", MIN_NUCLEI, "nuclei"))
   m <- fit_all(pb)
+  if (is.null(m$fit)) no_dges("no residual degrees of freedom")
   levs <- levels(m$cl)
   pr <- t(combn(levs, 2))
   pairs <- data.frame(a = pr[, 1], b = pr[, 2])
@@ -123,12 +140,15 @@ if (mode == "pairs") {
     con <- contrast(m, pairs$a[i], pairs$b[i])
     ql <- topTags(glmQLFTest(m$fit, contrast = con), n = Inf, sort.by = "none")$table
     tr <- topTags(glmTreat(m$fit, contrast = con, lfc = LFC), n = Inf, sort.by = "none")$table
-    data.frame(a = pairs$a[i], b = pairs$b[i], gene = rownames(ql), logFC = signif(ql$logFC, 4),
-               logCPM = signif(ql$logCPM, 4), F = signif(ql$F, 4), PValue = signif(ql$PValue, 4), FDR = signif(ql$FDR, 4),
-               PValue_treat = signif(tr$PValue, 4), FDR_treat = signif(tr$FDR, 4))
+    data.frame(a = pairs$a[i], b = pairs$b[i], gene = rownames(ql), logFC = ql$logFC, logCPM = ql$logCPM, F = ql$F,
+               PValue = ql$PValue, FDR = ql$FDR, PValue_treat = tr$PValue, FDR_treat = tr$FDR)
   }
   de <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one_pair, mc.cores = cores)))
-  gz <- gzfile("pairwise_de.csv.gz", "w"); write.csv(de, gz, row.names = FALSE); close(gz)
+  # selection on full precision; values rounded only when written
+  num <- c("logFC", "logCPM", "F", "PValue", "FDR", "PValue_treat", "FDR_treat")
+  de_out <- de; de_out[num] <- lapply(de_out[num], signif, 4)
+  gz <- gzfile("pairwise_de.csv.gz", "w"); write.csv(de_out, gz, row.names = FALSE); close(gz)
+  rm(de_out)
   sig <- de[de$FDR_treat < FDR, ]
   k <- paste(pairs$a, pairs$b)
   pairs$up_in_a <- as.integer(table(factor(paste(sig$a, sig$b)[sig$logFC > 0], levels = k)))
@@ -161,21 +181,22 @@ if (mode == "pairs") {
 
   # camera, GO BP
   nsets <- 0
+  cam <- NULL
   if (nzchar(gmt) && file.exists(gmt)) {
     lines <- strsplit(readLines(gmt), "\t")
     sets <- setNames(lapply(lines, function(x) x[-(1:2)]), vapply(lines, `[`, "", 1))
     idx <- ids2indices(sets, rownames(m$dge))
     idx <- idx[lengths(idx) >= SET_MIN & lengths(idx) <= SET_MAX]
     nsets <- length(idx)
-    dge_c <- estimateDisp(m$dge, m$design)
+    if (nsets > 0) dge_c <- estimateDisp(m$dge, m$design)
     one_camera <- function(i) {
       r <- camera(dge_c, idx, m$design, contrast = contrast(m, pairs$a[i], pairs$b[i]))
       data.frame(a = pairs$a[i], b = pairs$b[i], set = rownames(r), NGenes = r$NGenes, Direction = r$Direction,
                  PValue = signif(r$PValue, 4), FDR = signif(r$FDR, 4))
     }
-    cam <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one_camera, mc.cores = cores)))
-    gz <- gzfile("camera.csv.gz", "w"); write.csv(cam, gz, row.names = FALSE); close(gz)
+    if (nsets > 0) cam <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one_camera, mc.cores = cores)))
   }
+  write_camera(cam)
   writeLines(c(paste("edgeR", packageVersion("edgeR"), "limma", packageVersion("limma"), R.version.string),
                paste("genes tested", nrow(m$dge), "samples", ncol(m$dge), "dropped (< min nuclei)", paste(small, collapse = ";")),
                paste("clusters left out (all samples < min nuclei)", paste(lost, collapse = ";")),

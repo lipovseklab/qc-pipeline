@@ -94,6 +94,11 @@ workflow CNMF {
     combined = cnmf_combine.out.meta
 }
 
+// the settings each split uses: the split (TopOMetry, about an hour) reruns only when one of these changes
+def splitMeta(cm) {
+    cm.subMap(['tag', 'replicate', 'countsplit_theta_groups', 'countsplit_start', 'countsplit_max_start', 'countsplit_min_share'])
+}
+
 // the settings the cluster checks use, so other changes to the run settings don't invalidate their cache
 def checksMeta(m) {
     [tag: m.tag, replicate: m.replicate, cluster_color: m.cluster_color] +
@@ -111,10 +116,15 @@ workflow CLUSTER_CHECKS {
     cnmf_reuse_check( channel.fromList(runs).map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs), file(m.reuse.adata)) } )
     ch_inputs = cnmf_reuse_check.out.meta.map { m -> tuple(checksMeta(m), file(m.reuse.counts), file(m.reuse.adata)) }
     ch_splits = ch_inputs.flatMap { cm, counts, adata ->
-        (0..<cm.countsplit_splits).collect { seed -> tuple(cm, seed, counts, adata) }
+        (0..<cm.countsplit_splits).collect { seed -> tuple(splitMeta(cm), seed, counts, adata) }
     }
     cluster_checks_split(ch_splits)
-    cluster_checks_test(cluster_checks_split.out.split)
+    // the tests and later steps get every cluster-check setting back, by subset tag
+    ch_test = cluster_checks_split.out.split
+        .map { sm, seed, dir -> tuple(sm.tag, seed, dir) }
+        .combine( ch_inputs.map { cm, _counts, _adata -> tuple(cm.tag, cm) }, by: 0 )
+        .map { _tag, seed, dir, cm -> tuple(cm, seed, dir) }
+    cluster_checks_test(ch_test)
     ch_combine = cluster_checks_test.out.split
         .map { cm, _seed, dir -> tuple(groupKey(cm.tag, cm.countsplit_splits), cm, dir) }
         .groupTuple()

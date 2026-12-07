@@ -21,7 +21,7 @@ process cluster_checks_dge {
     """
     export NXF_TASK_CPUS=${task.cpus} OPENBLAS_NUM_THREADS=1
     countsplit_edger.R dge ${meta.countsplit_lfc} ${meta.countsplit_fdr} ${meta.countsplit_min_replicates} \\
-        ${meta.countsplit_min_nuclei} ${gene_sets}
+        ${meta.countsplit_min_nuclei} "${gene_sets}"
     """
 
     stub:

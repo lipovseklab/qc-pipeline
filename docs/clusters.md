@@ -49,7 +49,8 @@ counts that made the clusters.
    index).
 4. **Rule 3: reproducible.** The step keeps a cluster of the medoid split if it is found in at least
    `countsplit_min_found` splits. Each other cluster merges into the cluster that most of its cells go to.
-5. **Cluster DGEs.** edgeR tests every pair of final clusters on half B of the medoid split. If `gmt` is given,
+5. **Cluster DGEs.** edgeR tests every pair of final clusters on half B of the medoid split. A cluster whose
+   samples all have fewer than `countsplit_min_nuclei` nuclei is left out, with a warning. If `gmt` is given,
    camera tests the GO sets for each pair.
 
 **What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ: half A made the clusters and
@@ -68,10 +69,10 @@ different clusters.
 
 ## Use the clusters in step `analysis`
 
-Add these two settings to the subset:
+Add these two settings to the subset. `cluster_labels` must be an absolute path:
 
 ```yaml
-cluster_labels: <outdir>/cnmf/<tag>/cluster_checks/clusters_countsplit.csv
+cluster_labels: /home/<user>/Scratch/my-analysis/results/cnmf/<tag>/cluster_checks/clusters_countsplit.csv
 clusters: clusters_countsplit
 ```
 
@@ -91,7 +92,7 @@ The step writes these files in `<outdir>/cnmf/<tag>/cluster_checks/`:
 | `pairs.csv`, `pairwise_de.csv.gz` | the cluster DGEs: genes for each pair of final clusters |
 | `unique_markers.csv` | genes higher in one cluster than in every other cluster |
 | `logcpm.csv` | the mean log CPM of each gene in each cluster |
-| `camera.csv.gz` | GO sets for each pair (only with `gmt`) |
+| `camera.csv.gz` | GO sets for each pair. Without `gmt`, the table has no rows |
 | `meta.json`, `fit_info.txt` | the settings, the seeds, the medoid split and the package versions |
 
 ## Settings

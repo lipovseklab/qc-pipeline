@@ -68,7 +68,7 @@ def theta_within(X, codes, size, min_theta=0.01):
     S = np.asarray(G @ size).ravel()
     S2 = np.asarray(G @ size ** 2).ravel()
     T = np.asarray((G @ X).todense())
-    rate = T / S[:, None]
+    rate = np.divide(T, S[:, None], out=np.zeros_like(T), where=S[:, None] > 0)   # a group with no counts adds 0
     sum_x2 = np.asarray(X.multiply(X).sum(0)).ravel()
     sum_xmu = (rate * np.asarray((G @ sp.diags(size) @ X).todense())).sum(0)
     sum_mu2 = (rate ** 2 * S2[:, None]).sum(0)
@@ -106,12 +106,14 @@ def load_counts(counts, adata, replicate, theta_groups):
     missing = c.obs_names.difference(obs.index)
     if len(missing):
         raise SystemExit(f'{len(missing)} nuclei of {counts} are not in {adata}')
-    obs = obs.loc[c.obs_names, [replicate, theta_groups]].astype(str)
+    obs = obs.loc[c.obs_names, list(dict.fromkeys([replicate, theta_groups]))].astype(str)   # may be one column
     if obs[replicate].str.contains('|', regex=False).any():
         raise SystemExit(f'{adata}: values of {replicate!r} must not contain "|" (it separates cluster and replicate)')
     X = sp.csr_matrix(c.X)
-    if not np.allclose(X.data[:100_000], np.round(X.data[:100_000])):
-        raise SystemExit(f'{counts}: X is not raw counts')
+    for i in range(0, X.data.size, 10_000_000):          # every stored value, in chunks to bound memory
+        d = X.data[i:i + 10_000_000]
+        if not (np.isfinite(d).all() and (d >= 0).all() and (d == np.round(d)).all()):
+            raise SystemExit(f'{counts}: X is not raw counts (needs finite, non-negative whole numbers)')
     return X.astype(np.int64), obs, pd.Index(c.var_names.astype(str))
 
 
@@ -239,13 +241,14 @@ def reproducible(lab, medoid, min_jaccard, min_found):
     if not keep:
         raise SystemExit(f'no cluster of the medoid split is found in {min_found} splits: lower countsplit_min_found')
     target = {c: c for c in keep}
+    stand = {}
+    for s in others:                                   # each cluster of split s stands for a kept medoid cluster
+        ct = pd.crosstab(lab[s], med).reindex(columns=keep, fill_value=0)
+        stand[s] = ct[ct.sum(1) > 0].idxmax(axis=1)
     for c in sorted(set(med.unique()) - set(keep), key=int):
         votes = pd.Series(0, index=keep, dtype=float)
         for s in others:
-            o = lab[s]
-            ct = pd.crosstab(o, med).reindex(columns=keep, fill_value=0)
-            stand = ct[ct.sum(1) > 0].idxmax(axis=1)    # each cluster of split s stands for a kept medoid cluster
-            votes = votes.add(o[med == c].map(stand).value_counts(), fill_value=0)
+            votes = votes.add(lab[s][med == c].map(stand[s]).value_counts(), fill_value=0)
         if votes.sum() == 0:
             raise SystemExit(f'medoid cluster {c}: none of its nuclei fall in a cluster that overlaps a kept one')
         target[c] = votes.idxmax()
@@ -256,6 +259,11 @@ def describe(labels, names):
     """The two most common values of `names` (e.g. cell types) in each cluster, with their shares (>= 10%)."""
     t = pd.crosstab(labels, names, normalize='index')
     return t.apply(lambda r: '; '.join(f'{k} {v:.0%}' for k, v in r.nlargest(2).items() if v >= 0.1), axis=1)
+
+
+def read_clusters(folder):
+    """Half-A clusters of one split; barcodes and labels kept as written (no NA parsing, leading zeros kept)."""
+    return pd.read_csv(folder / 'clusters_A.csv.gz', index_col=0, dtype=str, keep_default_na=False)
 
 
 def cmd_combine(args):
@@ -276,7 +284,7 @@ def cmd_combine(args):
 
     lab, per_split, merged_pairs = {}, [], {}
     for s in seeds:
-        cl = pd.read_csv(folders[s] / 'clusters_A.csv.gz', index_col=0, dtype=str)[k]
+        cl = read_clusters(folders[s])[k]
         lab[s], weak = merge_split(cl, tables[start][s])
         merged_pairs[s] = weak
         t = tables[start][s]
@@ -306,7 +314,7 @@ def cmd_combine(args):
     rep = rep.loc[sorted(rep.index, key=int)].rename_axis('cluster').reset_index()
     rep.to_csv(out / 'clusters.csv', index=False)
     # lineage: every starting cluster of the medoid split -> step 1 -> step 2 -> final
-    start_cl = pd.read_csv(folders[medoid] / 'clusters_A.csv.gz', index_col=0, dtype=str)[k].loc[idx]
+    start_cl = read_clusters(folders[medoid])[k].loc[idx]
     step1 = union_find(sorted(start_cl.unique(), key=int),
                        list(zip(merged_pairs[medoid]['a'], merged_pairs[medoid]['b'])))
     r3 = rep.set_index('cluster')
@@ -334,6 +342,8 @@ def cmd_combine(args):
     X, obs, var = load_counts(args.counts, args.adata, args.replicate, args.theta_groups)
     _, B = split_counts(X, obs, args.replicate, args.theta_groups, medoid)
     pos = pd.Index(obs.index).get_indexer(idx)
+    if (pos < 0).any():
+        raise SystemExit(f'{(pos < 0).sum()} nuclei of the splits are not in {args.counts}')
     pb, n = pseudobulk(B[pos], final.to_numpy(), obs[args.replicate].to_numpy()[pos], var)
     pb.to_csv(out / 'pb_B_clusters_countsplit.csv.gz')
     n.to_csv(out / 'nuclei_per_sample.csv')
