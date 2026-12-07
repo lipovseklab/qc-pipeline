@@ -18,6 +18,7 @@ def add_doublet_results(adata, results_csv):
     colname = results.columns[0]
     results = pd.Categorical(results[colname], ordered=True, categories=['singlet', 'doublet'])
     adata.obs[colname] = results
+    return colname
 
 
 def _to_bool(series):
@@ -73,10 +74,8 @@ def main():
     if not arg_csvs:
         raise SystemExit('no doublet calls given (--scdblfinder-csv and/or --vaeda-csv)')
 
-    for csv in arg_csvs:
-        add_doublet_results(adata, csv)
-
-    doublet_columns = [col for col in adata.obs if col in ['vaeda_calls', 'scDblFinder_calls']]
+    # the union uses only the calls of this run, not doublet columns an earlier run left in obs
+    doublet_columns = [add_doublet_results(adata, csv) for csv in arg_csvs]
     find_doublet_union(adata, doublet_columns)
     doublet_columns = doublet_columns + ['doublet_union']
 
