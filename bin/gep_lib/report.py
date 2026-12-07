@@ -201,30 +201,6 @@ def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_
     return out
 
 
-def _enrichment(results, geps) -> dict:
-    """Ranked tables of gene sets for each database and GEP (one comparison = one GEP): [name, score, p, adjusted p],
-    highest score first. PROGENy lists every pathway; the larger databases list their significant gene sets, both
-    directions, at most `TABLE_SETS` per GEP (the strongest by absolute score) to keep the file small."""
-    out = {}
-    for name, _ in DATABASES:
-        table = results.get(name)
-        if table is None:
-            continue
-        if name not in FULL_TABLES and 'significant' in table:
-            table = table[table['significant']]
-        out[name] = {}
-        for gep in geps:
-            sub = table[table['gep'] == gep]
-            if name not in FULL_TABLES:
-                sub = sub.loc[sub['score'].abs().sort_values(ascending=False).index[:TABLE_SETS]]
-            sub = sub.sort_values('score', ascending=False)
-            padj = sub['padj'] if 'padj' in sub else pd.Series(np.nan, index=sub.index)
-            out[name][str(gep)] = [[clean_label(t), *_numbers([sc, p, q])]
-                                   for t, sc, p, q in zip(sub['geneset'], sub['score'], sub['pval'], padj)]
-    return out
-
-
-# --- heatmaps and dot plot --------------------------------------------------------------------------------------
 def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
     """The three mean-usage heatmaps (rows, row blocks, row colours, GEPs, values) and the gene heatmap."""
     blocks = cluster_blocks(adata, clusters, group_col)
@@ -253,20 +229,6 @@ def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
                         'scopes': [{'name': clean_label(s), 'z': _matrix(t.div(scale, axis=0)), 'raw': _matrix(t)}
                                    for s, t in genes.items()]}
     return out
-
-
-def _dotplot(logn, clusters, group_col, markers) -> Optional[dict]:
-    if not markers:
-        return None
-    rows = list(markers)
-    genes = [g for r in rows for g in markers[r]]
-    if not genes:
-        return None
-    pct, mean = dot_values(logn, clusters, rows, genes)
-    blocks = cluster_blocks(logn, clusters, group_col)
-    return {'rows': [clean_label(r) for r in rows], 'row_blocks': [clean_label(blocks[r]) for r in rows],
-            'genes': genes, 'gene_blocks': [clean_label(blocks[r]) for r in rows for _ in markers[r]],
-            'pct': _matrix(pct), 'scaled': _matrix(scale_genes(mean)), 'mean': _matrix(mean)}
 
 
 def _cluster_names(adata, clusters, group_col) -> dict:

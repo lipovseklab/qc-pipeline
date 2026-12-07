@@ -55,24 +55,26 @@ def cluster_payload(folder, logn, clusters: str, clean) -> Optional[dict]:
     if folder is None:
         return None
     folder = Path(folder)
+    # the tables are keyed by the count-split clusters: the analysis clusters must be the same clustering
+    final = _read(folder, 'clusters_countsplit.csv', index_col=0, dtype=str)
+    if final is not None:
+        lab = logn.obs[clusters].astype(str)
+        shared = lab.index.intersection(final.index)
+        if not len(shared) or (lab.loc[shared] != final.loc[shared].iloc[:, 0]).any():
+            print(f'WARNING: the clusters of this analysis ({clusters}) are not the count-split clusters in {folder}: '
+                  f'the report has no cluster tab. Use cluster_labels: <that folder>/clusters_countsplit.csv and '
+                  f'clusters: clusters_countsplit, or cluster_checks: none')
+            return None
     out = {'meta': _meta(folder)}
     ari = _read(folder, 'ari.csv', index_col=0)
     if ari is not None:
         out['ari'] = {'splits': [str(s) for s in ari.index], 'z': [_num(r) for r in ari.to_numpy(dtype=float)]}
-    rep = _read(folder, 'clusters.csv', dtype={'cluster': str, 'merged into': str})
-    if rep is not None:
-        out['reproducibility'] = {'header': list(rep.columns),
-                                  'rows': [[clean(v) if isinstance(v, str) else (None if pd.isna(v) else v.item() if hasattr(v, 'item') else v)
-                                            for v in row] for row in rep.itertuples(index=False)]}
     lin = _read(folder, 'lineage.csv', dtype={'starting cluster': str, 'cluster after step 1': str, 'final cluster': str})
     if lin is not None:
-        out['lineage'] = [[r['starting cluster'], int(r['cells']), r['cluster after step 1'], int(r['found in (of 10)']),
+        found_col = next(c for c in lin.columns if c.startswith('found in (of'))
+        out['meta'].setdefault('splits', int(found_col.split('of ')[1].rstrip(')')))
+        out['lineage'] = [[r['starting cluster'], int(r['cells']), r['cluster after step 1'], int(r[found_col]),
                            _num([r['median best Jaccard']])[0], r['step 2: kept'], r['final cluster']] for _, r in lin.iterrows()]
-    merges = _read(folder, 'merges.csv', dtype=str)
-    if merges is not None:
-        out['merges'] = [[str(v) if not pd.isna(v) else '' for v in row] for row in
-                         merges[['cluster', 'cells', 'merged into', 'rule']].itertuples(index=False)]
-        out['merges'] = [[r[0], int(r[1]) if r[1].isdigit() else None, r[2], r[3]] for r in out['merges']]
     labels = _order(logn.obs[clusters].astype(str).unique())
     out['clusters'] = labels
     pw = _read(folder, 'pairwise_de.csv.gz', dtype={'a': str, 'b': str})
@@ -142,14 +144,19 @@ def _go_name(source: str) -> str:
 
 # --- programmes -------------------------------------------------------------------------------------------------
 def knee_index(sorted_means: np.ndarray) -> int:
-    """Number of clusters before the knee of cluster mean usages sorted high to low (Kneedle on the normalised curve:
-    the point furthest below the straight line from the first to the last value). At least 1."""
+    """Number of clusters before the knee of cluster mean usages sorted high to low (Kneedle on the normalised curve).
+    A curve that falls fast (convex): the clusters before the point furthest below the straight line from the first to
+    the last value. A curve that stays high, then falls (concave): the clusters up to the point furthest above it,
+    i.e. the last high one. At least 1."""
     y = np.asarray(sorted_means, dtype=float)
     if len(y) < 3 or y.max() == y.min():
         return 1
     x = np.linspace(0, 1, len(y))
     yn = (y - y.min()) / (y.max() - y.min())
-    return max(int(np.argmax((1 - x) - yn)), 1)       # distance below the line from (0, 1) to (1, 0)
+    below, above = (1 - x) - yn, yn - (1 - x)          # distance below / above the line from (0, 1) to (1, 0)
+    if above.max() > below.max():
+        return int(np.argmax(above)) + 1
+    return max(int(np.argmax(below)), 1)
 
 
 def programme_payload(folder, adata, geps, clusters: str, age: str, replicate: Optional[str], results: Dict,

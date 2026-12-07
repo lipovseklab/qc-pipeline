@@ -135,7 +135,12 @@ const Report = (() => {
         choose(visible[active].value);
       } else if (e.key === 'Escape') { open(false); button.focus(); }
     });
-    document.addEventListener('mousedown', e => { if (!wrap.contains(e.target)) menu.hidden = true; });
+    // closes the menu on a click outside; removed once this picker is replaced (pickers are rebuilt)
+    const outside = e => {
+      if (!wrap.isConnected) { document.removeEventListener('mousedown', outside); return; }
+      if (!wrap.contains(e.target)) menu.hidden = true;
+    };
+    document.addEventListener('mousedown', outside);
     set(value);
     return {get: () => selected, set};
   }

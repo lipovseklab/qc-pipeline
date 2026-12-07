@@ -70,7 +70,7 @@
     <div class="card"><h2>From starting clusters to final clusters</h2>
       <p class="note">Every cluster of the medoid split's clustering{% if cc.meta.get('start resolution') %} (TopOMetry multiscale, resolution {{ cc.meta['start resolution'] }}){% endif %}, and what happened to it.
         <b>Step 1</b>: neighbouring clusters with 0 genes beyond 2-fold (edgeR glmTreat, FDR &lt; 0.05) are merged; a merged group keeps its lowest number, so numbers have gaps.
-        <b>Step 2</b> (on the clusters after step 1): a cluster is kept if it is found (best Jaccard ≥ 0.6) in at least 6 of the 10 splits, itself included; otherwise it joins the kept cluster that gets most of its cells in the other splits.
+        <b>Step 2</b> (on the clusters after step 1): a cluster is kept if it is found in enough of the {{ cc.meta.get('splits', '') }} splits (rule in <code>meta.json</code>), itself included; otherwise it joins the kept cluster that gets most of its cells in the other splits.
         Names are for reading only: the most common <code>ctype_detailed</code> label (an earlier hand annotation of other clusters) of the final cluster's cells and its share; they are not an annotation of these clusters.</p>
       <div class="table-wrap" id="lineage-table"></div>
     </div>

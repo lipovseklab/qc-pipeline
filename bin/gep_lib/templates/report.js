@@ -209,9 +209,9 @@
   // rows: clusters; cols: [{gene, block}]; colour: log CPM scaled to the gene's range over the rows shown
   function dotPlot(el, rows, cols, opts = {}) {
     const dot = CC.dot;
-    if (!dot || !cols.length) { empty(el, 'no genes'); return; }
-    const gi = Object.fromEntries(dot.genes.map((g, i) => [g, i]));
+    const gi = dot ? Object.fromEntries(dot.genes.map((g, i) => [g, i])) : {};
     cols = cols.filter(c => c.gene in gi);
+    if (!dot || !cols.length) { empty(el, 'no genes'); return; }
     const xs = [];
     let off = 0;
     cols.forEach((c, j) => { if (j && c.block !== cols[j - 1].block) off += 0.8; xs.push(j + off); });
@@ -285,22 +285,16 @@
         mid === s ? 'stays' : `→ ${mid}`, found, jac, kept === 'kept' ? 'kept' : kept.replace('merged into ', '→ '), fin, name(fin)]);
       table('lineage-table', [{label: 'path', type: 'text'}, {label: 'starting cluster', type: 'num'}, {label: 'cells', type: 'num'},
         {label: 'step 1: neighbours', type: 'text', cls: v => v === 'stays' ? 'weak' : 'strong'},
-        {label: 'step 2: found in (of 10)', type: 'num', title: 'of the cluster after step 1'},
+        {label: `step 2: found in (of ${CC.meta.splits || '?'})`, type: 'num', title: 'of the cluster after step 1'},
         {label: 'step 2: median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after step 1'},
         {label: 'step 2: result', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
         {label: 'final cluster name', type: 'text'}], rows.map(r => r.map((v, k) => [1, 7].includes(k) ? Number(v) : v)), {sort: 7, desc: false});
     }
-    if (CC.merges && $('merge-table')) {
-      table('merge-table', [{label: 'cluster', type: 'text'}, {label: 'cells', type: 'num'}, {label: 'merged into', type: 'text'},
-        {label: 'rule', type: 'text'}], CC.merges, {sort: 0, desc: false});
-    }
-    if (CC.reproducibility && $('repro-table')) {
-      const R = CC.reproducibility;
-      table('repro-table', R.header.map(h => ({label: h, type: R.rows.some(r => typeof r[R.header.indexOf(h)] === 'number') ? 'num' : 'text'})),
-        R.rows);
-    }
   }
-  function pairIndex(a, b) { return CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a)); }
+  function pairIndex(a, b) {   // null when the pair was not tested
+    const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
+    return i < 0 ? null : i;
+  }
   function drawDges() {
     if (!CC || !CC.de) return;
     const c = dge.cluster;
@@ -320,6 +314,7 @@
     }});
     // gene table: this cluster against one or all others, log FC oriented as this cluster vs the other
     const wanted = dge.contrast === 'all' ? null : pairIndex(c, dge.contrast);
+    if (dge.contrast !== 'all' && wanted === null) { dge.contrast = 'all'; }
     const rows = [];
     CC.de.rows.forEach(([pi, gi, lfc, lcpm, fdr]) => {
       const [a, b] = CC.de.pairs[pi];
@@ -351,9 +346,9 @@
   if (CC && CC.de) {
     dge.cluster = CC.clusters[0];
     const contrastPicker = () => Report.picker($('pick-dge-contrast'), [{value: 'all', label: 'all clusters'},
-      ...CC.clusters.filter(o => o !== dge.cluster).map(o => {
+      ...CC.clusters.filter(o => o !== dge.cluster && pairIndex(dge.cluster, o) !== null).map(o => {
         const p = CC.de.pairs[pairIndex(dge.cluster, o)];
-        return {value: o, label: `vs ${name(o)} (${p ? p[2].toLocaleString() : '?'} genes)`, n: p ? p[2] : 0};
+        return {value: o, label: `vs ${name(o)} (${p[2].toLocaleString()} genes)`, n: p[2]};
       }).sort((a, b) => a.n - b.n)], 'all', v => { dge.contrast = v; drawDges(); });
     Report.picker($('pick-dge-cluster'), CC.clusters.map(k => ({value: k, label: name(k)})), dge.cluster,
       v => { dge.cluster = v; dge.contrast = 'all'; contrastPicker(); drawDges(); });
@@ -530,12 +525,12 @@
   let usageScope = 'using';
   function drawUsage() {
     const U = P && P.usage, el = $('usage-plot');
-    if (!U || !U.groups.length) { el.textContent = 'No usage summary.'; return; }
+    if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
     const data = U.data[gep];
     const used = new Set(row(gep).using || []);
     const present = U.clusters.filter(c => U.groups.some(g => g[0] === c));
     const rows = usageScope === 'using' ? present.filter(c => used.has(c)) : present;
-    if (!rows.length) { el.textContent = 'No using cluster with enough cells.'; return; }
+    if (!rows.length) { Plotly.purge(el); el.textContent = 'No using cluster with enough cells.'; return; }
     const ages = U.ages.filter(a => U.groups.some(g => g[1] === a));
     const ax = Object.fromEntries(ages.map((a, i) => [a, i]));
     const top = Math.max(0.02, ...U.groups.map((g, k) => rows.includes(g[0]) ? Math.max(data[k][8], ...data[k][10].map(r => r[1])) : 0)) * 1.08;
