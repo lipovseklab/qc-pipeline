@@ -31,7 +31,8 @@ curl -s https://get.nextflow.io | bash
 nextflow -version                                  # must be 25.10 or later
 ```
 
-If `~/bin` is not on your `PATH`, add `export PATH=$HOME/bin:$PATH` to `~/.bashrc`.
+If `nextflow -version` says `command not found`, `~/bin` is not on your `PATH`. Run `export PATH=$HOME/bin:$PATH`
+for this session, and add the same line to `~/.bashrc` for later sessions.
 
 **Clone the pipeline.** You need the clone for two setup scripts. The runs do not use the clone. Nextflow
 downloads its own copy of the pipeline.
@@ -72,11 +73,11 @@ that Nextflow, Slurm and the images work before you use hours on real data.
 
 ```bash
 mkdir -p ~/Scratch/qc-test && cd ~/Scratch/qc-test
-nextflow run lipovseklab/qc-pipeline -r v1.1.0 -profile test,ucl_myriad --outdir results_test
+nextflow run lipovseklab/qc-pipeline -r <version> -profile test,ucl_myriad --outdir results_test
 ```
 
-`-r` sets the pipeline version. Use the newest version on the
-[releases page](https://github.com/lipovseklab/qc-pipeline/tags), not `v1.1.0`. Always give `-r`. Without it,
+`-r` sets the pipeline version. Replace `<version>` with the newest version on the
+[releases page](https://github.com/lipovseklab/qc-pipeline/tags). Always give `-r`. Without it,
 Nextflow runs the copy that it downloaded the first time, which is not always the newest release.
 
 The setup works when both of these are true:
@@ -115,15 +116,17 @@ parts = []
 for batch, d in folders.items():
     X = scipy.io.mmread(f'{d}/DGE.mtx').tocsr()                      # or count_matrix.mtx
     obs = pd.read_csv(f'{d}/cell_metadata.csv', index_col='bc_wells')
-    var = pd.read_csv(f'{d}/all_genes.csv').set_index('gene_name')
+    var = pd.read_csv(f'{d}/all_genes.csv').set_index('gene_id')     # gene IDs are unique, symbols are not
     if X.shape == (len(var), len(obs)):                              # must be nuclei x genes
         X = X.T.tocsr()
-    a = ad.AnnData(X=X, obs=obs, var=var[['gene_id']])
-    a.var_names_make_unique()
+    a = ad.AnnData(X=X, obs=obs, var=var[['gene_name']])
     a.obs['plate'] = batch
     a.obs_names = [f'{bc}__{batch}' for bc in a.obs_names]         # unique across batches
     parts.append(a)
-adata = ad.concat(parts, join='outer', fill_value=0)
+adata = ad.concat(parts, join='outer', fill_value=0, merge='same')  # plates aligned by gene ID
+adata.var['gene_id'] = adata.var_names
+adata.var_names = adata.var['gene_name'].astype(str)                # gene symbols, made unique once
+adata.var_names_make_unique()
 adata.write_h5ad('adata_raw.h5ad')
 ```
 
@@ -170,7 +173,7 @@ Every step uses the same command. Run it from the analysis folder, in `tmux`:
 
 ```bash
 module load openjdk/21.0.3_9/gcc-12.3.0-kx7sucd
-nextflow run lipovseklab/qc-pipeline -r v1.1.0 -profile ucl_myriad -params-file run.yaml
+nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
 ```
 
 Write down the login node name (`hostname`). You need it to return to `tmux` later.
@@ -218,11 +221,15 @@ This step removes:
 
 Then it runs TopOMetry and clustering again on the nuclei that remain.
 
-Use `examples/outliers.yaml`, or change `step` in your file. Then set:
+Change `step` in your file to `outliers`. Then set:
 
 - `adata` to the output of step `qc`
 - `qc_stats` to `<qc outdir>/qc/reports/stats`
 - `clusters` to the clustering that you chose
+
+`examples/outliers.yaml` shows these settings. If you start from it instead, also set `celltype_csv` and remove the
+`container_dir` line, as in [step 4](#4-write-runyaml). Remove its `mito_max` and `mito_mad_floor` lines too. They
+keep the 5% rule of v1.1.0 and earlier.
 
 Then look at these folders:
 

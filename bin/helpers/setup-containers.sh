@@ -83,5 +83,6 @@ for name in "${images[@]}"; do
     opts=()
     # APPTAINER_BUILD_OPTS may hold several options; `apptainer pull` rejects build-only ones such as --ignore-subuid
     [[ $verb == build ]] && read -r -a opts <<< "${APPTAINER_BUILD_OPTS:-}"
-    apptainer "$verb" --force "${opts[@]}" "$image.partial" "$source" && mv "$image.partial" "$image"
+    apptainer "$verb" --force "${opts[@]}" "$image.partial" "$source"     # a failed build stops the script (set -e)
+    mv "$image.partial" "$image"
 done

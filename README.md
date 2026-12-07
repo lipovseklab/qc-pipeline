@@ -30,7 +30,9 @@ The layout follows nf-core conventions (`main.nf`, `workflows/`, `modules/local/
 ## Running
 
 1. Copy an example: `cp examples/outliers.yaml run.yaml` (or `qc.yaml`, `all.yaml`, `cnmf.yaml`).
-2. Edit `step`, `outdir` and the dataset entry. Write only the settings that are different from the defaults.
+2. Edit `step`, `outdir` and the dataset entry. Remove the `container_dir` line if your profile sets it (for example
+   `ucl_myriad`), or set it to the absolute path of your image folder. Write only the settings that are different
+   from the defaults.
 3. Run the pipeline:
    ```bash
    nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
@@ -84,8 +86,11 @@ datasets:
         - {}                         # the whole dataset
 ```
 
-Use the same file for every step of an analysis. Change only `step`, and add each choice when you make it (`k`,
+Use the same file for every cNMF step of an analysis. Change only `step`, and add each choice when you make it (`k`,
 `selected_k`, `threshold`, `clusters`). The file then records the whole analysis.
+
+From step `qc` to step `outliers`, also change `adata` to `<qc outdir>/qc/anndatas/adata_doublets.h5ad`, and add
+`clusters` and `qc_stats` (see [Dataset settings](#dataset-settings)). Step `all` does this for you.
 
 The pipeline checks the run file before it starts. These stop the run with a message that says what to correct:
 

@@ -104,6 +104,6 @@ Each subset has a folder `<outdir>/cnmf/<subset>/`. The main results are:
 
 | message or symptom | cause and correction |
 |---|---|
-| "the subset or input changed" | Step `cnmf` uses the files of step `cluster` only if the subset and the input did not change. Give the subset a new `name`, or add `recluster: true` to the subset. |
+| "the subset or input changed" | Step `cnmf` uses the files of step `cluster` only if the subset and the input did not change. Add `recluster: true` to the subset. A subset with `where` can also get a new `name`. |
 | a job ran out of memory or time | The pipeline tries the job again, with more memory and time. If it fails again, the subset is too large for the default resources. See [cnmf-reference.md](cnmf-reference.md#resources). |
 | you corrected a problem and want to continue | Run the same command again, from the same folder, with `-resume`. |
