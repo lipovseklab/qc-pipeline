@@ -2,8 +2,23 @@
 
 ## [Unreleased]
 
+### `Added`
+
+- Outliers: `mito_max` and `mito_mad_floor` set the mitochondrial % rule, which was fixed at "> 5 MADs above the
+  cluster median and > 1%, or > 5%".
+
+### `Changed`
+
+- Outliers: **every nucleus above 1% mitochondrial is now an outlier** (`mito_max` default 1; was 5). Nuclei are
+  expected to have very few mitochondrial reads, and a fixed 1% replaces the per-cluster MAD rule between 1% and 5%.
+  To reproduce a run of v1.1.0 or earlier, set `mito_max: 5` (as `examples/outliers.yaml` does).
+- Outlier plots: the zoomed mito% panel shows up to twice the lower of `mito_max` and `mito_mad_floor` (was up to 1%),
+  so outliers near the cut-off are visible.
+
 ### `Fixed`
 
+- Outlier plots: the library-size scatter and the zoomed mito% boxen could draw outliers grey and kept nuclei
+  red (the scatter's palette was a set, which has no order); outliers are now always red.
 - Provenance of several runs into one outdir: each run now also writes its own
   `pipeline_info/provenance_<date-time>_<step>.json` (same date-time as its execution trace/report/timeline), so a
   later run (e.g. step `analysis` after `consensus`) no longer leaves only the latest record. `provenance.json` still

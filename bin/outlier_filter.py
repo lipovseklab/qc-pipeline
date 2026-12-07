@@ -34,6 +34,9 @@ def is_outlier(df, metadata, nmads, which):
         outlier = upper | lower
         return outlier
 
+# outlier = red, kept = grey; a dict, so the colours can't swap (a set has no order; a list follows the hue order)
+OUTLIER_COLOURS = {False: 'gray', True: 'tab:red'}
+
 ###################
 #### BOOL PLOT ####
 ###################
@@ -81,7 +84,14 @@ def plt_clusterwise_bool(adata, clusters, outlier_cols):
 ### PLOT BOXEN ####
 ###################
 
-def plt_clusterwise_boxen(adata, clusters, outlier_cols):
+def mito_zoom(mito_max, mito_mad_floor):
+    """Upper limit (%) of the zoomed mito% panel: twice the lower cut-off, always positive and at most 100."""
+    lo = min(mito_max, mito_mad_floor)
+    zoom = 2 * lo if lo > 0 else max(2 * max(mito_max, mito_mad_floor), 1.0)
+    return min(zoom, 100.0)
+
+
+def plt_clusterwise_boxen(adata, clusters, outlier_cols, mito_zoom=1.0):
     mito_col = 'outlier_pct_counts_mito'
     n_extra = 1 if mito_col in outlier_cols else 0
     n_rows = len(outlier_cols) + n_extra
@@ -114,20 +124,20 @@ def plt_clusterwise_boxen(adata, clusters, outlier_cols):
         ax_i += 1
     
     if mito_col in outlier_cols:
-        # plot zoomed in mito% up to 1%
+        # mito% zoomed in to the cut-off, so both kept nuclei and outliers near it are visible
         sb.boxenplot(
             data=adata.obs,
             x=clusters,
             y="pct_counts_mito",
             hue=mito_col,
-            palette=['gray', 'tab:red'],
+            palette=OUTLIER_COLOURS,
             legend=False,
             ax=axs[ax_i]
         )
-        axs[ax_i].set_title("mito% (up to 1%)", loc='left', fontsize=15)
+        axs[ax_i].set_title(f"mito% (up to {mito_zoom:g}%)", loc='left', fontsize=15)
         axs[ax_i].set_xlabel('')
         axs[ax_i].set_ylabel('')
-        axs[ax_i].set_ylim(0, 1)
+        axs[ax_i].set_ylim(0, mito_zoom)
         axs[ax_i].spines[['top', 'right']].set_visible(False)
 
         fig.suptitle(f'Per cell outlier values by cluster: {clusters}', fontsize=20)
@@ -153,7 +163,7 @@ def plt_library_size(adata, metric_list):
             x='log1p_total_counts', 
             y=metric, 
             hue=outlier_metric, 
-            palette={'gray', 'tab:red'},
+            palette=OUTLIER_COLOURS,
             legend=False,
             ax=axs[i]
             )
@@ -189,7 +199,7 @@ def calculate_qc(adata):
 # GET OUTLIERS ####
 ###################
 
-def get_outliers(adata, filter_list, clusters, doublet_column, descriptor):
+def get_outliers(adata, filter_list, clusters, doublet_column, descriptor, mito_max=1.0, mito_mad_floor=1.0):
 
     # calculate qc metrics if needed
     if 'pct_counts_mito' not in adata.obs.columns:
@@ -238,8 +248,13 @@ def get_outliers(adata, filter_list, clusters, doublet_column, descriptor):
     
     # initialise obs column
     adata.obs['outlier_pct_counts_mito'] = False
-    # identify outliers in singlets only - 5 mads upper bound and >1%, or >5% regardless of mads
-    mito_flagged = survivors.groupby(clusters, group_keys=False).apply(is_outlier, 'pct_counts_mito', 5, 'upper') & (survivors.pct_counts_mito > 1) | (survivors.pct_counts_mito > 5)
+    # identify outliers in singlets only - 5 mads upper bound and > mito_mad_floor %, or > mito_max % regardless of mads
+    logging.warning(f'mito% rule: > 5 MADs above the cluster median and > {mito_mad_floor:g}%, or > {mito_max:g}%')
+    if mito_mad_floor >= mito_max:
+        logging.warning(f'mito% rule: the MAD part flags nothing extra (mito_mad_floor {mito_mad_floor:g} >= mito_max '
+                        f'{mito_max:g}), so every nucleus above {mito_max:g}% is an outlier and no other')
+    mito_flagged = (survivors.groupby(clusters, group_keys=False).apply(is_outlier, 'pct_counts_mito', 5, 'upper')
+                    & (survivors.pct_counts_mito > mito_mad_floor)) | (survivors.pct_counts_mito > mito_max)
     # mark flagged outliers in obs column
     adata.obs.loc[mito_flagged.index, 'outlier_pct_counts_mito'] = mito_flagged
     # report total outliers
@@ -299,12 +314,20 @@ def build_parser():
     p.add_argument('--clusters', required=True)
     p.add_argument('--doublets', required=True)
     p.add_argument('--descriptor', required=True)
+    p.add_argument('--mito_max', type=float, default=1.0,
+                   help='flag every nucleus above this mito%% (default 1)')
+    p.add_argument('--mito_mad_floor', type=float, default=1.0,
+                   help='nuclei > 5 MADs above their cluster median mito%% are flagged only above this mito%% (default 1)')
     return p
 
 
 def main():
     # load arguments
     args = build_parser().parse_args()
+    for name in ('mito_max', 'mito_mad_floor'):
+        v = getattr(args, name)
+        if not (np.isfinite(v) and v >= 0):
+            build_parser().error(f'--{name} must be a number >= 0 (got {v})')
 
     # logging setup
     logging.basicConfig(
@@ -329,7 +352,8 @@ def main():
     # setup outliers
     with warnings.catch_warnings():
         warnings.simplefilter(action='ignore', category=FutureWarning)
-        outlier_cols = get_outliers(adata, filter_list, args.clusters, args.doublets, args.descriptor)   
+        outlier_cols = get_outliers(adata, filter_list, args.clusters, args.doublets, args.descriptor,
+                                    mito_max=args.mito_max, mito_mad_floor=args.mito_mad_floor)   
 
     # plot boolean summary
     fig = plt_clusterwise_bool(adata, args.clusters, outlier_cols)
@@ -338,7 +362,7 @@ def main():
 
     # plot boxen summary (continuous metrics only, not doublet/small-cluster exclusions)
     boxen_cols = [f'outlier_{m}' for m in filter_list] + ['outlier_pct_counts_mito']
-    fig = plt_clusterwise_boxen(adata, args.clusters, boxen_cols)
+    fig = plt_clusterwise_boxen(adata, args.clusters, boxen_cols, mito_zoom=mito_zoom(args.mito_max, args.mito_mad_floor))
     fig.savefig(f'plt_mads_boxen_{args.descriptor}.png', transparent=True, dpi=300)
     plt.close(fig)
 
