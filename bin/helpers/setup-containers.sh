@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Build or pull the pipeline's container images (run from anywhere in a clone of this repo).
-#   setup-containers.sh [--force] [--dest DIR] [image ...]
+# Get the pipeline's container images (run from anywhere in a clone of this repo).
+#   setup-containers.sh [--build] [--force] [--dest DIR] [image ...]
 # --dest: where the .sif images go (default: the clone's containers/). Use the folder the profile's container_dir
 #   points to, e.g. on Myriad: setup-containers.sh --dest ~/Scratch/containers
 #   images: cellbender utricle-qc vaeda r-clustering cnmf_env cnmf-analysis clustree (default: all)
-# Images that already exist are kept, so a rerun after a failure carries on where it stopped; --force rebuilds them.
+# By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
+# against its sha256 below, the others from their public registries. --build builds ours from containers/*.def instead
+# (an hour or more, and needs `apptainer build` to work on the machine).
+# Images that already exist are kept, so a rerun after a failure carries on where it stopped; --force replaces them.
 # Extra options for `apptainer build` (not pull) go in APPTAINER_BUILD_OPTS, e.g. on WSL, where builds can stop with
-# "failed to mount binfmt_misc filesystem": APPTAINER_BUILD_OPTS=--ignore-subuid setup-containers.sh
+# "failed to mount binfmt_misc filesystem": APPTAINER_BUILD_OPTS=--ignore-subuid setup-containers.sh --build
 # The sha256 of the images each run used is recorded in its provenance.json.
+#
+# Maintainers: after changing a .def (or its env file), build the image, push it with
+#   apptainer push <name>.sif oras://ghcr.io/lipovseklab/qc-pipeline/<name>:<new version>
+# and update REGISTRY_TAG and the sha256 below (sha256sum <name>.sif).
 set -euo pipefail
 start=$PWD                          # a relative --dest is taken from where the script was started
 cd "$(dirname "$0")/../.."
@@ -22,13 +29,24 @@ declare -A how=(
     [clustree]="build containers/clustree.def"                                  # cNMF clustree plots
 )
 all=(cellbender utricle-qc vaeda r-clustering cnmf_env cnmf-analysis clustree)
+REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
+REGISTRY_TAG=v1.1.0
+declare -A sha256=(                 # of the images in the registry
+    [utricle-qc]=cfb85af7a4d595ced8b26ebd58fca58f55b49155c022780bb7d94c81911d22a0
+    [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
+    [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
+    [cnmf-analysis]=86efbdfac2bcb5cb29daa3b1ccb0beadce05c7ebfb3db9e1eefce95822d2a452
+    [clustree]=b652e5a308049cec662e2852038baff9259ebf20b3574ef6462c11bf57d24fa9
+)
 
+build=false
 force=false
-dest=containers
+dest=$PWD/containers                # absolute, so the messages below can be pasted from anywhere
 images=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --force) force=true ;;
+        --build) build=true ;;
         --dest) [[ $# -ge 2 ]] || { echo "--dest needs a folder" >&2; exit 1; }
                 dest=$2; [[ $dest == /* ]] || dest=$start/$dest; shift ;;
         *) [[ -n "${how[$1]+x}" ]] || { echo "Unknown image '$1' (choose from: ${all[*]})" >&2; exit 1; }
@@ -42,12 +60,28 @@ mkdir -p "$dest"
 for name in "${images[@]}"; do
     image=$dest/$name.sif
     if [[ -e "$image" && $force == false ]]; then
-        echo "keeping $image (exists; --force to rebuild)"
+        echo "keeping $image (exists; --force to replace it)"
         continue
     fi
     read -r verb source <<< "${how[$name]}"
+    if [[ $verb == build && $build == false ]]; then
+        echo "downloading $name from ${REGISTRY#oras://}"
+        # download to a temporary name, so an interrupted download never looks like a finished image on a rerun
+        apptainer pull --force "$image.partial" "$REGISTRY/$name:$REGISTRY_TAG"
+        got=$(sha256sum "$image.partial" | cut -d' ' -f1)
+        if [[ $got != "${sha256[$name]}" ]]; then
+            rm -f "$image.partial"
+            echo "$name: the downloaded image has sha256 $got, expected ${sha256[$name]}; removed it." >&2
+            echo "Try again, or build it with: $0 --build --dest $dest $name" >&2
+            exit 1
+        fi
+        mv "$image.partial" "$image"
+        # the hash cache provenance.json reads (size, modification time in ms, sha256), so no run re-hashes it
+        printf '%s %s\n%s\n' "$(stat -c %s "$image")" "$(date -r "$image" +%s%3N)" "$got" > "$image.sha256"
+        continue
+    fi
     opts=()
     # APPTAINER_BUILD_OPTS may hold several options; `apptainer pull` rejects build-only ones such as --ignore-subuid
     [[ $verb == build ]] && read -r -a opts <<< "${APPTAINER_BUILD_OPTS:-}"
-    apptainer "$verb" --force "${opts[@]}" "$image" "$source"
+    apptainer "$verb" --force "${opts[@]}" "$image.partial" "$source" && mv "$image.partial" "$image"
 done

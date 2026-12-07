@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### `Added`
+
+- `ucl_myriad` profile: every job asks for at least 2 cores, because Myriad's default QOS refuses 1-core jobs. Users
+  no longer set a QOS in `~/.nextflow/config`.
+- `docs/getting-started.md`: setup on Myriad, a test run, making the input AnnData (Parse `split-pipe`), what to
+  look at after each step, and common errors; linked from the README.
+- `docs/cnmf.md` is now a short guide with only the settings a user chooses; everything else moved to
+  `docs/cnmf-reference.md`.
+- Container images: `bin/helpers/setup-containers.sh` downloads the lab's images from `ghcr.io/lipovseklab/qc-pipeline`
+  (v1.1.0, checked against their sha256; `utricle-qc` is the image of the v1.1.0 QC runs) instead of building them;
+  `--build` builds them as before.
+
 ### `Fixed`
 
 - Provenance of several runs into one outdir: each run now also writes its own

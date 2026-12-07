@@ -1,4 +1,3 @@
-type,marker1,marker2,marker3
 t_cell,Cd3e,Cd4,Cd8a
 b_cell,Cd79a,Ms4a1,Cd19
 nk_cell,Nkg7,Klrd1
