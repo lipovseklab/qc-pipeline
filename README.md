@@ -108,7 +108,7 @@ One entry under `datasets:` (one dataset per run for now).
 | `cellbender_csv` | qc | — | per-batch CellBender settings: `batch, total_droplets_included, expected_cells` (example: `examples/cellbender.csv`) |
 | `clusters` | outliers, all | — | obs column with the clusters MADs are computed in, e.g. `topo_clusters_ms_res0.4` |
 | `doublet_column` | outliers, all | `scDblFinder_calls` | obs column with `doublet`/`singlet` calls |
-| `mito_max` | outliers, all | `1` | flag every nucleus above this mitochondrial %. Runs before v1.2 used 5 |
+| `mito_max` | outliers, all | `1` | flag every nucleus above this mitochondrial %. v1.1.0 and earlier used 5 |
 | `mito_mad_floor` | outliers, all | `1` | with a higher `mito_max`: nuclei > 5 MADs above their cluster median mitochondrial % are also flagged, if above this % |
 | `qc_stats` | outliers | — | the qc run's `qc/reports/stats` folder, so the filtering summary covers every stage |
 | `cnmf` | cluster, cnmf, consensus, analysis | — | cNMF settings and subsets ([docs/cnmf.md](docs/cnmf.md)) |

@@ -51,12 +51,13 @@ def datasetSettings() {
         error "Dataset setting cnmf must be a block of settings (got '${ds.cnmf}')"
     // types (nf-schema can't check list entries here, see nextflow.config `validation`); the cnmf block is checked in cnmfRuns
     def numeric = ['mito_max', 'mito_mad_floor']
-    def wrong = ds.findAll { k, v -> k != 'cnmf' && v != null && (k.startsWith('skip_') ? !(v instanceof Boolean)
+    // a blank numeric setting would replace its default with null, so it is wrong too
+    def wrong = ds.findAll { k, v -> k != 'cnmf' && (v != null || k in numeric) && (k.startsWith('skip_') ? !(v instanceof Boolean)
                                                                : k in numeric ? !(v instanceof Number && v >= 0)
                                                                : !(v instanceof CharSequence)) }
     if( wrong )
         error "Wrong type in run.yaml: " + wrong.collect { k, v -> k.startsWith('skip_') ? "${k} must be true/false (got '${v}')"
-                                                     : k in numeric ? "${k} must be a number >= 0 (got '${v}')" : "${k} must be text (got ${v})" }.join('; ')
+                                                     : k in numeric ? "${k} must be a number >= 0 (got ${v == null ? 'a blank' : "'${v}'"})" : "${k} must be text (got ${v})" }.join('; ')
     // input files must exist (stub runs use placeholders)
     if( !workflow.stubRun ) {
         def absent = ['adata', 'celltype_csv', 'cellbender_csv', 'qc_stats'].findAll { ds[it] && !file(ds[it]).exists() }
