@@ -40,6 +40,12 @@ def make_adata():
     return ad.AnnData(X=np.zeros((len(obs), 1), dtype=np.float32), obs=obs)
 
 
+@pytest.fixture(autouse=True)
+def in_tmp(tmp_path, monkeypatch):
+    """get_outliers writes its outlier table to the working folder."""
+    monkeypatch.chdir(tmp_path)
+
+
 def mito_outliers(**kw):
     a = make_adata()
     get_outliers(a, FILTERS, 'cluster', 'calls', 'test', **kw)
