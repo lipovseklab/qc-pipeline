@@ -36,9 +36,18 @@ fit_all <- function(pb) {
   rep <- factor(sub(".*\\|", "", colnames(pb)))
   design <- if (nlevels(rep) > 1) model.matrix(~ 0 + cl + rep) else model.matrix(~ 0 + cl)
   colnames(design) <- sub("^cl", "c", colnames(design))
+  # ~ 0 + cluster + replicate is not of full rank when clusters and replicates fall into separate groups (for
+  # example clusters seen only at some ages, when age and replicate are confounded). The cluster columns come first,
+  # so the columns that limma finds not estimable are replicate columns: drop them and say so.
+  aliased <- limma::nonEstimable(design)
+  if (!is.null(aliased)) {
+    message("design not of full rank: replicate columns dropped (", paste(aliased, collapse = ", "), ")")
+    design <- design[, setdiff(colnames(design), aliased), drop = FALSE]
+  }
   dge <- DGEList(pb)
   dge <- normLibSizes(dge[filterByExpr(dge, design = design), , keep.lib.sizes = FALSE])
-  list(fit = glmQLFit(dge, design), dge = dge, design = design, cl = cl, rep = rep)
+  list(fit = glmQLFit(dge, design), dge = dge, design = design, cl = cl, rep = rep,
+       aliased = if (is.null(aliased)) "" else paste(aliased, collapse = ";"))
 }
 contrast <- function(m, a, b) {
   con <- setNames(numeric(ncol(m$design)), colnames(m$design))
@@ -76,7 +85,26 @@ if (mode == "pairs") {
   pb <- read.csv("pb_B_clusters_countsplit.csv.gz", row.names = 1, check.names = FALSE)
   n <- read.csv("nuclei_per_sample.csv", colClasses = c("character", "integer"))
   small <- n$sample[n$nuclei < MIN_NUCLEI]
+  all_cl <- unique(sub("\\|.*", "", colnames(pb)))
   pb <- pb[, setdiff(colnames(pb), small), drop = FALSE]
+  lost <- setdiff(all_cl, unique(sub("\\|.*", "", colnames(pb))))
+  if (length(lost))
+    warning("clusters with every sample below ", MIN_NUCLEI, " nuclei, left out of the DGEs: ", paste(lost, collapse = ", "))
+  if (length(setdiff(all_cl, lost)) < 2) {
+    # one cluster (everything merged) or none left: nothing to compare; write empty tables so the step finishes
+    message("fewer than 2 clusters with samples of >= ", MIN_NUCLEI, " nuclei: no cluster DGEs")
+    write.csv(data.frame(a = character(), b = character(), shared_replicates = integer(), kind = character(),
+                         up_in_a = integer(), up_in_b = integer(), total = integer()), "pairs.csv", row.names = FALSE)
+    gz <- gzfile("pairwise_de.csv.gz", "w")
+    write.csv(data.frame(a = character(), b = character(), gene = character()), gz, row.names = FALSE); close(gz)
+    write.csv(data.frame(cluster = character(), gene = character(), min_logFC = numeric(), median_logFC = numeric(),
+                         max_FDR = numeric(), rank = integer()), "unique_markers.csv", row.names = FALSE)
+    write.csv(data.frame(gene = character()), "logcpm.csv", row.names = FALSE)
+    writeLines(c(paste("edgeR", packageVersion("edgeR"), "limma", packageVersion("limma"), R.version.string),
+                 paste("no cluster DGEs: fewer than 2 clusters; left out (all samples < min nuclei):",
+                       paste(lost, collapse = ";"))), "fit_info.txt")
+    quit(save = "no", status = 0)
+  }
   m <- fit_all(pb)
   levs <- levels(m$cl)
   pr <- t(combn(levs, 2))
@@ -142,6 +170,8 @@ if (mode == "pairs") {
   }
   writeLines(c(paste("edgeR", packageVersion("edgeR"), "limma", packageVersion("limma"), R.version.string),
                paste("genes tested", nrow(m$dge), "samples", ncol(m$dge), "dropped (< min nuclei)", paste(small, collapse = ";")),
+               paste("clusters left out (all samples < min nuclei)", paste(lost, collapse = ";")),
+               paste("replicate columns dropped (design not of full rank)", m$aliased),
                paste("QL prior df median", round(median(m$fit$df.prior), 2)),
                paste("GO BP sets", nsets)), "fit_info.txt")
   message(length(levs), " clusters, ", nrow(pairs), " pairs (", sum(pairs$kind != "cell type"), " 'cell type + age'), ",

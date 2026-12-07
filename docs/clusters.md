@@ -52,6 +52,15 @@ counts that made the clusters.
 5. **Cluster DGEs.** edgeR tests every pair of final clusters on half B of the medoid split. If `gmt` is given,
    camera tests the GO sets for each pair.
 
+The cluster DGEs use the same half B that decided the merges. Two neighbours stay apart only when half B shows
+genes beyond 2-fold, so the p-values between neighbouring clusters are too small. Use the DGEs to describe and
+name the clusters. Do not use them as separate evidence that two clusters differ.
+
+When clusters and replicates fall into separate groups (for example clusters found only at some ages, when each age
+is a different replicate), the edgeR design is not of full rank. The step then drops the replicate columns that
+cannot be estimated, and writes them in `fit_info.txt`. A pair in fewer than `countsplit_min_replicates` shared
+replicates has the kind "cell type + age" in `pairs.csv`: its difference can come from the replicates too.
+
 TopOMetry's nearest-neighbour search runs in parallel and is not fully reproducible. Two runs can give slightly
 different clusters.
 

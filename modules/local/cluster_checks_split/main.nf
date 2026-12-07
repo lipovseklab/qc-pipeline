@@ -21,7 +21,7 @@ process cluster_checks_split {
         --counts ../${counts} --adata ../${adata} \\
         --replicate ${meta.replicate} --theta_groups ${meta.countsplit_theta_groups} \\
         --start ${meta.countsplit_start} --max_start ${meta.countsplit_max_start} \\
-        --min_share ${meta.countsplit_min_share} --seed ${seed}
+        --min_share ${meta.countsplit_min_share} --seed ${seed} --cpus ${task.cpus}
     """
 
     stub:

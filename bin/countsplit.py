@@ -107,6 +107,8 @@ def load_counts(counts, adata, replicate, theta_groups):
     if len(missing):
         raise SystemExit(f'{len(missing)} nuclei of {counts} are not in {adata}')
     obs = obs.loc[c.obs_names, [replicate, theta_groups]].astype(str)
+    if obs[replicate].str.contains('|', regex=False).any():
+        raise SystemExit(f'{adata}: values of {replicate!r} must not contain "|" (it separates cluster and replicate)')
     X = sp.csr_matrix(c.X)
     if not np.allclose(X.data[:100_000], np.round(X.data[:100_000])):
         raise SystemExit(f'{counts}: X is not raw counts')
@@ -145,16 +147,17 @@ def neighbour_pairs(labels, G, min_share):
                          if max(share[i, j], share[j, i]) > min_share], columns=['a', 'b', 'graph_share'])
 
 
-def half_a_clusters(A, obs, var, seed):
+def half_a_clusters(A, obs, var, cpus):
     """TopOMetry on half A, as bin/topometry.py does for a cNMF subset (preprocess, multiscale Leiden), without the
-    projections' evaluation and plots: the clusters and the multiscale graph only."""
+    projections' evaluation and plots: the clusters and the multiscale graph only. The Leiden seed is fixed (42) on
+    purpose: the splits differ only in how the counts are split."""
     import scanpy as sc
     import topo as tp
     a = ad.AnnData(X=A.astype(np.float32), obs=obs.copy(), var=pd.DataFrame(index=var))
     a.raw = a.copy()
     sc.pp.filter_genes(a, min_cells=3)
     a = tp.sc.preprocess(a, save_to_raw=False)
-    tp.sc.fit_adata(a, projections=('MAP',), do_leiden=True, leiden_resolutions=RESOLUTIONS, n_jobs=-1, verbosity=0,
+    tp.sc.fit_adata(a, projections=('MAP',), do_leiden=True, leiden_resolutions=RESOLUTIONS, n_jobs=cpus, verbosity=0,
                     random_state=42)
     return a.obs[[key(r) for r in RESOLUTIONS]].astype(str), sp.csr_matrix(a.obsp[GRAPH])
 
@@ -162,7 +165,7 @@ def half_a_clusters(A, obs, var, seed):
 def cmd_split(args):
     X, obs, var = load_counts(args.counts, args.adata, args.replicate, args.theta_groups)
     A, B = split_counts(X, obs, args.replicate, args.theta_groups, args.seed)
-    clusters, G = half_a_clusters(A, obs, var, args.seed)
+    clusters, G = half_a_clusters(A, obs, var, args.cpus)
     clusters.to_csv('clusters_A.csv.gz')
     rep = obs[args.replicate].to_numpy()
     for r in candidates(args.start, args.max_start):
@@ -298,7 +301,7 @@ def cmd_combine(args):
     ari.round(3).to_csv(out / 'ari.csv')
     rep = pd.DataFrame({'nuclei': med.value_counts(), 'cell types': describe(med, names),
                         'median best Jaccard': js.median(1).round(2), f'found in (of {len(seeds)})': found,
-                        'kept': [c == target[c] for c in found.index], 'merged into': pd.Series(target)})
+                        'kept': pd.Series({c: c == target[c] for c in found.index}), 'merged into': pd.Series(target)})
     rep = rep.loc[sorted(rep.index, key=int)].rename_axis('cluster').reset_index()
     rep.to_csv(out / 'clusters.csv', index=False)
     # lineage: every starting cluster of the medoid split -> step 1 -> step 2 -> final
@@ -345,7 +348,9 @@ def cmd_combine(args):
                       f'{args.min_replicates} shared replicates are not tested or merged; clusters kept if found '
                       f'(best Jaccard >= {args.min_jaccard}) in >= {args.min_found} of {len(seeds)} splits',
         'dge': 'edgeR quasi-likelihood on the half-B pseudobulk (cluster x replicate) of the medoid split, design '
-               '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design',
+               '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design. The '
+               'same half B decided the merges, so p-values between neighbouring clusters are optimistic: '
+               'descriptive, not independent evidence that the clusters differ',
         'replicate': args.replicate, 'theta groups': f'{args.theta_groups} x {args.replicate}',
         'seeds': seeds,
     }, indent=1))
@@ -364,6 +369,7 @@ def main():
         s.add_argument('--max_start', type=float, default=1.0)
         s.add_argument('--min_share', type=float, default=0.02)
     sub.choices['split'].add_argument('--seed', type=int, required=True)
+    sub.choices['split'].add_argument('--cpus', type=int, default=1, help='cores for TopOMetry (the task cpus)')
     c = sub.choices['combine']
     c.add_argument('--splits', type=Path, nargs='+', required=True, help='folders split_<seed> with the split outputs')
     c.add_argument('--min_jaccard', type=float, default=0.6)
