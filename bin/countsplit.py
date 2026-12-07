@@ -359,9 +359,9 @@ def cmd_combine(args):
                       f'{args.min_replicates} shared replicates are not tested or merged; clusters kept if found '
                       f'(best Jaccard >= {args.min_jaccard}) in >= {args.min_found} of {len(seeds)} splits',
         'dge': 'edgeR quasi-likelihood on the half-B pseudobulk (cluster x replicate) of the medoid split, design '
-               '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design. For neighbours '
-               'that did not merge this repeats the rule 1 test (valid per pair), but only pairs that passed are '
-               'reported and fold changes near the cut-off are inflated: descriptive, not a second test',
+               '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design. A new fit on '
+               'the final clusters after the merges were chosen on the same half B: descriptive comparisons after '
+               'selection (only passing neighbour pairs, inflated fold changes near the cut-off), not a second test',
         'replicate': args.replicate, 'theta groups': f'{args.theta_groups} x {args.replicate}',
         'seeds': seeds,
     }, indent=1))

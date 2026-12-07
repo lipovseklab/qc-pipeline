@@ -79,6 +79,12 @@ if (mode == "pairs") {
     d <- drop_small(read.csv(paste0("pb_B_", key, ".csv.gz"), row.names = 1, check.names = FALSE),
                     paste0("nuclei_", key, ".csv"), MIN_NUCLEI)
     if (length(d$small)) message(key, ": ", length(d$small), " samples below ", MIN_NUCLEI, " nuclei left out")
+    if (length(unique(sub("\\|.*", "", colnames(d$pb)))) < 2) {
+      # fewer than two clusters with samples left: nothing can be tested, so every pair stays apart (untested)
+      message(key, ": fewer than 2 clusters with samples of >= ", MIN_NUCLEI, " nuclei: all pairs untested")
+      write.csv(cbind(pairs, replicates = 0L, tested = NA, de_treat = NA, de_qlf_lfc = NA), out, row.names = FALSE)
+      next
+    }
     m <- fit_all(d$pb)
     one <- function(i) {
       a <- pairs$a[i]; b <- pairs$b[i]; n <- shared(m, a, b)

@@ -54,10 +54,10 @@ counts that made the clusters.
    camera tests the GO sets for each pair.
 
 **What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ: half A made the clusters and
-half B tested them. For two neighbours that did not merge, the cluster DGE on half B repeats that test, so its
-p-values are valid for that pair. But you only see the neighbour pairs that passed. A pair that passed by chance
-looks different, and the fold changes of genes near the cut-off are too large. Use the cluster DGEs to describe and
-name the clusters. Do not count them as a second, separate test that two clusters differ.
+half B tested them. The cluster DGEs are a new fit on the final clusters, after the merges were chosen with the same
+half B. They are descriptive: you only see the neighbour pairs that passed, a pair that passed by chance looks
+different, and the fold changes of genes near the cut-off are too large. Use the cluster DGEs to describe and name
+the clusters. Do not count them as a second, separate test that two clusters differ.
 
 When clusters and replicates fall into separate groups (for example clusters found only at some ages, when each age
 is a different replicate), the edgeR design is not of full rank. The step then drops the replicate columns that
