@@ -123,7 +123,9 @@ for batch, d in folders.items():
     a.obs['plate'] = batch
     a.obs_names = [f'{bc}__{batch}' for bc in a.obs_names]         # unique across batches
     parts.append(a)
-adata = ad.concat(parts, join='outer', fill_value=0, merge='same')  # plates aligned by gene ID
+adata = ad.concat(parts, join='outer', fill_value=0)               # plates aligned by gene ID
+symbols = pd.concat([p.var['gene_name'] for p in parts])           # gene symbols of every plate, one per ID
+adata.var['gene_name'] = symbols[~symbols.index.duplicated()].reindex(adata.var_names).to_numpy()
 adata.var['gene_id'] = adata.var_names
 adata.var_names = adata.var['gene_name'].astype(str)                # gene symbols, made unique once
 adata.var_names_make_unique()

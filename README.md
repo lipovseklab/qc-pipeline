@@ -32,7 +32,8 @@ The layout follows nf-core conventions (`main.nf`, `workflows/`, `modules/local/
 1. Copy an example: `cp examples/outliers.yaml run.yaml` (or `qc.yaml`, `all.yaml`, `cnmf.yaml`).
 2. Edit `step`, `outdir` and the dataset entry. Remove the `container_dir` line if your profile sets it (for example
    `ucl_myriad`), or set it to the absolute path of your image folder. Write only the settings that are different
-   from the defaults.
+   from the defaults. For step `analysis`, also set `gmt`, `collectri` and `progeny` to the reference files (see
+   [docs/cnmf.md](docs/cnmf.md#reference-files-for-step-analysis)).
 3. Run the pipeline:
    ```bash
    nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml

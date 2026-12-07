@@ -77,7 +77,8 @@ for name in "${images[@]}"; do
         fi
         mv "$image.partial" "$image"
         # the hash cache provenance.json reads (size, modification time in ms, sha256), so no run re-hashes it
-        printf '%s %s\n%s\n' "$(stat -c %s "$image")" "$(date -r "$image" +%s%3N)" "$got" > "$image.sha256"
+        printf '%s %s\n%s\n' "$(stat -c %s "$image")" "$(date -r "$image" +%s%3N)" "$got" > "$image.sha256" ||
+            echo "warning: couldn't write $image.sha256; the first run will hash $name itself" >&2
         continue
     fi
     opts=()
