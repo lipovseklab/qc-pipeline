@@ -324,6 +324,10 @@ def build_parser():
 def main():
     # load arguments
     args = build_parser().parse_args()
+    for name in ('mito_max', 'mito_mad_floor'):
+        v = getattr(args, name)
+        if not (np.isfinite(v) and v >= 0):
+            build_parser().error(f'--{name} must be a number >= 0 (got {v})')
 
     # logging setup
     logging.basicConfig(
