@@ -1,142 +1,187 @@
 # Conventions of the GEP analysis
 
-The rules the `analysis` step (`bin/gep_analysis.py`, functions in `bin/gep_lib`) follows when it summarises cNMF
-gene expression programs (GEPs), written so they can be quoted in a methods section. Defaults are given as the
-setting name in `run.yaml` (see [cnmf.md](cnmf.md)) and the command line option of `gep_analysis.py`.
+This page gives the rules that the `analysis` step follows when it summarises cNMF gene expression programs (GEPs).
+The code is `bin/gep_analysis.py`, with functions in `bin/gep_lib`. You can quote the text in a methods section.
+Each default shows its setting in `run.yaml` (see [cnmf-reference.md](cnmf-reference.md)) and its option of
+`gep_analysis.py`.
+
+1. [Expression values](#expression-values) and [choosing k](#choosing-k-and-geps)
+2. [Usage summaries](#gep-usage-is-summarised-as-mean-usage) and the [minimum group size](#minimum-group-size)
+3. [Genes of a GEP](#genes-of-a-gep-the-membership-rule) and [enrichment](#enrichment)
+4. [Colours](#colours), the [marker dot plot](#marker-dot-plot) and [SuperPlots](#superplots)
+5. [References](#references) and [reference data](#reference-data-and-licences)
 
 ## Expression values
 
-Gene panels, gene heatmaps, the membership rule and the differential expression use log-normalised expression of all
-genes detected in at least three cells: raw counts scaled to 10,000 counts per cell (`normalize_total`) and
-log-transformed (`log1p`), without scaling to unit variance (Wolf et al. 2018).
+Gene panels, gene heatmaps, the membership rule and the differential expression use log-normalised expression. This
+includes all genes detected in at least three cells. The pipeline scales raw counts to 10,000 counts per cell
+(`normalize_total`), then log-transforms them (`log1p`). It does not scale genes to unit variance (Wolf et al. 2018).
 
 ## Choosing k and GEPs
 
-cNMF (Kotliar et al. 2019) factorises the data many times for each number of components k and combines the replicate
-runs into consensus GEPs. k is chosen in steps:
+cNMF (Kotliar et al. 2019) factorises the data many times for each number of components k. It then combines the
+replicate runs into consensus GEPs. Choose k in these steps:
 
-1. **Range of k.** k is taken from the number of programmes expected: at least the number of cell types or stable
-   clusters in the data, and higher to leave room for activity programmes shared between cell types. A wide range is
-   tested in coarse steps (e.g. 10), and refined around promising values.
-2. **Density threshold per k.** Before the consensus, replicate components far from their neighbours (outliers) are
-   removed with a local density threshold. The threshold is chosen for each k from that k's histogram of local
-   densities, at the gap between the main peak and the outliers, rather than one value for all k.
-3. **Stability and error.** cNMF's k selection plot (stability, as the silhouette of the clustered replicate components,
-   against reconstruction error) shortlists values of k where stability is high before the error stops improving.
-4. **Reproducibility of each GEP.** For each consensus GEP, the share of replicate runs that contain a component with
-   cosine similarity of at least 0.9 to it measures how reproducible that GEP is. GEPs are also matched across
-   neighbouring values of k (a GEP tree), which shows where a GEP splits into two at higher k or merges at lower k.
-5. **Interpretation.** Among the stable, reproducible solutions, k is decided by what the GEPs describe: whether they
-   separate known cell types and activities, or split one programme into fragments without a distinct gene content.
+1. **Range of k.** Start from the number of programmes that you expect. This is at least the number of cell types
+   or stable clusters in the data. Go higher to leave room for activity programmes that cell types share. Test a
+   wide range in coarse steps (for example 10), then test more values near the good ones.
+2. **Density threshold for each k.** Before the consensus, a local density threshold removes replicate components
+   that are far from their neighbours (outliers). Choose the threshold for each k from the histogram of local
+   densities of that k. Put it in the gap between the main peak and the outliers. Do not use one value for all k.
+3. **Stability and error.** The cNMF k selection plot shows stability against reconstruction error. Stability is
+   the silhouette of the clustered replicate components. Select the values of k where stability is high before the
+   error stops improving.
+4. **Reproducibility of each GEP.** For each consensus GEP, count the share of replicate runs that contain a
+   component with cosine similarity of 0.9 or more to it. This share measures how reproducible the GEP is. Also match
+   GEPs across neighbouring values of k (a GEP tree). The tree shows where a GEP splits into two at a higher k, or
+   merges at a lower k.
+5. **Interpretation.** Among the stable, reproducible solutions, choose k by what the GEPs describe. Good GEPs
+   separate known cell types and activities. Bad ones split one programme into parts without a distinct gene
+   content.
 
-**Differences in usage between groups** (e.g. ages within a cell type) are judged against their reproducibility with a
-split-half test within cell types: the cells of each group are split at random into two halves, the group mean usages
-are computed in each half, and the two sets of means are correlated, repeated over many random splits. Where technical
-replicates exist (e.g. the same sample processed twice), the same comparison between technical replicates gives a
-second, technical estimate.
+**Differences in usage between groups** (for example ages within a cell type) need a reproducibility test. Use a
+split-half test within cell types:
 
-The pipeline makes the k selection plot for each subset and runs the consensus for the chosen k and threshold
-(`selected_k`, `threshold`; see [cnmf.md](cnmf.md)); the reproducibility, GEP tree and split-half checks are not part of
-it.
+1. Split the cells of each group at random into two halves.
+2. Calculate the group mean usages in each half.
+3. Correlate the two sets of means.
+4. Repeat over many random splits.
+
+If technical replicates exist (for example the same sample processed twice), the same comparison between them gives
+a second, technical estimate.
+
+The pipeline makes the k selection plot for each subset. It runs the consensus for the chosen k and threshold
+(`selected_k`, `threshold`, see [cnmf.md](cnmf.md)). The reproducibility, GEP tree and split-half checks are not part
+of the pipeline.
 
 ## GEP usage is summarised as mean usage
 
-cNMF gives each cell a usage of each GEP; usages are scaled to add up to 1 in every cell, so a cell's usages say how
-its expression is split between the GEPs. A group of cells (a cluster, an age, a cluster x age group) is summarised by
-the **mean usage** of each GEP over its cells, on the same 0–1 scale. All usage heatmaps share a fixed colour scale
-from 0 to 1, so heatmaps of different subsets and runs can be compared directly.
+cNMF gives each cell a usage of each GEP. The usages add up to 1 in every cell. Thus the usages of a cell show how
+its expression divides between the GEPs. The pipeline summarises a group of cells by the **mean usage** of each GEP
+over its cells, on the same 0–1 scale. A group is a cluster, an age, or a cluster x age group. All usage heatmaps share
+one fixed colour scale from 0 to 1. Thus you can compare heatmaps of different subsets and runs directly.
 
-No usage cut-off is applied, and **no GEP is left out**: a GEP used by few cells simply has low mean usage. Counting
-the cells above a cut-off depends on the cut-off chosen and hides how strongly a GEP is used; filtering GEPs by such a
-count would remove programs used by small or rare populations. `csvs/gep_use.csv` describes each GEP (mean usage over
-all cells, highest mean usage in any cluster and that cluster) but is not used to filter.
+The pipeline applies no usage cut-off, and it **keeps every GEP**. A GEP that few cells use has a low mean usage. A
+count of the cells above a cut-off depends on the cut-off, and it hides how strongly cells use a GEP. A filter on such
+a count would remove programmes that small or rare populations use. `csvs/gep_use.csv` describes each GEP: the mean
+usage over all cells, the highest mean usage in a cluster, and that cluster. The pipeline does not use this file as
+a filter.
 
-The three usage heatmaps are: by cluster; by age (within each cell type); and cluster x age, a single heatmap with one
-row per cluster x age group that has cells, rows grouped into one block per cluster, ages in chronological order within
-each block and marked by an age colour strip. Clusters are grouped by cell type (`celltype_group`) and ordered within
-it by hierarchical clustering (average linkage) of their mean usage. GEPs (columns) are ordered so that each sits next
-to the rows that use it most (each GEP is placed by the row in which it peaks), and this order is shared by all three
-heatmaps and the gene heatmap.
+There are three usage heatmaps:
+
+1. By cluster
+2. By age, within each cell type
+3. Cluster x age: one heatmap with one row for each cluster x age group that has cells. The rows form one block for
+   each cluster. Within a block, the ages are in time order, with an age colour strip.
+
+The pipeline groups clusters by cell type (`celltype_group`). Within a cell type, it orders them by hierarchical
+clustering (average linkage) of their mean usage. It places each GEP column next to the row where that GEP has its
+highest usage. All three heatmaps and the gene heatmap use this column order.
 
 ## Minimum group size
 
-A group of fewer than **20 cells** (`min_cells`, `--min_cells`) is not summarised anywhere: such a group is grey in
-the heatmaps, left out of the SuperPlots (replicate x batch markers) and of the membership rule, and clusters below it
-are left out of the differential expression. Means from a handful of cells are dominated by sampling noise.
+The pipeline does not summarise a group of fewer than **20 cells** (`min_cells`, `--min_cells`) anywhere:
+
+- The heatmaps show such a group in grey
+- The SuperPlots (replicate x batch markers) and the membership rule do not include it
+- The differential expression does not include clusters below this size
+
+Means from a few cells contain mostly sampling noise.
 
 ## Genes of a GEP: the membership rule
 
-cNMF's gene score (`gene_spectra_score`) ranks genes by how specific they are to a GEP; it does not show whether a
-gene's expression follows the GEP across the data. Each GEP's genes are therefore chosen in two steps:
+The cNMF gene score (`gene_spectra_score`) ranks genes by how specific they are to a GEP. It does not show whether
+the expression of a gene follows the GEP across the data. Thus the pipeline selects the genes of each GEP in two
+steps:
 
-1. Its **top 200 genes** by cNMF gene score (`membership_genes`, `--membership_genes`).
-2. Groups of cells are formed: cluster x age groups with at least `min_cells` cells (clusters alone if there is no age
-   column). For each group, the mean log-normalised expression of each gene and the mean usage of the GEP are
-   computed. A gene is **kept** if, across groups, a linear regression of its mean expression on the GEP's mean usage
-   has **R² > 0.5 with a positive slope** (`membership_r2`) and the **Spearman correlation is > 0.5**
-   (`membership_rho`). This follows Tsukahara et al. (2021) and Brann et al. (2026). With fewer than **5 groups** the
-   correlations mean little, so no gene is kept by the rule (R² and the correlation are still reported) and every
-   GEP falls back as below; the log and the report say so.
+1. It takes the **top 200 genes** of the GEP by cNMF gene score (`membership_genes`, `--membership_genes`).
+2. It forms groups of cells: cluster x age groups with at least `min_cells` cells (clusters alone if there is no age
+   column). For each group, it calculates the mean log-normalised expression of each gene and the mean usage of the
+   GEP. It **keeps** a gene when, across groups, both of these are true:
+   - A linear regression of the mean expression of the gene on the mean usage of the GEP has **R² > 0.5 with a
+     positive slope** (`membership_r2`)
+   - The **Spearman correlation is > 0.5** (`membership_rho`)
 
-The kept genes, in order of their cNMF score, are the genes shown for the GEP: the first three in the gene panels,
-SuperPlots and gene heatmap, all of them in the report. A GEP with no kept gene falls back to its top genes by score,
-and the report says so. `csvs/gep_genes.csv` (and `excel/gep_genes.xlsx`, one sheet per GEP) lists every tested gene:
-GEP, gene, rank, score, R², Spearman correlation, slope sign and whether it was kept. `top<n>_genes.csv` lists the top
-genes by score alone (`n_top_genes`); `top_genes_filtered.csv` (and `.xlsx`) lists the kept genes of each GEP in score
-order, in the same layout (one column per GEP), so the two can be compared directly. A GEP with no kept gene has an
-empty column there.
+This follows Tsukahara et al. (2021) and Brann et al. (2026). With fewer than **5 groups**, the correlations mean
+little. The rule then keeps no gene (the R² and the correlation are still reported), and every GEP uses the fallback
+below. The log and the report say so.
+
+The kept genes, in order of their cNMF score, are the genes that the pipeline shows for the GEP. The gene panels,
+SuperPlots and gene heatmap show the first three. The report shows all of them. A GEP with no kept gene shows its top
+genes by score instead, and the report says so.
+
+The gene tables:
+
+- `csvs/gep_genes.csv` (and `excel/gep_genes.xlsx`, one sheet per GEP) lists every tested gene: GEP, gene, rank,
+  score, R², Spearman correlation, slope sign, and whether the rule kept it.
+- `top<n>_genes.csv` lists the top genes by score only (`n_top_genes`).
+- `top_genes_filtered.csv` (and `.xlsx`) lists the kept genes of each GEP in score order. It has the same layout as
+  `top<n>_genes.csv` (one column per GEP), so you can compare the two directly. A GEP with no kept gene has an empty
+  column.
 
 ## Enrichment
 
-Each GEP's gene scores are compared with three collections of gene sets using decoupler's univariate linear model
-(ULM; Badia-i-Mompel et al. 2022), which regresses the gene scores on each set's (weighted) membership and reports the
-t-value of the slope as the score:
+The pipeline compares the gene scores of each GEP with three collections of gene sets. It uses the decoupler
+univariate linear model (ULM, Badia-i-Mompel et al. 2022). ULM regresses the gene scores on the (weighted) membership
+of each set. The score is the t-value of the slope. The collections are:
 
-1. **PROGENy** pathway footprints (Schubert et al. 2018): 14 signalling pathways, the 500 most responsive genes of each
-   with their weights, as recommended for single-cell data (Holland et al. 2020); human footprints translated to mouse
-   orthologues by decoupler. Shown first.
-2. **GO biological process** gene sets (Bader lab GMT, without electronically inferred annotations), keeping sets of
-   more than 15 and fewer than 500 genes.
+1. **PROGENy** pathway footprints (Schubert et al. 2018): 14 signalling pathways, with the 500 most responsive genes
+   of each and their weights. Holland et al. (2020) recommend this size for single-cell data. decoupler translates
+   the human footprints to mouse orthologues. The pipeline shows PROGENy first.
+2. **GO biological process** gene sets (Bader lab GMT, without electronically inferred annotations). The pipeline
+   keeps sets of more than 15 and fewer than 500 genes.
 3. **CollecTRI** transcription factor regulons (Müller-Dott et al. 2023), with signed weights.
 
-A positive score means the set's genes have high scores in the GEP (enriched); a negative score means low scores.
-p-values are adjusted for the number of gene sets tested with the Benjamini-Hochberg procedure, within each GEP and
-database; a set is **significant** if its adjusted p-value is below 0.05 (`--pval`). **Plots show enriched sets
-only**: significant and with a positive score, the 10 highest (`--top_terms`). **The CSV tables keep every set in both
-directions** (`csvs/gsea_<database>.csv`), with the p-value, the adjusted p-value and a `significant` column; the Excel
-workbooks (`excel/gsea_<database>.xlsx`, one sheet per GEP) hold the significant sets, in both directions. In the
-report, each GEP is one comparison: a table of the gene sets ranked by score (every PROGENy pathway; for GO and
-CollecTRI the significant sets, at most the 50 strongest by absolute score, with the full table in the CSV).
+A positive score means that the genes of the set have high scores in the GEP (enriched). A negative score means low
+scores. The pipeline adjusts the p-values for the number of gene sets tested, with the Benjamini-Hochberg procedure,
+within each GEP and database. A set is **significant** when its adjusted p-value is below 0.05 (`--pval`).
+
+- **Plots show enriched sets only**: significant and with a positive score, the 10 highest (`--top_terms`).
+- **The CSV tables keep every set in both directions** (`csvs/gsea_<database>.csv`), with the p-value, the adjusted
+  p-value and a `significant` column.
+- The Excel workbooks (`excel/gsea_<database>.xlsx`, one sheet per GEP) contain the significant sets, in both
+  directions.
+- In the report, each GEP is one comparison, with a table of the gene sets ranked by score. The table shows every
+  PROGENy pathway. For GO and CollecTRI it shows the significant sets, at most the 50 strongest by absolute score.
+  The CSV has the full table.
 
 ## Colours
 
-- Expression, usage and percentages use one light-to-dark UCL purple ramp (white or light grey for zero, dark purple
-  for high), in every figure and in the report.
-- **Gene colour scale on projections.** For each gene, the colour scale ends at the 99th percentile of its expression
-  over all cells. For a gene detected in fewer than 1% of the cells that percentile is 0, which would draw the gene as
-  unexpressed; the scale then ends at the 99th percentile among the cells that express it. A gene detected in no cell
-  gets no limit. Cells above the limit get the top colour, and the colour bar marks the limit with "≥". Cells are drawn
-  in order of their value, highest on top.
-- **Ages** get colours from seaborn's `husl` palette spread over **all** age categories of the data, in chronological
-  order, so an age has the same colour in every subset and figure. Colours already stored in the AnnData
-  (`uns['<column>_colors']`) are kept.
+- Expression, usage and percentages use one light-to-dark UCL purple ramp in every figure and in the report. Zero is
+  white or light grey. High values are dark purple.
+- **Gene colour scale on projections.** For each gene, the colour scale ends at the 99th percentile of its
+  expression over all cells. For a gene detected in fewer than 1% of the cells, that percentile is 0. The gene would
+  then look unexpressed. Thus the scale ends at the 99th percentile among the cells that express the gene. A gene
+  detected in no cell gets no limit. Cells above the limit get the top colour, and the colour bar marks the limit
+  with "≥". The pipeline draws cells in order of their value, with the highest on top.
+- **Ages** get colours from the seaborn `husl` palette, spread over **all** age categories of the data, in time order.
+  Thus an age has the same colour in every subset and figure. The pipeline keeps colours that the AnnData already
+  stores (`uns['<column>_colors']`).
 
 ## Marker dot plot
 
 Marker genes come from a Wilcoxon rank-sum test (tie-corrected) of each cluster against all other cells. The dot plot
-lists **each gene once**, under the cluster where it ranks highest, so a gene shared by clusters does not appear twice.
-Dot size is the percentage of cells in which the gene is detected; colour is the mean log-normalised expression,
-scaled per gene. These cell-level tests rank markers; they are not tests between biological replicates.
+lists **each gene once**, under the cluster where it ranks highest. Thus a gene that two clusters share does not
+appear twice. The dot size is the percentage of cells in which the gene is detected. The colour is the mean
+log-normalised expression, scaled per gene. These cell-level tests rank markers. They are not tests between
+biological replicates.
 
 ## SuperPlots
 
-GEP usage by age is shown as SuperPlots (Lord et al. 2020): all cells in the background (violin outlines), one marker
-per biological replicate (the mean usage of its cells), and a bar at the mean over replicates with the standard
-deviation for three or more replicates. The **biological replicate** (`replicate`: animal, pool, donor, culture) and
-the **processing batch** (`batch`: plate, run, library) are columns named by the user; neither is assumed. A replicate
-measured in several batches gets one marker per batch, and its value is the unweighted mean of those, so a batch with
-more cells does not count for more. Without a replicate column no n, mean or SD is given. No statistical tests are
-drawn.
+The pipeline shows GEP usage by age as SuperPlots (Lord et al. 2020):
+
+- All cells in the background, as violin outlines
+- One marker per biological replicate: the mean usage of its cells
+- A bar at the mean over replicates, with the standard deviation when there are three or more replicates
+
+The user names two columns. The pipeline assumes neither of them:
+
+- The **biological replicate** (`replicate`: animal, pool, donor or culture)
+- The **processing batch** (`batch`: plate, run or library)
+
+A replicate measured in several batches gets one marker per batch. Its value is the unweighted mean of those
+markers, so a batch with more cells does not count for more. Without a replicate column, the plots give no n, mean
+or SD. The plots show no statistical tests.
 
 ## References
 
@@ -161,10 +206,10 @@ drawn.
 
 ## Reference data and licences
 
-The gene set files are downloaded by `bin/fetch_resources.py` and are not part of this repository.
+`bin/fetch_resources.py` downloads the gene set files. They are not part of this repository.
 
 | file | source | licence |
 |---|---|---|
-| `progeny_mouse_top500.parquet` | PROGENy, via OmniPath and decoupler (`dc.op.progeny(organism='mouse', top=500)`) | Apache 2.0 (as listed by OmniPath) |
+| `progeny_mouse_top500.parquet` | PROGENy, through OmniPath and decoupler (`dc.op.progeny(organism='mouse', top=500)`) | Apache 2.0 (as OmniPath lists it) |
 | `MOUSE_GO_bp_no_GO_iea_symbol.gmt` | Bader lab gene sets from the Gene Ontology | CC BY 4.0 (Gene Ontology) |
-| `collectri_mouse.parquet` | CollecTRI, via OmniPath and decoupler (`dc.op.collectri(organism='mouse')`) | composite: each source database keeps its own licence (as listed by OmniPath) |
+| `collectri_mouse.parquet` | CollecTRI, through OmniPath and decoupler (`dc.op.collectri(organism='mouse')`) | composite: each source database keeps its own licence (as OmniPath lists them) |
