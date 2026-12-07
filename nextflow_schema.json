@@ -62,7 +62,7 @@
               "celltype_csv": {
                 "type": "string",
                 "format": "file-path",
-                "description": "Marker table for simple cell typing (required for qc, outliers and all)."
+                "description": "Optional marker table for simple cell typing: names clusters in the QC and outlier plots."
               },
               "skip_cellbender": {
                 "type": "boolean",
@@ -72,10 +72,6 @@
                 "type": "string",
                 "format": "file-path",
                 "description": "qc: optional per-batch CellBender settings (columns: batch, total_droplets_included, expected_cells)."
-              },
-              "skip_scSHC": {
-                "type": "boolean",
-                "description": "Skip scSHC clustering, which needs ~128 GB (default: false)."
               },
               "clusters": {
                 "type": "string",
@@ -155,7 +151,7 @@
           "type": "string",
           "format": "directory-path",
           "fa_icon": "fas fa-box",
-          "description": "Folder containing the apptainer images (utricle-qc.sif, r-clustering.sif, vaeda.sif, cellbender.sif, clustree.sif; cNMF: cnmf_env.sif, cnmf-analysis.sif).",
+          "description": "Folder containing the apptainer images (utricle-qc.sif, r-clustering.sif, cellbender.sif, clustree.sif; cNMF: cnmf_env.sif, cnmf-analysis.sif).",
           "help_text": "The images are not stored in git. Defaults to <pipeline>/containers; set per machine via a profile or --container_dir."
         },
         "allow_dirty": {

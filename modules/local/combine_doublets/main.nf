@@ -10,7 +10,6 @@
 
     input:
     path adata
-    path vaeda_csv
     path scdblfinder_csv
     val batch_id
 
@@ -20,7 +19,7 @@
 
     script:
     """
-    combine_doublets.py --adata ${adata} --vaeda-csv ${vaeda_csv} --scdblfinder-csv ${scdblfinder_csv} --batch ${batch_id}
+    combine_doublets.py --adata ${adata} --scdblfinder-csv ${scdblfinder_csv} --batch ${batch_id}
     """
 
     stub:

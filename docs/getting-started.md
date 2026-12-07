@@ -147,9 +147,9 @@ default `skip_cellbender: true`. To use CellBender instead:
 
 CellBender needs the GPU partition.
 
-**Cell-type markers** (`celltype_csv`). This is a CSV file with no header and one row per cell type. Each row has
-the label, then the marker genes of that cell type (example: `test/celltype_test.csv`). The pipeline uses the file
-to give each cluster a first, rough label in the QC plots.
+**Cell-type markers** (`celltype_csv`, optional). This is a CSV file with no header and one row per cell type. Each
+row has the label, then the marker genes of that cell type (example: `test/celltype_test.csv`). The pipeline uses
+the file to give each cluster a first, rough label in the QC plots. Without it, the plots show the clusters only.
 
 ## 4. Write `run.yaml`
 
@@ -162,7 +162,7 @@ cp ~/Scratch/qc-pipeline/examples/qc.yaml run.yaml
 
 Then edit `run.yaml`:
 
-1. Set `outdir`, `adata` and `celltype_csv`. Use absolute paths.
+1. Set `outdir` and `adata`. Use absolute paths. Set `celltype_csv` too, or remove its line.
 2. Change `batch` and `sample` if your columns have other names.
 3. Remove the `container_dir` line. The profile `ucl_myriad` already points to `~/Scratch/containers`.
 
@@ -192,7 +192,7 @@ This step does:
 2. QC metrics
 3. A minimal filter: at least 200 genes per nucleus, and genes in at least 3 nuclei
 4. TopOMetry, and clusterings at Leiden resolutions 0.2 to 1.2
-5. Doublet calls (vaeda and scDblFinder)
+5. Doublet calls (scDblFinder)
 
 Then look at these folders:
 
@@ -229,8 +229,8 @@ Change `step` in your file to `outliers`. Then set:
 - `qc_stats` to `<qc outdir>/qc/reports/stats`
 - `clusters` to the clustering that you chose
 
-`examples/outliers.yaml` shows these settings. If you start from it instead, also set `celltype_csv` and remove the
-`container_dir` line, as in [step 4](#4-write-runyaml). Remove its `mito_max` and `mito_mad_floor` lines too. They
+`examples/outliers.yaml` shows these settings. If you start from it instead, set or remove `celltype_csv` and remove
+the `container_dir` line, as in [step 4](#4-write-runyaml). Remove its `mito_max` and `mito_mad_floor` lines too. They
 keep the 5% rule of v1.1.0 and earlier.
 
 Then look at these folders:

@@ -6,8 +6,7 @@ process combine_clusters {
 
     input:
     path adata
-    val scSHC_csv
-    path celltype_csv
+    path celltype_csv         // simple_cell_types_*.csv, or [] without a celltype_csv
 
     output:
     path 'cluster_comparison_on_embedding.png', emit : plot
@@ -15,8 +14,9 @@ process combine_clusters {
     tuple path('cluster_table.csv'), path('clustree_series.txt'), emit : clustree_input
 
     script:
+    def ctype = celltype_csv ? "--celltype-csv ${celltype_csv}" : ''
     """
-    combine_clusters.py --adata ${adata} --celltype-csv ${celltype_csv} --scshc-csv ${scSHC_csv}
+    combine_clusters.py --adata ${adata} ${ctype}
     """
 
     stub:

@@ -9,7 +9,6 @@ include { qc_plots }      from '../modules/local/qc_plots/main.nf'
 include { run_topometry } from '../modules/local/run_topometry/main.nf'
 include { cell_typing }   from '../modules/local/cell_typing/main.nf'
 include { clustree }         from '../modules/local/clustree/main.nf'
-include { scSHC }            from '../modules/local/scshc/main.nf'
 include { combine_clusters } from '../modules/local/combine_clusters/main.nf'
 
 /*
@@ -86,24 +85,20 @@ workflow OUTLIERS {
         'postqc'
     )
 
-    // scSHC clusters (optional — skip with --skip_scSHC)
-    if (!ds.skip_scSHC) {
-        scSHC(outlier_filter.out.adata)
+    // simple cell typing (optional: only with a celltype_csv; it names clusters in the comparison plot)
+    if (ds.celltype_csv) {
+        cell_typing(
+            outlier_filter.out.adata,
+            ds.celltype_csv,
+            'postqc'
+        )
     }
-    scSHC_csv = ds.skip_scSHC ? channel.value('NO_FILE') : scSHC.out.csv
-
-    // simple cell typing
-    cell_typing(
-        outlier_filter.out.adata,
-        ds.celltype_csv,
-        'postqc'
-    )
+    celltype_csv = ds.celltype_csv ? cell_typing.out.csv : []
 
     // cluster comparison plot
     combine_clusters(
         run_topometry.out.adata,
-        scSHC_csv,
-        cell_typing.out.csv
+        celltype_csv
     )
 
     // clustree of the same clusterings (combine_clusters writes its input table)
@@ -129,10 +124,6 @@ workflow OUTLIERS {
     topo_object             = run_topometry.out.tg
     // clustree
     plot_clustree           = clustree.out.plot
-    // scSHC
-    csv_scSHC  = ds.skip_scSHC ? channel.empty() : scSHC.out.csv
-    plot_scSHC = ds.skip_scSHC ? channel.empty() : scSHC.out.plot
-    rds_scSHC  = ds.skip_scSHC ? channel.empty() : scSHC.out.results_object
     // combine clusters
     plot_cluster_comparison = combine_clusters.out.plot
     adata_cluster           = combine_clusters.out.adata

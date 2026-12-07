@@ -16,6 +16,7 @@
 
 ### `Changed`
 
+- `celltype_csv` is optional. Without it, the QC and outlier plots show the clusters without rough cell-type labels.
 - Outliers: **every nucleus above 1% mitochondrial is now an outlier** (`mito_max` default 1; was 5). Nuclei are
   expected to have very few mitochondrial reads, and a fixed 1% replaces the per-cluster MAD rule between 1% and 5%.
   To reproduce a run of v1.1.0 or earlier, set `mito_max: 5` (as `examples/outliers.yaml` does).
@@ -23,6 +24,16 @@
   so outliers near the cut-off are visible.
 - `ucl_myriad` profile: every job asks for at least 2 cores, because Myriad's default QOS refuses 1-core jobs. Users
   no longer set a QOS in `~/.nextflow/config`.
+
+### `Removed`
+
+- **vaeda** (doublets): the pipeline calls doublets with scDblFinder only. The outlier step already used
+  `scDblFinder_calls`, so its results do not change; `doublet_union` is now the scDblFinder calls. The `vaeda` image
+  is no longer downloaded or built.
+- **scSHC** (cluster stability) and the setting `skip_scSHC`: step `cluster_checks` (count splitting) replaces it.
+  A run file that still sets `skip_scSHC` runs, with a warning. The `r-clustering` image is unchanged (it still
+  contains scSHC), so the v1.1.0 image and its sha256 stay valid.
+- `containers/doublets.def` and `envs/doublets.yml`: unused.
 
 ### `Fixed`
 

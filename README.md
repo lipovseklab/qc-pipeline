@@ -9,8 +9,8 @@ account to a first real run.
 This pipeline does quality control of mouse single-nucleus RNA-seq data, then finds gene expression programs with
 cNMF:
 
-1. Cell calling (CellBender), doublet detection (vaeda and scDblFinder) and a minimal filter
-2. Dimensionality reduction (TopOMetry) and clustering (scSHC and clustree)
+1. Cell calling (CellBender), doublet detection (scDblFinder) and a minimal filter
+2. Dimensionality reduction (TopOMetry) and clustering (Leiden, with clustree)
 3. Outlier removal
 4. Gene expression programs (cNMF) in the annotated data
 
@@ -96,7 +96,7 @@ From step `qc` to step `outliers`, also change `adata` to `<qc outdir>/qc/anndat
 The pipeline checks the run file before it starts. These stop the run with a message that says what to correct:
 
 - A setting with a spelling mistake
-- A value of the wrong type (`skip_scSHC: "yes"`)
+- A value of the wrong type (`skip_cellbender: "yes"`)
 - A required setting that is missing
 - An input file that does not exist
 
@@ -128,13 +128,12 @@ For all steps:
 | `adata` | — | the input AnnData (see [Steps](#steps)) |
 | `batch` | `plate` | the obs column with the batch |
 | `sample` | `sample` | the obs column that colours the QC plots |
-| `skip_scSHC` | `false` | skip the scSHC clustering. scSHC needs about 128 GB |
 
 For steps `qc` and `all`:
 
 | setting | default | what |
 |---|---|---|
-| `celltype_csv` | — | the marker table for simple cell typing (format below). Step `outliers` also needs it |
+| `celltype_csv` | — | optional: a marker table for simple cell typing (format below). It gives each cluster a rough label in the plots |
 | `skip_cellbender` | `true` | `adata` is already cell-called (see below) |
 | `cellbender_csv` | — | CellBender settings for each batch: `batch, total_droplets_included, expected_cells` (example: `examples/cellbender.csv`) |
 
@@ -175,8 +174,7 @@ that nuclei with `cell_probability < 0.5` are removed, for example by a separate
 pipeline removes no empty droplets.
 
 With `skip_cellbender: false`, `adata` must be the full unfiltered matrix, and the machine needs an NVIDIA GPU.
-`run_cellbender` runs with `--cuda`, and the container gets `--nv`. vaeda runs on the CPU. On the data it was
-developed with, a GPU run of vaeda ran out of GPU memory.
+`run_cellbender` runs with `--cuda`, and the container gets `--nv`.
 
 **`celltype_csv`** has **no header row**. Column 1 is a cell-type label. The other columns are marker gene symbols.
 Rows can have different lengths (see `test/celltype_test.csv`). The pipeline ignores markers that are not in

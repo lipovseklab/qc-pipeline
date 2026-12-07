@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 
 /*
- * vaeda
+ * Doublets: the all-gene raw counts with the HVGs marked, for scDblFinder
  */
 
  process prep_doublets {
@@ -13,7 +13,6 @@
 
     output:
     path "adata_scDblFinder_in.h5ad", emit : scDblFinder
-    path "adata_vaeda_in.h5ad", emit : vaeda
 
     script:
     """
@@ -23,6 +22,5 @@
     stub:
     """
     touch adata_scDblFinder_in.h5ad
-    touch adata_vaeda_in.h5ad
     """
  }

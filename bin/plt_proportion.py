@@ -50,9 +50,11 @@ def main():
     fig.savefig(f'plt_proportion_{args.batch}_{args.descriptor}.png', bbox_inches='tight', transparent=True, dpi=300)
     plt.close(fig)
 
-    fig = plt_proportion(adata, "predicted_celltype", args.descriptor)
-    fig.savefig(f'plt_proportion_predicted_celltype_{args.descriptor}.png', bbox_inches='tight', transparent=True, dpi=300)
-    plt.close(fig)
+    # simple cell types exist only when the qc run had a celltype_csv
+    if 'predicted_celltype' in adata.obs.columns:
+        fig = plt_proportion(adata, "predicted_celltype", args.descriptor)
+        fig.savefig(f'plt_proportion_predicted_celltype_{args.descriptor}.png', bbox_inches='tight', transparent=True, dpi=300)
+        plt.close(fig)
 
 
 if __name__ == '__main__':

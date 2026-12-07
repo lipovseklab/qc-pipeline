@@ -35,8 +35,7 @@ nextflow_pipeline {
                 step     = 'qc'
                 datasets = [[
                     name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                    celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    skip_cellbender: false, skip_scSHC: true,
+                    skip_cellbender: false,     // and no celltype_csv: it is optional
                 ]]
             }
         }
@@ -73,7 +72,7 @@ nextflow_pipeline {
                 datasets = [[
                     name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
                     celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    clusters: 'topo_clusters_ms_res0.4', skip_scSHC: true,
+                    clusters: 'topo_clusters_ms_res0.4', skip_scSHC: true,   // removed setting: warned and ignored
                     qc_stats: "${projectDir}/test", mito_max: 1, mito_mad_floor: 0.5,
                 ]]
             }
@@ -94,7 +93,7 @@ nextflow_pipeline {
                 datasets = [[
                     name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
                     celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    clusters: 'topo_clusters_ms_res0.4', skip_scSHC: true, mito_max: '1%',
+                    clusters: 'topo_clusters_ms_res0.4', mito_max: '1%',
                 ]]
             }
         }
@@ -113,7 +112,7 @@ nextflow_pipeline {
                 datasets = [[
                     name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
                     celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    clusters: 'topo_clusters_ms_res0.4', skip_scSHC: true, mito_max: null,
+                    clusters: 'topo_clusters_ms_res0.4', mito_max: null,
                 ]]
             }
         }
