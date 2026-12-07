@@ -4,8 +4,14 @@
 
 ### `Added`
 
-- Outliers: `mito_max` (default 5) and `mito_mad_floor` (default 1) set the mitochondrial % rule, which was fixed at
-  "> 5 MADs above the cluster median and > 1%, or > 5%". Defaults keep the old rule.
+- Outliers: `mito_max` and `mito_mad_floor` set the mitochondrial % rule, which was fixed at "> 5 MADs above the
+  cluster median and > 1%, or > 5%".
+
+### `Changed`
+
+- Outliers: **every nucleus above 1% mitochondrial is now an outlier** (`mito_max` default 1; was 5). Nuclei are
+  expected to have very few mitochondrial reads, and a fixed 1% replaces the per-cluster MAD rule between 1% and 5%.
+  To reproduce an earlier run, set `mito_max: 5` (as `examples/outliers.yaml` does for the paper run).
 
 ### `Fixed`
 

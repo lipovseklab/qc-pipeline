@@ -189,7 +189,7 @@ def calculate_qc(adata):
 # GET OUTLIERS ####
 ###################
 
-def get_outliers(adata, filter_list, clusters, doublet_column, descriptor, mito_max=5.0, mito_mad_floor=1.0):
+def get_outliers(adata, filter_list, clusters, doublet_column, descriptor, mito_max=1.0, mito_mad_floor=1.0):
 
     # calculate qc metrics if needed
     if 'pct_counts_mito' not in adata.obs.columns:
@@ -301,8 +301,8 @@ def build_parser():
     p.add_argument('--clusters', required=True)
     p.add_argument('--doublets', required=True)
     p.add_argument('--descriptor', required=True)
-    p.add_argument('--mito_max', type=float, default=5.0,
-                   help='flag every nucleus above this mito%% (default 5)')
+    p.add_argument('--mito_max', type=float, default=1.0,
+                   help='flag every nucleus above this mito%% (default 1)')
     p.add_argument('--mito_mad_floor', type=float, default=1.0,
                    help='nuclei > 5 MADs above their cluster median mito%% are flagged only above this mito%% (default 1)')
     return p

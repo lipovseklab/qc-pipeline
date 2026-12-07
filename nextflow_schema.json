@@ -88,7 +88,7 @@
               "mito_max": {
                 "type": "number",
                 "minimum": 0,
-                "description": "outliers: flag every nucleus above this mitochondrial % (default: 5)."
+                "description": "outliers: flag every nucleus above this mitochondrial % (default: 1). The MAD rule (mito_mad_floor) only adds outliers when this is above mito_mad_floor."
               },
               "mito_mad_floor": {
                 "type": "number",

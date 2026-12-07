@@ -33,7 +33,7 @@ def datasetDefaults() { [
     skip_scSHC      : false,                // scSHC is memory hungry
     clusters        : null,                 // outliers: obs column with the clusters to compute MADs in
     doublet_column  : 'scDblFinder_calls',  // outliers: obs column with doublet calls ('doublet'/'singlet')
-    mito_max        : 5,                    // outliers: flag every nucleus above this mito%
+    mito_max        : 1,                    // outliers: flag every nucleus above this mito% (paper run: 5)
     mito_mad_floor  : 1,                    // outliers: MAD-flagged nuclei (> 5 MADs, per cluster) only above this mito%
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
 ] }
