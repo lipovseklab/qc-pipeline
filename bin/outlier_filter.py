@@ -84,6 +84,13 @@ def plt_clusterwise_bool(adata, clusters, outlier_cols):
 ### PLOT BOXEN ####
 ###################
 
+def mito_zoom(mito_max, mito_mad_floor):
+    """Upper limit (%) of the zoomed mito% panel: twice the lower cut-off, always positive and at most 100."""
+    lo = min(mito_max, mito_mad_floor)
+    zoom = 2 * lo if lo > 0 else max(2 * max(mito_max, mito_mad_floor), 1.0)
+    return min(zoom, 100.0)
+
+
 def plt_clusterwise_boxen(adata, clusters, outlier_cols, mito_zoom=1.0):
     mito_col = 'outlier_pct_counts_mito'
     n_extra = 1 if mito_col in outlier_cols else 0
@@ -351,7 +358,7 @@ def main():
 
     # plot boxen summary (continuous metrics only, not doublet/small-cluster exclusions)
     boxen_cols = [f'outlier_{m}' for m in filter_list] + ['outlier_pct_counts_mito']
-    fig = plt_clusterwise_boxen(adata, args.clusters, boxen_cols, mito_zoom=2 * min(args.mito_max, args.mito_mad_floor))
+    fig = plt_clusterwise_boxen(adata, args.clusters, boxen_cols, mito_zoom=mito_zoom(args.mito_max, args.mito_mad_floor))
     fig.savefig(f'plt_mads_boxen_{args.descriptor}.png', transparent=True, dpi=300)
     plt.close(fig)
 

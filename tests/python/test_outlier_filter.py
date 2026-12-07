@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
 
-from outlier_filter import get_outliers   # noqa: E402
+from outlier_filter import get_outliers, mito_zoom   # noqa: E402
 
 FILTERS = ['tscp_count', 'mread_count', 'gene_count']
 
@@ -76,3 +76,8 @@ def test_doublets_are_not_counted_as_mito_outliers():
     _, a = mito_outliers()
     assert not a.obs.loc['dbl_7', 'outlier_pct_counts_mito']
     assert a.obs.loc['dbl_7', 'outlier_doublet']
+
+
+@pytest.mark.parametrize('mito_max, floor, expected', [(1, 1, 2), (5, 1, 2), (0, 1, 2), (0, 0, 1), (300, 200, 100)])
+def test_mito_zoom_is_positive_and_bounded(mito_max, floor, expected):
+    assert mito_zoom(mito_max, floor) == expected
