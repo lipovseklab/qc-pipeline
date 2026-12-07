@@ -17,11 +17,25 @@ import scipy.sparse as sp
 CHUNK = 20_000   # rows read at a time, so a large file is not loaded whole
 
 
+def value_blocks(X, n_obs):
+    """The stored values of X in blocks: a sparse matrix's data array directly (any layout, backed or in memory),
+    a dense one by rows."""
+    group = getattr(X, 'group', None)                     # backed sparse (anndata): the h5 group with 'data'
+    if group is not None and 'data' in group:
+        data = group['data']
+        for start in range(0, data.shape[0], CHUNK * 100):
+            yield data[start:start + CHUNK * 100]
+    elif sp.issparse(X):
+        for start in range(0, X.data.size, CHUNK * 100):
+            yield X.data[start:start + CHUNK * 100]
+    else:
+        for start in range(0, n_obs, CHUNK):
+            yield np.asarray(X[start:start + CHUNK]).ravel()
+
+
 def counts_problem(X, n_obs, where):
     """None if every stored value of X is a finite, non-negative whole number; otherwise what is wrong."""
-    for start in range(0, n_obs, CHUNK):
-        block = X[start:start + CHUNK]
-        values = block.data if sp.issparse(block) else np.asarray(block).ravel()
+    for values in value_blocks(X, n_obs):
         values = np.asarray(values)
         if not np.isfinite(values).all():
             return f'{where} has values that are not finite (NaN or infinite)'
@@ -72,8 +86,12 @@ def main():
         problems.append(f'obs has no column {", ".join(repr(c) for c in missing)}. '
                         f'Columns present: {have[:30]}{" ..." if len(have) > 30 else ""}')
     for c in columns:
-        if c in adata.obs.columns and adata.obs[c].isna().any():
-            problems.append(f"obs['{c}'] has {int(adata.obs[c].isna().sum()):,} empty values")
+        if c in adata.obs.columns:
+            col = adata.obs[c]
+            # empty: NA, or blank text as plain-string writes store it ('', 'nan', 'None')
+            blank = col.isna() | col.astype(str).str.strip().isin(['', 'nan', 'NaN', 'None'])
+            if blank.any():
+                problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
     found.append(f'obs columns needed: {columns or "none"}')
 
     X, genes, where = counts_matrix(adata, args.counts)

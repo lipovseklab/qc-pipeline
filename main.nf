@@ -65,7 +65,9 @@ def checkImages(ds) {
 // Release check: results meant to be kept should come from a release tag (vX.Y.Z), so they can be tied to a version
 def warnIfNotRelease(code) {
     if( workflow.stubRun || params.allow_dirty ) return
-    if( !(code.describe ==~ /v\d+\.\d+\.\d+/) )
+    // -r vX.Y.Z, or a checkout whose nearest tag is a release (a commit can carry other tags as well)
+    def release = ~/v\d+\.\d+\.\d+/
+    if( !(workflow.revision ==~ release) && !(code.describe ==~ release) )
         log.warn "This run is not from a release tag (code: ${code.describe ?: code.commit}). For results you will keep, " +
                  "run a release: nextflow run lipovseklab/qc-pipeline -r <version, e.g. v1.2.0>"
 }
@@ -79,8 +81,10 @@ def inputCheck(ds, runs) {
     if( params.step == 'outliers' )
         return [columns: [ds.batch, ds.clusters, ds.doublet_column] + parse, counts: 'raw', mito: true]
     if( params.step in ['cluster', 'cnmf'] ) {
-        def cols = runs.collectMany { m -> [m.column] + (m.where ? m.where.keySet() as List : []) +
-                                           [m.replicate, m.batch == 'none' ? null : m.batch] }
+        // runs that reuse what step cluster published don't read the input
+        if( runs && runs.every { it.reuse } ) return null
+        // replicate and batch are read only by step analysis (where cluster_labels can add them), so not here
+        def cols = runs.collectMany { m -> [m.column, m.cluster_color] + (m.where ? m.where.keySet() as List : []) }
         return [columns: cols.findAll { it }.collect { it.toString() }.unique(), counts: 'raw_or_layer', mito: false]
     }
     return null

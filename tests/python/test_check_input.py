@@ -69,3 +69,20 @@ def test_empty_values_in_a_needed_column(tmp_path):
         a.obs.iloc[0, a.obs.columns.get_loc('sample')] = None
     r = run(make(tmp_path, spoil=gap), '--columns', 'sample')
     assert r.returncode == 1 and 'empty values' in r.stderr
+
+
+def test_column_layout_and_blank_text(tmp_path):
+    def csc_and_blank(a):
+        a.X = sp.csc_matrix(a.X)
+        a.obs['plate'] = a.obs['plate'].astype(str)
+        a.obs.iloc[0, a.obs.columns.get_loc('plate')] = 'nan'      # a plain-string write of a missing value
+    r = run(make(tmp_path, spoil=csc_and_blank), *QC)
+    assert r.returncode == 1 and "obs['plate'] has 1 empty values" in r.stderr
+    assert 'not whole numbers' not in r.stderr                     # CSC counts read and accepted
+
+
+def test_normalised_csc_counts_are_caught(tmp_path):
+    def csc_log(a):
+        a.X = sp.csc_matrix(np.log1p(a.X.toarray()))
+    r = run(make(tmp_path, spoil=csc_log), *QC)
+    assert r.returncode == 1 and 'not whole numbers' in r.stderr
