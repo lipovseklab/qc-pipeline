@@ -52,9 +52,11 @@ counts that made the clusters.
 5. **Cluster DGEs.** edgeR tests every pair of final clusters on half B of the medoid split. If `gmt` is given,
    camera tests the GO sets for each pair.
 
-The cluster DGEs use the same half B that decided the merges. Two neighbours stay apart only when half B shows
-genes beyond 2-fold, so the p-values between neighbouring clusters are too small. Use the DGEs to describe and
-name the clusters. Do not use them as separate evidence that two clusters differ.
+**What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ: half A made the clusters and
+half B tested them. For two neighbours that did not merge, the cluster DGE on half B repeats that test, so its
+p-values are valid for that pair. But you only see the neighbour pairs that passed. A pair that passed by chance
+looks different, and the fold changes of genes near the cut-off are too large. Use the cluster DGEs to describe and
+name the clusters. Do not count them as a second, separate test that two clusters differ.
 
 When clusters and replicates fall into separate groups (for example clusters found only at some ages, when each age
 is a different replicate), the edgeR design is not of full rank. The step then drops the replicate columns that
@@ -110,7 +112,7 @@ replaces it for that subset only. Only `replicate` has no default.
 | `countsplit_min_replicates` | `3` | two clusters in fewer shared replicates are not tested and do not merge |
 | `countsplit_min_jaccard` | `0.6` | a cluster is found in another split when its best Jaccard index there is at least this |
 | `countsplit_min_found` | `6` | the pipeline keeps a cluster that it finds in at least this number of splits (itself included) |
-| `countsplit_min_nuclei` | `10` | cluster DGEs: a pseudobulk sample with fewer nuclei is not used |
+| `countsplit_min_nuclei` | `10` | a pseudobulk sample (cluster × replicate) with fewer nuclei is not used, in the merge tests and the cluster DGEs. A replicate counts as shared only with enough nuclei in both clusters |
 
 ## Resources
 

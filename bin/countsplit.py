@@ -173,6 +173,7 @@ def cmd_split(args):
         lab = clusters[k].to_numpy()
         pb, n = pseudobulk(B, lab, rep, var)
         pb.to_csv(f'pb_B_{k}.csv.gz')
+        n.to_csv(f'nuclei_{k}.csv')
         pairs = neighbour_pairs(lab, G, args.min_share)
         pairs.to_csv(f'pairs_{k}.csv', index=False)
         log.info(f'{k}: {pd.unique(lab).size} clusters, {len(pairs)} neighbouring pairs, smallest {n.min()} nuclei per sample')
@@ -348,9 +349,9 @@ def cmd_combine(args):
                       f'{args.min_replicates} shared replicates are not tested or merged; clusters kept if found '
                       f'(best Jaccard >= {args.min_jaccard}) in >= {args.min_found} of {len(seeds)} splits',
         'dge': 'edgeR quasi-likelihood on the half-B pseudobulk (cluster x replicate) of the medoid split, design '
-               '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design. The '
-               'same half B decided the merges, so p-values between neighbouring clusters are optimistic: '
-               'descriptive, not independent evidence that the clusters differ',
+               '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design. For neighbours '
+               'that did not merge this repeats the rule 1 test (valid per pair), but only pairs that passed are '
+               'reported and fold changes near the cut-off are inflated: descriptive, not a second test',
         'replicate': args.replicate, 'theta groups': f'{args.theta_groups} x {args.replicate}',
         'seeds': seeds,
     }, indent=1))

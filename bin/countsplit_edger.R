@@ -1,9 +1,9 @@
 #!/usr/bin/env Rscript
 # Count-split cluster checks, edgeR part (step cluster_checks). Two modes:
 #
-#   pairs <lfc> <fdr> <min_replicates>
-#       In the working folder: for each half-A clustering (pb_B_<key>.csv.gz, pairs_<key>.csv from bin/countsplit.py
-#       split), one quasi-likelihood fit of the half-B pseudobulk (cluster x replicate), design ~ 0 + cluster +
+#   pairs <lfc> <fdr> <min_replicates> <min_nuclei>
+#       In the working folder: for each half-A clustering (pb_B_<key>.csv.gz, nuclei_<key>.csv, pairs_<key>.csv from
+#       bin/countsplit.py split), samples with fewer than min_nuclei nuclei dropped (as in mode dge), one quasi-likelihood fit of the half-B pseudobulk (cluster x replicate), design ~ 0 + cluster +
 #       replicate, and each neighbouring pair tested as a contrast with glmTreat(lfc): genes significantly beyond the
 #       fold change at FDR < fdr. A pair is tested only if both clusters are in >= min_replicates of the same
 #       replicates. Writes edger2_pairs_<key>.csv (a, b, graph_share, replicates, tested, de_treat, de_qlf_lfc).
@@ -56,7 +56,14 @@ contrast <- function(m, a, b) {
 }
 shared <- function(m, a, b) length(intersect(m$rep[m$cl == a], m$rep[m$cl == b]))
 
+drop_small <- function(pb, nuclei_file, min_nuclei) {
+  n <- read.csv(nuclei_file, colClasses = c("character", "integer"))
+  small <- n$sample[n$nuclei < min_nuclei]
+  list(pb = pb[, setdiff(colnames(pb), small), drop = FALSE], small = small)
+}
+
 if (mode == "pairs") {
+  MIN_NUCLEI <- as.integer(args[5])
   for (f in list.files(".", pattern = "^pairs_.*\\.csv$")) {
     key <- sub("^pairs_(.*)\\.csv$", "\\1", f)
     pairs <- read.csv(f, colClasses = c("character", "character", "numeric"))
@@ -66,7 +73,10 @@ if (mode == "pairs") {
                 out, row.names = FALSE)
       next
     }
-    m <- fit_all(read.csv(paste0("pb_B_", key, ".csv.gz"), row.names = 1, check.names = FALSE))
+    d <- drop_small(read.csv(paste0("pb_B_", key, ".csv.gz"), row.names = 1, check.names = FALSE),
+                    paste0("nuclei_", key, ".csv"), MIN_NUCLEI)
+    if (length(d$small)) message(key, ": ", length(d$small), " samples below ", MIN_NUCLEI, " nuclei left out")
+    m <- fit_all(d$pb)
     one <- function(i) {
       a <- pairs$a[i]; b <- pairs$b[i]; n <- shared(m, a, b)
       if (n < MIN_REP) return(c(replicates = n, tested = NA, de_treat = NA, de_qlf_lfc = NA))
@@ -83,10 +93,8 @@ if (mode == "pairs") {
 } else if (mode == "dge") {
   MIN_NUCLEI <- as.integer(args[5]); gmt <- if (length(args) > 5) args[6] else ""
   pb <- read.csv("pb_B_clusters_countsplit.csv.gz", row.names = 1, check.names = FALSE)
-  n <- read.csv("nuclei_per_sample.csv", colClasses = c("character", "integer"))
-  small <- n$sample[n$nuclei < MIN_NUCLEI]
   all_cl <- unique(sub("\\|.*", "", colnames(pb)))
-  pb <- pb[, setdiff(colnames(pb), small), drop = FALSE]
+  d <- drop_small(pb, "nuclei_per_sample.csv", MIN_NUCLEI); pb <- d$pb; small <- d$small
   lost <- setdiff(all_cl, unique(sub("\\|.*", "", colnames(pb))))
   if (length(lost))
     warning("clusters with every sample below ", MIN_NUCLEI, " nuclei, left out of the DGEs: ", paste(lost, collapse = ", "))

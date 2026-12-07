@@ -17,7 +17,7 @@ process cluster_checks_test {
     """
     cp -rL ${split} split_${seed} && cd split_${seed}
     export NXF_TASK_CPUS=${task.cpus} OPENBLAS_NUM_THREADS=1
-    countsplit_edger.R pairs ${meta.countsplit_lfc} ${meta.countsplit_fdr} ${meta.countsplit_min_replicates}
+    countsplit_edger.R pairs ${meta.countsplit_lfc} ${meta.countsplit_fdr} ${meta.countsplit_min_replicates} ${meta.countsplit_min_nuclei}
     rm -f pb_B_*.csv.gz
     """
 

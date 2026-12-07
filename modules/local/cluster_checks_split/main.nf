@@ -27,6 +27,6 @@ process cluster_checks_split {
     stub:
     """
     mkdir split_${seed}
-    touch split_${seed}/clusters_A.csv.gz split_${seed}/pairs_topo_clusters_ms_res0.6.csv split_${seed}/pb_B_topo_clusters_ms_res0.6.csv.gz
+    touch split_${seed}/clusters_A.csv.gz split_${seed}/pairs_topo_clusters_ms_res0.6.csv split_${seed}/pb_B_topo_clusters_ms_res0.6.csv.gz split_${seed}/nuclei_topo_clusters_ms_res0.6.csv
     """
 }

@@ -157,7 +157,7 @@ def cnmfDefaults() { [
     countsplit_min_replicates  : 3,      // pairs in fewer shared replicates are not tested or merged
     countsplit_min_jaccard     : 0.6,    // a cluster is found in another split if its best Jaccard is at least this ...
     countsplit_min_found       : 6,      // ... and kept if found in at least this many splits (itself included)
-    countsplit_min_nuclei      : 10,     // cluster DGEs: pseudobulk samples with fewer nuclei are dropped
+    countsplit_min_nuclei      : 10,     // merge tests and cluster DGEs: pseudobulk samples with fewer nuclei are dropped
 ] }
 
 def cnmfRuns(ds) {
