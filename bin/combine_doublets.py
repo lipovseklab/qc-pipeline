@@ -10,19 +10,15 @@ import matplotlib.pyplot as plt
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from obs_table import match_to_obs, read_obs_table
 from plain_strings import write_plain
 
 
 def add_doublet_results(adata, results_csv):
-    # index set after reading: index_col with dtype=str still parses barcodes like '001' as numbers
-    results = pd.read_csv(results_csv, dtype=str, keep_default_na=False)
-    results = results.set_index(results.columns[0])
-    colname = results.columns[0]
     # matched by barcode: a method may write its cells in another order (vaeda writes them batch by batch)
-    if results.index.has_duplicates or set(results.index) != set(adata.obs_names):
-        raise SystemExit(f'{results_csv}: its barcodes do not match the AnnData\'s '
-                         f'({len(results):,} rows, {adata.n_obs:,} nuclei)')
-    calls = results[colname].reindex(adata.obs_names)
+    table = read_obs_table(results_csv)
+    colname = table.columns[0]
+    calls = match_to_obs(table[colname], adata.obs_names, results_csv)
     adata.obs[colname] = pd.Categorical(calls, ordered=True, categories=['singlet', 'doublet'])
     return colname
 

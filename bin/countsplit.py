@@ -32,6 +32,7 @@ import pandas as pd
 import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from obs_table import read_obs_table     # noqa: E402
 from plain_strings import plain_strings   # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -263,7 +264,7 @@ def describe(labels, names):
 
 def read_clusters(folder):
     """Half-A clusters of one split; barcodes and labels kept as written (no NA parsing, leading zeros kept)."""
-    return pd.read_csv(folder / 'clusters_A.csv.gz', index_col=0, dtype=str, keep_default_na=False)
+    return read_obs_table(folder / 'clusters_A.csv.gz')
 
 
 def cmd_combine(args):

@@ -23,7 +23,7 @@ def test_calls_follow_the_barcodes_not_the_row_order(tmp_path):
 def test_other_barcodes_stop_the_step(tmp_path):
     a = ad.AnnData(X=np.zeros((2, 1)), obs=pd.DataFrame(index=['c1', 'c2']))
     pd.DataFrame({'scDblFinder_calls': ['singlet', 'doublet']}, index=['c1', 'c9']).to_csv(tmp_path / 's.csv')
-    with pytest.raises(SystemExit, match='do not match'):
+    with pytest.raises(ValueError, match='have no row'):
         add_doublet_results(a, tmp_path / 's.csv')
 
 
