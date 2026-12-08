@@ -77,6 +77,12 @@ def parse_args():
                    help='SuperPlots show cells as violin outlines; a figure with no more cells than this shows points instead '
                         '(default 0: always violins)')
     o.add_argument('--no_report', action='store_true', help='skip the interactive HTML report (report.html)')
+    o.add_argument('--cluster_checks', default=None,
+                   help='folder of cluster-check tables for the report\'s Clusters tab (ari.csv, clusters.csv, '
+                        'pairwise_de.csv.gz, camera.csv.gz, unique_markers.csv, logcpm.csv; see docs/clusters.md)')
+    o.add_argument('--gep_checks', default=None,
+                   help='folder of GEP-check tables for the report\'s Programmes tab (reliability.csv, eta2.csv, '
+                        'using.csv, within.csv.gz, ulm_within.csv.gz; see docs/cnmf-reference.md, GEP checks)')
     o.add_argument('--report_cells', type=int, default=30000,
                    help='cells shown in the interactive maps of the report: a subsample keeping every cluster (0 = all)')
     o.add_argument('--superplot_genes', action='store_true',
@@ -120,6 +126,8 @@ def main():
     gl.write_call_record(out, 'gep_analysis.py', {k: v for k, v in vars(args).items() if k != 'nextflow_info'},
                          inputs={'adata': args.adata, 'run_dir': args.run_dir, 'gmt': args.gmt, 'collectri': args.collectri,
                                  'progeny': args.progeny,
+                                 **({'cluster_checks': args.cluster_checks} if args.cluster_checks else {}),
+                                 **({'gep_checks': args.gep_checks} if args.gep_checks else {}),
                                  **({'cluster_labels': args.cluster_labels} if args.cluster_labels else {})},
                          typed=shlex.join(['gep_analysis.py'] + sys.argv[1:]), nextflow_info=args.nextflow_info)
     t0 = time.time()
@@ -311,7 +319,8 @@ def main():
                         age=args.age, replicate=replicate, batch=batch, group_col=group_col, min_cells=args.min_cells,
                         max_cells=args.report_cells, top_terms_n=args.top_terms,
                         rule={'genes': args.membership_genes, 'r2': args.membership_r2, 'rho': args.membership_rho,
-                              'pval': args.pval, 'groups': n_groups, 'min_groups': gl.membership.MIN_GROUPS})
+                              'pval': args.pval, 'groups': n_groups, 'min_groups': gl.membership.MIN_GROUPS},
+                        cluster_checks=args.cluster_checks, gep_checks=args.gep_checks)
                     print(f'    {path.name}: {path.stat().st_size / 1e6:.1f} MB')
             except Exception:     # the report is an extra: the figures, tables and AnnData are already written
                 traceback.print_exc()

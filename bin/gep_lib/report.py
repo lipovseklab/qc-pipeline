@@ -23,11 +23,11 @@ import numpy as np
 import pandas as pd
 import seaborn as sb
 
-from . import superplot
+from . import checks
 from .blocks import block_order, cluster_blocks
 from .dotplot import dot_values, scale_genes
 from .enrich import top_terms
-from .figures import _sorted_categories, panel_genes, stored_palette, superplot_colours, superplot_scopes
+from .figures import _sorted_categories, panel_genes, stored_palette
 from .io import gep_columns, gep_number
 from .panels import colour_limit
 from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette
@@ -201,83 +201,6 @@ def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_
     return out
 
 
-def _enrichment(results, geps) -> dict:
-    """Ranked tables of gene sets for each database and GEP (one comparison = one GEP): [name, score, p, adjusted p],
-    highest score first. PROGENy lists every pathway; the larger databases list their significant gene sets, both
-    directions, at most `TABLE_SETS` per GEP (the strongest by absolute score) to keep the file small."""
-    out = {}
-    for name, _ in DATABASES:
-        table = results.get(name)
-        if table is None:
-            continue
-        if name not in FULL_TABLES and 'significant' in table:
-            table = table[table['significant']]
-        out[name] = {}
-        for gep in geps:
-            sub = table[table['gep'] == gep]
-            if name not in FULL_TABLES:
-                sub = sub.loc[sub['score'].abs().sort_values(ascending=False).index[:TABLE_SETS]]
-            sub = sub.sort_values('score', ascending=False)
-            padj = sub['padj'] if 'padj' in sub else pd.Series(np.nan, index=sub.index)
-            out[name][str(gep)] = [[clean_label(t), *_numbers([sc, p, q])]
-                                   for t, sc, p, q in zip(sub['geneset'], sub['score'], sub['pval'], padj)]
-    return out
-
-
-# --- SuperPlots -------------------------------------------------------------------------------------------------
-def _super_panel(values, design, order, colours, min_cells, outlines: bool) -> list:
-    """One entry per group: violin outlines (from every cell), replicate markers, mean and SD."""
-    summary = superplot.summarise(values, design, order, min_cells)
-    key = superplot.colour_by(design)
-    markers = superplot.replicate_markers(summary.points) if len(summary.replicates) else {}
-    frame = design.assign(value=np.asarray(values, dtype=float)).dropna()
-    kept = set(summary.points[['group', 'replicate', 'batch']].itertuples(index=False, name=None))
-    shapes = dict(zip(superplot.MARKERS, ('circle', 'triangle-up', 'square', 'diamond', 'triangle-down', 'cross', 'x',
-                                           'triangle-left', 'triangle-right', 'hexagon')))
-    panel = []
-    for group in order:
-        here = frame[frame['group'] == group]
-        levels = sorted({getattr(r, key) for r in summary.points[summary.points['group'] == group].itertuples()})
-        offset = dict(zip(levels, (np.arange(len(levels)) - (len(levels) - 1) / 2) * 0.16))
-        violins = []
-        for level in levels if outlines else []:
-            in_kept = np.array([t in kept for t in here[['group', 'replicate', 'batch']].itertuples(index=False, name=None)],
-                               dtype=bool)
-            subset = here[(here[key] == level).to_numpy() & in_kept]
-            outline = superplot.violin_outline(subset['value'].to_numpy())
-            if outline is not None:
-                violins.append({'c': colours[level], 'y': _numbers(outline[0]), 'w': _numbers(outline[1])})
-        points = [{'o': float(round(offset[getattr(r, key)], 3)), 'y': _numbers([r.value])[0], 'c': colours[getattr(r, key)],
-                   's': shapes[markers.get((group, r.replicate), 'o')], 'replicate': clean_label(r.replicate),
-                   'batch': clean_label(r.batch), 'n': int(r.n_cells)}
-                  for r in summary.points[summary.points['group'] == group].itertuples()]
-        stats = summary.groups.loc[group] if group in summary.groups.index else None
-        panel.append({'violins': violins, 'points': points,
-                      'mean': None if stats is None else _numbers([stats['mean']])[0],
-                      'sd': None if stats is None else _numbers([stats['sd']])[0],
-                      'n': None if stats is None or pd.isna(stats['n']) else int(stats['n'])})
-    return panel
-
-
-def _superplots(adata, geps, age, replicate, batch, group_col, min_cells) -> Optional[dict]:
-    if not (replicate or batch):
-        return None
-    design = superplot.design_table(adata.obs, age, replicate, batch)
-    order = [str(c) for c in _sorted_categories(adata.obs[age]) if str(c) in set(design['group'].dropna())]
-    scopes = superplot_scopes(adata, group_col, min_cells)
-    colours = {k: _hex(v) for k, v in superplot_colours(design, adata, batch or replicate).items()}
-    data = {}
-    for gep in geps:
-        usage = adata.obs[f'GEP_{gep}'].to_numpy(dtype=float)
-        data[str(gep)] = [{'usage': _super_panel(usage[mask], design[mask], order, colours, min_cells, outlines=True)}
-                          for _, mask in scopes]
-    return {'groups': [clean_label(g) for g in order], 'scopes': [clean_label(s) for s, _ in scopes], 'data': data,
-            'legend': [[clean_label(level), colour] for level, colour in colours.items()],
-            'legend_title': batch if superplot.colour_by(design) == 'batch' else replicate,
-            'replicate': replicate, 'batch': batch}
-
-
-# --- heatmaps and dot plot --------------------------------------------------------------------------------------
 def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
     """The three mean-usage heatmaps (rows, row blocks, row colours, GEPs, values) and the gene heatmap."""
     blocks = cluster_blocks(adata, clusters, group_col)
@@ -308,18 +231,14 @@ def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
     return out
 
 
-def _dotplot(logn, clusters, group_col, markers) -> Optional[dict]:
-    if not markers:
-        return None
-    rows = list(markers)
-    genes = [g for r in rows for g in markers[r]]
-    if not genes:
-        return None
-    pct, mean = dot_values(logn, clusters, rows, genes)
-    blocks = cluster_blocks(logn, clusters, group_col)
-    return {'rows': [clean_label(r) for r in rows], 'row_blocks': [clean_label(blocks[r]) for r in rows],
-            'genes': genes, 'gene_blocks': [clean_label(blocks[r]) for r in rows for _ in markers[r]],
-            'pct': _matrix(pct), 'scaled': _matrix(scale_genes(mean)), 'mean': _matrix(mean)}
+def _cluster_names(adata, clusters, group_col) -> dict:
+    """Cluster -> 'cluster · most common cell type (share)' for labels, from `ctype_detailed` or the cell-type group."""
+    col = next((c for c in ('ctype_detailed', group_col) if c and c in adata.obs), None)
+    lab = adata.obs[clusters].astype(str)
+    if col is None:
+        return {c: c for c in lab.unique()}
+    share = pd.crosstab(lab, adata.obs[col].astype(str), normalize='index')
+    return {c: f'{c} · {clean_label(share.loc[c].idxmax())} {share.loc[c].max():.0%}' for c in share.index}
 
 
 # --- overview ---------------------------------------------------------------------------------------------------
@@ -366,14 +285,15 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback,
 # --- the report -------------------------------------------------------------------------------------------------
 def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallback, results, tables, markers,
                   palettes, projection, summary_cols, clusters, age, replicate, batch, group_col, min_cells=20,
-                  max_cells=30000, top_terms_n=10, rule=None) -> dict:
+                  max_cells=30000, top_terms_n=10, rule=None, cluster_checks=None, gep_checks=None) -> dict:
     """Everything the report shows, as JSON-ready values.
 
     `geps` are all GEP numbers (every GEP is shown); `use` the GEP summary (`figures.gep_use`); `membership` the
     membership table and `gene_lists` / `fallback` the genes of each GEP (`membership.gep_gene_lists`); `expr` holds
     log-normalised values of the map genes; `logn` the log-normalised values of all genes (dot plot, % detected);
     `tables` the heatmap tables returned by the figure functions (`by_cluster`, `by_age`, `cluster_age`, `genes`);
-    `markers` the dot plot's genes per cluster; `rule` the membership and enrichment settings (genes, r2, rho, pval).
+    `markers` the dot plot's genes per cluster; `rule` the membership and enrichment settings (genes, r2, rho, pval);
+    `cluster_checks` / `gep_checks` optional folders of check tables (gep_lib.checks).
     """
     rule = {'genes': 200, 'r2': 0.5, 'rho': 0.5, 'pval': 0.05, **(rule or {})}
     take = subsample(adata.obs[clusters], max_cells)
@@ -389,12 +309,11 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         'geps': _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n),
         'databases': [[name, title] for name, title in DATABASES if name in results],
         'full_tables': [name for name in FULL_TABLES if name in results], 'table_sets': TABLE_SETS,
-        'enrichment': _enrichment(results, geps),
-        'super': _superplots(adata, geps, age, replicate, batch, group_col, min_cells),
         'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),
-        'dotplot': _dotplot(logn, clusters, group_col, markers),
-        'dotplot_note': ('Differential expression was skipped (fewer than two clusters large enough).' if markers is None
-                         else 'No cluster has significant marker genes.'),
+        'cluster_checks': checks.cluster_payload(cluster_checks, logn, clusters, clean_label),
+        'programmes': checks.programme_payload(gep_checks, adata, geps, clusters, age, replicate, results, membership,
+                                               rule['pval'], min_cells, clean_label),
+        'cluster_names': _cluster_names(adata, clusters, group_col),
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
         'subsampled': bool(len(take) < adata.n_obs),

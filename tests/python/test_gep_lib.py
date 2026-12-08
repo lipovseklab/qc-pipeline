@@ -377,8 +377,6 @@ def test_enrichment_tables_keep_every_term(monkeypatch):
     assert list(table['geneset']) == ['up', 'weak', 'down']                  # every term, by score
     assert list(table['significant']) == [True, False, True]
     assert table['padj'].tolist() == pytest.approx([0.003, 0.5, 0.003])      # Benjamini-Hochberg within the GEP
-    assert list(report._enrichment({'progeny': table, 'gobp': table}, [1])['gobp']['1'][i][0] for i in range(2)) == ['up', 'down']
-    assert len(report._enrichment({'progeny': table}, [1])['progeny']['1']) == 3
 
 
 def test_bh_ignores_missing_p_values():
@@ -398,17 +396,6 @@ def test_significance_uses_the_adjusted_p(monkeypatch):
     assert table.loc[table['geneset'] == 's0', 'significant'].item()                  # 0.001 * 10 = 0.01
     assert not table.loc[table['geneset'] == 's1', 'significant'].item()              # raw 0.04, adjusted 0.04 * 10 / 2
     assert table['significant'].sum() == 1
-
-
-def test_report_caps_the_large_enrichment_tables():
-    rows = [(1, f'set{i}', float(i - 40), 0.001, 0.001, True) for i in range(100)]
-    table = pd.DataFrame(rows, columns=['gep', 'geneset', 'score', 'pval', 'padj', 'significant'])
-    out = report._enrichment({'progeny': table, 'gobp': table}, [1])
-    assert len(out['progeny']['1']) == 100
-    listed = out['gobp']['1']
-    assert len(listed) == report.TABLE_SETS == 50
-    assert min(abs(r[1]) for r in listed) >= sorted(abs(table['score']))[-50]          # strongest by |score|
-    assert [r[1] for r in listed] == sorted((r[1] for r in listed), reverse=True)
 
 
 def test_panel_genes_skip_genes_not_in_the_data(tmp_path):
@@ -562,17 +549,25 @@ def test_script_writes_the_report(inputs):
     assert 'Plotly' in unpacked(html, 'plotly-gz')
     assert data['cells']['columns']['GEP_1']['group'] == 'GEP usage'
     assert data['cells']['columns']['donor']['group'] == 'Design'
-    assert data['super'] and set(data['super']['data']) == {str(g) for g in data['all']} == {'1', '2', '3'}
-    assert data['dotplot'] is None or len(data['dotplot']['pct']) == len(data['dotplot']['rows'])
-    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'geps', 'enrichment', 'super',
-                                                       'heatmaps', 'dotplot', 'methods'))
+    # programmes tab: one row per GEP, usage deciles per cluster x age; no check folders -> no cluster tab
+    assert data['programmes'] and set(data['programmes']['rows']) == {str(g) for g in data['all']} == {'1', '2', '3'}
+    assert all(data['programmes']['rows'][g]['using'] for g in ('1', '2', '3'))
+    assert data['cluster_checks'] is None
+    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'programmes', 'methods'))
+    assert 'id="panel-clusters"' not in html and 'data-tab="clusters"' not in html      # no checks: no Clusters tab
     # PROGENy first, every pathway listed for every GEP, ranked by score; the plots' terms are enriched only
     assert [name for name, _ in data['databases']] == ['progeny', 'gobp', 'collectri']
     assert html.index('data-value="progeny"') < html.index('data-value="gobp"') < html.index('data-value="collectri"')
+    progeny = pd.read_csv(figs.parent / 'csvs' / 'gsea_progeny.csv')
+    found = 0
     for gep in ('1', '2', '3'):
-        rows = data['enrichment']['progeny'][gep]
-        assert len(rows) == 4 and [r[1] for r in rows] == sorted((r[1] for r in rows), reverse=True)
+        rows = data['programmes']['terms'][gep]['progeny']['score']       # significant sets, strongest first
+        assert [abs(r[1]) for r in rows] == sorted((abs(r[1]) for r in rows), reverse=True)
+        saved = progeny[(progeny['gep'] == int(gep)) & (progeny['padj'] < data['rule']['pval'])]
+        assert [r[0] for r in rows] == list(saved.loc[saved['score'].abs().sort_values(ascending=False).index, 'geneset'])
+        found += len(rows)
         assert all(score > 0 for _, score in data['geps'][gep]['terms']['progeny'])
+    assert found > 0                                                       # the fixture has significant pathways
     # one cluster x age heatmap, mean usage on 0-1
     grid = data['heatmaps']['cluster_age']
     assert len(grid['rows']) == len(grid['z']) == len(grid['colours']) and sorted(grid['geps']) == [1, 2, 3]
@@ -586,7 +581,8 @@ def test_report_can_be_switched_off_and_needs_no_replicate(inputs):
     figs, _ = run_analysis(inputs, 'noreport', '--no_report', '--celltype_group', 'none')
     assert not (figs.parent / 'report.html').exists()
     figs, _ = run_analysis(inputs, 'plainreport', '--celltype_group', 'none', '--batch', 'none')
-    assert payload_of((figs.parent / 'report.html').read_text(encoding='utf-8'))['super'] is None
+    data = payload_of((figs.parent / 'report.html').read_text(encoding='utf-8'))
+    assert data['programmes']['usage'] is not None and data['cluster_checks'] is None
 
 
 def test_obs_columns_are_grouped_and_typed():
@@ -750,3 +746,27 @@ def test_script_cluster_labels_do_not_choose_the_default_celltype_split(inputs):
     _, log = run_analysis(inputs, 'labels_chosen', '--cluster_labels', inputs / 'labels.csv', '--clusters', 'merged',
                           '--celltype_group', 'tissue')
     assert 'cell type split: tissue;' in log
+
+
+def test_knee_takes_the_clusters_that_use_a_gep():
+    from gep_lib.checks import knee_index
+    assert knee_index([0.9, 0.1, 0.05, 0.02, 0.01]) == 1          # one cluster uses it
+    assert knee_index([0.5, 0.5, 0.48, 0.02, 0.01]) == 3          # stays high, then falls: all three high ones
+    assert knee_index([1, 1, 1, 0]) == 3
+    assert knee_index([0.3, 0.3]) == 1 and knee_index([0.2, 0.2, 0.2]) == 1
+
+
+def test_cluster_tab_needs_the_count_split_clusters(tmp_path):
+    from gep_lib.checks import cluster_payload
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
+    logn = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
+    lin = pd.DataFrame({'starting cluster': ['0', '1'], 'cells': [2, 2], 'cluster after step 1': ['0', '1'],
+                        'found in (of 5)': [5, 4], 'median best Jaccard': [0.9, 0.8], 'step 2: kept': ['kept', 'kept'],
+                        'final cluster': ['0', '1']})
+    lin.to_csv(tmp_path / 'lineage.csv', index=False)
+    same = pd.DataFrame({'clusters_countsplit': ['0', '0', '1', '1']}, index=pd.Index(['a', 'b', 'c', 'd'], name='barcode'))
+    same.to_csv(tmp_path / 'clusters_countsplit.csv')
+    out = cluster_payload(tmp_path, logn, 'cl', str)
+    assert out['meta']['splits'] == 5 and out['lineage'][1][3] == 4        # any number of splits
+    same.assign(clusters_countsplit=['0', '1', '1', '1']).to_csv(tmp_path / 'clusters_countsplit.csv')
+    assert cluster_payload(tmp_path, logn, 'cl', str) is None            # other clusters: no cluster tab

@@ -1,310 +1,608 @@
-// The cNMF tabs of the report. All numbers come from the JSON in #report-data (see gep_lib/report.py).
+// The cNMF tabs of the report. All numbers come from the JSON in #report-data (see gep_lib/report.py, gep_lib/checks.py).
 (async () => {
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
-  const C = D.cells;
+  const C = D.cells, CC = D.cluster_checks, P = D.programmes;
   const $ = id => document.getElementById(id);
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const ramp = kind => D.ramps[Report.theme()][kind].map((c, i, all) => [i / (all.length - 1), c]);
   const CONFIG = {responsive: false, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
                   toImageButtonOptions: {format: 'svg'}};
+  const fmt = v => v === null || v === undefined ? 'missing' : Number(v).toPrecision(3);
+  const fmtp = v => v === null || v === undefined ? '' : (v < 1e-3 ? Number(v).toExponential(1) : Number(v).toPrecision(2));
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const name = c => (D.cluster_names && D.cluster_names[c]) || c;
 
   function layout(extra) {
-    return Object.assign({paper_bgcolor: css('--bg'), plot_bgcolor: css('--bg'), font: {color: css('--text'), size: 11,
-      family: 'Arial, Helvetica, sans-serif'}, margin: {l: 50, r: 10, t: 26, b: 40}, showlegend: false,
-      hoverlabel: {font: {size: 11}}}, extra);
+    return Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+      font: {color: css('--text'), size: 11.5, family: css('--font')}, margin: {l: 50, r: 10, t: 28, b: 40},
+      showlegend: false, hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}},
+      extra);
   }
-  const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--muted'), ticks: 'outside',
-    tickcolor: css('--muted'), automargin: true}, extra);
+  const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--line'), linewidth: 1, ticks: 'outside',
+    tickcolor: css('--line'), ticklen: 4, automargin: true}, extra);
   const draw = (id, traces, extra) => {
     const el = typeof id === 'string' ? $(id) : id;
     const page = layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra));
-    // legends are only a key: clicking one would grey the entry without hiding any cell
     page.legend = Object.assign({itemclick: false, itemdoubleclick: false}, page.legend);
     Plotly.react(el, traces, page, CONFIG);
   };
-  const fmt = v => v === null || v === undefined ? 'missing' : Number(v).toPrecision(3);
+  const empty = (id, text) => draw(id, [], {annotations: [{text, showarrow: false, xref: 'paper', yref: 'paper', x: 0.5, y: 0.5,
+    font: {color: css('--muted')}}], xaxis: {visible: false}, yaxis: {visible: false}});
+
+  // --- sortable tables -------------------------------------------------------------------------------------------
+  // columns: [{label, type: 'num' | 'text' | 'gene', fmt, cls(row) -> class}]; rows: arrays in column order
+  function table(host, columns, rows, opts = {}) {
+    host = typeof host === 'string' ? $(host) : host;
+    let sortCol = opts.sort === undefined ? null : opts.sort, desc = opts.desc !== false;
+    const t = document.createElement('table');
+    const head = t.createTHead().insertRow();
+    const body = t.createTBody();
+    columns.forEach((c, j) => {
+      const th = document.createElement('th');
+      th.textContent = c.label;
+      th.className = 'sortable';
+      if (c.title) th.title = c.title;
+      th.addEventListener('click', () => { if (sortCol === j) desc = !desc; else { sortCol = j; desc = c.type === 'num'; } fill(); });
+      head.append(th);
+    });
+    function key(v) { return v === null || v === undefined ? -Infinity : v; }
+    function fill() {
+      [...head.children].forEach((th, j) => th.className = 'sortable' + (j === sortCol ? (desc ? ' sorted-desc' : ' sorted-asc') : ''));
+      const order = rows.map((r, i) => i);
+      if (sortCol !== null) {
+        const c = columns[sortCol];
+        order.sort((a, b) => {
+          const x = rows[a][sortCol], y = rows[b][sortCol];
+          const s = c.type === 'num' ? key(x) - key(y) : String(x).localeCompare(String(y), undefined, {numeric: true});
+          return desc ? -s : s;
+        });
+      }
+      body.replaceChildren();
+      order.forEach(i => {
+        const tr = body.insertRow();
+        const row = rows[i];
+        if (opts.onClick) { tr.className = 'clickable'; tr.addEventListener('click', () => opts.onClick(row, i, tr)); }
+        if (opts.selected && opts.selected(row)) tr.classList.add('selected');
+        columns.forEach((c, j) => {
+          const td = tr.insertCell();
+          const v = row[j];
+          td.textContent = c.fmt ? c.fmt(v) : (v === null || v === undefined ? '' : v);
+          if (c.clip) { td.title = c.clip === true ? td.textContent : c.clip(v, row); }
+          td.className = (c.type === 'num' ? 'num' : c.type === 'gene' ? 'gene' : '') + (c.clip ? ' clip' : '') + (c.cls ? ' ' + (c.cls(v, row) || '') : '');
+        });
+      });
+    }
+    fill();
+    host.replaceChildren(t);
+    return {refresh: fill};
+  }
 
   // --- maps ------------------------------------------------------------------------------------------------------
+  // every cell's hover lists the projection columns (e.g. age, cluster, cell type); the plotted column is added last
+  const valueText = (col, i) => {
+    const c = C.columns[col];
+    if (!c) return '';
+    if (c.type === 'num') return fmt(c.values[i]);
+    return c.codes[i] < 0 ? 'missing' : c.categories[c.codes[i]];
+  };
+  const base = C.x.map((_, i) => D.projection_columns.map(col => `${esc(col)}: ${esc(valueText(col, i))}`).join('<br>'));
+  const withValue = (i, label, value) => D.projection_columns.includes(label) ? base[i] : `${base[i]}<br><b>${esc(label)}: ${esc(value)}</b>`;
+  const drawOrder = {explore: 'value', gep: 'value'};
+
   function embeddingAxes() {
-    const blank = {showgrid: false, zeroline: false, showticklabels: false, ticks: ''};
-    return {xaxis: Object.assign({title: {text: `${C.axis} 1`, font: {size: 10}}}, blank),
-            yaxis: Object.assign({title: {text: `${C.axis} 2`, font: {size: 10}}, scaleanchor: 'x'}, blank)};
+    const blank = {showgrid: false, zeroline: false, showticklabels: false, ticks: '', showline: false};
+    return {xaxis: Object.assign({title: {text: `${C.axis} 1`, font: {size: 10, color: css('--muted')}}}, blank),
+            yaxis: Object.assign({title: {text: `${C.axis} 2`, font: {size: 10, color: css('--muted')}}, scaleanchor: 'x'}, blank)};
   }
   const pointSize = el => Math.max(2, Math.min(6, Math.sqrt(el.clientWidth * el.clientHeight / C.x.length) * 0.9));
 
-  // continuous values: low drawn first, so high values stay visible. `limit` (genes: from gep_lib.panels.colour_limit,
-  // over every cell) ends the colour scale; higher values get the top colour. Without it the scale ends at the maximum.
-  function numericTrace(x, y, values, el, name, limit) {
-    const order = values.map((v, i) => i).filter(i => values[i] !== null && x[i] !== null && y[i] !== null)
-      .sort((a, b) => values[a] - values[b]);
-    const highest = (order.length && values[order[order.length - 1]]) || 1;
+  // continuous values: 'value' order draws low first (high values on top), 'random' keeps the (random) cell order.
+  // `limit` ends the colour scale (genes: gep_lib.panels.colour_limit over every cell); higher values get the top colour.
+  function numericTrace(x, y, values, el, label, limit, order = 'value', hover) {
+    let idx = values.map((v, i) => i).filter(i => values[i] !== null && x[i] !== null && y[i] !== null);
+    const sorted = [...idx].sort((a, b) => values[a] - values[b]);
+    if (order === 'value') idx = sorted;
+    const highest = (sorted.length && values[sorted[sorted.length - 1]]) || 1;
     const top = limit === undefined || limit === null ? highest : limit;
-    const bar = {thickness: 8, len: 0.7, outlinewidth: 0};
+    const bar = {thickness: 8, len: 0.6, outlinewidth: 0, tickfont: {size: 10}};
     if (top < highest) Object.assign(bar, {tickvals: [0, top], ticktext: ['0', `≥${fmt(top)}`]});
-    return [missingTrace(x, y, values, el), {type: 'scattergl', mode: 'markers', x: order.map(i => x[i]), y: order.map(i => y[i]),
-      text: order.map(i => `${name}: ${fmt(values[i])}`), hoverinfo: 'text',
-      marker: {size: pointSize(el), color: order.map(i => values[i]), colorscale: ramp('embedding'),
-               cmin: order.length ? Math.min(0, values[order[0]]) : 0, cmax: top, colorbar: bar}}];
+    return [missingTrace(x, y, values, el), {type: 'scattergl', mode: 'markers', x: idx.map(i => x[i]), y: idx.map(i => y[i]),
+      text: idx.map(i => hover ? hover(i) : withValue(i, label, fmt(values[i]))), hoverinfo: 'text',
+      marker: {size: pointSize(el), color: idx.map(i => values[i]), colorscale: ramp('embedding'),
+               cmin: sorted.length ? Math.min(0, values[sorted[0]]) : 0, cmax: top, colorbar: bar}}];
   }
   function missingTrace(x, y, values, el, size) {
     const gone = values.map((v, i) => i).filter(i => values[i] === null);
-    return {type: 'scattergl', mode: 'markers', x: gone.map(i => x[i]), y: gone.map(i => y[i]), text: gone.map(() => 'missing'),
+    return {type: 'scattergl', mode: 'markers', x: gone.map(i => x[i]), y: gone.map(i => y[i]), text: gone.map(i => base[i]),
             hoverinfo: 'text', marker: {size: size || pointSize(el), color: D.missing[Report.theme()]}};
   }
   // categories: one trace in the (random) cell order, so no category hides another; the legend uses empty traces
-  function categoryTraces(x, y, column, el, name) {
+  function categoryTraces(x, y, column, el, label, hover) {
     const colour = column.codes.map(c => c < 0 ? D.missing[Report.theme()] : column.colours[c]);
-    const text = column.codes.map(c => `${name}: ${c < 0 ? 'missing' : column.categories[c]}`);
+    const text = column.codes.map((c, i) => hover ? hover(i) : withValue(i, label, c < 0 ? 'missing' : column.categories[c]));
     const cells = {type: 'scattergl', mode: 'markers', x, y, text, hoverinfo: 'text', showlegend: false,
                    marker: {size: pointSize(el), color: colour}};
-    return [cells, ...column.categories.map((label, i) => ({type: 'scatter', mode: 'markers', x: [null], y: [null],
-      name: label, marker: {color: column.colours[i], size: 8}, hoverinfo: 'skip'}))];
+    return [cells, ...column.categories.map((cat, i) => ({type: 'scatter', mode: 'markers', x: [null], y: [null],
+      name: cat, marker: {color: column.colours[i], size: 8}, hoverinfo: 'skip'}))];
   }
-  function map(el, name, title, legend) {
-    const column = C.columns[name];
+  function map(el, col, title, legend, order = 'value') {
+    const column = C.columns[col];
+    const t = {text: title, font: {size: 13}, x: 0.01, xanchor: 'left'};
     if (column.type === 'num') {
-      draw(el, numericTrace(C.x, C.y, column.values, el, name), Object.assign({title: {text: title, font: {size: 12}}},
-        embeddingAxes()));
+      draw(el, numericTrace(C.x, C.y, column.values, el, col, null, order), Object.assign({title: t}, embeddingAxes()));
     } else {
-      draw(el, categoryTraces(C.x, C.y, column, el, name), Object.assign({title: {text: title, font: {size: 12}},
+      draw(el, categoryTraces(C.x, C.y, column, el, col), Object.assign({title: t,
         showlegend: legend && column.categories.length <= 60,
-        legend: {orientation: 'h', y: -0.08, font: {size: 10}, itemsizing: 'constant'}}, embeddingAxes()));
+        legend: {orientation: 'h', y: -0.06, font: {size: 10.5}, itemsizing: 'constant'}}, embeddingAxes()));
     }
+  }
+  document.querySelectorAll('.order-toggle').forEach(host => Report.segmented(host, v => {
+    drawOrder[host.dataset.scope] = v;
+    if (host.dataset.scope === 'explore') drawExplore(); else drawGep();
+  }));
+
+  // --- sub-tabs --------------------------------------------------------------------------------------------------
+  const sub = {};
+  function subtabs(tab, drawers) {
+    const host = document.querySelector(`.subtabs[data-tab="${tab}"]`);
+    if (!host) { Report.onShow(tab, () => {}); return; }
+    const fromHash = location.hash.slice(1).split(',')[0].split('/');
+    const values = [...host.querySelectorAll('button')].map(b => b.dataset.value);
+    sub[tab] = fromHash[0] === tab && values.includes(fromHash[1]) ? fromHash[1] : values[0];
+    host.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === sub[tab])));
+    const show = () => {
+      document.querySelectorAll(`.subpanel[data-tab="${tab}"]`).forEach(p => {
+        const on = p.dataset.sub === sub[tab];
+        if (!on && !p.hidden) p.querySelectorAll('.js-plotly-plot').forEach(x => Plotly.purge(x));
+        p.hidden = !on;
+      });
+      (drawers[sub[tab]] || (() => {}))();
+    };
+    Report.segmented(host, v => { sub[tab] = v; show(); });
+    Report.onShow(tab, show);
   }
 
   // --- Projection ------------------------------------------------------------------------------------------------
   Report.onShow('projection', () => {
     const host = $('projection-maps');
     if (!host.children.length) D.projection_columns.forEach(() => {
-      const el = document.createElement('div'); el.className = 'plot'; host.append(el);
+      const el = document.createElement('div'); el.className = 'plot card-plot'; host.append(el);
     });
-    D.projection_columns.forEach((name, i) => map(host.children[i], name, name, true));
+    D.projection_columns.forEach((col, i) => map(host.children[i], col, col, true));
   });
 
   // --- Explore obs -----------------------------------------------------------------------------------------------
-  const options = Object.entries(C.columns).map(([name, c]) => ({value: name, label: name, group: c.group}));
+  const options = Object.entries(C.columns).map(([n, c]) => ({value: n, label: n, group: c.group}));
   const numeric = options.filter(o => C.columns[o.value].type === 'num');
   const explore = {view: 'embedding', colour: D.cluster_column in C.columns ? D.cluster_column : options[0].value,
                    x: numeric[0] && numeric[0].value, y: numeric[1] ? numeric[1].value : numeric[0] && numeric[0].value};
-  const drawExplore = () => {
+  function drawExplore() {
     const el = $('explore-plot');
     $('explore-note').textContent = D.subsampled ? `${C.x.length.toLocaleString()} cells shown (subsample)` :
       `${C.x.length.toLocaleString()} cells`;
     document.querySelectorAll('.scatter-only').forEach(e => { e.hidden = explore.view !== 'scatter'; });
-    if (explore.view === 'embedding') { map(el, explore.colour, explore.colour, true); return; }
+    if (explore.view === 'embedding') { map(el, explore.colour, explore.colour, true, drawOrder.explore); return; }
     if (!explore.x) return;
     const x = C.columns[explore.x].values, y = C.columns[explore.y].values, column = C.columns[explore.colour];
-    const hover = i => `${explore.x}: ${fmt(x[i])}<br>${explore.y}: ${fmt(y[i])}<br>${explore.colour}: ` +
-      (column.type === 'num' ? fmt(column.values[i]) : column.categories[column.codes[i]] || 'missing');
+    const extra = i => [explore.x, explore.y, explore.colour].filter((c, k, all) => all.indexOf(c) === k && !D.projection_columns.includes(c))
+      .map(c => `<b>${esc(c)}: ${esc(valueText(c, i))}</b>`).join('<br>');
+    const hover = i => `${base[i]}<br>${extra(i)}`;
     let traces;
     if (column.type === 'num') {
-      const order = column.values.map((v, i) => i).filter(i => column.values[i] !== null)
-        .sort((a, b) => column.values[a] - column.values[b]);
-      traces = [missingTrace(x, y, column.values, el, 4), {type: 'scattergl', mode: 'markers', x: order.map(i => x[i]), y: order.map(i => y[i]),
-        text: order.map(hover), hoverinfo: 'text', marker: {size: 4, color: order.map(i => column.values[i]),
-        colorscale: ramp('embedding'), colorbar: {thickness: 8, len: 0.7, outlinewidth: 0}}}];
+      traces = numericTrace(x, y, column.values, el, explore.colour, null, drawOrder.explore, hover);
+      traces.forEach(t => { t.marker.size = 4; });
     } else {
-      traces = categoryTraces(x, y, column, el, explore.colour);
-      traces[0].text = x.map((v, i) => hover(i));
+      traces = categoryTraces(x, y, column, el, explore.colour, hover);
       traces[0].marker.size = 4;
     }
     draw(el, traces, {showlegend: column.type === 'cat' && column.categories.length <= 60,
       xaxis: axis({title: {text: explore.x}}), yaxis: axis({title: {text: explore.y}})});
-  };
+  }
   Report.picker($('pick-colour'), options, explore.colour, v => { explore.colour = v; drawExplore(); });
   Report.picker($('pick-x'), numeric, explore.x, v => { explore.x = v; drawExplore(); });
   Report.picker($('pick-y'), numeric, explore.y, v => { explore.y = v; drawExplore(); });
   Report.segmented($('explore-view'), v => { explore.view = v; drawExplore(); });
   Report.onShow('explore', drawExplore);
 
-  // --- GEP explorer ----------------------------------------------------------------------------------------------
+  // --- dot plots (edgeR log CPM, % detected) ---------------------------------------------------------------------
+  // rows: clusters; cols: [{gene, block}]; colour: log CPM scaled to the gene's range over the rows shown
+  function dotPlot(el, rows, cols, opts = {}) {
+    const dot = CC.dot;
+    const gi = dot ? Object.fromEntries(dot.genes.map((g, i) => [g, i])) : {};
+    cols = cols.filter(c => c.gene in gi);
+    if (!dot || !cols.length) { empty(el, 'no genes'); return; }
+    const xs = [];
+    let off = 0;
+    cols.forEach((c, j) => { if (j && c.block !== cols[j - 1].block) off += 0.8; xs.push(j + off); });
+    const width = Math.max(el.parentElement.clientWidth - 30, (xs[xs.length - 1] + 1) * 15 + 200);
+    el.style.width = `${width}px`;
+    el.style.height = `${rows.length * 24 + (opts.top || 40) + 110}px`;
+    const x = [], y = [], size = [], colour = [], text = [];
+    cols.forEach((c, j) => {
+      const vals = rows.map(r => dot.logcpm[r][gi[c.gene]]).filter(v => v !== null);
+      const lo = Math.min(...vals), hi = Math.max(...vals);
+      rows.forEach((r, i) => {
+        const v = dot.logcpm[r][gi[c.gene]], p = dot.pct[r][gi[c.gene]];
+        x.push(xs[j]); y.push(i); size.push(p || 0); colour.push(v === null || hi === lo ? 0 : (v - lo) / (hi - lo));
+        text.push(`<i>${c.gene}</i> · ${esc(name(r))}<br>log CPM ${fmt(v)}<br>${fmt(p)}% of cells detect it`);
+      });
+    });
+    const biggest = Math.min(15, (width - 200) / (xs[xs.length - 1] + 1) * 1.05);
+    const annotations = [];
+    if (opts.blockLabels) {
+      let start = 0;
+      cols.forEach((c, j) => {
+        if (j === cols.length - 1 || cols[j + 1].block !== c.block) {
+          annotations.push({x: (xs[start] + xs[j]) / 2, y: 1, yref: 'paper', yanchor: 'bottom', text: opts.blockLabels(c.block),
+            showarrow: false, font: {size: 11, color: css('--muted')}});
+          start = j + 1;
+        }
+      });
+    }
+    draw(el, [{type: 'scatter', mode: 'markers', x, y, text, hoverinfo: 'text', showlegend: false, marker: {size, sizemode: 'area',
+      sizeref: 2 * 100 / (biggest * biggest), sizemin: 0, opacity: 1, color: colour, cmin: 0, cmax: 1,
+      colorscale: ramp('embedding'), line: {width: 0}, colorbar: {thickness: 8, lenmode: 'pixels', len: 90, y: 1, yanchor: 'top', outlinewidth: 0, x: 1.02,
+      title: {text: 'log CPM<br>(gene range)', font: {size: 10}}, tickvals: [0, 1], ticktext: ['low', 'high']}}},
+      ...[25, 50, 100].map(p => ({type: 'scatter', mode: 'markers', x: [null], y: [null], name: `${p}%`, hoverinfo: 'skip',
+        marker: {size: biggest * Math.sqrt(p / 100), color: css('--muted')}}))],
+      {showlegend: true, legend: {x: 1.1, y: 1, yanchor: 'top', itemsizing: 'trace', title: {text: '% detected', font: {size: 10}}},
+       margin: {l: 10, r: 200, t: opts.top || 10, b: 90}, annotations,
+       xaxis: axis({tickvals: xs, ticktext: cols.map(c => `<i>${esc(c.gene)}</i>`), tickangle: -90, tickfont: {size: 10.5}, ticks: '',
+         showline: false, range: [-0.8, xs[xs.length - 1] + 0.8]}),
+       yaxis: axis({autorange: 'reversed', tickvals: rows.map((r, i) => i), ticktext: rows.map(r => esc(name(r))), ticks: '',
+         showline: false})});
+  }
+
+  // --- Clusters --------------------------------------------------------------------------------------------------
+  const dge = {cluster: null, contrast: 'all'};
+  function drawSplits() {
+    if (!CC) return;
+    if (CC.ari) {
+      const A0 = CC.ari, med = CC.meta && CC.meta['medoid split'];
+      const means = A0.z.map((r, i) => { const v = r.filter((x, j) => j !== i && x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+      const A = {splits: A0.splits, z: A0.z.map((r, i) => r.map((v, j) => i === j ? means[i] : v))};
+      const lab = A.splits.map(s => String(s) === String(med) ? `<b>${s}</b>` : s);
+      const vals = A.z.flat().filter(v => v !== null);
+      const shapes = med === undefined ? [] : [A.splits.indexOf(String(med))].filter(k => k >= 0).flatMap(k => [
+        {type: 'rect', x0: -0.5, x1: A.splits.length - 0.5, y0: k - 0.5, y1: k + 0.5, line: {color: css('--accent'), width: 1.5}},
+        {type: 'rect', y0: -0.5, y1: A.splits.length - 0.5, x0: k - 0.5, x1: k + 0.5, line: {color: css('--accent'), width: 1.5}}]);
+      draw('ari-plot', [{type: 'heatmap', z: A.z, x: A.splits.map((s, i) => i), y: A.splits.map((s, i) => i), colorscale: ramp('heatmap'),
+        zmin: Math.min(...vals), zmax: Math.max(...vals), hoverongaps: false, xgap: 1, ygap: 1,
+        text: A.z.map((r, i) => r.map((v, j) => i === j ? `split ${A.splits[i]}: mean ARI with the other splits ${fmt(v)}`
+          : `splits ${A.splits[i]} and ${A.splits[j]}<br>ARI ${fmt(v)}`)), hoverinfo: 'text',
+        colorbar: {thickness: 8, len: 0.6, outlinewidth: 0, title: {text: 'ARI', font: {size: 10}}}}],
+        {shapes, margin: {l: 50, r: 10, t: 10, b: 50},
+         xaxis: axis({tickvals: A.splits.map((s, i) => i), ticktext: lab, title: {text: 'split'}, ticks: '', showline: false}),
+         yaxis: axis({tickvals: A.splits.map((s, i) => i), ticktext: lab, title: {text: 'split'}, autorange: 'reversed', ticks: '',
+           showline: false, scaleanchor: 'x'}),
+         annotations: A.z.flatMap((r, i) => r.map((v, j) => v === null ? null : {x: j, y: i, text: i === j ? `<b>${v.toFixed(2)}</b>` : v.toFixed(2), showarrow: false,
+           font: {size: 9, color: v > (Math.min(...vals) + Math.max(...vals)) / 2 ? '#fff' : css('--text')}})).filter(Boolean)});
+    }
+    if (D.cluster_column in C.columns) map($('clusters-map'), D.cluster_column, D.cluster_column, true);
+    if (CC.lineage && $('lineage-table')) {
+      const rows = CC.lineage.map(([s, n, mid, found, jac, kept, fin]) => [`${s} → ${mid} → ${fin}`, s, n,
+        mid === s ? 'stays' : `→ ${mid}`, found, jac, kept === 'kept' ? 'kept' : kept.replace('merged into ', '→ '), fin, name(fin)]);
+      table('lineage-table', [{label: 'path', type: 'text'}, {label: 'starting cluster', type: 'num'}, {label: 'cells', type: 'num'},
+        {label: 'step 1: neighbours', type: 'text', cls: v => v === 'stays' ? 'weak' : 'strong'},
+        {label: `step 2: found in (of ${CC.meta.splits || '?'})`, type: 'num', title: 'of the cluster after step 1'},
+        {label: 'step 2: median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after step 1'},
+        {label: 'step 2: result', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
+        {label: 'final cluster name', type: 'text'}], rows.map(r => r.map((v, k) => [1, 7].includes(k) ? Number(v) : v)), {sort: 7, desc: false});
+    }
+  }
+  function pairIndex(a, b) {   // null when the pair was not tested
+    const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
+    return i < 0 ? null : i;
+  }
+  function drawDges() {
+    if (!CC || !CC.de) return;
+    const c = dge.cluster;
+    const near = CC.closest[c] || [];
+    // unique markers: every cluster, its first unique genes
+    const ucols = CC.clusters.flatMap(k => (CC.unique[k] || []).map(g => ({gene: g, block: k})));
+    dotPlot($('unique-dot'), CC.clusters, ucols, {});
+    // closest clusters
+    $('near-title').textContent = `Closest clusters to ${name(c)}`;
+    const ncols = near.flatMap(([o]) => {
+      const [up, down] = CC.near_genes[`${c}|${o}`] || [[], []];
+      return [...up.map(g => ({gene: g, block: `${o}|up`})), ...down.map(g => ({gene: g, block: `${o}|down`}))];
+    });
+    dotPlot($('near-dot'), [c, ...near.map(n => n[0])], ncols, {top: 34, blockLabels: b => {
+      const [o, side] = b.split('|');
+      return `vs ${o}: ${side === 'up' ? 'higher' : 'lower'} in ${c}`;
+    }});
+    // gene table: this cluster against one or all others, log FC oriented as this cluster vs the other
+    const wanted = dge.contrast === 'all' ? null : pairIndex(c, dge.contrast);
+    if (dge.contrast !== 'all' && wanted === null) { dge.contrast = 'all'; }
+    const rows = [];
+    CC.de.rows.forEach(([pi, gi, lfc, lcpm, fdr]) => {
+      const [a, b] = CC.de.pairs[pi];
+      if (a !== c && b !== c) return;
+      if (wanted !== null && pi !== wanted) return;
+      const o = a === c ? b : a, s = a === c ? 1 : -1;
+      rows.push([`${c} vs ${o}`, CC.de.genes[gi], lfc === null ? null : s * lfc, lcpm, fdr]);
+    });
+    const pairs = CC.de.pairs.filter(p => (p[0] === c || p[1] === c) && (wanted === null || CC.de.pairs.indexOf(p) === wanted));
+    const tot = pairs.reduce((s, p) => s + p[2], 0);
+    $('de-title').textContent = dge.contrast === 'all' ? `Genes: ${c} against every other cluster` : `Genes: ${c} vs ${dge.contrast}`;
+    $('de-note').textContent = `${tot.toLocaleString()} gene × contrast results beyond ${CC.fold}-fold (glmTreat FDR < ${CC.fdr}); the ` +
+      `${rows.length.toLocaleString()} strongest are listed (up to 60 per direction and contrast). log₂FC > 0: higher in ${c}.`;
+    table('de-table', [{label: 'contrast', type: 'text'}, {label: 'gene', type: 'gene'},
+      {label: 'log₂FC', type: 'num', fmt: v => fmt(v)}, {label: 'log CPM', type: 'num', fmt: v => fmt(v)},
+      {label: 'FDR', type: 'num', fmt: fmtp}], rows, {sort: 2});
+    if (CC.camera) {
+      const crow = CC.camera.filter(r => { const [a, b] = CC.de.pairs[r[0]]; return (a === c || b === c) && (wanted === null || r[0] === wanted); })
+        .map(([pi, set, n, dir, fdr]) => {
+          const [a, b] = CC.de.pairs[pi]; const o = a === c ? b : a;
+          const d = a === c ? dir : (dir === 'Up' ? 'Down' : 'Up');
+          return [`${c} vs ${o}`, set, n, d === 'Up' ? `higher in ${c}` : `lower in ${c}`, fdr];
+        });
+      $('camera-note').textContent = `${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr} (up to 40 per direction and contrast).`;
+      table('camera-table', [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
+        {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}], crow, {sort: 4, desc: false});
+    }
+  }
+  if (CC && CC.de) {
+    dge.cluster = CC.clusters[0];
+    const contrastPicker = () => Report.picker($('pick-dge-contrast'), [{value: 'all', label: 'all clusters'},
+      ...CC.clusters.filter(o => o !== dge.cluster && pairIndex(dge.cluster, o) !== null).map(o => {
+        const p = CC.de.pairs[pairIndex(dge.cluster, o)];
+        return {value: o, label: `vs ${name(o)} (${p[2].toLocaleString()} genes)`, n: p[2]};
+      }).sort((a, b) => a.n - b.n)], 'all', v => { dge.contrast = v; drawDges(); });
+    Report.picker($('pick-dge-cluster'), CC.clusters.map(k => ({value: k, label: name(k)})), dge.cluster,
+      v => { dge.cluster = v; dge.contrast = 'all'; contrastPicker(); drawDges(); });
+    contrastPicker();
+    $('clusters-note').textContent = `${CC.clusters.length} clusters (${D.cluster_column}).`;
+  }
+  subtabs('clusters', {splits: drawSplits, dges: drawDges});
+
+  // --- Programmes: shared GEP choice -----------------------------------------------------------------------------
   let gep = D.all[0];
-  let database = D.databases.length ? D.databases[0][0] : null;
+  const gepPicker = Report.picker($('pick-gep'), D.all.map(g => ({value: g, label: `GEP ${g}`})), gep, v => { setGep(v); });
+  function setGep(g) { gep = g; gepPicker.set(g); (progDrawers[sub.programmes] || (() => {}))(); }
+  const row = g => (P && P.rows[g]) || {};
+  const usingNames = g => (row(g).using || []).map(name).join('; ');
+
+  // overview table + knee plot
+  let summaryTable = null;
+  function drawSummary() {
+    if (!summaryTable) {
+      const cols = [{label: 'GEP', type: 'num'}], get = [g => Number(g)];
+      const anyRel = D.all.some(g => row(g).reliability);
+      if (anyRel) {
+        const keys = Object.keys(row(D.all.find(g => row(g).reliability)).reliability);
+        keys.forEach(k => { cols.push({label: k, type: 'num', fmt: v => v === null ? '' : v.toFixed(2),
+          cls: v => v !== null && v < (k === 'reproducibility' ? 0.5 : 0.7) ? 'weak' : ''}); get.push(g => (row(g).reliability || {})[k] ?? null); });
+      }
+      if (D.all.some(g => row(g).eta2 !== undefined)) { cols.push({label: 'η²', type: 'num', fmt: v => v === null ? '' : v.toFixed(2)}); get.push(g => row(g).eta2 ?? null); }
+      cols.push({label: 'using', type: 'num'}, {label: 'using clusters', type: 'text', clip: (v, r) => usingNames(r[0])});
+      get.push(g => (row(g).using || []).length, g => (row(g).using || []).join(', '));
+      cols.push({label: 'marker genes', type: 'num', title: 'pass the across-cluster rule'}); get.push(g => row(g).markers ?? null);
+      if (D.all.some(g => row(g).programme !== undefined)) {
+        cols.push({label: 'programme genes', type: 'num', title: `within-cluster ρ > ${P.cut}`}, {label: 'against', type: 'num', title: `ρ < −${P.cut}`});
+        get.push(g => row(g).programme ?? null, g => row(g).against ?? null);
+      }
+      cols.push({label: 'top GO, within cluster', type: 'text', clip: true}, {label: 'top GO, by score', type: 'text', clip: true});
+      get.push(g => (row(g).top_within || []).join('; '), g => (row(g).top_score || []).join('; '));
+      const rows = D.all.map(g => get.map(f => f(g)));
+      summaryTable = table('summary-table', cols, rows, {sort: 0, desc: false, onClick: r => setGep(r[0]),
+        selected: r => r[0] === gep});
+    } else summaryTable.refresh();
+    const K = P && P.curves[gep];
+    $('knee-title').textContent = `GEP ${gep}: using clusters`;
+    if (!K) { empty('knee-plot', 'no usage summary'); return; }
+    const used = new Set(K.using);
+    const xs = K.clusters.map((c, i) => i);
+    draw('knee-plot', [
+      {type: 'scatter', mode: 'lines', x: xs, y: K.means, line: {color: css('--line'), width: 1}, hoverinfo: 'skip'},
+      {type: 'scatter', mode: 'markers', x: xs, y: K.means, text: K.clusters.map((c, i) => `${esc(name(c))}<br>mean usage ${fmt(K.means[i])}` +
+        (used.has(c) ? '<br>uses this GEP' : '')), hoverinfo: 'text',
+        marker: {size: 8, color: K.clusters.map(c => used.has(c) ? css('--accent') : D.missing[Report.theme()])}}],
+      {margin: {l: 50, r: 10, t: 6, b: 40}, yaxis: axis({title: {text: 'mean usage'}, rangemode: 'tozero'}),
+       xaxis: axis({tickvals: xs, ticktext: K.clusters, tickangle: 0, tickfont: {size: 10}, title: {text: 'cluster (hover for its cell types)', font: {size: 10.5, color: css('--muted')}}})});
+  }
+
+  // every GEP's curve, small multiples; click a panel to select its GEP
+  function drawKneeGrid() {
+    const el = $('knee-grid');
+    if (!P) return;
+    const geps = D.all.filter(g => P.curves[g]);
+    const ncol = Math.max(4, Math.floor(el.clientWidth / 150)), nrow = Math.ceil(geps.length / ncol);
+    const ph = 96, gh = 30;
+    el.style.height = `${nrow * (ph + gh) + 20}px`;
+    const traces = [], lay = {annotations: [], margin: {l: 10, r: 10, t: 20, b: 10}};
+    const H = nrow * (ph + gh);
+    geps.forEach((g, k) => {
+      const K = P.curves[g], used = new Set(K.using), r = Math.floor(k / ncol), c = k % ncol;
+      const ax = k ? k + 1 : '';
+      const x0 = c / ncol + 0.012, x1 = (c + 1) / ncol - 0.012;
+      const y1 = 1 - (r * (ph + gh) + gh) / H, y0 = y1 - ph / H;
+      lay[`xaxis${ax}`] = {domain: [x0, x1], anchor: `y${ax}`, visible: false, range: [-0.8, K.clusters.length - 0.2]};
+      lay[`yaxis${ax}`] = {domain: [y0, y1], anchor: `x${ax}`, visible: false, rangemode: 'tozero'};
+      const xs = K.clusters.map((_, i) => i);
+      traces.push({type: 'scatter', mode: 'lines', x: xs, y: K.means, xaxis: `x${ax}`, yaxis: `y${ax}`, hoverinfo: 'skip',
+        line: {color: css('--line'), width: 1}, customdata: xs.map(() => g)});
+      traces.push({type: 'scatter', mode: 'markers', x: xs, y: K.means, xaxis: `x${ax}`, yaxis: `y${ax}`, customdata: xs.map(() => g),
+        text: K.clusters.map((cl, i) => `GEP ${g} (using: ${K.using.join(', ')})<br>${esc(name(cl))}<br>mean usage ${fmt(K.means[i])}`), hoverinfo: 'text',
+        marker: {size: 5, color: K.clusters.map(cl => used.has(cl) ? css('--accent') : D.missing[Report.theme()])}});
+      lay.annotations.push({xref: 'paper', yref: 'paper', x: x0, y: y1, xanchor: 'left', yanchor: 'bottom', showarrow: false,
+        text: `<b>GEP ${g}</b> · ${K.using.length} using`, font: {size: 10.5, color: g === gep ? css('--accent') : css('--text')}});
+    });
+    draw(el, traces, lay);
+    el.removeAllListeners && el.removeAllListeners('plotly_click');
+    el.on('plotly_click', e => { const g = e.points[0] && e.points[0].customdata; if (g) setGep(g); });
+  }
+
+  // GEP explorer
   const chips = $('gep-chips');
   D.all.forEach(g => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = g;
     b.setAttribute('aria-label', `GEP ${g}`);
-    if (D.geps[g].fallback) { b.className = 'unused'; b.title = 'no gene passes the membership rule'; }
-    b.addEventListener('click', () => { gep = g; drawGep(); });
+    if (D.geps[g].fallback) { b.className = 'unused'; b.title = 'no gene passes the across-cluster rule'; }
+    b.addEventListener('click', () => setGep(g));
     chips.append(b);
   });
-  // enriched gene sets only (positive scores; the tables hold both directions)
-  function lollipop(id, rows) {
-    if (!rows.length) { draw(id, [], {annotations: [{text: 'no enriched gene sets', showarrow: false, xref: 'paper',
-      yref: 'paper', x: 0.5, y: 0.5}], xaxis: {visible: false}, yaxis: {visible: false}}); return; }
-    const sorted = [...rows].sort((a, b) => a[1] - b[1]);
-    const names = sorted.map(r => r[0].length > 60 ? r[0].slice(0, 58) + '…' : r[0]);
-    const accent = D.accent[Report.theme()];
-    const shapes = sorted.map((r, i) => ({type: 'line', x0: 0, x1: r[1], y0: i, y1: i, line: {color: accent, width: 1}}));
-    draw(id, [{type: 'scatter', mode: 'markers', x: sorted.map(r => r[1]), y: names.map((n, i) => i),
-      text: sorted.map(r => `${r[0]}<br>ULM score ${fmt(r[1])}`), hoverinfo: 'text', marker: {color: accent, size: 7}}],
-      {shapes, margin: {l: 10, r: 10, t: 4, b: 34}, xaxis: axis({title: {text: 'ULM score'}, rangemode: 'tozero'}),
-       yaxis: axis({tickvals: names.map((n, i) => i), ticktext: names, ticks: '', showline: false})});
-  }
+  let database = D.databases.length ? D.databases[0][0] : null, enrichView = 'heatmap';
   function drawGep() {
-    const info = D.geps[gep];
-    const R = D.rule;
+    const info = D.geps[gep], r = row(gep), R = D.rule;
     [...chips.children].forEach(b => b.setAttribute('aria-pressed', String(Number(b.textContent) === gep)));
-    $('gep-note').textContent = `Mean usage ${fmt(info.mean)}; highest cluster mean ${fmt(info.max_mean)} ` +
-      `(cluster ${info.cluster}). ` + (info.fallback
-        ? `No gene passes the membership rule: top genes by score shown.`
-        : `${info.kept} of the top ${R.genes} genes pass the membership rule.`);
-    map($('gep-map'), `GEP_${gep}`, `GEP ${gep} usage`, false);
+    const rel = r.reliability ? Object.entries(r.reliability).map(([k, v]) => `${k} ${v === null ? '–' : v.toFixed(2)}`).join(', ') : null;
+    $('gep-note').textContent = [`GEP ${gep}.`, rel && `Reliability: ${rel}.`, r.eta2 !== undefined && `η² ${fmt(r.eta2)}.`,
+      `Used by ${(r.using || []).length} cluster(s): ${usingNames(gep) || '–'}.`, `Mean usage ${fmt(info.mean)}.`].filter(Boolean).join(' ');
+    map($('gep-map'), `GEP_${gep}`, `GEP ${gep} usage`, false, drawOrder.gep);
     [0, 1, 2].forEach(i => {
       const el = $(`gep-gene-${i}`);
       const gene = info.panel[i];
       const values = gene && C.expression[gene];
       if (!values) { Plotly.purge(el); el.textContent = ''; return; }
-      const row = info.genes.find(r => r[0] === gene);
-      const detected = row ? row[row.length - 1] : null;
-      draw(el, numericTrace(C.x, C.y, values, el, gene, C.limits[gene]), Object.assign({title: {text: `<i>${gene}</i>` +
-        (detected === null ? '' : ` · detected in ${detected}%`), font: {size: 12}}}, embeddingAxes()));
+      const g = info.genes.find(x => x[0] === gene);
+      const detected = g ? g[g.length - 1] : null;
+      draw(el, numericTrace(C.x, C.y, values, el, gene, C.limits[gene], drawOrder.gep), Object.assign({title: {text: `<i>${gene}</i>` +
+        (detected === null ? '' : ` · detected in ${detected}%`), font: {size: 13}, x: 0.01, xanchor: 'left'}}, embeddingAxes()));
     });
-    if (database) lollipop('gep-terms', info.terms[database] || []);
-    $('gep-genes-title').textContent = info.fallback ? 'Top genes by score (none passes the membership rule)'
-      : `Genes (membership rule: R² > ${R.r2}, ρ > ${R.rho})`;
-    const table = $('gep-genes');
-    table.replaceChildren();
-    const head = table.createTHead().insertRow();
-    ['rank', 'gene', 'score', 'R²', 'ρ', '% detected'].forEach(t => { const th = document.createElement('th'); th.textContent = t; head.append(th); });
-    const body = table.createTBody();
-    info.genes.forEach(row => {
-      const tr = body.insertRow();
-      [row[1] === null ? '' : row[1], row[0], fmt(row[2]), fmt(row[3]), fmt(row[4]), row[5] === null ? '' : row[5]]
-        .forEach(v => { tr.insertCell().textContent = v; });
-    });
+    // programme genes (within the using clusters)
+    const W = P && P.genes[gep];
+    if (W && W.rows.length) {
+      const cut = P.cut;
+      $('within-note').textContent = `Spearman ρ of expression with usage across the cells of each using cluster, for the top ` +
+        `${R.genes} genes by score. Bold: |ρ| > ${cut} (programme genes; negative: against the programme). ${r.programme ?? 0} genes with ρ > ${cut}, ${r.against ?? 0} with ρ < −${cut}.`;
+      const cls = v => v === null ? '' : Math.abs(v) > cut ? 'strong' : 'weak';
+      const rows = W.rows.map(([g, rk, ...rho]) => [g, rk, Math.max(...rho.map(v => v === null ? -Infinity : v)), ...rho]);
+      table('within-table', [{label: 'gene', type: 'gene'}, {label: 'score rank', type: 'num'},
+        {label: 'highest ρ', type: 'num', fmt: v => v === -Infinity ? '' : fmt(v), cls},
+        ...W.clusters.map(c => ({label: `ρ in ${c}`, type: 'num', fmt: v => v === null ? '' : fmt(v), cls, title: name(c)}))], rows, {sort: 2});
+    } else {
+      $('within-note').textContent = 'No within-cluster correlations for this GEP (none given, or no using cluster).';
+      $('within-table').replaceChildren();
+    }
+    // genes by score (across clusters)
+    $('score-note').textContent = info.fallback ? `No gene passes the across-cluster rule (R² > ${R.r2}, ρ > ${R.rho}): the top genes by score.`
+      : `${info.kept} of the top ${R.genes} genes by score follow usage across cluster × age groups (R² > ${R.r2}, ρ > ${R.rho}): marker genes of the using cells.`;
+    table('score-table', [{label: 'rank', type: 'num'}, {label: 'gene', type: 'gene'}, {label: 'score', type: 'num', fmt},
+      {label: 'R²', type: 'num', fmt}, {label: 'ρ', type: 'num', fmt}, {label: '% detected', type: 'num'}],
+      info.genes.map(g => [g[1], g[0], g[2], g[3], g[4], g[5]]), {sort: 0, desc: false});
+    drawEnrichment();
   }
-  Report.segmented($('gep-database'), v => { database = v; drawGep(); });
-  Report.onShow('geps', drawGep);
-
-  // --- Enrichment ------------------------------------------------------------------------------------------------
-  const E = {database, gep: D.all[0]};
   function drawEnrichment() {
-    if (!E.database) { $('enrich-note').textContent = 'No enrichment results.'; return; }
-    const rows = (D.enrichment[E.database] || {})[E.gep] || [];
-    const full = D.full_tables.includes(E.database);
-    $('enrich-note').textContent = `GEP ${E.gep}: ULM scores against the cNMF gene scores, highest first. ` +
-      (full ? 'Every gene set.' : `Gene sets with adjusted p < ${D.rule.pval}, both directions; at most the ` +
-        `${D.table_sets} strongest (by |score|) are listed here.`) +
-      ' The plot shows the enriched ones (positive score, significant). Every gene set: csvs/gsea_' + E.database + '.csv.';
-    lollipop('enrich-plot', D.geps[E.gep].terms[E.database] || []);
-    const table = $('enrich-table');
-    table.replaceChildren();
-    const head = table.createTHead().insertRow();
-    ['rank', 'gene set', 'score', 'p', 'adjusted p'].forEach(t => { const th = document.createElement('th'); th.textContent = t; head.append(th); });
-    const body = table.createTBody();
-    rows.forEach((r, i) => {
-      const tr = body.insertRow();
-      [i + 1, r[0], fmt(r[1]), fmt(r[2]), fmt(r[3])].forEach(v => { tr.insertCell().textContent = v; });
-    });
+    const T = P && P.terms[gep] && P.terms[gep][database];
+    const heat = $('enrich-heatmap'), tab = $('enrich-table');
+    heat.hidden = enrichView !== 'heatmap'; tab.hidden = enrichView !== 'table';
+    if (!T) { $('enrich-note').textContent = 'No enrichment results.'; Plotly.purge(heat); tab.replaceChildren(); return; }
+    const sources = [['by gene score', T.score || []], ...Object.entries(T.within || {}).map(([c, rows]) => [`within ${name(c)}`, rows])];
+    $('enrich-note').textContent = `ULM, adjusted p < ${D.rule.pval}. "By gene score": against the cNMF gene scores (what sets the ` +
+      `using cells apart). "Within": against the within-cluster ρ of every detected gene (what varies with usage inside a cluster). ` +
+      (enrichView === 'heatmap' ? 'Rows: the 12 strongest sets of each column; colour: score scaled to the column\'s strongest set (blank: not significant, or not among the sets kept in this file).' : '');
+    if (enrichView === 'table') {
+      Plotly.purge(heat);
+      table(tab, [{label: 'source', type: 'text'}, {label: 'gene set', type: 'text'}, {label: 'score', type: 'num', fmt},
+        {label: 'adjusted p', type: 'num', fmt: fmtp}], sources.flatMap(([s, rows]) => rows.map(x => [s, x[0], x[1], x[2]])), {sort: 2});
+      return;
+    }
+    const sets = [...new Set(sources.flatMap(([, rows]) => [...rows].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 12).map(x => x[0])))];
+    if (!sets.length) { empty(heat, 'no significant gene sets'); return; }
+    const look = sources.map(([, rows]) => Object.fromEntries(rows.map(x => [x[0], x])));
+    const maxes = sources.map(([, rows]) => Math.max(1e-9, ...rows.map(x => Math.abs(x[1]))));
+    const z = sets.map(s => look.map((l, j) => l[s] ? l[s][1] / maxes[j] : null));
+    const text = sets.map(s => look.map((l, j) => `${esc(s)}<br>${sources[j][0]}<br>` +
+      (l[s] ? `score ${fmt(l[s][1])}, adjusted p ${fmtp(l[s][2])}` : 'not significant')));
+    heat.style.height = `${sets.length * 20 + 150}px`;
+    heat.style.width = `${Math.min(heat.parentElement.clientWidth - 30, 420 + sources.length * 170)}px`;
+    const neg = Report.theme() === 'dark' ? '#5aa5a0' : '#2f7d78';
+    draw(heat, [{type: 'heatmap', z, x: sources.map(s => s[0]), y: sets.map(s => s.length > 70 ? s.slice(0, 68) + '…' : s),
+      text, hoverinfo: 'text', hoverongaps: false, zmin: -1, zmax: 1, xgap: 2, ygap: 1,
+      colorscale: [[0, neg], [0.5, css('--bg')], [1, css('--accent')]],
+      colorbar: {thickness: 8, len: 0.5, outlinewidth: 0, tickvals: [-1, 0, 1], ticktext: ['lower', '0', 'higher'], title: {text: 'scaled<br>score', font: {size: 10}}}}],
+      {margin: {l: 10, r: 10, t: 10, b: 80}, xaxis: axis({side: 'bottom', tickangle: -20, ticks: '', showline: false}),
+       yaxis: axis({autorange: 'reversed', ticks: '', showline: false, tickfont: {size: 10.5}})});
   }
-  Report.segmented($('enrich-database'), v => { E.database = v; drawEnrichment(); });
-  Report.picker($('pick-enrich-gep'), D.all.map(g => ({value: g, label: `GEP ${g}`})), E.gep,
-    v => { E.gep = v; drawEnrichment(); });
-  Report.onShow('enrichment', drawEnrichment);
+  Report.segmented($('enrich-db'), v => { database = v; drawEnrichment(); });
+  Report.segmented($('enrich-view'), v => { enrichView = v; drawEnrichment(); });
 
-  // --- SuperPlots ------------------------------------------------------------------------------------------------
-  const S = D.super;
-  const chosen = {gep: S && D.all[0], scope: 0};
-  function superPanel(id, panel, title, ytitle, range) {
-    const traces = [], bar = css('--text');
-    panel.forEach((group, x) => group.violins.forEach(v => {
-      const right = v.w.map(w => x + 0.4 * w), left = v.w.map(w => x - 0.4 * w).reverse();
-      traces.push({type: 'scatter', mode: 'lines', x: [...right, ...left, right[0]], y: [...v.y, ...[...v.y].reverse(), v.y[0]],
-        line: {color: v.c, width: 1}, hoverinfo: 'skip'});
-    }));
-    const points = panel.flatMap((group, x) => group.points.map(p => Object.assign({x: x + p.o}, p)));
-    traces.push({type: 'scatter', mode: 'markers', x: points.map(p => p.x), y: points.map(p => p.y),
-      text: points.map(p => [p.replicate && `${S.replicate}: ${p.replicate}`, p.batch && `${S.batch}: ${p.batch}`,
-        `value ${fmt(p.y)}`, `${p.n.toLocaleString()} cells`].filter(Boolean).join('<br>')), hoverinfo: 'text',
-      marker: {color: points.map(p => p.c), symbol: points.map(p => p.s), size: 9, line: {color: css('--bg'), width: 1}}});
-    // mean over replicates and its SD, drawn after (over) the markers
-    const lines = {x: [], y: []};
-    panel.forEach((g, x) => {
-      if (g.mean === null) return;
-      lines.x.push(x - 0.24, x + 0.24, null); lines.y.push(g.mean, g.mean, null);
-      if (g.sd !== null) {
-        lines.x.push(x, x, null, x - 0.07, x + 0.07, null, x - 0.07, x + 0.07, null);
-        lines.y.push(g.mean - g.sd, g.mean + g.sd, null, g.mean - g.sd, g.mean - g.sd, null, g.mean + g.sd, g.mean + g.sd, null);
-      }
+  // usage by cluster x age: one row per cluster, decile boxes (boxen) from every cell, a marker per replicate
+  let usageScope = 'using';
+  function drawUsage() {
+    const U = P && P.usage, el = $('usage-plot');
+    if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
+    const data = U.data[gep];
+    const used = new Set(row(gep).using || []);
+    const present = U.clusters.filter(c => U.groups.some(g => g[0] === c));
+    const rows = usageScope === 'using' ? present.filter(c => used.has(c)) : present;
+    if (!rows.length) { Plotly.purge(el); el.textContent = 'No using cluster with enough cells.'; return; }
+    const ages = U.ages.filter(a => U.groups.some(g => g[1] === a));
+    const ax = Object.fromEntries(ages.map((a, i) => [a, i]));
+    const top = Math.max(0.02, ...U.groups.map((g, k) => rows.includes(g[0]) ? Math.max(data[k][8], ...data[k][10].map(r => r[1])) : 0)) * 1.08;
+    const rowH = 130, gap = 22, height = rows.length * (rowH + gap) + 70;
+    el.style.height = `${height}px`;
+    el.style.width = `${Math.max(el.parentElement.clientWidth - 20, ages.length * 70 + 260)}px`;
+    const traces = [], shapes = [], annotations = [], lay = {};
+    const accent = css('--accent');
+    // seaborn's light_palette: from near the background to the accent; t in 0-1
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const [ar, ag, ab] = rgb(accent), [br, bg, bb] = rgb(css('--bg'));
+    const mix = t => `rgb(${[ar * t + br * (1 - t), ag * t + bg * (1 - t), ab * t + bb * (1 - t)].map(Math.round).join(',')})`;
+    // boxen as in seaborn.boxenplot: one band between each pair of neighbouring deciles (10-20, ..., 80-90); bands
+    // nearer the median are wider and darker. Width is proportional to the share of cells outside the band's box
+    // (40-60: 40% each side, 30-70: 30%, 20-80: 20%, 10-90: 10%), as seaborn's 'exponential' widths are for letter
+    // values; colour strength follows seaborn's 2^((exponent + 2) / 3).
+    const HALF = 0.26;                                              // half-width of the central bands (x units)
+    const band = lv => ({w: HALF * (lv + 1) / 4, a: Math.pow(2, (lv - 3) / 3)});   // lv 3 = central, 0 = outermost
+    const bands = [[0, 1, 0], [1, 2, 1], [2, 3, 2], [3, 4, 3], [4, 5, 3], [5, 6, 2], [6, 7, 1], [7, 8, 0]];
+    rows.forEach((c, k) => {
+      const yname = k ? `y${k + 1}` : 'y', key = k ? `yaxis${k + 1}` : 'yaxis';
+      const y1 = 1 - (k * (rowH + gap)) / (height - 70), y0 = y1 - rowH / (height - 70);
+      lay[key] = axis({domain: [Math.max(0, y0), Math.min(1, y1)], range: [0, top], anchor: 'x', nticks: 3, tickfont: {size: 9.5}});
+      annotations.push({xref: 'paper', yref: 'paper', x: 0, y: y1, xanchor: 'left', yanchor: 'bottom', text: `<b>${esc(name(c))}</b>`,
+        showarrow: false, font: {size: 11}});
+      const pts = {x: [], y: [], text: []};
+      U.groups.forEach((g, gi) => {
+        if (g[0] !== c) return;
+        const d = data[gi], x = ax[g[1]];
+        bands.forEach(([lo, hi, lv]) => { const b = band(lv); shapes.push({type: 'rect', xref: 'x', yref: yname, x0: x - b.w, x1: x + b.w,
+          y0: d[lo], y1: d[hi], fillcolor: mix(b.a), line: {color: css('--bg'), width: 0.6}, layer: 'below'}); });
+        shapes.push({type: 'line', xref: 'x', yref: yname, x0: x - HALF, x1: x + HALF, y0: d[4], y1: d[4], line: {color: css('--text'), width: 1.2}});
+        traces.push({type: 'scatter', mode: 'markers', x: [x], y: [d[4]], yaxis: yname, marker: {size: 18, opacity: 0}, hoverinfo: 'text',
+          text: [`${esc(name(c))}, ${esc(g[1])}: ${d[9].toLocaleString()} cells<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
+        const stepR = Math.min(0.05, 0.3 / Math.max(d[10].length - 1, 1));   // all replicates stay inside the age's slot
+        d[10].forEach((r, j) => { pts.x.push(x + HALF + 0.08 + j * stepR); pts.y.push(r[1]); pts.text.push(`${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} cells)`); });
+      });
+      traces.push({type: 'scatter', mode: 'markers', x: pts.x, y: pts.y, yaxis: yname, text: pts.text, hoverinfo: 'text',
+        marker: {size: 6, color: css('--text'), symbol: 'diamond'}});
     });
-    traces.push({type: 'scatter', mode: 'lines', x: lines.x, y: lines.y, line: {color: bar, width: 1.4}, hoverinfo: 'skip'});
-    draw(id, traces, {title: {text: title, font: {size: 12}}, margin: {l: 50, r: 10, t: 26, b: 52},
-      xaxis: axis({tickvals: S.groups.map((g, i) => i), range: [-0.6, S.groups.length - 0.4], ticks: '',
-        ticktext: S.groups.map((g, i) => panel[i].n === null ? g : `${g}<br>n=${panel[i].n}`), tickfont: {size: 10},
-        tickangle: 0}),
-      yaxis: axis({title: {text: ytitle}, range})});
+    draw(el, traces, Object.assign(lay, {shapes, annotations, margin: {l: 50, r: 20, t: 20, b: 50},
+      xaxis: axis({tickvals: ages.map((a, i) => i), ticktext: ages, range: [-0.6, ages.length - 0.2], anchor: rows.length > 1 ? `y${rows.length}` : 'y'})}));
+    $('usage-note').textContent = `GEP ${gep}: usage of every cell, per cluster and age, as a boxen plot of deciles (seaborn style): a band between each ` +
+      `pair of neighbouring deciles from the 10th to the 90th percentile, wider and darker towards the median; line: median; ◆: mean of each ${U.replicate || 'replicate'}. Same y scale in every row. ` +
+      `Groups under ${D.min_cells} cells left out.`;
   }
-  function drawSuper() {
-    if (!S || !chosen.gep) return;
-    const scopes = S.data[chosen.gep];
-    const whisker = g => g.mean === null ? [] : [g.mean + (g.sd || 0)];
-    const top = Math.max(0.05, ...scopes.flatMap(s => s.usage.flatMap(g => [...g.violins.flatMap(v => v.y),
-      ...g.points.map(p => p.y), ...whisker(g)])));
-    const data = scopes[chosen.scope];
-    superPanel('super-usage', data.usage, `GEP ${chosen.gep}: usage (outlines: cells; markers: mean usage)`, 'usage',
-      [0, top * 1.05]);
-  }
-  if (S && D.all.length) {
-    Report.picker($('pick-super-gep'), D.all.map(g => ({value: g, label: `GEP ${g}`})), chosen.gep,
-      v => { chosen.gep = v; drawSuper(); });
-    Report.picker($('pick-super-scope'), S.scopes.map((s, i) => ({value: i, label: s})), 0,
-      v => { chosen.scope = v; drawSuper(); });
-    const legend = $('super-legend');
-    const title = document.createElement('span');
-    title.textContent = `${S.legend_title}:`;
-    legend.append(title);
-    S.legend.forEach(([label, colour]) => {
-      const item = document.createElement('span'), dot = document.createElement('i');
-      dot.style.background = colour;
-      item.append(dot, label);
-      legend.append(item);
-    });
-    $('super-note').textContent = `Outlines: all cells. Markers: mean of each ${S.replicate || S.batch}` +
-      (S.replicate && S.batch && S.replicate !== S.batch ? ` × ${S.batch}` : '') +
-      (S.replicate ? `. Bar: mean over ${S.replicate} values; whiskers: SD, only for n ≥ 3. n counts ${S.replicate} values. No tests.`
-                   : `. No replicate column: no n, mean or SD (${S.batch} values are technical).`) +
-      ` Groups under ${D.min_cells} cells are left out.`;
-  } else {
-    $('super-note').textContent = 'SuperPlots need a replicate or batch column.';
-  }
-  Report.onShow('super', drawSuper);
+  Report.segmented($('usage-scope'), v => { usageScope = v; drawUsage(); });
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------
   const H = D.heatmaps;
   let view = 'cluster_age';
   const grey = () => D.missing[Report.theme()];
-  // positions with a gap wherever the block changes
-  function spaced(blocks, gap = 0.5) {
+  function spaced(blocks, gapSize = 0.5) {
     let offset = 0;
-    return blocks.map((b, i) => { if (i && b !== blocks[i - 1]) offset += gap; return i + offset; });
+    return blocks.map((b, i) => { if (i && b !== blocks[i - 1]) offset += gapSize; return i + offset; });
   }
-  // one heatmap trace per run of a block, so blocks are separated by white space
   function blockTraces(z, blocks, ys, xs, hover, zmax) {
     const runs = [];
     blocks.forEach((b, i) => { if (!i || b !== blocks[i - 1]) runs.push([i, i + 1]); else runs[runs.length - 1][1] = i + 1; });
     return runs.flatMap(([a, b]) => {
-      const rows = z.slice(a, b), y = ys.slice(a, b);
-      const base = {type: 'heatmap', x: xs, y, showscale: false};
+      const rws = z.slice(a, b), y = ys.slice(a, b);
+      const bse = {type: 'heatmap', x: xs, y, showscale: false, xgap: 0.5, ygap: 0.5};
       return [
-        Object.assign({}, base, {z: rows.map(r => r.map(v => v === null ? 1 : null)), colorscale: [[0, grey()], [1, grey()]],
-          hoverinfo: 'skip'}),
-        Object.assign({}, base, {z: rows, colorscale: ramp('heatmap'), zmin: 0, zmax, hoverongaps: false,
-          text: hover.slice(a, b), hoverinfo: 'text'}),
+        Object.assign({}, bse, {z: rws.map(r => r.map(v => v === null ? 1 : null)), colorscale: [[0, grey()], [1, grey()]], hoverinfo: 'skip'}),
+        Object.assign({}, bse, {z: rws, colorscale: ramp('heatmap'), zmin: 0, zmax, hoverongaps: false, text: hover.slice(a, b), hoverinfo: 'text'}),
       ];
     });
   }
   const colourbar = (zmax, title) => ({type: 'scatter', mode: 'markers', x: [null], y: [null], hoverinfo: 'skip',
     marker: {color: [0], cmin: 0, cmax: zmax, colorscale: ramp('heatmap'), showscale: true,
              colorbar: {thickness: 8, len: 0.5, y: 1, yanchor: 'top', outlinewidth: 0, title: {text: title, font: {size: 10}}}}});
-  const ageStrip = (ages, y0, y1) => ages.map((a, i) => ({type: 'rect', xref: 'x', yref: 'paper', x0: i - 0.5, x1: i + 0.5,
-    y0, y1, line: {width: 0}, fillcolor: H.age_colours[a] || grey()}));
-
-  // one heatmap of mean usage: rows in blocks (white space between), an optional colour strip (ages) left of the cells
-  function singleHeatmap(host, data, title) {
+  function singleHeatmap(host, data) {
     const el = document.createElement('div');
     el.className = 'plot';
     el.style.height = `${Math.max(host.clientHeight - 4, data.rows.length * 16 + 90)}px`;
@@ -312,88 +610,28 @@
     const ys = spaced(data.blocks), xs = data.geps.map(g => `GEP ${g}`);
     const hover = data.z.map((r, i) => r.map((v, j) => `${data.blocks[i]} ${data.rows[i]}<br>${xs[j]}: ` +
       (v === null ? `fewer than ${D.min_cells} cells` : `mean usage ${fmt(v)}`)));
-    // the block name on the first row of each block
-    const labels = data.rows.map((r, i) => data.blocks[i] && (!i || data.blocks[i] !== data.blocks[i - 1]) ?
-      `${data.blocks[i]} · ${r}` : r);
+    const labels = data.rows.map((r, i) => data.blocks[i] && (!i || data.blocks[i] !== data.blocks[i - 1]) ? `${data.blocks[i]} · ${r}` : r);
     const strip = data.colours ? data.rows.map((r, i) => ({type: 'rect', xref: 'paper', yref: 'y', x0: -0.012, x1: -0.002,
       y0: ys[i] - 0.5, y1: ys[i] + 0.5, line: {width: 0}, fillcolor: data.colours[i] || grey()})) : [];
     draw(el, [...blockTraces(data.z, data.blocks, ys, xs, hover, 1), colourbar(1, 'mean usage')],
-      {title: title ? {text: title, font: {size: 12}} : undefined, shapes: strip,
-       margin: {l: 10, r: 10, t: title ? 26 : 6, b: 40}, xaxis: axis({ticks: '', showline: false}),
+      {shapes: strip, margin: {l: 10, r: 10, t: 6, b: 40}, xaxis: axis({ticks: '', showline: false, tickfont: {size: 10}}),
        yaxis: axis({autorange: 'reversed', tickvals: ys, ticktext: labels, ticks: '', showline: false,
-         ticklabelstandoff: data.colours ? 14 : 0, tickfont: {size: data.rows.length > 60 ? 8 : 11}})});
+         ticklabelstandoff: data.colours ? 14 : 0, tickfont: {size: data.rows.length > 60 ? 8 : 10.5}})});
   }
   function drawHeatmaps() {
     const host = $('heatmap-area');
     host.querySelectorAll('.js-plotly-plot').forEach(p => Plotly.purge(p));
     host.replaceChildren();
     const note = $('heatmap-note');
-    note.textContent = `Mean GEP usage of each group, on the 0–1 scale of the usages (no cut-off, every GEP). ` +
-      `Grey: fewer than ${D.min_cells} cells.`;
-    if (view === 'by_cluster' || view === 'by_age') { singleHeatmap(host, H[view]); return; }
-    if (view === 'cluster_age') {
-      singleHeatmap(host, H.cluster_age);
-      note.textContent += ' A block of rows per cluster (grouped by cell type), one row per age; the strip shows the age.';
-      return;
-    }
-    const G = H.genes;
-    if (!G) { host.textContent = 'No gene heatmap for this run.'; return; }
-    note.textContent = 'Log-normalised expression of each GEP\'s first three genes by age, scaled to each gene\'s maximum. ' +
-      'The number before a gene is its GEP. Grey: too few cells.';
-    const wrap = document.createElement('div');
-    wrap.className = 'small-multiples';
-    host.append(wrap);
-    const height = Math.max(260, G.genes.length * 13 + 110);
-    // which GEPs each gene is one of the first three genes of
-    const owners = gene => D.all.filter(g => D.geps[g].panel.includes(gene)).join(', ');
-    const labels = G.genes.map(g => `${owners(g)} · <i>${g}</i>`);
-    G.scopes.forEach(() => { const el = document.createElement('div'); el.className = 'plot'; el.style.height = `${height}px`; wrap.append(el); });
-    G.scopes.forEach((scope, k) => {
-      const hover = scope.z.map((r, i) => r.map((v, j) => `<i>${G.genes[i]}</i>, ${G.ages[j]}<br>` +
-        (v === null ? 'too few cells' : `${fmt(scope.raw[i][j])} (max ${fmt(G.max[i])})`)));
-      const ys = G.genes.map((g, i) => i);
-      const traces = blockTraces(scope.z, G.genes.map(() => ''), ys, G.ages.map((a, i) => i), hover, 1);
-      if (!k) traces.push(colourbar(1, 'of max'));
-      draw(wrap.children[k], traces, {title: {text: scope.name, font: {size: 12}}, margin: {l: 70, r: 40, t: 24, b: 66},
-        shapes: ageStrip(G.ages, -0.034, -0.008),
-        xaxis: axis({tickvals: G.ages.map((a, i) => i), ticktext: G.ages, tickangle: -90, tickfont: {size: 9}, ticks: '',
-          showline: false, range: [-0.5, G.ages.length - 0.5], ticklabelstandoff: 12}),
-        yaxis: axis({autorange: 'reversed', tickvals: ys, ticktext: labels, ticks: '', showline: false,
-          tickfont: {size: 9}})});
-    });
+    note.textContent = `Mean GEP usage of each group (0–1, no cut-off, every GEP). Grey: fewer than ${D.min_cells} cells.`;
+    singleHeatmap(host, H[view]);
+    if (view === 'cluster_age') note.textContent += ' A block of rows per cluster, one row per age; the strip shows the age.';
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
-  Report.onShow('heatmaps', drawHeatmaps);
 
-  // --- Dot plot --------------------------------------------------------------------------------------------------
-  Report.onShow('dotplot', () => {
-    const P = D.dotplot, el = $('dot-plot');
-    if (!P) { el.textContent = D.dotplot_note; return; }
-    const xs = spaced(P.gene_blocks, 1), ys = spaced(P.row_blocks, 0.6);
-    const width = Math.max(el.parentElement.clientWidth, xs.length * 14 + 120);
-    el.style.width = `${width}px`;
-    el.style.height = `${Math.max(el.parentElement.clientHeight - 4, ys.length * 22 + 140)}px`;
-    const x = [], y = [], size = [], colour = [], text = [];
-    P.rows.forEach((row, i) => P.genes.forEach((gene, j) => {
-      x.push(xs[j]); y.push(ys[i]); size.push(P.pct[i][j]); colour.push(P.scaled[i][j]);
-      text.push(`<i>${gene}</i>, cluster ${row}<br>${fmt(P.pct[i][j])}% detected<br>mean ${fmt(P.mean[i][j])}`);
-    }));
-    const biggest = Math.min(16, (width - 120) / (xs[xs.length - 1] + 1) * 1.05);
-    draw(el, [{type: 'scatter', mode: 'markers', x, y, text, hoverinfo: 'text', marker: {size, sizemode: 'area',
-      sizeref: 2 * 100 / (biggest * biggest),     // so a dot of p % has diameter biggest * sqrt(p / 100), as in the key
-      sizemin: 0, opacity: 1, color: colour, cmin: 0, cmax: 2.5, colorscale: ramp('embedding'),
-      line: {width: 0}, colorbar: {thickness: 8, len: 0.4, y: 1, yanchor: 'top', outlinewidth: 0,
-      title: {text: 'scaled', font: {size: 10}}}}, showlegend: false},
-      // size key: dots of 25, 50 and 100 % at the same scale as the plot
-      ...[25, 50, 100].map(p => ({type: 'scatter', mode: 'markers', x: [null], y: [null], name: `${p}%`, hoverinfo: 'skip',
-        marker: {size: biggest * Math.sqrt(p / 100), color: css('--muted')}}))],
-      {showlegend: true, legend: {x: 1.02, y: 0.45, yanchor: 'top', itemsizing: 'trace', title: {text: '% detected', font: {size: 10}}},
-       margin: {l: 10, r: 90, t: 10, b: 80},
-       xaxis: axis({tickvals: xs, ticktext: P.genes.map(g => `<i>${g}</i>`), tickangle: -90, tickfont: {size: 10}, ticks: '',
-         showline: false}),
-       yaxis: axis({autorange: 'reversed', tickvals: ys, ticktext: P.rows.map((r, i) => P.row_blocks[i] ?
-         `${P.row_blocks[i]} · ${r}` : r), ticks: '', showline: false})});
-  });
+  const progDrawers = {summary: () => { drawSummary(); drawKneeGrid(); }, explorer: drawGep, usage: drawUsage, heatmaps: drawHeatmaps};
+  const showPicker = () => document.querySelectorAll('.gep-only').forEach(e => { e.hidden = !['summary', 'usage'].includes(sub.programmes); });
+  subtabs('programmes', Object.fromEntries(Object.entries(progDrawers).map(([k, f]) => [k, () => { showPicker(); f(); }])));
 
   Report.start();
 })().catch(Report.fail);

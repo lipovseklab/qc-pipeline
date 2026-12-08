@@ -362,6 +362,7 @@ def cmd_combine(args):
                '~ 0 + cluster + replicate; every pair with glmQLFTest and glmTreat; camera (GO BP) on the same design. A new fit on '
                'the final clusters after the merges were chosen on the same half B: descriptive comparisons after '
                'selection (only passing neighbour pairs, inflated fold changes near the cut-off), not a second test',
+        'fdr': args.fdr, 'lfc': args.lfc,
         'replicate': args.replicate, 'theta groups': f'{args.theta_groups} x {args.replicate}',
         'seeds': seeds,
     }, indent=1))

@@ -1,5 +1,5 @@
 // Generic parts of the report layout: theme switch, tabs, and a searchable grouped dropdown.
-// The address can open a tab and a theme: report.html#heatmaps or #heatmaps,dark.
+// The address can open a tab (and a sub-tab) and a theme: report.html#programmes, #programmes/usage or #programmes,dark.
 // `Report.onShow(tab, draw)` registers what draws a tab; it runs when the tab is shown, and again after a theme change
 // or a window resize.
 const Report = (() => {
@@ -57,7 +57,8 @@ const Report = (() => {
     system.addEventListener('change', () => { if (!chosen) applyTheme(); });
     let timer;
     window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(redraw, 150); });
-    const [tab, wanted] = location.hash.slice(1).split(',');
+    const [path, wanted] = location.hash.slice(1).split(',');
+    const tab = (path || '').split('/')[0];
     if (wanted === 'light' || wanted === 'dark') chosen = wanted;
     const tabs = [...document.querySelectorAll('[role="tab"]')].map(b => b.dataset.tab);
     current = tabs[0];
@@ -134,7 +135,12 @@ const Report = (() => {
         choose(visible[active].value);
       } else if (e.key === 'Escape') { open(false); button.focus(); }
     });
-    document.addEventListener('mousedown', e => { if (!wrap.contains(e.target)) menu.hidden = true; });
+    // closes the menu on a click outside; removed once this picker is replaced (pickers are rebuilt)
+    const outside = e => {
+      if (!wrap.isConnected) { document.removeEventListener('mousedown', outside); return; }
+      if (!wrap.contains(e.target)) menu.hidden = true;
+    };
+    document.addEventListener('mousedown', outside);
     set(value);
     return {get: () => selected, set};
   }
