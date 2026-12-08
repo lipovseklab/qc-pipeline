@@ -50,8 +50,14 @@ def requiredImages(ds, runs) {
                     cnmf: ['cnmf_env', 'utricle-qc', 'cnmf-analysis', 'clustree'],
                     cluster_checks: ['cnmf_env', 'utricle-qc', 'r-clustering'],
                     consensus: ['cnmf_env'], analysis: ['cnmf-analysis']]
-    // cNMF runs that reuse what step cluster published go straight to prepare (cnmf_env only)
-    if( params.step in ['cluster', 'cnmf'] && runs && runs.every { it.reuse } ) return ['cnmf_env']
+    // cNMF: images from what the runs execute. Reused runs go straight to prepare (cnmf_env); a whole-dataset run
+    // with an HVG list skips TopOMetry, the cluster comparison and clustree; the input check needs utricle-qc
+    if( params.step in ['cluster', 'cnmf'] && runs ) {
+        def fresh = runs.findAll { !it.reuse }
+        if( !fresh ) return ['cnmf_env']
+        def topo = fresh.any { !it.hvgs }
+        return ['cnmf_env', 'utricle-qc'] + (topo ? ['cnmf-analysis', 'clustree'] : [])
+    }
     return (images[params.step] ?: []).unique()
 }
 
@@ -78,19 +84,19 @@ def warnIfNotRelease(code) {
 // Steps consensus, analysis and cluster_checks read the pipeline's own outputs, so they have no input check.
 def inputCheck(ds, runs) {
     def parse = ['tscp_count', 'mread_count', 'gene_count']      // Parse split-pipe metrics (docs/getting-started.md)
+    // with CellBender, QC splits the batches from .raw when the input has one (split_adata.py, get_batches.py)
     if( params.step in ['qc', 'all'] )
-        return [columns: [ds.batch, ds.sample] + parse, counts: 'x', mito: true]
+        return [columns: [ds.batch, ds.sample] + parse, counts: ds.skip_cellbender ? 'x' : 'raw', mito: true]
     if( params.step == 'outliers' )
         return [columns: [ds.batch, ds.clusters, ds.doublet_column] + parse, counts: 'raw', mito: true]
     if( params.step in ['cluster', 'cnmf'] ) {
         // runs that reuse what step cluster published don't read the input
         if( runs && runs.every { it.reuse } ) return null
         // replicate and batch are read only by step analysis (where cluster_labels can add them), so not here.
-        // Reused runs don't read the input; column is read only for a column/value subset (cnmf_subset), and
-        // cluster_color only by the cluster comparison after TopOMetry, which a whole-dataset run with an HVG list skips
+        // Reused runs don't read the input; column is read only for a column/value subset (cnmf_subset).
+        // cluster_color is optional: the cluster comparison plots the clusterings alone without it
         def cols = runs.findAll { !it.reuse }.collectMany { m ->
-            [(!m.where && m.value != null) ? m.column : null, m.hvgs ? null : m.cluster_color] +
-            (m.where ? m.where.keySet() as List : []) }
+            [(!m.where && m.value != null) ? m.column : null] + (m.where ? m.where.keySet() as List : []) }
         return [columns: cols.findAll { it }.collect { it.toString() }.unique(), counts: 'raw_or_layer', mito: false]
     }
     return null

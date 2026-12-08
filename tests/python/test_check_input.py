@@ -97,3 +97,21 @@ def test_every_count_problem_is_listed(tmp_path):
     assert r.returncode == 1
     for text in ('not finite', 'negative values', 'not whole numbers'):
         assert text in r.stderr, text
+
+
+def test_no_count_matrix_is_reported(tmp_path):
+    path = tmp_path / 'in.h5ad'
+    obs = pd.DataFrame({'plate': ['B1', 'B2']}, index=['bc0', 'bc1'])
+    ad.AnnData(obs=obs, var=pd.DataFrame(index=['mt-Co1', 'Gene1'])).write_h5ad(path)
+    r = run(path, '--columns', 'plate,sample', '--mito')
+    assert r.returncode == 1 and 'Traceback' not in r.stderr, r.stderr
+    assert 'no count matrix' in r.stderr and "'sample'" in r.stderr
+
+
+def test_counts_layer_read_in_blocks(tmp_path):
+    def spoil(a):
+        a.layers['counts'] = a.X.copy()
+        a.X = sp.csr_matrix(a.X.multiply(0.5))          # normalised X; the counts layer is raw
+    r = run(make(tmp_path, spoil), '--counts', 'raw_or_layer')
+    assert r.returncode == 0, r.stderr
+    assert "counts read from: layers['counts']" in (tmp_path / 'input_check.txt').read_text()

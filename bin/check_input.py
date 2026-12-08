@@ -11,26 +11,23 @@ import argparse
 import sys
 
 import anndata as ad
+import h5py
 import numpy as np
-import scipy.sparse as sp
+import pandas as pd
 
 CHUNK = 20_000   # rows read at a time, so a large file is not loaded whole
 
 
-def value_blocks(X, n_obs):
-    """The stored values of X in blocks: a sparse matrix's data array directly (any layout, backed or in memory),
-    a dense one by rows."""
-    group = getattr(X, 'group', None)                     # backed sparse (anndata): the h5 group with 'data'
-    if group is not None and 'data' in group:
-        data = group['data']
+def value_blocks(node, n_obs):
+    """The stored values of an h5ad matrix in blocks, read straight from the file (anndata's backed mode would load
+    layers whole): a sparse matrix's data array (any layout), a dense one by rows."""
+    if isinstance(node, h5py.Group):                     # sparse: data / indices / indptr
+        data = node['data']
         for start in range(0, data.shape[0], CHUNK * 100):
             yield data[start:start + CHUNK * 100]
-    elif sp.issparse(X):
-        for start in range(0, X.data.size, CHUNK * 100):
-            yield X.data[start:start + CHUNK * 100]
     else:
         for start in range(0, n_obs, CHUNK):
-            yield np.asarray(X[start:start + CHUNK]).ravel()
+            yield np.asarray(node[start:start + CHUNK]).ravel()
 
 
 def counts_problems(X, n_obs, where):
@@ -56,15 +53,19 @@ def counts_problems(X, n_obs, where):
     return [text[k] for k in ('finite', 'negative', 'whole') if k in found]
 
 
-def counts_matrix(adata, source):
-    """The matrix the step reads and its name: X (qc), .raw or else X (outliers), .raw, layers['counts'] or X (cnmf)."""
-    if source == 'x':
-        return adata.X, adata.var_names, 'X'
-    if adata.raw is not None:
-        return adata.raw.X, adata.raw.var_names, '.raw.X'
-    if source == 'raw_or_layer' and 'counts' in adata.layers:
-        return adata.layers['counts'], adata.var_names, "layers['counts']"
-    return adata.X, adata.var_names, 'X'
+def names(f, group):
+    """obs_names or var_names of an h5ad group ('obs', 'var' or 'raw/var'), as text."""
+    return pd.Index(ad.io.read_elem(f[group]).index.astype(str))
+
+
+def counts_matrix(f, source):
+    """The matrix the step reads, its gene names and its name: X (qc without CellBender); .raw, else X (qc with
+    CellBender, outliers); .raw, layers['counts'], else X (cnmf). The matrix is None when the file has none."""
+    if source != 'x' and 'raw' in f and 'X' in f['raw']:
+        return f['raw/X'], names(f, 'raw/var'), '.raw.X'
+    if source == 'raw_or_layer' and 'layers' in f and 'counts' in f['layers']:
+        return f['layers/counts'], names(f, 'var'), "layers['counts']"
+    return f.get('X'), names(f, 'var'), 'X'
 
 
 def main():
@@ -73,44 +74,50 @@ def main():
     p.add_argument('--step', required=True)
     p.add_argument('--columns', default='', help='obs columns the step needs, comma-separated')
     p.add_argument('--counts', choices=['x', 'raw', 'raw_or_layer'], default='x',
-                   help="where the step reads counts: X (qc); .raw, else X (outliers); .raw, layers['counts'], else X (cnmf)")
+                   help="where the step reads counts: X (qc without CellBender); .raw, else X (qc with CellBender, "
+                        "outliers); .raw, layers['counts'], else X (cnmf)")
     p.add_argument('--mito', action='store_true', help='needs mitochondrial genes (names starting with mt-)')
     p.add_argument('--out', default='input_check.txt')
     args = p.parse_args()
 
-    adata = ad.read_h5ad(args.adata, backed='r')
+    f = h5py.File(args.adata, 'r')      # obs and gene names read whole; the count matrix in blocks
+    obs = ad.io.read_elem(f['obs'])
+    obs.index = obs.index.astype(str)
+    n_obs = len(obs)
     problems, found = [], [f'input: {args.adata}', f'step: {args.step}',
-                           f'nuclei: {adata.n_obs:,}, genes: {adata.n_vars:,}']
+                           f'nuclei: {n_obs:,}, genes: {len(names(f, "var")):,}']
 
-    if adata.n_obs == 0:
+    if n_obs == 0:
         problems.append('the AnnData has no nuclei')
-    dup = adata.obs_names[adata.obs_names.duplicated()]
+    dup = obs.index[obs.index.duplicated()]
     if len(dup):
         problems.append(f'{len(dup):,} barcodes (obs_names) occur more than once, e.g. {list(dup.unique()[:3])}. The same barcode '
                         f'can occur in two batches: make them unique, e.g. obs_names = barcode + "_" + batch')
     columns = [c for c in args.columns.split(',') if c]
-    missing = [c for c in columns if c not in adata.obs.columns]
+    missing = [c for c in columns if c not in obs.columns]
     if missing:
-        have = list(adata.obs.columns)
+        have = list(obs.columns)
         problems.append(f'obs has no column {", ".join(repr(c) for c in missing)}. '
                         f'Columns present: {have[:30]}{" ..." if len(have) > 30 else ""}')
     for c in columns:
-        if c in adata.obs.columns:
-            col = adata.obs[c]
+        if c in obs.columns:
+            col = obs[c]
             # empty: NA, or blank text as plain-string writes store it ('', 'nan', 'None')
             blank = col.isna() | col.astype(str).str.strip().isin(['', 'nan', 'NaN', 'None'])
             if blank.any():
                 problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
     found.append(f'obs columns needed: {columns or "none"}')
 
-    X, genes, where = counts_matrix(adata, args.counts)
+    X, genes, where = counts_matrix(f, args.counts)
     found.append(f'counts read from: {where}')
+    if X is None:
+        problems.append('the AnnData has no count matrix (X is empty, and there is no .raw or layer to read)')
     dup = genes[genes.duplicated()]
     if len(dup):
         problems.append(f'{len(dup):,} gene names in {where} occur more than once, e.g. {list(dup.unique()[:3])}. Make them '
                         f'unique (adata.var_names_make_unique()) or use gene IDs with the symbols in a var column')
-    if adata.n_obs:
-        problems += counts_problems(X, adata.n_obs, where)
+    if n_obs and X is not None:
+        problems += counts_problems(X, n_obs, where)
     if args.mito:
         n_mt = int(genes.str.startswith('mt-').sum())
         found.append(f'mitochondrial genes (mt-): {n_mt}')
@@ -123,14 +130,14 @@ def main():
 
     status = 'FAILED' if problems else 'passed'
     lines = found + [f'check: {status}'] + [f'problem: {x}' for x in problems]
-    with open(args.out, 'w') as f:
-        f.write('\n'.join(lines) + '\n')
+    with open(args.out, 'w') as out:
+        out.write('\n'.join(lines) + '\n')
     if problems:
         print(f'The input AnnData {args.adata} is not ready for step {args.step}:', file=sys.stderr)
         for x in problems:
             print(f'  - {x}', file=sys.stderr)
         sys.exit(1)
-    print(f'input check passed: {args.adata} ({adata.n_obs:,} nuclei)')
+    print(f'input check passed: {args.adata} ({n_obs:,} nuclei)')
 
 
 if __name__ == '__main__':
