@@ -9,8 +9,8 @@ account to a first real run.
 This pipeline does quality control of mouse single-nucleus RNA-seq data, then finds gene expression programs with
 cNMF:
 
-1. Cell calling (CellBender), doublet detection (vaeda and scDblFinder) and a minimal filter
-2. Dimensionality reduction (TopOMetry) and clustering (scSHC and clustree)
+1. Cell calling (CellBender), doublet detection (scDblFinder, or vaeda as an option) and a minimal filter
+2. Dimensionality reduction (TopOMetry) and clustering (Leiden, with clustree)
 3. Outlier removal
 4. Gene expression programs (cNMF) in the annotated data
 
@@ -98,7 +98,7 @@ From step `qc` to step `outliers`, also change `adata` to `<qc outdir>/qc/anndat
 The pipeline checks the run file before it starts. These stop the run with a message that says what to correct:
 
 - A setting with a spelling mistake
-- A value of the wrong type (`skip_scSHC: "yes"`)
+- A value of the wrong type (`skip_cellbender: "yes"`)
 - A required setting that is missing
 - An input file that does not exist
 
@@ -130,13 +130,13 @@ For all steps:
 | `adata` | — | the input AnnData (see [Steps](#steps)) |
 | `batch` | `plate` | the obs column with the batch |
 | `sample` | `sample` | the obs column that colours the QC plots |
-| `skip_scSHC` | `false` | skip the scSHC clustering. scSHC needs about 128 GB |
 
 For steps `qc` and `all`:
 
 | setting | default | what |
 |---|---|---|
-| `celltype_csv` | — | the marker table for simple cell typing (format below). Step `outliers` also needs it |
+| `celltype_csv` | — | optional: a marker table for simple cell typing (format below). It gives each cluster a rough label in the plots |
+| `doublets` | `scdblfinder` | the doublet method: `scdblfinder`, `vaeda`, or `both`. vaeda needs the `vaeda` image: `setup-containers.sh vaeda` |
 | `skip_cellbender` | `true` | `adata` is already cell-called (see below) |
 | `cellbender_csv` | — | CellBender settings for each batch: `batch, total_droplets_included, expected_cells` (example: `examples/cellbender.csv`) |
 
@@ -145,7 +145,7 @@ For steps `outliers` and `all`:
 | setting | default | what |
 |---|---|---|
 | `clusters` | — | the obs column with the clusters for the MADs, for example `topo_clusters_ms_res0.4` |
-| `doublet_column` | `scDblFinder_calls` | the obs column with the `doublet` and `singlet` calls |
+| `doublet_column` | `scDblFinder_calls` | the obs column with the `doublet` and `singlet` calls. With `doublets: vaeda` the default is `vaeda_calls`. `doublet_union` removes a doublet called by either method. For an outlier run on a vaeda-only QC output, set `doublets: vaeda` or this column |
 | `mito_max` | `1` | remove every nucleus above this mitochondrial %. v1.1.0 and earlier used 5 |
 | `mito_mad_floor` | `1` | with a higher `mito_max`: also remove nuclei more than 5 MADs above their cluster median mitochondrial %, if above this % |
 | `qc_stats` | — | step `outliers` alone: the `qc/reports/stats` folder of the qc run, so that the filtering summary covers every stage |

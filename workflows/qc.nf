@@ -20,7 +20,6 @@ include { minimal_filter } from '../modules/local/minimal_filter/main.nf'
 include { run_topometry }  from '../modules/local/run_topometry/main.nf'
 
 include { clustree }         from '../modules/local/clustree/main.nf'
-include { scSHC }            from '../modules/local/scshc/main.nf'
 include { combine_clusters } from '../modules/local/combine_clusters/main.nf'
 
 /*
@@ -127,12 +126,15 @@ workflow QC {
         ds.batch
     )
 
-    // simple cell typing
-    cell_typing(
-        ch_cell_calling_adata,
-        ds.celltype_csv,
-        'qc'
-    )
+    // simple cell typing (optional: only with a celltype_csv; it names clusters in the comparison plot)
+    if (ds.celltype_csv) {
+        cell_typing(
+            ch_cell_calling_adata,
+            ds.celltype_csv,
+            'qc'
+        )
+    }
+    celltype_csv = ds.celltype_csv ? cell_typing.out.csv : []
 
     /*
     * QC minimal filter
@@ -168,17 +170,11 @@ workflow QC {
     /*
     * Clustering & cluster stability
     */
-    // scSHC clusters (optional — skip with --skip_scSHC)
-    if (!ds.skip_scSHC) {
-        scSHC(minimal_filter.out)
-    }
-    scSHC_csv = ds.skip_scSHC ? channel.value('NO_FILE') : scSHC.out.csv
-
     // cluster comparison plot
     combine_clusters(
         run_topometry.out.adata,
-        scSHC_csv,
-        cell_typing.out.csv
+        celltype_csv,
+        'qc'
     )
 
     // clustree of the same clusterings (combine_clusters writes its input table)
@@ -188,20 +184,24 @@ workflow QC {
     * Doublet analysis
     */
 
-    // prep vaeda by removing adata.uns
+    // inputs for the doublet methods: all genes with the HVGs marked (scDblFinder), HVGs only (vaeda)
     prep_doublets(run_topometry.out.adata)
 
-    // run vaeda analysis
-    run_vaeda(prep_doublets.out.vaeda, ds.batch)
+    // doublet calls with the method(s) in `doublets`: scdblfinder (default), vaeda or both
+    def use_scdbl = ds.doublets in ['scdblfinder', 'both']
+    def use_vaeda = ds.doublets in ['vaeda', 'both']
+    if (use_scdbl) {
+        run_scDblFinder(prep_doublets.out.scDblFinder, ds.batch)
+    }
+    if (use_vaeda) {
+        run_vaeda(prep_doublets.out.vaeda, ds.batch)
+    }
 
-    // run scDblFinder
-    run_scDblFinder(prep_doublets.out.scDblFinder, ds.batch)
-
-    // combine doublet results
+    // add the doublet calls to the adata (and doublet_union: a doublet by any method used)
     combine_doublets(
         combine_clusters.out.adata,
-        run_vaeda.out.csv,
-        run_scDblFinder.out.csv,
+        use_scdbl ? run_scDblFinder.out.csv : [],
+        use_vaeda ? run_vaeda.out.csv : [],
         ds.batch
     )
 
@@ -231,14 +231,14 @@ workflow QC {
     adata_doublets = combine_doublets.out.adata
 
     // csvs
-    csv_vaeda = run_vaeda.out.csv
-    csv_scdblfinder = run_scDblFinder.out.csv
+    csv_scdblfinder = use_scdbl ? run_scDblFinder.out.csv : channel.empty()
+    csv_vaeda       = use_vaeda ? run_vaeda.out.csv : channel.empty()
 
     // plots
     plot_doublets_comparison = combine_doublets.out.plot
 
     // session info
-    sessionInfo_scdblfinder = run_scDblFinder.out.session
+    sessionInfo_scdblfinder = use_scdbl ? run_scDblFinder.out.session : channel.empty()
 
     /*
     * Dimensionality reduction
@@ -253,11 +253,6 @@ workflow QC {
 
     // clustree
     plot_clustree = clustree.out.plot
-
-    // scSHC
-    csv_scSHC  = ds.skip_scSHC ? channel.empty() : scSHC.out.csv
-    plot_scSHC = ds.skip_scSHC ? channel.empty() : scSHC.out.plot
-    rds_scSHC  = ds.skip_scSHC ? channel.empty() : scSHC.out.results_object
 
     // combine clusters
     plot_cluster_comparison = combine_clusters.out.plot

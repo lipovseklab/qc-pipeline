@@ -6,6 +6,5 @@ container_dir: /path/to/qc-pipeline/containers   # absolute path to the .sif ima
 datasets:
   - name: alldata
     adata: /path/to/adata_raw_prob0.5.h5ad
-    celltype_csv: /path/to/celltype_markers.csv
+    celltype_csv: /path/to/celltype_markers.csv   # optional: names clusters in the plots
     clusters: topo_clusters_ms_res0.4    # check the qc clustree first if unsure, or run `step: qc` then `step: outliers`
-    skip_scSHC: true

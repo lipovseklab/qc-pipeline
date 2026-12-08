@@ -3,7 +3,8 @@
 #   setup-containers.sh [--build] [--force] [--dest DIR] [image ...]
 # --dest: where the .sif images go (default: the clone's containers/). Use the folder the profile's container_dir
 #   points to, e.g. on Myriad: setup-containers.sh --dest ~/Scratch/containers
-#   images: cellbender utricle-qc vaeda r-clustering cnmf_env cnmf-analysis clustree (default: all)
+#   images: cellbender utricle-qc r-clustering vaeda cnmf_env cnmf-analysis clustree (default: all but vaeda, which
+#   only `doublets: vaeda` or `both` needs: add it by name, e.g. setup-containers.sh --dest ~/Scratch/containers vaeda)
 # By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
 # against its sha256 below, the others from their public registries. --build builds ours from containers/*.def instead
 # (an hour or more, and needs `apptainer build` to work on the machine).
@@ -22,19 +23,19 @@ cd "$(dirname "$0")/../.."
 declare -A how=(
     [cellbender]="pull docker://us.gcr.io/broad-dsde-methods/cellbender:0.3.2"   # cell calling
     [utricle-qc]="build containers/utricle-qc.def"                              # QC, outliers, TopOMetry
-    [vaeda]="build containers/vaeda.def"                                        # vaeda (doublets)
-    [r-clustering]="build containers/r-clustering.def"                          # scDblFinder, scSHC
+    [r-clustering]="build containers/r-clustering.def"                          # scDblFinder (doublets)
+    [vaeda]="build containers/vaeda.def"                                        # vaeda (optional doublets)
     [cnmf_env]="pull docker://quay.io/biocontainers/cnmf:1.7.1--pyhdfd78af_0"     # cNMF subset/prepare/factorize/consensus
     [cnmf-analysis]="build containers/cnmf-analysis.def"                        # cNMF GEP analysis, cluster comparison
     [clustree]="build containers/clustree.def"                                  # cNMF clustree plots
 )
-all=(cellbender utricle-qc vaeda r-clustering cnmf_env cnmf-analysis clustree)
+all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0
 declare -A sha256=(                 # of the images in the registry
     [utricle-qc]=cfb85af7a4d595ced8b26ebd58fca58f55b49155c022780bb7d94c81911d22a0
-    [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
+    [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
     [cnmf-analysis]=86efbdfac2bcb5cb29daa3b1ccb0beadce05c7ebfb3db9e1eefce95822d2a452
     [clustree]=b652e5a308049cec662e2852038baff9259ebf20b3574ef6462c11bf57d24fa9
 )
@@ -49,7 +50,7 @@ while [[ $# -gt 0 ]]; do
         --build) build=true ;;
         --dest) [[ $# -ge 2 ]] || { echo "--dest needs a folder" >&2; exit 1; }
                 dest=$2; [[ $dest == /* ]] || dest=$start/$dest; shift ;;
-        *) [[ -n "${how[$1]+x}" ]] || { echo "Unknown image '$1' (choose from: ${all[*]})" >&2; exit 1; }
+        *) [[ -n "${how[$1]+x}" ]] || { echo "Unknown image '$1' (choose from: ${all[*]} vaeda)" >&2; exit 1; }
            images+=("$1") ;;
     esac
     shift

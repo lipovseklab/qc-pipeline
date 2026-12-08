@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Add the cell types (and scSHC clusters) to the TopOMetry AnnData, plot the clusterings of TopOMetry's chosen latent
+"""Add the simple cell types (if given) to the TopOMetry AnnData, plot the clusterings of TopOMetry's chosen latent
 space next to them, and write the input for the clustree plot (bin/clustree_series.R).
 
 Writes adata_clusters.h5ad, cluster_comparison_on_embedding.png, cluster_table.csv and clustree_series.txt.
 """
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -20,8 +19,7 @@ from plain_strings import write_plain
 def build_parser():
     p = argparse.ArgumentParser()
     p.add_argument('--adata', required=True)
-    p.add_argument('--celltype-csv', required=True)
-    p.add_argument('--scshc-csv', required=True)
+    p.add_argument('--celltype-csv', required=False, help='simple cell types (cell_typing.py); optional')
     p.add_argument('--descriptor', required=False)
     return p
 
@@ -30,22 +28,17 @@ def main():
     args = build_parser().parse_args()
 
     adata = ad.read_h5ad(args.adata)
-    ctype = pd.read_csv(args.celltype_csv, index_col=0, header=0)
-
-    # rename old clusters & cell typing if they exist
-    tag = 'qc' if args.descriptor == 'postqc' else f'before_{args.descriptor}'
-    for key in ['shc_clusters', 'predicted_celltype']:
-        if key in adata.obs:
-            adata.obs[f'{key}_{tag}'] = adata.obs[key]
-            del adata.obs[key]
-
-    if os.path.exists(args.scshc_csv):
-        shc = pd.read_csv(args.scshc_csv, index_col=0, header=0)
-        adata.obs = adata.obs.join([ctype.predicted_celltype, shc.shc_clusters])
-        adata.obs['shc_clusters'] = adata.obs['shc_clusters'].astype(int).astype('category')
-    else:
+    # new simple cell types replace the ones of an earlier run, which are kept under a suffix; without a new
+    # celltype_csv the earlier labels stay as they are
+    if args.celltype_csv:
+        tag = 'qc' if args.descriptor == 'postqc' else f'before_{args.descriptor}'
+        for key in ['shc_clusters', 'predicted_celltype']:
+            if key in adata.obs:
+                adata.obs[f'{key}_{tag}'] = adata.obs[key]
+                del adata.obs[key]
+        ctype = pd.read_csv(args.celltype_csv, index_col=0, header=0)
         adata.obs = adata.obs.join(ctype.predicted_celltype)
-    adata.obs['predicted_celltype'] = adata.obs['predicted_celltype'].astype('category')
+        adata.obs['predicted_celltype'] = adata.obs['predicted_celltype'].astype('category')
 
     # the clusterings of the latent space TopOMetry chose (adata.uns['basis'])
     series = series_for_basis(adata.uns['basis'])
@@ -54,7 +47,7 @@ def main():
     if not cluster_cols:
         raise SystemExit(f"No {series[1]}* columns in {args.adata} for latent space {adata.uns['basis']}")
 
-    colours = ['predicted_celltype'] + (['shc_clusters'] if 'shc_clusters' in adata.obs.columns else [])
+    colours = ['predicted_celltype'] if 'predicted_celltype' in adata.obs.columns else []
     plot_comparison(adata, colours, cluster_cols, 'projection', 'cluster_comparison_on_embedding.png')
     write_clustree_input(adata, [series])
 

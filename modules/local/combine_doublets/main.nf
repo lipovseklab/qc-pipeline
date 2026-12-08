@@ -10,8 +10,8 @@
 
     input:
     path adata
-    path vaeda_csv
-    path scdblfinder_csv
+    path scdblfinder_csv      // [] when scDblFinder did not run
+    path vaeda_csv            // [] when vaeda did not run
     val batch_id
 
     output:
@@ -19,8 +19,10 @@
     path 'doublets_comparison.png', emit : plot
 
     script:
+    def scdbl = scdblfinder_csv ? "--scdblfinder-csv ${scdblfinder_csv}" : ''
+    def vaeda = vaeda_csv ? "--vaeda-csv ${vaeda_csv}" : ''
     """
-    combine_doublets.py --adata ${adata} --vaeda-csv ${vaeda_csv} --scdblfinder-csv ${scdblfinder_csv} --batch ${batch_id}
+    combine_doublets.py --adata ${adata} ${scdbl} ${vaeda} --batch ${batch_id}
     """
 
     stub:

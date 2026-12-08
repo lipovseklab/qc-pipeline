@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 
 /*
- * vaeda
+ * Doublets: inputs for scDblFinder (all genes, HVGs marked) and vaeda (HVGs only)
  */
 
  process prep_doublets {

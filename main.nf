@@ -27,12 +27,13 @@ include { checkCodeState; writeProvenance; containerHashes } from './subworkflow
 def datasetDefaults() { [
     batch           : 'plate',              // obs column with the batch (plate)
     sample          : 'sample',             // obs column used for QC plots
-    celltype_csv    : null,                 // marker table for simple cell typing (required)
+    celltype_csv    : null,                 // optional marker table for simple cell typing (names clusters in plots)
     skip_cellbender : true,                 // true when the adata is already cell-called
     cellbender_csv  : null,                 // optional per-batch CellBender settings
-    skip_scSHC      : false,                // scSHC is memory hungry
     clusters        : null,                 // outliers: obs column with the clusters to compute MADs in
-    doublet_column  : 'scDblFinder_calls',  // outliers: obs column with doublet calls ('doublet'/'singlet')
+    doublets        : 'scdblfinder',        // qc: doublet method: scdblfinder, vaeda or both
+    doublet_column  : null,                 // outliers: obs column with doublet calls ('doublet'/'singlet'); default
+                                            //   vaeda_calls for doublets: vaeda, else scDblFinder_calls (as in v1.1.0)
     mito_max        : 1,                    // outliers: flag every nucleus above this mito% (paper run: 5)
     mito_mad_floor  : 1,                    // outliers: MAD-flagged nuclei (> 5 MADs, per cluster) only above this mito%
     qc_stats        : null,                 // outliers alone: folder with report_stats_*.csv from the qc run
@@ -43,10 +44,14 @@ def cnmfStep() { params.step in ['cluster', 'cluster_checks', 'cnmf', 'consensus
 def datasetSettings() {
     if( !params.datasets || params.datasets.size() != 1 )
         error "run.yaml must list exactly one dataset under `datasets:` (found ${params.datasets?.size() ?: 0})"
-    def unknown = params.datasets[0].keySet() - datasetDefaults().keySet() - ['name', 'adata', 'cnmf']
+    // removed in v1.2.0: warn and ignore, so run files from earlier versions still run
+    def removed = ['skip_scSHC'].findAll { params.datasets[0].containsKey(it) }
+    if( removed )
+        log.warn "Ignored: ${removed.join(', ')} (scSHC was removed in v1.2.0; step cluster_checks replaces it). Delete it from run.yaml."
+    def unknown = params.datasets[0].keySet() - datasetDefaults().keySet() - ['name', 'adata', 'cnmf'] - removed
     if( unknown )
         error "Unknown dataset setting(s) in run.yaml: ${unknown.join(', ')}. Allowed: name, adata, cnmf, ${datasetDefaults().keySet().join(', ')}"
-    def ds = datasetDefaults() + params.datasets[0]
+    def ds = datasetDefaults() + params.datasets[0].findAll { k, v -> !(k in removed) }
     if( ds.cnmf != null && !(ds.cnmf instanceof Map) )
         error "Dataset setting cnmf must be a block of settings (got '${ds.cnmf}')"
     // types (nf-schema can't check list entries here, see nextflow.config `validation`); the cnmf block is checked in cnmfRuns
@@ -64,7 +69,7 @@ def datasetSettings() {
         if( absent )
             error "Not found: " + absent.collect { "${it} = ${ds[it]}" }.join('; ')
     }
-    def need = ['name', 'adata'] + (cnmfStep() ? [] : ['celltype_csv']) + (params.step in ['outliers', 'all'] ? ['clusters'] : [])
+    def need = ['name', 'adata'] + (params.step in ['outliers', 'all'] ? ['clusters'] : [])
     def missing = need.findAll { k -> ds[k] == null || ds[k].toString().trim().isEmpty() }
     if( missing )
         error "Dataset '${ds.name ?: '?'}' is missing: ${missing.join(', ')} (step: ${params.step})"
@@ -77,6 +82,15 @@ def datasetSettings() {
         error "Dataset settings must not be blank or contain spaces: ${spaced.keySet().join(', ')}"
     if( !ds.adata.toString().endsWith('.h5ad') )
         error "adata must be an .h5ad file (got ${ds.adata})"
+    // outliers remove the calls of scDblFinder whenever it ran (as v1.1.0 did with both methods); doublet_union
+    // (a doublet by either method) only when asked for with doublet_column
+    def methods = ['scdblfinder': 'scDblFinder_calls', 'vaeda': 'vaeda_calls', 'both': 'scDblFinder_calls']
+    if( !(ds.doublets in methods) )
+        error "doublets must be one of ${methods.keySet().join(', ')} (got '${ds.doublets}')"
+    ds.doublet_column = ds.doublet_column ?: methods[ds.doublets]
+    if( ds.doublets != 'scdblfinder' && params.step in ['qc', 'all'] && !workflow.stubRun &&
+        !file("${params.container_dir}/vaeda.sif").exists() )
+        error "doublets: ${ds.doublets} needs the vaeda image, not found in ${params.container_dir}. Get it with: bin/helpers/setup-containers.sh --dest ${params.container_dir} vaeda"
     if( params.step == 'outliers' && !ds.qc_stats )
         log.warn "No qc_stats folder given: the filtering summary will only show the outlier stage"
     // relative paths are taken from the launch folder (tasks need absolute ones); URIs such as s3:// stay as given.
@@ -475,17 +489,14 @@ workflow {
     qc_cellbender_pdf            = qc ? QC.out.cellbender_pdf : channel.empty()
     qc_cellbender_metrics        = qc ? QC.out.cellbender_metrics : channel.empty()
     qc_adata_doublets            = qc ? QC.out.adata_doublets : channel.empty()
-    qc_csv_vaeda                 = qc ? QC.out.csv_vaeda : channel.empty()
     qc_csv_scdblfinder           = qc ? QC.out.csv_scdblfinder : channel.empty()
+    qc_csv_vaeda                 = qc ? QC.out.csv_vaeda : channel.empty()
     qc_plot_doublets_comparison  = qc ? QC.out.plot_doublets_comparison : channel.empty()
     qc_sessionInfo_scdblfinder   = qc ? QC.out.sessionInfo_scdblfinder : channel.empty()
     qc_plot_topo_pca             = qc ? QC.out.plot_topo_pca : channel.empty()
     qc_plot_topo_geom            = qc ? QC.out.plot_topo_geom : channel.empty()
     qc_plot_topo_embeddings      = qc ? QC.out.plot_topo_embeddings : channel.empty()
     qc_plot_clustree             = qc ? QC.out.plot_clustree : channel.empty()
-    qc_csv_scSHC                 = qc ? QC.out.csv_scSHC : channel.empty()
-    qc_plot_scSHC                = qc ? QC.out.plot_scSHC : channel.empty()
-    qc_rds_scSHC                 = qc ? QC.out.rds_scSHC : channel.empty()
     qc_plot_cluster_comparison   = qc ? QC.out.plot_cluster_comparison : channel.empty()
     qc_qcplots_unfiltered        = qc ? QC.out.qcplots_unfiltered : channel.empty()
     qc_qcplots_cellcalling       = qc ? QC.out.qcplots_cellcalling : channel.empty()
@@ -511,9 +522,6 @@ workflow {
     outliers_plot_topo_embeddings= outliers ? OUTLIERS.out.plot_topo_embeddings : channel.empty()
     outliers_topo_object         = outliers ? OUTLIERS.out.topo_object : channel.empty()
     outliers_plot_clustree       = outliers ? OUTLIERS.out.plot_clustree : channel.empty()
-    outliers_csv_scSHC           = outliers ? OUTLIERS.out.csv_scSHC : channel.empty()
-    outliers_plot_scSHC          = outliers ? OUTLIERS.out.plot_scSHC : channel.empty()
-    outliers_rds_scSHC           = outliers ? OUTLIERS.out.rds_scSHC : channel.empty()
     outliers_plot_cluster_comparison= outliers ? OUTLIERS.out.plot_cluster_comparison : channel.empty()
     outliers_adata_cluster       = outliers ? OUTLIERS.out.adata_cluster : channel.empty()
 }
@@ -551,10 +559,6 @@ output {
         mode 'copy'
     }
     qc_plot_clustree {
-        path 'qc/plots/clusters'
-        mode 'copy'
-    }
-    qc_plot_scSHC {
         path 'qc/plots/clusters'
         mode 'copy'
     }
@@ -612,10 +616,6 @@ output {
         path 'qc/reports/doublets'
         mode 'copy'
     }
-    qc_rds_scSHC {
-        path 'qc/reports/clusters'
-        mode 'copy'
-    }
 
     // qc plots
     qc_qcplots_unfiltered {
@@ -646,15 +646,11 @@ output {
     }
 
     // csvs
-    qc_csv_vaeda {
-        path 'qc/csv'
-        mode 'copy'
-    }
     qc_csv_scdblfinder {
         path 'qc/csv'
         mode 'copy'
     }
-    qc_csv_scSHC {
+    qc_csv_vaeda {
         path 'qc/csv'
         mode 'copy'
     }
@@ -714,18 +710,6 @@ output {
     }
     outliers_plot_clustree {
         path 'outliers/plots/clusters'
-        mode 'copy'
-    }
-    outliers_csv_scSHC {
-        path 'outliers/reports'
-        mode 'copy'
-    }
-    outliers_plot_scSHC {
-        path 'outliers/plots/clusters'
-        mode 'copy'
-    }
-    outliers_rds_scSHC {
-        path 'outliers/reports'
         mode 'copy'
     }
     outliers_plot_cluster_comparison {

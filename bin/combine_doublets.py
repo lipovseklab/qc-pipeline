@@ -14,10 +14,17 @@ from plain_strings import write_plain
 
 
 def add_doublet_results(adata, results_csv):
-    results = pd.read_csv(results_csv, index_col=0)
+    # index set after reading: index_col with dtype=str still parses barcodes like '001' as numbers
+    results = pd.read_csv(results_csv, dtype=str, keep_default_na=False)
+    results = results.set_index(results.columns[0])
     colname = results.columns[0]
-    results = pd.Categorical(results[colname], ordered=True, categories=['singlet', 'doublet'])
-    adata.obs[colname] = results
+    # matched by barcode: a method may write its cells in another order (vaeda writes them batch by batch)
+    if results.index.has_duplicates or set(results.index) != set(adata.obs_names):
+        raise SystemExit(f'{results_csv}: its barcodes do not match the AnnData\'s '
+                         f'({len(results):,} rows, {adata.n_obs:,} nuclei)')
+    calls = results[colname].reindex(adata.obs_names)
+    adata.obs[colname] = pd.Categorical(calls, ordered=True, categories=['singlet', 'doublet'])
+    return colname
 
 
 def _to_bool(series):
@@ -28,8 +35,8 @@ def _to_bool(series):
 
 def find_doublet_union(adata, doublet_columns):
     bool_df = adata.obs[doublet_columns].apply(_to_bool)
-    adata.obs['doublet_union'] = (bool_df.sum(axis=1) >= 1).map({True: 'doublet', False: 'singlet'}).astype('category')
-    adata.obs.doublet_union.cat.reorder_categories(['singlet', 'doublet'])
+    adata.obs['doublet_union'] = pd.Categorical((bool_df.sum(axis=1) >= 1).map({True: 'doublet', False: 'singlet'}),
+                                                categories=['singlet', 'doublet'])
 
 
 def plot_doublets(adata, doublet_columns, basis='projection'):
@@ -59,8 +66,8 @@ def report_doublets(adata, doublet_columns, batch=None):
 def build_parser():
     p = argparse.ArgumentParser()
     p.add_argument('--adata', required=True)
-    p.add_argument('--vaeda-csv', required=False)
     p.add_argument('--scdblfinder-csv', required=False)
+    p.add_argument('--vaeda-csv', required=False)
     p.add_argument('--batch', required=True)
     return p
 
@@ -70,11 +77,11 @@ def main():
 
     adata = ad.read_h5ad(args.adata)
     arg_csvs = [csv for csv in [args.vaeda_csv, args.scdblfinder_csv] if csv is not None]
+    if not arg_csvs:
+        raise SystemExit('no doublet calls given (--scdblfinder-csv and/or --vaeda-csv)')
 
-    for csv in arg_csvs:
-        add_doublet_results(adata, csv)
-
-    doublet_columns = [col for col in adata.obs if col in ['vaeda_calls', 'scDblFinder_calls']]
+    # the union uses only the calls of this run, not doublet columns an earlier run left in obs
+    doublet_columns = [add_doublet_results(adata, csv) for csv in arg_csvs]
     find_doublet_union(adata, doublet_columns)
     doublet_columns = doublet_columns + ['doublet_union']
 
