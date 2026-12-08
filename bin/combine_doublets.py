@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from obs_table import match_to_obs, read_obs_table
+from obs_table import ObsTableError, match_to_obs, read_obs_table
 from plain_strings import write_plain
 
 
@@ -19,6 +19,9 @@ def add_doublet_results(adata, results_csv):
     table = read_obs_table(results_csv)
     colname = table.columns[0]
     calls = match_to_obs(table[colname], adata.obs_names, results_csv)
+    odd = sorted(set(calls) - {'singlet', 'doublet'})
+    if odd:   # would otherwise become NaN and count as singlets in doublet_union
+        raise ObsTableError(f'{results_csv}: calls must be singlet or doublet; found {odd[:5]}')
     adata.obs[colname] = pd.Categorical(calls, ordered=True, categories=['singlet', 'doublet'])
     return colname
 

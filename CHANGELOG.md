@@ -54,9 +54,10 @@
 
 - Per-nucleus tables (doublet calls, CellBender cell probabilities, simple cell types, count-split clusters) are read
   with one shared reader (`bin/obs_table.py`): barcodes stay text (pandas read barcodes that all look like numbers,
-  e.g. `001`, as numbers) and values are matched to nuclei by barcode. A barcode that occurs twice, or a nucleus
-  without a row, stops the step; before, CellBender probabilities could duplicate rows and simple cell types were
-  left empty without a warning.
+  e.g. `001`, as numbers) and values are matched to nuclei by barcode. A repeated barcode stops the step, as do
+  doublet calls for other nuclei or with values other than singlet/doublet. Before, CellBender probabilities could
+  duplicate rows, and CellBender or simple-cell-type barcodes that matched nothing left the values empty without a
+  message (simple cell types now warn when some nuclei have no row).
 - Outlier plots: the library-size scatter and the zoomed mito% boxen could draw outliers grey and kept nuclei
   red (the scatter's palette was a set, which has no order); outliers are now always red.
 - Provenance of several runs into one outdir: each run now also writes its own

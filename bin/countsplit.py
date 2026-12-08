@@ -32,7 +32,7 @@ import pandas as pd
 import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from obs_table import read_obs_table     # noqa: E402
+from obs_table import ObsTableError, read_obs_table   # noqa: E402
 from plain_strings import plain_strings   # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -264,7 +264,10 @@ def describe(labels, names):
 
 def read_clusters(folder):
     """Half-A clusters of one split; barcodes and labels kept as written (no NA parsing, leading zeros kept)."""
-    return read_obs_table(folder / 'clusters_A.csv.gz')
+    table = read_obs_table(folder / 'clusters_A.csv.gz')
+    if table.index.has_duplicates:   # splits are aligned by barcode below (.loc), where a repeat would add rows
+        raise ObsTableError(f'{folder}/clusters_A.csv.gz: barcodes occur more than once')
+    return table
 
 
 def cmd_combine(args):

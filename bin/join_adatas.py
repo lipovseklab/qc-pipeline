@@ -35,6 +35,9 @@ def main():
     # include get no probability (and are dropped below)
     adata.obs['cell_probability'] = match_to_obs(cell_probs_col, adata.obs_names, 'CellBender cell probabilities',
                                                  allow_missing=True)
+    if adata.obs['cell_probability'].isna().all():
+        raise SystemExit(f'No CellBender barcode matches the raw AnnData (e.g. raw {list(adata.obs_names[:2])}, '
+                         f'CellBender {list(cell_probs_col.index[:2])})')
     write_plain(adata, 'adata_cellbender_unfiltered.h5ad')
 
     adata = adata[adata.obs.cell_probability > 0.5].copy()

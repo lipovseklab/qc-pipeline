@@ -23,7 +23,7 @@ def test_calls_follow_the_barcodes_not_the_row_order(tmp_path):
 def test_other_barcodes_stop_the_step(tmp_path):
     a = ad.AnnData(X=np.zeros((2, 1)), obs=pd.DataFrame(index=['c1', 'c2']))
     pd.DataFrame({'scDblFinder_calls': ['singlet', 'doublet']}, index=['c1', 'c9']).to_csv(tmp_path / 's.csv')
-    with pytest.raises(ValueError, match='have no row'):
+    with pytest.raises(SystemExit, match='have no row'):
         add_doublet_results(a, tmp_path / 's.csv')
 
 
@@ -32,3 +32,10 @@ def test_numeric_barcodes_stay_strings(tmp_path):
     (tmp_path / 's.csv').write_text('barcode,scDblFinder_calls\n002,doublet\n10,singlet\n001,singlet\n')
     add_doublet_results(a, tmp_path / 's.csv')
     assert list(a.obs['scDblFinder_calls']) == ['singlet', 'doublet', 'singlet']
+
+
+def test_unexpected_calls_stop_the_step(tmp_path):
+    a = ad.AnnData(X=np.zeros((2, 1)), obs=pd.DataFrame(index=['c1', 'c2']))
+    (tmp_path / 's.csv').write_text('barcode,scDblFinder_calls\nc1,singlet\nc2,NA\n')
+    with pytest.raises(SystemExit, match='singlet or doublet'):
+        add_doublet_results(a, tmp_path / 's.csv')
