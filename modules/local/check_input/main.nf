@@ -1,7 +1,8 @@
 /*
  * Check the input AnnData before anything else runs (bin/check_input.py): barcodes, gene names, the obs columns the
  * step needs, raw counts and mitochondrial genes. Every problem is listed at once; the run stops if there is one.
- * The AnnData is passed on unchanged, so the steps that read it wait for this check.
+ * The AnnData is passed on unchanged, so the steps that read it wait for this check. The report is published only
+ * when the check passes (Nextflow does not publish a failed task's outputs); on failure the problems are in the error.
  */
 
 process check_input {

@@ -268,7 +268,7 @@ choose after each step.
 | `java: command not found`, or a Java version error | Load Java first: `module load openjdk/21.0.3_9/gcc-12.3.0-kx7sucd`. Do this in every new `tmux` window. |
 | `The pipeline code has uncommitted changes` | You ran a local copy that you changed. Run from GitHub (`nextflow run lipovseklab/qc-pipeline -r <version>`), or commit the change. |
 | `needs these container images, not found` | The message names the images and gives the command that gets them. Also check that `container_dir` is the **absolute** path of the image folder. On Myriad, remove the line. The profile then uses `~/Scratch/containers`. |
-| `The input AnnData ... is not ready` | The input check found a problem in the AnnData. It lists each one: duplicate barcodes or gene names, a missing obs column, counts that are not raw, or no `mt-` genes. Correct the AnnData (see [step 3](#3-make-the-input-anndata)) and run again. The full list is in `pipeline_info/input_check_<step>.txt`. |
+| `The input AnnData ... is not ready` | The input check found a problem in the AnnData. It lists each one: duplicate barcodes or gene names, a missing obs column, counts that are not raw, or no `mt-` genes. Correct the AnnData (see [step 3](#3-make-the-input-anndata)) and run again. The error message has the full list. |
 | the run stops at the start with a list of settings | The check of `run.yaml` found a problem. Correct what it names: a spelling, a missing setting, or a path that does not exist. |
 | a warning `This run is not from a release tag` | You ran a branch or a commit. That is fine for a test. For results that you keep, run a release: `-r v1.2.0`. |
 

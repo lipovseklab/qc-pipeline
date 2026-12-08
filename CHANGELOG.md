@@ -20,7 +20,7 @@
 - Pre-run checks. The run stops at the start if a container image that the step needs is missing, with the
   command that gets it. The first task checks the input AnnData (`bin/check_input.py`): unique barcodes and gene
   names, the obs columns the step needs, raw counts, and `mt-` genes for steps qc and outliers; it lists every
-  problem at once and writes `pipeline_info/input_check_<step>.txt`. A run that is not from a release tag gives a
+  problem at once in the error message (a passed check is recorded in `pipeline_info/input_check_<step>.txt`). A run that is not from a release tag gives a
   warning.
 - Outliers: `mito_max` and `mito_mad_floor` set the mitochondrial % rule, which was fixed at "> 5 MADs above the
   cluster median and > 1%, or > 5%".

@@ -33,18 +33,27 @@ def value_blocks(X, n_obs):
             yield np.asarray(X[start:start + CHUNK]).ravel()
 
 
-def counts_problem(X, n_obs, where):
-    """None if every stored value of X is a finite, non-negative whole number; otherwise what is wrong."""
+def counts_problems(X, n_obs, where):
+    """What is wrong with the stored values of X (each kind once); empty if all are finite, non-negative whole
+    numbers."""
+    found = set()
     for values in value_blocks(X, n_obs):
         values = np.asarray(values)
-        if not np.isfinite(values).all():
-            return f'{where} has values that are not finite (NaN or infinite)'
-        if (values < 0).any():
-            return f'{where} has negative values'
-        if (values != np.round(values)).any():
-            return (f'{where} has values that are not whole numbers: it looks normalised or log-transformed. '
-                    f'The pipeline needs raw counts')
-    return None
+        finite = np.isfinite(values)
+        if not finite.all():
+            found.add('finite')
+        v = values[finite]
+        if (v < 0).any():
+            found.add('negative')
+        if (v != np.round(v)).any():
+            found.add('whole')
+        if len(found) == 3:
+            break
+    text = {'finite': f'{where} has values that are not finite (NaN or infinite)',
+            'negative': f'{where} has negative values',
+            'whole': (f'{where} has values that are not whole numbers: it looks normalised or log-transformed. '
+                      f'The pipeline needs raw counts')}
+    return [text[k] for k in ('finite', 'negative', 'whole') if k in found]
 
 
 def counts_matrix(adata, source):
@@ -101,9 +110,7 @@ def main():
         problems.append(f'{len(dup):,} gene names in {where} occur more than once, e.g. {list(dup.unique()[:3])}. Make them '
                         f'unique (adata.var_names_make_unique()) or use gene IDs with the symbols in a var column')
     if adata.n_obs:
-        bad = counts_problem(X, adata.n_obs, where)
-        if bad:
-            problems.append(bad)
+        problems += counts_problems(X, adata.n_obs, where)
     if args.mito:
         n_mt = int(genes.str.startswith('mt-').sum())
         found.append(f'mitochondrial genes (mt-): {n_mt}')

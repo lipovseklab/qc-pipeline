@@ -104,13 +104,18 @@ The pipeline checks the run file before it starts. These stop the run with a mes
 - A container image that the step needs and that is not in `container_dir`
 
 Then the first task checks the input AnnData (`bin/check_input.py`), before any other task reads it. It lists every
-problem at once, and writes what it found to `pipeline_info/input_check_<step>.txt`:
+problem at once in the error message. When the check passes, what it found is in `pipeline_info/input_check_<step>.txt`.
+It checks:
 
 - Barcodes (`obs_names`) or gene names that occur more than once
 - An obs column that the step needs and that is missing or has empty values (for step `qc`: the batch and sample
   columns, `tscp_count`, `mread_count`, `gene_count`)
 - Counts that are not raw: negative, not whole numbers, or not finite
 - No mitochondrial genes (names that start with `mt-`), for steps `qc` and `outliers`
+
+Steps `qc`, `outliers`, `cluster` and `cnmf` have this check. Steps `consensus`, `analysis` and `cluster_checks` read
+the pipeline's own outputs, so they have no input check, and neither has a `cnmf` run that only reuses what step
+`cluster` published. Step `all` checks the input of `qc`; the outlier step then reads what `qc` wrote.
 
 A run that is not from a release tag (for example from a branch) gives a warning. Use a release for results that
 you keep.

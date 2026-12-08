@@ -86,3 +86,14 @@ def test_normalised_csc_counts_are_caught(tmp_path):
         a.X = sp.csc_matrix(np.log1p(a.X.toarray()))
     r = run(make(tmp_path, spoil=csc_log), *QC)
     assert r.returncode == 1 and 'not whole numbers' in r.stderr
+
+
+def test_every_count_problem_is_listed(tmp_path):
+    def spoil(a):
+        X = a.X.toarray()
+        X[0, 0], X[1, 1], X[2, 2] = np.nan, -1, 0.5
+        a.X = sp.csr_matrix(X)
+    r = run(make(tmp_path, spoil), *QC)
+    assert r.returncode == 1
+    for text in ('not finite', 'negative values', 'not whole numbers'):
+        assert text in r.stderr, text

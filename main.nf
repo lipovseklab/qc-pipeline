@@ -41,7 +41,7 @@ def datasetDefaults() { [
 ] }
 
 // The container images a step uses (modules/local/*/main.nf), so a missing one stops the run at the start, not hours in
-def requiredImages(ds) {
+def requiredImages(ds, runs) {
     def qc       = ['utricle-qc', 'clustree'] + (ds.skip_cellbender ? [] : ['cellbender']) +
                    (ds.doublets in ['scdblfinder', 'both'] ? ['r-clustering'] : []) + (ds.doublets in ['vaeda', 'both'] ? ['vaeda'] : [])
     def outliers = ['utricle-qc', 'clustree']
@@ -50,12 +50,14 @@ def requiredImages(ds) {
                     cnmf: ['cnmf_env', 'utricle-qc', 'cnmf-analysis', 'clustree'],
                     cluster_checks: ['cnmf_env', 'utricle-qc', 'r-clustering'],
                     consensus: ['cnmf_env'], analysis: ['cnmf-analysis']]
+    // cNMF runs that reuse what step cluster published go straight to prepare (cnmf_env only)
+    if( params.step in ['cluster', 'cnmf'] && runs && runs.every { it.reuse } ) return ['cnmf_env']
     return (images[params.step] ?: []).unique()
 }
 
-def checkImages(ds) {
+def checkImages(ds, runs) {
     if( workflow.stubRun || !params.container_dir ) return
-    def missing = requiredImages(ds).findAll { !file("${params.container_dir}/${it}.sif").exists() }
+    def missing = requiredImages(ds, runs).findAll { !file("${params.container_dir}/${it}.sif").exists() }
     if( missing )
         error "Step ${params.step} needs these container images, not found in ${params.container_dir}: " +
               missing.collect { "${it}.sif" }.join(', ') + "\n" +
@@ -83,8 +85,11 @@ def inputCheck(ds, runs) {
     if( params.step in ['cluster', 'cnmf'] ) {
         // runs that reuse what step cluster published don't read the input
         if( runs && runs.every { it.reuse } ) return null
-        // replicate and batch are read only by step analysis (where cluster_labels can add them), so not here
-        def cols = runs.collectMany { m -> [m.column, m.cluster_color] + (m.where ? m.where.keySet() as List : []) }
+        // replicate and batch are read only by step analysis (where cluster_labels can add them), so not here.
+        // Reused runs don't read the input; cluster_color is read only by the cluster comparison after TopOMetry,
+        // which a whole-dataset run with an HVG list skips
+        def cols = runs.findAll { !it.reuse }.collectMany { m ->
+            [m.column, m.hvgs ? null : m.cluster_color] + (m.where ? m.where.keySet() as List : []) }
         return [columns: cols.findAll { it }.collect { it.toString() }.unique(), counts: 'raw_or_layer', mito: false]
     }
     return null
@@ -498,7 +503,8 @@ workflow {
     validateParameters()
     def code = checkCodeState()     // stops on uncommitted pipeline code unless --allow_dirty
     def ds = datasetSettings()
-    checkImages(ds)                 // every image the step needs, before anything runs
+    def runs = cnmfStep() ? cnmfRuns(ds) : []
+    checkImages(ds, runs)           // every image the step needs, before anything runs
     warnIfNotRelease(code)
     writeProvenance(code, ds, [status: 'running'])
     def wf = workflow                 // `workflow` and `params` are not visible inside the handler closure
@@ -514,7 +520,6 @@ workflow {
     }
     def qc       = params.step in ['qc', 'all']
     def outliers = params.step in ['outliers', 'all']
-    def runs     = cnmfStep() ? cnmfRuns(ds) : []
 
     // the input AnnData is checked first; the steps that read it take it from the check, so they wait for it
     def spec  = inputCheck(ds, runs)
