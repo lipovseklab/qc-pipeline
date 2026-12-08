@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
 ### `Added`
 
 - Analysis report: a **cluster tab** (count-split clusters, merges, ARI between splits, cluster DGEs with dot plots
