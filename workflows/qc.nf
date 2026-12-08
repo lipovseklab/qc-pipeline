@@ -29,10 +29,11 @@ workflow QC {
 
     take:
     ds      // dataset settings: one entry of run.yaml `datasets:` merged with defaults (see main.nf)
+    adata   // the input AnnData, after the input check (main.nf)
 
     main:
 
-    raw_adata = file(ds.adata)
+    raw_adata = adata
 
     /*
     * Cell calling
