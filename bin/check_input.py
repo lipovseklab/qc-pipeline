@@ -53,9 +53,19 @@ def counts_problems(X, n_obs, where):
     return [text[k] for k in ('finite', 'negative', 'whole') if k in found]
 
 
+def read_table(f, group):
+    """obs / var / raw/var as a DataFrame. Files written before anndata 0.7 store these as structured arrays, which
+    read_elem returns as plain arrays: those go through anndata's own reader (backed, so X stays on disk)."""
+    if isinstance(f[group], h5py.Group):
+        return ad.io.read_elem(f[group])
+    legacy = ad.read_h5ad(f.filename, backed='r')
+    table = {'obs': legacy.obs, 'var': legacy.var, 'raw/var': legacy.raw.var if legacy.raw is not None else None}[group]
+    return table.copy()
+
+
 def names(f, group):
     """obs_names or var_names of an h5ad group ('obs', 'var' or 'raw/var'), as text."""
-    return pd.Index(ad.io.read_elem(f[group]).index.astype(str))
+    return pd.Index(read_table(f, group).index.astype(str))
 
 
 def counts_matrix(f, source):
@@ -81,7 +91,7 @@ def main():
     args = p.parse_args()
 
     f = h5py.File(args.adata, 'r')      # obs and gene names read whole; the count matrix in blocks
-    obs = ad.io.read_elem(f['obs'])
+    obs = read_table(f, 'obs')
     obs.index = obs.index.astype(str)
     n_obs = len(obs)
     problems, found = [], [f'input: {args.adata}', f'step: {args.step}',
@@ -112,6 +122,10 @@ def main():
     found.append(f'counts read from: {where}')
     if X is None:
         problems.append('the AnnData has no count matrix (X is empty, and there is no .raw or layer to read)')
+    elif args.step in ('qc', 'all') and where != 'X' and 'X' not in f:
+        # with CellBender the batches are split from .raw, but the later QC steps (minimal filter) read X
+        problems.append('X is empty: QC splits the batches from .raw, but its later steps read X. Store the raw counts '
+                        'in X as well')
     dup = genes[genes.duplicated()]
     if len(dup):
         problems.append(f'{len(dup):,} gene names in {where} occur more than once, e.g. {list(dup.unique()[:3])}. Make them '

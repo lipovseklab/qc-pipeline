@@ -115,3 +115,16 @@ def test_counts_layer_read_in_blocks(tmp_path):
     r = run(make(tmp_path, spoil), '--counts', 'raw_or_layer')
     assert r.returncode == 0, r.stderr
     assert "counts read from: layers['counts']" in (tmp_path / 'input_check.txt').read_text()
+
+
+def test_qc_with_raw_still_needs_x(tmp_path):
+    def raw_only(a):
+        a.raw = a.copy()
+        a.X = None
+    path = make(tmp_path, spoil=raw_only)
+    r = run(path, '--counts', 'raw', '--mito')
+    assert r.returncode == 1 and 'later steps read X' in r.stderr, r.stderr
+    # a cNMF input may hold its counts in .raw only
+    r = subprocess.run([sys.executable, str(SCRIPT), '--adata', str(path), '--step', 'cnmf', '--counts', 'raw_or_layer'],
+                       capture_output=True, text=True, cwd=path.parent)
+    assert r.returncode == 0, r.stderr
