@@ -13,6 +13,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from cluster_series import plot_comparison, series_columns, series_for_basis, write_clustree_input
+from obs_table import read_obs_column
 from plain_strings import write_plain
 
 
@@ -36,9 +37,14 @@ def main():
             if key in adata.obs:
                 adata.obs[f'{key}_{tag}'] = adata.obs[key]
                 del adata.obs[key]
-        ctype = pd.read_csv(args.celltype_csv, index_col=0, header=0)
-        adata.obs = adata.obs.join(ctype.predicted_celltype)
-        adata.obs['predicted_celltype'] = adata.obs['predicted_celltype'].astype('category')
+        # matched by barcode; the file may cover more nuclei than this AnnData. Nuclei without a row get no type.
+        ctype = read_obs_column(args.celltype_csv, 'predicted_celltype', adata.obs_names, allow_extra=True,
+                                allow_missing=True)
+        if ctype.isna().all():
+            raise SystemExit(f'{args.celltype_csv}: no barcode matches the AnnData (e.g. {list(adata.obs_names[:3])})')
+        if ctype.isna().any():
+            print(f'WARNING: {int(ctype.isna().sum()):,} of {adata.n_obs:,} nuclei have no row in {args.celltype_csv}')
+        adata.obs['predicted_celltype'] = ctype.astype('category')
 
     # the clusterings of the latent space TopOMetry chose (adata.uns['basis'])
     series = series_for_basis(adata.uns['basis'])
