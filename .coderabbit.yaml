@@ -11,6 +11,7 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    auto_incremental_review: false   # review only on "@coderabbitai review", to save the review quota
   path_filters:                   # never review data or run outputs
     - "!**/*.h5ad"
     - "!**/*.png"
