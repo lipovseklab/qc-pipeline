@@ -14,7 +14,9 @@ from plain_strings import write_plain
 
 
 def add_doublet_results(adata, results_csv):
-    results = pd.read_csv(results_csv, index_col=0, dtype=str, keep_default_na=False)
+    # index set after reading: index_col with dtype=str still parses barcodes like '001' as numbers
+    results = pd.read_csv(results_csv, dtype=str, keep_default_na=False)
+    results = results.set_index(results.columns[0])
     colname = results.columns[0]
     # matched by barcode: a method may write its cells in another order (vaeda writes them batch by batch)
     if results.index.has_duplicates or set(results.index) != set(adata.obs_names):

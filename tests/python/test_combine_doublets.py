@@ -25,3 +25,10 @@ def test_other_barcodes_stop_the_step(tmp_path):
     pd.DataFrame({'scDblFinder_calls': ['singlet', 'doublet']}, index=['c1', 'c9']).to_csv(tmp_path / 's.csv')
     with pytest.raises(SystemExit, match='do not match'):
         add_doublet_results(a, tmp_path / 's.csv')
+
+
+def test_numeric_barcodes_stay_strings(tmp_path):
+    a = ad.AnnData(X=np.zeros((3, 1)), obs=pd.DataFrame(index=['001', '002', '10']))
+    (tmp_path / 's.csv').write_text('barcode,scDblFinder_calls\n002,doublet\n10,singlet\n001,singlet\n')
+    add_doublet_results(a, tmp_path / 's.csv')
+    assert list(a.obs['scDblFinder_calls']) == ['singlet', 'doublet', 'singlet']
