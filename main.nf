@@ -86,10 +86,11 @@ def inputCheck(ds, runs) {
         // runs that reuse what step cluster published don't read the input
         if( runs && runs.every { it.reuse } ) return null
         // replicate and batch are read only by step analysis (where cluster_labels can add them), so not here.
-        // Reused runs don't read the input; cluster_color is read only by the cluster comparison after TopOMetry,
-        // which a whole-dataset run with an HVG list skips
+        // Reused runs don't read the input; column is read only for a column/value subset (cnmf_subset), and
+        // cluster_color only by the cluster comparison after TopOMetry, which a whole-dataset run with an HVG list skips
         def cols = runs.findAll { !it.reuse }.collectMany { m ->
-            [m.column, m.hvgs ? null : m.cluster_color] + (m.where ? m.where.keySet() as List : []) }
+            [(!m.where && m.value != null) ? m.column : null, m.hvgs ? null : m.cluster_color] +
+            (m.where ? m.where.keySet() as List : []) }
         return [columns: cols.findAll { it }.collect { it.toString() }.unique(), counts: 'raw_or_layer', mito: false]
     }
     return null
