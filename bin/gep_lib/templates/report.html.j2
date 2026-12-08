@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
-{% set tabs = [('overview', 'Overview'), ('projection', 'Projection'), ('explore', 'Explore obs'), ('clusters', 'Clusters'),
-               ('programmes', 'Programmes'), ('methods', 'Methods')] %}
 {% set cc = payload.cluster_checks %}
+{% set tabs = [('overview', 'Overview'), ('projection', 'Projection'), ('explore', 'Explore obs')] +
+              ([('clusters', 'Clusters')] if cc else []) + [('programmes', 'Programmes'), ('methods', 'Methods')] %}
 {% set pg = payload.programmes %}
 
 {% macro table(header, rows) %}
@@ -49,6 +49,7 @@
   <div class="fill plot card-plot" id="explore-plot"></div>
 </section>
 
+{% if cc %}
 <section role="tabpanel" id="panel-clusters" hidden>
   {% if cc %}
   <div class="controls">
@@ -69,7 +70,7 @@
     </div>
     <div class="card"><h2>From starting clusters to final clusters</h2>
       <p class="note">Every cluster of the medoid split's clustering{% if cc.meta.get('start resolution') %} (TopOMetry multiscale, resolution {{ cc.meta['start resolution'] }}){% endif %}, and what happened to it.
-        <b>Step 1</b>: neighbouring clusters with 0 genes beyond 2-fold (edgeR glmTreat, FDR &lt; 0.05) are merged; a merged group keeps its lowest number, so numbers have gaps.
+        <b>Step 1</b>: neighbouring clusters with 0 genes beyond {{ cc.fold }}-fold (edgeR glmTreat, FDR &lt; {{ cc.fdr }}) are merged; a merged group keeps its lowest number, so numbers have gaps.
         <b>Step 2</b> (on the clusters after step 1): a cluster is kept if it is found in enough of the {{ cc.meta.get('splits', '') }} splits (rule in <code>meta.json</code>), itself included; otherwise it joins the kept cluster that gets most of its cells in the other splits.
         Names are for reading only: the most common <code>ctype_detailed</code> label (an earlier hand annotation of other clusters) of the final cluster's cells and its share; they are not an annotation of these clusters.</p>
       <div class="table-wrap" id="lineage-table"></div>
@@ -77,7 +78,7 @@
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="dges" hidden>
     <div class="card"><h2>Genes unique to each cluster</h2>
-      <p class="note">Genes significantly higher in a cluster than in every other cluster (edgeR glmTreat beyond 2-fold, FDR &lt; 0.05),
+      <p class="note">Genes higher in a cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}, positive log fold change against each),
         the first 4 of each. Dot size: % of cells with the gene detected. Colour: edgeR log CPM (mean over {{ cc.meta.get('replicate', 'replicate') }}s), scaled to each gene's range across clusters. Scroll sideways if it is wider than the page.</p>
       <div class="hscroll"><div class="plot" id="unique-dot"></div></div></div>
     <div class="controls sticky">
@@ -86,7 +87,7 @@
       <span class="note">Cluster: the closest-clusters plot and both tables below. Contrast: limits the tables to one pair (or all pairs of the cluster).</span>
     </div>
     <div class="card"><h2 id="near-title">Closest clusters</h2>
-      <p class="note">The 3 clusters with the fewest genes beyond 2-fold against this one. For each, the genes most higher (left) and most lower (right) in this cluster.</p>
+      <p class="note">The 3 clusters with the fewest genes beyond {{ cc.fold }}-fold against this one. For each, the genes most higher (left) and most lower (right) in this cluster.</p>
       <div class="hscroll"><div class="plot" id="near-dot"></div></div></div>
     <div class="grid-2">
       <div class="card"><h2 id="de-title">Genes</h2><p class="note" id="de-note"></p><div class="table-wrap tall" id="de-table"></div></div>
@@ -97,6 +98,7 @@
   <p class="note">No cluster checks were given (--cluster_checks).</p>
   {% endif %}
 </section>
+{% endif %}
 
 <section role="tabpanel" id="panel-programmes" hidden>
   <div class="controls">
@@ -114,7 +116,7 @@
       <p class="note">Click a row to see which clusters use it. Sort by any column; drag the bottom edge of the table to resize it.</p>
       <div class="table-wrap resizable" id="summary-table"></div></div>
     <div class="card"><h2 id="knee-title">Using clusters</h2>
-      <p class="note">Mean usage of each cluster, highest first. Clusters before the knee (furthest point below the line from the first to the last cluster) use the GEP (dark).</p>
+      <p class="note">Mean usage of each cluster, highest first. The dark clusters use the GEP: from <code>using.csv</code> when the GEP checks give one, else the clusters before the knee (Kneedle): the point furthest below the line from the first to the last cluster, or, for a curve that stays high and then falls, up to the point furthest above it.</p>
       <div class="plot" id="knee-plot"></div></div>
     <div class="card"><h2>Using clusters of every GEP</h2>
       <p class="note">The same curve for each GEP (cluster means, highest first; dark: using clusters), each on its own y scale. Hover a point for its cluster; click a panel to select the GEP.</p>
@@ -207,8 +209,8 @@
   <h2>Clusters</h2>
   <ul>
     {% for key in ['clustering', 'merge rule', 'dge'] %}{% if cc.meta.get(key) %}<li><b>{{ key | capitalize }}:</b> {{ cc.meta[key] }}.</li>{% endif %}{% endfor %}
-    <li>Unique genes: higher in a cluster than in every other cluster (glmTreat, FDR &lt; 0.05). Closest clusters: fewest
-        genes beyond 2-fold. Tables in this file list the 60 strongest genes and 40 strongest GO sets per direction and
+    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr if cc else 0.05 }}). Closest clusters: fewest
+        genes beyond {{ cc.fold if cc else 2 }}-fold. Tables in this file list the 60 strongest genes and 40 strongest GO sets per direction and
         contrast; the cluster-check folder keeps every gene.</li>
     <li>Pairs of clusters share every {{ cc.meta.get('replicate', 'replicate') }} here only if both are found in the same
         {{ cc.meta.get('replicate', 'replicate') }}s; where they share fewer than 3, a difference between them is also a

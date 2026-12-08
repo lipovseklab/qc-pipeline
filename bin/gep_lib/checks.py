@@ -59,13 +59,16 @@ def cluster_payload(folder, logn, clusters: str, clean) -> Optional[dict]:
     final = _read(folder, 'clusters_countsplit.csv', index_col=0, dtype=str)
     if final is not None:
         lab = logn.obs[clusters].astype(str)
-        shared = lab.index.intersection(final.index)
-        if not len(shared) or (lab.loc[shared] != final.loc[shared].iloc[:, 0]).any():
+        assigned = final.iloc[:, 0].reindex(lab.index)          # extra labels outside the analysis are fine
+        if assigned.isna().any() or (lab != assigned).any():
             print(f'WARNING: the clusters of this analysis ({clusters}) are not the count-split clusters in {folder}: '
                   f'the report has no cluster tab. Use cluster_labels: <that folder>/clusters_countsplit.csv and '
                   f'clusters: clusters_countsplit, or cluster_checks: none')
             return None
     out = {'meta': _meta(folder)}
+    # the thresholds the check run used (meta.json), so counts and labels match it
+    fdr, lfc = float(out['meta'].get('fdr', 0.05)), float(out['meta'].get('lfc', 1))
+    out['fdr'], out['fold'] = fdr, round(2 ** lfc, 3)
     ari = _read(folder, 'ari.csv', index_col=0)
     if ari is not None:
         out['ari'] = {'splits': [str(s) for s in ari.index], 'z': [_num(r) for r in ari.to_numpy(dtype=float)]}
@@ -80,7 +83,7 @@ def cluster_payload(folder, logn, clusters: str, clean) -> Optional[dict]:
     pw = _read(folder, 'pairwise_de.csv.gz', dtype={'a': str, 'b': str})
     if pw is None:
         return out
-    sig = pw[pw['FDR_treat'] < 0.05]
+    sig = pw[pw['FDR_treat'] < fdr]
     counts = sig.assign(up_a=sig['logFC'] > 0).groupby(['a', 'b'])['up_a'].agg(['sum', 'size'])
     pairs = [(a, b) for a, b in pw[['a', 'b']].drop_duplicates().itertuples(index=False)]
     total = {(a, b): int(counts.loc[(a, b), 'size']) if (a, b) in counts.index else 0 for a, b in pairs}
@@ -97,7 +100,8 @@ def cluster_payload(folder, logn, clusters: str, clean) -> Optional[dict]:
     # closest clusters: fewest genes beyond 2-fold
     closest = {}
     for c in labels:
-        near = sorted(((total[p], p[1] if p[0] == c else p[0]) for p in pairs if c in p))[:CLOSEST]
+        near = sorted(((total[p], p[1] if p[0] == c else p[0]) for p in pairs
+                       if c in p and (p[1] if p[0] == c else p[0]) in labels))[:CLOSEST]
         closest[c] = [[o, n] for n, o in near]
     out['closest'] = closest
     # dot plot genes: unique markers per cluster, and the top genes of each cluster against its closest clusters
@@ -131,7 +135,7 @@ def cluster_payload(folder, logn, clusters: str, clean) -> Optional[dict]:
                       'pct': {c: _num(pct[c]) for c in labels}}
     cam = _read(folder, 'camera.csv.gz', dtype={'a': str, 'b': str})
     if cam is not None:
-        cam = cam[cam['FDR'] < 0.05].sort_values('PValue').groupby(['a', 'b', 'Direction'], sort=False).head(CAMERA_PER_SIDE)
+        cam = cam[cam['FDR'] < fdr].sort_values('PValue').groupby(['a', 'b', 'Direction'], sort=False).head(CAMERA_PER_SIDE)
         out['camera'] = [[pi[(r.a, r.b)], clean(_go_name(r.set)), int(r.NGenes), r.Direction, *_num([r.FDR])]
                          for r in cam.itertuples(index=False) if (r.a, r.b) in pi]
     return out

@@ -248,7 +248,7 @@
         marker: {size: biggest * Math.sqrt(p / 100), color: css('--muted')}}))],
       {showlegend: true, legend: {x: 1.1, y: 1, yanchor: 'top', itemsizing: 'trace', title: {text: '% detected', font: {size: 10}}},
        margin: {l: 10, r: 200, t: opts.top || 10, b: 90}, annotations,
-       xaxis: axis({tickvals: xs, ticktext: cols.map(c => `<i>${c.gene}</i>`), tickangle: -90, tickfont: {size: 10.5}, ticks: '',
+       xaxis: axis({tickvals: xs, ticktext: cols.map(c => `<i>${esc(c.gene)}</i>`), tickangle: -90, tickfont: {size: 10.5}, ticks: '',
          showline: false, range: [-0.8, xs[xs.length - 1] + 0.8]}),
        yaxis: axis({autorange: 'reversed', tickvals: rows.map((r, i) => i), ticktext: rows.map(r => esc(name(r))), ticks: '',
          showline: false})});
@@ -326,7 +326,7 @@
     const pairs = CC.de.pairs.filter(p => (p[0] === c || p[1] === c) && (wanted === null || CC.de.pairs.indexOf(p) === wanted));
     const tot = pairs.reduce((s, p) => s + p[2], 0);
     $('de-title').textContent = dge.contrast === 'all' ? `Genes: ${c} against every other cluster` : `Genes: ${c} vs ${dge.contrast}`;
-    $('de-note').textContent = `${tot.toLocaleString()} gene × contrast results beyond 2-fold (glmTreat FDR < 0.05); the ` +
+    $('de-note').textContent = `${tot.toLocaleString()} gene × contrast results beyond ${CC.fold}-fold (glmTreat FDR < ${CC.fdr}); the ` +
       `${rows.length.toLocaleString()} strongest are listed (up to 60 per direction and contrast). log₂FC > 0: higher in ${c}.`;
     table('de-table', [{label: 'contrast', type: 'text'}, {label: 'gene', type: 'gene'},
       {label: 'log₂FC', type: 'num', fmt: v => fmt(v)}, {label: 'log CPM', type: 'num', fmt: v => fmt(v)},
@@ -338,7 +338,7 @@
           const d = a === c ? dir : (dir === 'Up' ? 'Down' : 'Up');
           return [`${c} vs ${o}`, set, n, d === 'Up' ? `higher in ${c}` : `lower in ${c}`, fdr];
         });
-      $('camera-note').textContent = `${crow.length.toLocaleString()} GO sets at FDR < 0.05 (up to 40 per direction and contrast).`;
+      $('camera-note').textContent = `${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr} (up to 40 per direction and contrast).`;
       table('camera-table', [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
         {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}], crow, {sort: 4, desc: false});
     }
@@ -494,7 +494,7 @@
     const sources = [['by gene score', T.score || []], ...Object.entries(T.within || {}).map(([c, rows]) => [`within ${name(c)}`, rows])];
     $('enrich-note').textContent = `ULM, adjusted p < ${D.rule.pval}. "By gene score": against the cNMF gene scores (what sets the ` +
       `using cells apart). "Within": against the within-cluster ρ of every detected gene (what varies with usage inside a cluster). ` +
-      (enrichView === 'heatmap' ? 'Rows: the 12 strongest sets of each column; colour: score scaled to the column\'s strongest set (blank: not significant).' : '');
+      (enrichView === 'heatmap' ? 'Rows: the 12 strongest sets of each column; colour: score scaled to the column\'s strongest set (blank: not significant, or not among the sets kept in this file).' : '');
     if (enrichView === 'table') {
       Plotly.purge(heat);
       table(tab, [{label: 'source', type: 'text'}, {label: 'gene set', type: 'text'}, {label: 'score', type: 'num', fmt},
@@ -565,7 +565,8 @@
         shapes.push({type: 'line', xref: 'x', yref: yname, x0: x - HALF, x1: x + HALF, y0: d[4], y1: d[4], line: {color: css('--text'), width: 1.2}});
         traces.push({type: 'scatter', mode: 'markers', x: [x], y: [d[4]], yaxis: yname, marker: {size: 18, opacity: 0}, hoverinfo: 'text',
           text: [`${esc(name(c))}, ${esc(g[1])}: ${d[9].toLocaleString()} cells<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
-        d[10].forEach((r, j) => { pts.x.push(x + HALF + 0.08 + j * 0.05); pts.y.push(r[1]); pts.text.push(`${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} cells)`); });
+        const stepR = Math.min(0.05, 0.3 / Math.max(d[10].length - 1, 1));   // all replicates stay inside the age's slot
+        d[10].forEach((r, j) => { pts.x.push(x + HALF + 0.08 + j * stepR); pts.y.push(r[1]); pts.text.push(`${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} cells)`); });
       });
       traces.push({type: 'scatter', mode: 'markers', x: pts.x, y: pts.y, yaxis: yname, text: pts.text, hoverinfo: 'text',
         marker: {size: 6, color: css('--text'), symbol: 'diamond'}});

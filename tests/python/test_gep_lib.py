@@ -553,15 +553,21 @@ def test_script_writes_the_report(inputs):
     assert data['programmes'] and set(data['programmes']['rows']) == {str(g) for g in data['all']} == {'1', '2', '3'}
     assert all(data['programmes']['rows'][g]['using'] for g in ('1', '2', '3'))
     assert data['cluster_checks'] is None
-    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'clusters', 'programmes',
-                                                       'methods'))
+    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'programmes', 'methods'))
+    assert 'id="panel-clusters"' not in html and 'data-tab="clusters"' not in html      # no checks: no Clusters tab
     # PROGENy first, every pathway listed for every GEP, ranked by score; the plots' terms are enriched only
     assert [name for name, _ in data['databases']] == ['progeny', 'gobp', 'collectri']
     assert html.index('data-value="progeny"') < html.index('data-value="gobp"') < html.index('data-value="collectri"')
+    progeny = pd.read_csv(figs.parent / 'csvs' / 'gsea_progeny.csv')
+    found = 0
     for gep in ('1', '2', '3'):
         rows = data['programmes']['terms'][gep]['progeny']['score']       # significant sets, strongest first
         assert [abs(r[1]) for r in rows] == sorted((abs(r[1]) for r in rows), reverse=True)
+        saved = progeny[(progeny['gep'] == int(gep)) & (progeny['padj'] < data['rule']['pval'])]
+        assert [r[0] for r in rows] == list(saved.loc[saved['score'].abs().sort_values(ascending=False).index, 'geneset'])
+        found += len(rows)
         assert all(score > 0 for _, score in data['geps'][gep]['terms']['progeny'])
+    assert found > 0                                                       # the fixture has significant pathways
     # one cluster x age heatmap, mean usage on 0-1
     grid = data['heatmaps']['cluster_age']
     assert len(grid['rows']) == len(grid['z']) == len(grid['colours']) and sorted(grid['geps']) == [1, 2, 3]
