@@ -20,6 +20,8 @@ include { cnmf_prep            } from '../modules/local/cnmf_prep/main.nf'
 include { cnmf_factorize       } from '../modules/local/cnmf_factorize/main.nf'
 include { cnmf_combine         } from '../modules/local/cnmf_combine/main.nf'
 include { cnmf_consensus       } from '../modules/local/cnmf_consensus/main.nf'
+include { cnmf_k_rule          } from '../modules/local/cnmf_k_rule/main.nf'
+include { cnmf_gep_reliability } from '../modules/local/cnmf_gep_reliability/main.nf'
 include { cnmf_analysis        } from '../modules/local/cnmf_analysis/main.nf'
 include { cnmf_cluster_compare } from '../modules/local/cnmf_cluster_compare/main.nf'
 include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
@@ -69,7 +71,8 @@ workflow CNMF {
         .mix( ch_subset.direct.map { sm, a -> tuple(sm.tag, a) }.join(ch_by_tag).map { _tag, a, m -> tuple(m, a, file(m.hvgs)) } )
         .mix( cnmf_reuse_check.out.meta.map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs)) } )
         .filter { _m, _counts, _hvgs -> factorize }
-    cnmf_prep(ch_prep)
+    // the k rule settings are left out, so changing them doesn't invalidate prepare / factorize / combine
+    cnmf_prep( ch_prep.map { m, counts, hvgs -> tuple(withoutKRule(m), counts, hvgs) } )
 
     // chunks of `stride` worker indices per task
     cnmf_factorize( cnmf_prep.out.meta.flatMap { m ->
@@ -90,8 +93,20 @@ workflow CNMF {
     cnmf_cluster_compare(ch_topo)
     cnmf_clustree(cnmf_cluster_compare.out.table)
 
+    // k rule over the run's k values, as soon as combine is done (needs two or more k)
+    cnmf_k_rule( cnmf_combine.out.meta
+        .map { m -> tuple(m.tag, m) }
+        .join(ch_by_tag)
+        .map { _tag, _m, full -> full }
+        .filter { m -> m.k_rule && m.k.size() > 1 } )
+
     emit:
     combined = cnmf_combine.out.meta
+}
+
+// run settings without the k rule's own (prepare, factorize and combine don't use them)
+def withoutKRule(m) {
+    m.findAll { key, _v -> !key.toString().startsWith('k_rule') }
 }
 
 // the settings each split uses: the split (TopOMetry, about an hour) reruns only when one of these changes
@@ -145,6 +160,7 @@ workflow CNMF_CONSENSUS {
 
     main:
     cnmf_consensus( channel.fromList(runs) )
+    cnmf_gep_reliability( cnmf_consensus.out.meta.filter { m -> m.k_rule } )
 
     emit:
     consensus = cnmf_consensus.out.meta

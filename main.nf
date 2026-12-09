@@ -203,7 +203,8 @@ def cnmfDefaults() { [
     cluster_labels: null,           // analysis: CSV of cell labels (barcode, then label columns) joined into obs first
     cluster_checks: null,           // analysis: folder of cluster-check tables for the report (default: what step
                                     //   cluster_checks wrote for this subset, if anything; 'none' to leave out)
-    gep_checks    : null,           // analysis: folder of GEP-check tables for the report (absolute path; optional)
+    gep_checks    : null,           // analysis: folder of GEP-check tables for the report (default: what step
+                                    //   consensus wrote for this subset, if anything; 'none' to leave out)
     projection    : 'projection',   // obsm key of the embedding to plot on
     age           : 'age_pretty',   // analysis: obs column with the age labels
     summary_cols  : null,           // analysis: projection summary columns (default: age, clusters, ctype_detailed)
@@ -223,6 +224,11 @@ def cnmfDefaults() { [
     formats       : 'png,pdf',      // analysis: figure formats
     analysis_dir  : 'analysis',     // analysis: output folder name in <outdir>/cnmf/<tag>
     recluster     : false,          // cnmf: redo subset + topometry even when step cluster has published them
+    k_rule        : true,           // cnmf: k rule over the run's k values (k_rule/); consensus: GEP reliability
+                                    //   (gep_checks/reliability.csv, the report's programme tab). docs/cnmf-reference.md
+    k_rule_reproducibility : [0.8, 0.9], // k rule: a GEP is reliable if found in at least this share of the runs
+    k_rule_threshold : 0.1,         // k rule: local density threshold of the consensus rebuilt at each k
+    k_rule_cosine : 0.9,            // k rule and reliability: cosine at which two GEPs count as the same
     // cluster_checks: count splitting (docs/clusters.md)
     countsplit_splits          : 10,     // number of count splits (seeds 0 .. n-1)
     countsplit_start           : 0.6,    // start resolution of the half-A multiscale clusters ...
@@ -236,6 +242,38 @@ def cnmfDefaults() { [
     countsplit_min_found       : 6,      // ... and kept if found in at least this many splits (itself included)
     countsplit_min_nuclei      : 10,     // merge tests and cluster DGEs: pseudobulk samples with fewer nuclei are dropped
 ] }
+
+// gep_checks/reliability.json (written by step consensus with reliability.csv): [selected_k, threshold] when
+// it describes the reliability.csv next to it, else [problem: why not]. Never stops the run: an interrupted copy must
+// not stop the step that rewrites it.
+def reliabilityInfo(dir) {
+    try {
+        return readReliability(dir)
+    } catch( Exception e ) {   // a file of the wrong shape, an unreadable CSV, ...
+        return [problem: "reliability.json or reliability.csv can't be read (${e.message})"]
+    }
+}
+
+def readReliability(dir) {
+    def f = dir.resolve('reliability.json')
+    def j = new groovy.json.JsonSlurper().parse(f.toFile())
+    if( !(j instanceof Map) || j.selected_k == null || j.threshold == null )
+        return [problem: 'reliability.json does not name its selected_k and threshold']
+    def want = j['reliability.csv sha256']
+    if( want == null )
+        return [problem: 'reliability.json has no checksum (made by an earlier pipeline version)']
+    // a copy interrupted between the two files, or files of two runs, would attach one k's values to another k's GEPs
+    def csv = dir.resolve('reliability.csv')
+    def have = csv.exists() ? java.security.MessageDigest.getInstance('SHA-256').digest(csv.bytes).encodeHex().toString() : null
+    if( want != have )
+        return [problem: "reliability.csv ${csv.exists() ? 'was changed after it was written (checksum differs)' : 'is missing'}"]
+    return [selected_k: j.selected_k, threshold: j.threshold as double]
+}
+
+// the user's own tables in a gep_checks folder (everything step consensus does not write)
+def userGepTables(dir) {
+    (dir.list() ?: []).findAll { f -> !(f in ['reliability.csv', 'reliability.json', 'meta.json']) }
+}
 
 def cnmfRuns(ds) {
     def c = ds.cnmf
@@ -262,6 +300,15 @@ def cnmfRuns(ds) {
         def k = s.k instanceof List ? s.k : [s.k]
         if( !k || !k.every { kv -> kv instanceof Integer && kv > 1 } )
             error "${where}: k must be a list of whole numbers above 1, e.g. [20, 30, 40] (got ${s.k})"
+        s.k = k
+        def repro = s.k_rule_reproducibility instanceof List ? s.k_rule_reproducibility : [s.k_rule_reproducibility]
+        if( !repro || !repro.every { r -> r instanceof Number && r > 0 && r <= 1 } )
+            error "${where}: k_rule_reproducibility must be a list of numbers between 0 and 1, e.g. [0.8, 0.9] (got ${s.k_rule_reproducibility})"
+        s.k_rule_reproducibility = repro
+        ['k_rule_threshold', 'k_rule_cosine'].each { key ->
+            if( !(s[key] instanceof Number) || s[key] <= 0 || (key == 'k_rule_cosine' && s[key] > 1) )
+                error "${where}: ${key} must be a number${key == 'k_rule_cosine' ? ' between 0 and 1' : ' above 0'} (got ${s[key]})"
+        }
         def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0, report_cells: 0,
                        min_cells: 1, membership_genes: 1] +
             (s.selected_k != null ? [selected_k: 2] : [:])
@@ -287,7 +334,7 @@ def cnmfRuns(ds) {
             if( !(s[key] instanceof Number) || s[key] < 0 || (key != 'countsplit_lfc' && s[key] > 1) )
                 error "${where}: ${key} must be a number${key == 'countsplit_lfc' ? ' >= 0' : ' between 0 and 1'} (got ${s[key]})"
         }
-        ['superplot_genes', 'report', 'recluster'].each { key ->
+        ['superplot_genes', 'report', 'recluster', 'k_rule'].each { key ->
             if( !(s[key] instanceof Boolean) )
                 error "${where}: ${key} must be true or false (got ${s[key]})"
         }
@@ -464,6 +511,18 @@ def cnmfRuns(ds) {
         def run_dir = file("${params.outdir}/cnmf/${m.tag}/${m.run_name}")
         if( !workflow.stubRun && !run_dir.exists() )
             error "cnmf ${m.tag}: run folder ${run_dir} not found (run step cnmf into this outdir first)"
+        // step consensus at a new k: tables the user added to gep_checks/ next to the old reliability.csv would be
+        // shown against the new GEP numbers (reliability.csv itself is rewritten); step analysis warns again
+        def gepDir = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
+        def info = params.step == 'consensus' && m.k_rule && gepDir.resolve('reliability.json').exists() ? reliabilityInfo(gepDir) : null
+        def own = info ? userGepTables(gepDir) : []
+        if( own && info.problem )
+            log.warn "cnmf ${m.tag}: ${gepDir} holds your tables ${own.join(', ')}, and ${info.problem}: check that " +
+                     "they belong to k ${m.selected_k} before step analysis"
+        else if( own && (info.selected_k != m.selected_k || info.threshold != (m.threshold as double)) )
+            log.warn "cnmf ${m.tag}: ${gepDir} holds your tables ${own.join(', ')}, next to reliability.csv for k " +
+                     "${info.selected_k}. If they were made for that k, they won't match the GEPs of k ${m.selected_k}: " +
+                     "move them out before step analysis"
     }
     if( params.step == 'analysis' ) {
         chosen = chosen.collect { m ->
@@ -482,13 +541,47 @@ def cnmfRuns(ds) {
             def published = file("${params.outdir}/cnmf/${m.tag}/cluster_checks")
             def cc = m.cluster_checks == 'none' ? null
                    : m.cluster_checks ?: (published.resolve('clusters.csv').exists() ? published.toString() : null)
-            ['cluster_checks': cc, 'gep_checks': m.gep_checks].each { key, v ->
+            // GEP checks default to <outdir>/cnmf/<tag>/gep_checks/. If step consensus wrote reliability.json there,
+            // the folder is used only when it was made for this selected_k and threshold (reliability rows of another
+            // k would be joined to the wrong GEPs); a folder of the user's own tables only is used as it is
+            def gepPublished = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
+            def gc = m.gep_checks == 'none' ? null : m.gep_checks
+            if( m.gep_checks == null && gepPublished.isDirectory() && gepPublished.list()?.size() ) {
+                def made = gepPublished.resolve('reliability.json')
+                def info = made.exists() ? reliabilityInfo(gepPublished) : null
+                if( !made.exists() && gepPublished.resolve('reliability.csv').exists() )
+                    // no record of the k it is for (e.g. an interrupted first copy): it could be joined to the wrong GEPs
+                    log.warn "cnmf ${m.tag}: ${gepPublished} has reliability.csv but no reliability.json (no record of " +
+                             "the k it is for): not used. Run step consensus with k_rule: true, or set gep_checks to " +
+                             "the folder if the table is your own"
+                else if( !made.exists() )
+                    gc = gepPublished.toString()
+                else if( info.problem )
+                    log.warn "cnmf ${m.tag}: ${gepPublished} not used: ${info.problem}. Run step consensus again with " +
+                             "k_rule: true, or set gep_checks"
+                else if( info.selected_k == m.selected_k && info.threshold == (m.threshold as double) ) {
+                    gc = gepPublished.toString()
+                    // older than the copy of reliability.json: may warn about tables made for this k after a resumed
+                    // run copied it again, but never misses tables left from an earlier k
+                    def older = userGepTables(gepPublished).findAll { f ->
+                        gepPublished.resolve(f).lastModified() < made.lastModified() }
+                    if( older )
+                        log.warn "cnmf ${m.tag}: ${gepPublished}: ${older.join(', ')} are older than reliability.csv " +
+                                 "(k ${m.selected_k}). If they were made for an earlier k, move them out: the report " +
+                                 "joins them to the GEPs of k ${m.selected_k} by number"
+                }
+                else
+                    log.warn "cnmf ${m.tag}: ${gepPublished} was made for k ${info.selected_k}, threshold ${info.threshold}, " +
+                             "not k ${m.selected_k}, threshold ${m.threshold}: not used. Run step consensus again with " +
+                             "k_rule: true, or set gep_checks"
+            }
+            ['cluster_checks': cc, 'gep_checks': gc].each { key, v ->
                 if( v && !v.toString().startsWith('/') )
                     error "cnmf ${m.tag}: ${key} must be an absolute path (got ${v})"
                 if( v && !workflow.stubRun && !file(v).isDirectory() )
                     error "cnmf ${m.tag}: ${key} folder ${v} not found"
             }
-            m + [analysis_adata: a, cluster_checks: cc]
+            m + [analysis_adata: a, cluster_checks: cc, gep_checks: gc]
         }
         ['progeny', 'gmt', 'collectri'].each { key ->
             if( !workflow.stubRun && !file(params[key]).exists() )
