@@ -12,9 +12,10 @@
   out). New settings `k_rule`, `k_rule_reproducibility`, `k_rule_threshold`, `k_rule_cosine`; the k rule settings
   don't invalidate a resumed factorisation. `bin/k_rule.py`; docs/cnmf-reference.md, "Choosing k".
   - A k with too few replicate components below `k_rule_threshold` is left out of the rule (named in `k_rule.json`).
-  - `gep_checks/` is used by default only if its `reliability.json` matches `selected_k` and `threshold`; otherwise
-    step analysis warns and leaves it out. Step consensus publishes its files one by one, so your own tables there
-    stay (and `meta.json` keeps your entries); it warns when they belong to another k.
+  - `gep_checks/` is used by default when it holds tables; if it has a `reliability.json` (from step consensus), only
+    when that matches `selected_k` and `threshold` (otherwise step analysis warns and leaves it out). Step consensus
+    publishes its files one by one, so your own tables there stay (and `meta.json` keeps your entries); steps
+    consensus and analysis warn when they may belong to an earlier k.
   - The neighbour matches in `reliability.csv` are rebuilt as the k rule builds them (`k_rule_threshold`).
 
 ## [1.2.0] - 2026-12-08

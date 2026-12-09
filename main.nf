@@ -243,6 +243,26 @@ def cnmfDefaults() { [
     countsplit_min_nuclei      : 10,     // merge tests and cluster DGEs: pseudobulk samples with fewer nuclei are dropped
 ] }
 
+// gep_checks/reliability.json (written by step consensus): the selected_k and threshold it is for, or null when
+// the file is missing or can't be read (an interrupted copy must not stop the step that rewrites it)
+def reliabilityInfo(dir) {
+    def f = dir.resolve('reliability.json')
+    if( !f.exists() )
+        return null
+    try {
+        def j = new groovy.json.JsonSlurper().parse(f.toFile())
+        return (j?.selected_k != null && j?.threshold != null) ? [selected_k: j.selected_k, threshold: j.threshold as double] : null
+    } catch( Exception e ) {
+        log.warn "${f}: can't be read (${e.message}); treated as missing"
+        return null
+    }
+}
+
+// the user's own tables in a gep_checks folder (everything step consensus does not write)
+def userGepTables(dir) {
+    (dir.list() ?: []).findAll { f -> !(f in ['reliability.csv', 'reliability.json', 'meta.json']) }
+}
+
 def cnmfRuns(ds) {
     def c = ds.cnmf
     if( !(c instanceof Map) )
@@ -479,15 +499,16 @@ def cnmfRuns(ds) {
         def run_dir = file("${params.outdir}/cnmf/${m.tag}/${m.run_name}")
         if( !workflow.stubRun && !run_dir.exists() )
             error "cnmf ${m.tag}: run folder ${run_dir} not found (run step cnmf into this outdir first)"
-        // step consensus at a new k: tables the user added to gep_checks/ for the old k would be shown against the
-        // new GEP numbers (reliability.csv itself is rewritten)
+        // step consensus at a new k: tables the user added to gep_checks/ next to the old reliability.csv would be
+        // shown against the new GEP numbers (reliability.csv itself is rewritten); step analysis warns again
         def gepDir = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
-        if( params.step == 'consensus' && gepDir.resolve('reliability.json').exists() ) {
-            def info = new groovy.json.JsonSlurper().parse(gepDir.resolve('reliability.json').toFile())
-            def own = gepDir.list().findAll { f -> !(f in ['reliability.csv', 'reliability.json', 'meta.json']) }
-            if( own && (info.selected_k != m.selected_k || (info.threshold as double) != (m.threshold as double)) )
-                log.warn "cnmf ${m.tag}: ${gepDir} holds ${own.join(', ')}, made for k ${info.selected_k}, threshold " +
-                         "${info.threshold}. They will not match the GEPs of k ${m.selected_k}: move them out before step analysis"
+        def info = params.step == 'consensus' && m.k_rule ? reliabilityInfo(gepDir) : null
+        if( info && (info.selected_k != m.selected_k || info.threshold != (m.threshold as double)) ) {
+            def own = userGepTables(gepDir)
+            if( own )
+                log.warn "cnmf ${m.tag}: ${gepDir} holds your tables ${own.join(', ')}, next to reliability.csv for k " +
+                         "${info.selected_k}. If they were made for that k, they won't match the GEPs of k ${m.selected_k}: " +
+                         "move them out before step analysis"
         }
     }
     if( params.step == 'analysis' ) {
@@ -507,22 +528,30 @@ def cnmfRuns(ds) {
             def published = file("${params.outdir}/cnmf/${m.tag}/cluster_checks")
             def cc = m.cluster_checks == 'none' ? null
                    : m.cluster_checks ?: (published.resolve('clusters.csv').exists() ? published.toString() : null)
-            // GEP checks default to what step consensus wrote (gep_checks/), if it was made for this selected_k and
-            // threshold (reliability.json): reliability rows of another k would be joined to the wrong GEPs
+            // GEP checks default to <outdir>/cnmf/<tag>/gep_checks/. If step consensus wrote reliability.json there,
+            // the folder is used only when it was made for this selected_k and threshold (reliability rows of another
+            // k would be joined to the wrong GEPs); a folder of the user's own tables only is used as it is
             def gepPublished = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
             def gc = m.gep_checks == 'none' ? null : m.gep_checks
-            if( m.gep_checks == null && gepPublished.isDirectory() ) {
+            if( m.gep_checks == null && gepPublished.isDirectory() && gepPublished.list()?.size() ) {
                 def made = gepPublished.resolve('reliability.json')
-                def info = made.exists() ? new groovy.json.JsonSlurper().parse(made.toFile()) : null
-                if( info && info.selected_k == m.selected_k && (info.threshold as double) == (m.threshold as double) )
+                def info = reliabilityInfo(gepPublished)
+                if( !made.exists() )
                     gc = gepPublished.toString()
-                else if( info )
-                    log.warn "cnmf ${m.tag}: ${gepPublished} was made for k ${info.selected_k}, threshold ${info.threshold}, " +
+                else if( info && info.selected_k == m.selected_k && info.threshold == (m.threshold as double) ) {
+                    gc = gepPublished.toString()
+                    def older = userGepTables(gepPublished).findAll { f ->
+                        gepPublished.resolve(f).lastModified() < made.lastModified() }
+                    if( older )
+                        log.warn "cnmf ${m.tag}: ${gepPublished}: ${older.join(', ')} are older than reliability.csv " +
+                                 "(k ${m.selected_k}). If they were made for an earlier k, move them out: the report " +
+                                 "joins them to the GEPs of k ${m.selected_k} by number"
+                }
+                else
+                    log.warn "cnmf ${m.tag}: ${gepPublished} was made for " +
+                             "${info ? "k ${info.selected_k}, threshold ${info.threshold}" : 'an unknown k (unreadable reliability.json)'}, " +
                              "not k ${m.selected_k}, threshold ${m.threshold}: not used. Run step consensus again with " +
                              "k_rule: true, or set gep_checks"
-                else if( gepPublished.list()?.size() )
-                    log.warn "cnmf ${m.tag}: ${gepPublished} has no reliability.json (no record of the k it is for): " +
-                             "not used. Run step consensus with k_rule: true, or set gep_checks to the folder"
             }
             ['cluster_checks': cc, 'gep_checks': gc].each { key, v ->
                 if( v && !v.toString().startsWith('/') )

@@ -92,7 +92,7 @@ datasets:
 | `report` | `true` | write `report.html`, one interactive file. It needs a browser from 2023 or later |
 | `report_cells` | `30000` | the number of cells in the maps of the report. The sample keeps every cluster. `0` means all cells |
 | `cluster_checks` | what step `cluster_checks` wrote | the folder of cluster-check tables for the report's cluster tab. By default the report uses `<outdir>/cnmf/<tag>/cluster_checks/` if step `cluster_checks` made it. `none` leaves the tab out. Another folder must be an absolute path |
-| `gep_checks` | what step `consensus` wrote | the folder of GEP-check tables for the report's programme tab. By default the report uses `<outdir>/cnmf/<tag>/gep_checks/` if step `consensus` made it for this `selected_k` and `threshold` (its `reliability.json`). `none` leaves the tables out. Another folder must be an absolute path. See [GEP checks](#gep-checks) |
+| `gep_checks` | what step `consensus` wrote | the folder of GEP-check tables for the report's programme tab. By default the report uses `<outdir>/cnmf/<tag>/gep_checks/` if it holds any tables. If step `consensus` wrote `reliability.json` there, the folder is used only when it was made for this `selected_k` and `threshold`. `none` leaves the tables out. Another folder must be an absolute path. See [GEP checks](#gep-checks) |
 
 ### Other settings
 
@@ -183,9 +183,11 @@ and named in `k_rule.json`.
 After step `consensus`, `<outdir>/cnmf/<tag>/gep_checks/reliability.csv` has one row per GEP of `selected_k`, with
 cNMF's GEP numbers: its reproducibility, its cosine to cNMF's own consensus (should be 1) and its best match at the
 neighbouring `k` values of the grid (rebuilt as the k rule builds them). `reliability.json` records the `selected_k`
-and `threshold` it was made for: step `analysis` uses the folder by default only if they match. Other tables you put
+and `threshold` it was made for: step `analysis` uses the folder by default only if they match (a folder of your
+own tables only, with no `reliability.json`, is used as it is). Other tables you put
 in `gep_checks/` stay, and `meta.json` keeps your entries. They stay also when you change `selected_k`: step
-`consensus` then warns, and you should move them out, as their GEP numbers belong to the old k. The neighbouring k
+`consensus` warns, and step `analysis` warns while they are older than `reliability.csv`. Move them out if they were
+made for the old k: the report joins tables to GEPs by number. The neighbouring k
 are the nearest ones the k rule could use.
 
 | file | columns | what |

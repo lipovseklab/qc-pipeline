@@ -132,3 +132,36 @@ def test_a_k_with_too_few_components_is_left_out(run, tmp_path, monkeypatch):
     info = json.loads((out / 'k_rule.json').read_text())
     assert info['k used'] == [2, 3, 4, 5] and info['k requested'] == [2, 3, 4, 5, 6] and '6' in info['skipped k']
     assert info['suggested k']['0.8'] == TRUE_K
+
+
+def test_reliability_neighbours_pass_over_unusable_k(run, tmp_path, monkeypatch):
+    reps = k_rule.merged_spectra(run, 'run', 4)
+    cons, _ = k_rule.build_consensus(reps, 4, 2)
+    cons.to_csv(run / 'run.spectra.k_4.dt_2_0.consensus.txt', sep='\t')
+    real = k_rule.build_consensus
+
+    def strict(reps, k, threshold):
+        if k == 3:
+            raise k_rule.TooFewComponents('k = 3: only 2 replicate components below density threshold 2')
+        return real(reps, k, threshold)
+
+    monkeypatch.setattr(k_rule, 'build_consensus', strict)
+    out = tmp_path / 'gep_checks'
+    # k 3 is unusable and k 5 has no merged spectra: the neighbours are 2 (previous) and 6 (next)
+    (run / 'cnmf_tmp' / 'run.spectra.k_5.merged.df.npz').unlink()
+    k_rule.main(['reliability', '--run-dir', str(run), '--name', 'run', '--selected-k', '4', '--threshold', '2',
+                 '--neighbour-threshold', '2', '--k', '2', '3', '4', '5', '6', '--out', str(out)])
+    cols = pd.read_csv(out / 'reliability.csv').columns
+    assert 'cosine at k 2 (previous)' in cols and 'cosine at k 6 (next)' in cols
+
+
+def test_reliability_at_the_edge_of_the_grid(run, tmp_path):
+    reps = k_rule.merged_spectra(run, 'run', 2)
+    cons, _ = k_rule.build_consensus(reps, 2, 2)
+    cons.to_csv(run / 'run.spectra.k_2.dt_2_0.consensus.txt', sep='\t')
+    out = tmp_path / 'gep_checks'
+    k_rule.main(['reliability', '--run-dir', str(run), '--name', 'run', '--selected-k', '2', '--threshold', '2',
+                 '--neighbour-threshold', '2', '--k', '2', '3', '9', '--out', str(out)])
+    cols = pd.read_csv(out / 'reliability.csv').columns
+    assert not any('previous' in c for c in cols)
+    assert 'cosine at k 3 (next)' in cols

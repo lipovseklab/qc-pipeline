@@ -220,7 +220,7 @@ def cmd_reliability(a):
         for other in side:
             try:
                 oc, _ = build_consensus(merged_spectra(a.run_dir, a.name, other), other, a.neighbour_threshold)
-            except TooFewComponents as e:
+            except (TooFewComponents, SystemExit) as e:   # too few components, or no merged spectra for it
                 log.warning(f'{e}: passed over')
                 continue
             res[f'cosine at k {other} ({label})'] = (unit(rebuilt.to_numpy()) @ unit(oc.to_numpy()).T).max(1)
