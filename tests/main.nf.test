@@ -250,7 +250,7 @@ nextflow_pipeline {
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_factorize') }.size() == 8
             // k rule: only the subsets with two or more k (LN_A and the whole dataset; 'LN B' has k [4])
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_k_rule') }.size() == 2
-            assert path("$outputDir/cnmf/sample_LN_A/k_rule/k_rule.json").json.k == [2, 3]
+            assert path("$outputDir/cnmf/sample_LN_A/k_rule/k_rule.json").json['k requested'] == [2, 3]
             assert !path("$outputDir/cnmf/sample_LN_B/k_rule").exists()
             assert path("$outputDir/pipeline_info/provenance.json").json.status == 'completed'
         }

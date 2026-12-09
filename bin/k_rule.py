@@ -116,7 +116,7 @@ def pick_k(table, r, cosine):
     """The k before the first step that adds no new reliable GEP; None if every step adds one."""
     new = new_reliable(table, r, cosine)
     ks = sorted(table['k'].unique())
-    for k_prev, k in zip(ks[:-1], ks[1:], strict=True):
+    for k_prev, k in zip(ks[:-1], ks[1:]):   # noqa: B905 (Python of the cNMF image unknown; equal lengths)
         if new[k] == 0:
             return int(k_prev)
     return None
@@ -128,7 +128,7 @@ def plot(new, picks, out):
     import matplotlib.pyplot as plt
     colours = itertools.cycle(['#4b2e83', '#c4512a', '#8a7fa6', '#1c6e8c', '#d9a38a', '#333333'])
     fig, ax = plt.subplots(figsize=(6, 3.6))
-    for (r, s), col in zip(new.items(), colours, strict=False):   # colours cycle
+    for (r, s), col in zip(new.items(), colours):   # noqa: B905 (colours cycle)
         ax.plot(s.index, s.to_numpy(), '-o', color=col, ms=4, lw=1.2, label=f'reproducibility >= {r}')
         if picks[r] is not None:
             ax.axvline(picks[r], color=col, lw=0.8, ls='--')
@@ -143,12 +143,13 @@ def plot(new, picks, out):
 
 
 def cmd_grid(a):
-    ks = sorted(set(a.k))
+    ks = requested = sorted(set(a.k))
     if len(ks) < 2:
         log.info(f'k rule needs at least two k values (got {ks}): nothing to do')
         out = Path(a.out)
         out.mkdir(parents=True, exist_ok=True)
-        (out / 'k_rule.json').write_text(json.dumps({'k': ks, 'note': 'fewer than two k values'}, indent=1) + '\n')
+        (out / 'k_rule.json').write_text(json.dumps({'k requested': ks, 'k used': [],
+                                                     'note': 'fewer than two k values'}, indent=1) + '\n')
         return
     reps, cons, kept, skipped = {}, {}, {}, {}
     for k in ks:
@@ -164,7 +165,7 @@ def cmd_grid(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if len(cons) < 2:
-        (out / 'k_rule.json').write_text(json.dumps({'k': ks, 'skipped k': skipped,
+        (out / 'k_rule.json').write_text(json.dumps({'k requested': ks, 'k used': sorted(cons), 'skipped k': skipped,
                                                      'note': 'fewer than two usable k values'}, indent=1) + '\n')
         log.warning('fewer than two usable k values: no k rule')
         return
@@ -175,9 +176,10 @@ def cmd_grid(a):
     table.round(4).to_csv(out / 'per_gep.csv', index=False)
     pd.DataFrame({f'new reliable (reproducibility >= {r})': s for r, s in new.items()}).rename_axis('k').to_csv(
         out / 'new_reliable.csv')
-    steps = sorted({b - a_ for a_, b in zip(ks[:-1], ks[1:], strict=True)})
+    steps = sorted({b - a_ for a_, b in zip(ks[:-1], ks[1:])})   # noqa: B905
     (out / 'k_rule.json').write_text(json.dumps({
-        'k': ks, 'grid steps': steps, 'density threshold': a.threshold, 'cosine': a.cosine,
+        'k requested': requested, 'k used': ks, 'grid steps': steps, 'density threshold': a.threshold,
+        'cosine': a.cosine,
         'components kept': {str(k): round(v, 4) for k, v in kept.items()},
         'skipped k': {str(k): v for k, v in skipped.items()},
         'suggested k': {str(r): picks[r] for r in a.r},
@@ -211,17 +213,21 @@ def cmd_reliability(a):
     repro = reproducibility(reps, rebuilt, a.cosine)
     res = pd.DataFrame({'gep': order.index, 'reproducibility': repro,
                         'cosine to cNMF consensus': sim[row, col]})
-    for label, other in (('previous', a.previous_k), ('next', a.next_k)):
-        if other:
-            try:   # as the k rule's grid builds them (its threshold), so the two tables agree
+    # neighbours: the nearest k below and above that the k rule can use (as its grid builds them, its threshold),
+    # so the two tables agree; a k with too few components is passed over, as the grid passes over it
+    ks = sorted(set(a.k) - {k})
+    for label, side in (('previous', [x for x in reversed(ks) if x < k]), ('next', [x for x in ks if x > k])):
+        for other in side:
+            try:
                 oc, _ = build_consensus(merged_spectra(a.run_dir, a.name, other), other, a.neighbour_threshold)
             except TooFewComponents as e:
-                log.warning(f'{e}: no match at k {other} reported')
+                log.warning(f'{e}: passed over')
                 continue
             res[f'cosine at k {other} ({label})'] = (unit(rebuilt.to_numpy()) @ unit(oc.to_numpy()).T).max(1)
-    low = res['cosine to cNMF consensus'] < 0.99
+            break
+    low = res['cosine to cNMF consensus'] < a.match_cosine
     if low.any():
-        log.warning(f'{low.sum()} GEP(s) matched cNMF\'s consensus at cosine < 0.99: check the threshold')
+        log.warning(f'{low.sum()} GEP(s) matched cNMF\'s consensus at cosine < {a.match_cosine}: check the threshold')
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     res.round(4).to_csv(out / 'reliability.csv', index=False)
@@ -230,6 +236,7 @@ def cmd_reliability(a):
     m = {}
     if a.meta and Path(a.meta).is_file():
         m = json.loads(Path(a.meta).read_text())
+    m.pop('reliability.csv', None)   # the key an earlier version used
     m['reliability'] = (f'k = {k}, density threshold {a.threshold}: reproducibility = share of the cNMF runs with a '
                         f'component at cosine >= {a.cosine} to the GEP; cosine at the neighbouring k of the grid = '
                         f'best match there (rebuilt at threshold {a.neighbour_threshold}; >= {a.cosine}: the GEP '
@@ -253,8 +260,10 @@ def main(argv=None):
     g.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')
     rl = sub.choices['reliability']
     rl.add_argument('--selected-k', type=int, required=True)
-    rl.add_argument('--previous-k', type=int, default=None)
-    rl.add_argument('--next-k', type=int, default=None)
+    rl.add_argument('--k', type=int, nargs='*', default=[],
+                    help='the run\'s k values: the nearest usable k below and above selected_k are the neighbours')
+    rl.add_argument('--match-cosine', type=float, default=0.99,
+                    help='warn when a rebuilt GEP matches cNMF\'s consensus below this cosine')
     rl.add_argument('--neighbour-threshold', type=float, default=0.1,
                     help='density threshold for the consensus at the previous and next k (the k rule\'s)')
     rl.add_argument('--meta', default=None, help='the published meta.json to keep and add to (optional)')

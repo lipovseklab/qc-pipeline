@@ -72,7 +72,7 @@ def test_grid_suggests_the_true_k(run, tmp_path):
 def test_grid_with_one_k_does_nothing(run, tmp_path):
     out = tmp_path / 'k_rule'
     k_rule.main(['grid', '--run-dir', str(run), '--name', 'run', '--k', '4', '--out', str(out)])
-    assert json.loads((out / 'k_rule.json').read_text())['k'] == [4]
+    assert json.loads((out / 'k_rule.json').read_text())['k requested'] == [4]
     assert not (out / 'per_gep.csv').exists()
 
 
@@ -91,9 +91,9 @@ def test_reliability_uses_cnmf_numbers(run, tmp_path):
     stored.to_csv(run / 'run.spectra.k_4.dt_2_0.consensus.txt', sep='\t')
     out = tmp_path / 'gep_checks'
     published = tmp_path / 'published_meta.json'           # the user's own GEP-check descriptions stay
-    published.write_text(json.dumps({'eta2': 'mine', 'programme rho': 0.3}))
+    published.write_text(json.dumps({'eta2': 'mine', 'programme rho': 0.3, 'reliability.csv': 'old key'}))
     k_rule.main(['reliability', '--run-dir', str(run), '--name', 'run', '--selected-k', '4', '--threshold', '2',
-                 '--neighbour-threshold', '2', '--previous-k', '3', '--next-k', '5', '--meta', str(published),
+                 '--neighbour-threshold', '2', '--k', '2', '3', '4', '5', '6', '--meta', str(published),
                  '--out', str(out)])
     rel = pd.read_csv(out / 'reliability.csv')
     assert rel['gep'].tolist() == [1, 2, 3, 4]
@@ -102,6 +102,7 @@ def test_reliability_uses_cnmf_numbers(run, tmp_path):
     assert 'cosine at k 3 (previous)' in rel and 'cosine at k 5 (next)' in rel
     meta = json.loads((out / 'meta.json').read_text())
     assert meta['eta2'] == 'mine' and meta['programme rho'] == 0.3 and 'reliability' in meta
+    assert 'reliability.csv' not in meta
     assert json.loads((out / 'reliability.json').read_text()) == {'selected_k': 4, 'threshold': 2.0}
 
 
@@ -129,5 +130,5 @@ def test_a_k_with_too_few_components_is_left_out(run, tmp_path, monkeypatch):
     k_rule.main(['grid', '--run-dir', str(run), '--name', 'run', '--k', '2', '3', '4', '5', '6', '--out', str(out),
                  '--threshold', '2'])
     info = json.loads((out / 'k_rule.json').read_text())
-    assert info['k'] == [2, 3, 4, 5] and '6' in info['skipped k']
+    assert info['k used'] == [2, 3, 4, 5] and info['k requested'] == [2, 3, 4, 5, 6] and '6' in info['skipped k']
     assert info['suggested k']['0.8'] == TRUE_K

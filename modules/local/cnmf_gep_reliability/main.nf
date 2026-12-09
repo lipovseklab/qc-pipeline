@@ -20,10 +20,6 @@ process cnmf_gep_reliability {
     script:
     def run_dir = file("${params.outdir}/cnmf/${meta.tag}/${meta.run_name}").toAbsolutePath()
     def published_meta = file("${params.outdir}/cnmf/${meta.tag}/gep_checks/meta.json").toAbsolutePath()
-    def ks = (meta.k as List).sort(false)
-    def i = ks.indexOf(meta.selected_k)
-    def prev = i > 0 ? "--previous-k ${ks[i - 1]}" : ''
-    def next = (i >= 0 && i < ks.size() - 1) ? "--next-k ${ks[i + 1]}" : ''
     """
     (
         flock -s 9
@@ -35,7 +31,7 @@ process cnmf_gep_reliability {
             --neighbour-threshold ${meta.k_rule_threshold} \\
             --cosine ${meta.k_rule_cosine} \\
             --meta ${published_meta} \\
-            ${prev} ${next} \\
+            --k ${(meta.k as List).join(' ')} \\
             --out gep_checks
     ) 9>"${run_dir}/.consensus.lock"
     """

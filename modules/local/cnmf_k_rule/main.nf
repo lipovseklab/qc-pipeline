@@ -35,6 +35,6 @@ process cnmf_k_rule {
     stub:
     """
     mkdir k_rule
-    echo '{"k": [${meta.k.join(', ')}]}' > k_rule/k_rule.json
+    echo '{"k requested": [${meta.k.join(', ')}]}' > k_rule/k_rule.json
     """
 }
