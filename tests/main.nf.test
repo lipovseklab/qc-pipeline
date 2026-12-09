@@ -621,6 +621,28 @@ nextflow_pipeline {
         }
     }
 
+    test("step analysis leaves out a gep_checks folder whose reliability.csv changed (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                // gep_checks as step consensus left it, then reliability.csv edited: the checksum no longer matches
+                def d = new File("$outputDir/cnmf/sample_LN_A/gep_checks")
+                d.mkdirs()
+                new File(d, 'reliability.csv').text = 'gep,reproducibility\n1,0.9\n'
+                new File(d, 'reliability.json').text = '{"selected_k": 3, "threshold": 2, "reliability.csv sha256": "0000"}'
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged']] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            // (the warning goes to .nextflow.log) the folder is not passed to the analysis
+            assert !path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.contains('--gep_checks')
+        }
+    }
+
     test("a relative gep_checks folder is rejected") {
         options "-stub-run"
         when {

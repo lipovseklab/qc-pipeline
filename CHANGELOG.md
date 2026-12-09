@@ -13,9 +13,11 @@
   don't invalidate a resumed factorisation. `bin/k_rule.py`; docs/cnmf-reference.md, "Choosing k".
   - A k with too few replicate components below `k_rule_threshold` is left out of the rule (named in `k_rule.json`).
   - `gep_checks/` is used by default when it holds tables; if it has a `reliability.json` (from step consensus), only
-    when that matches `selected_k` and `threshold` (otherwise step analysis warns and leaves it out). Step consensus
-    publishes its files one by one, so your own tables there stay (and `meta.json` keeps your entries); steps
-    consensus and analysis warn when they may belong to an earlier k.
+    when that matches `selected_k` and `threshold` and its checksum of `reliability.csv` is right (otherwise step
+    analysis warns and leaves it out). `reliability.json` also records when it was written and the report's
+    description, so the pipeline never writes `meta.json`; your own tables there stay, and steps consensus and
+    analysis warn when they may belong to an earlier k.
+  - A resumed run that reuses a cached k rule or reliability task copies its results again (`overwrite: true`).
   - The neighbour matches in `reliability.csv` are rebuilt as the k rule builds them (`k_rule_threshold`).
 
 ## [1.2.0] - 2026-12-08

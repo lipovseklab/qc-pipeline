@@ -183,9 +183,12 @@ and named in `k_rule.json`.
 After step `consensus`, `<outdir>/cnmf/<tag>/gep_checks/reliability.csv` has one row per GEP of `selected_k`, with
 cNMF's GEP numbers: its reproducibility, its cosine to cNMF's own consensus (should be 1) and its best match at the
 neighbouring `k` values of the grid (rebuilt as the k rule builds them). `reliability.json` records the `selected_k`
-and `threshold` it was made for: step `analysis` uses the folder by default only if they match (a folder of your
-own tables only, with no `reliability.json`, is used as it is). Other tables you put
-in `gep_checks/` stay, and `meta.json` keeps your entries. They stay also when you change `selected_k`: step
+and `threshold` it was made for, the checksum of `reliability.csv`, when it was written and the description the report
+shows. Step `analysis` uses the folder by default only if they match and the checksum is right, so do not edit
+`reliability.csv` (copy it elsewhere instead). A folder of your own tables only, with no `reliability.json`, is used
+as it is. A resumed run that reuses the cached task copies its `k_rule/` and `reliability.*` files again, so they
+always describe the settings of that run. The pipeline does not write `meta.json`: it stays yours. Other tables you put
+in `gep_checks/` stay. They stay also when you change `selected_k`: step
 `consensus` warns, and step `analysis` warns while they are older than `reliability.csv`. Move them out if they were
 made for the old k: the report joins tables to GEPs by number. The neighbouring k
 are the nearest ones the k rule could use.
@@ -219,7 +222,7 @@ running (`squeue -u $USER` shows the jobs).
     topometry/                  TopOMetry plots and object
     clustering/                 clustree_<series>.png, cluster_comparison_on_embedding_<series>.png
     k_rule/                     step cnmf: the k rule (k_rule.png, new_reliable.csv, per_gep.csv, k_rule.json)
-    gep_checks/                 step consensus: reliability.csv, reliability.json, meta.json (the report's programme tab)
+    gep_checks/                 step consensus: reliability.csv, reliability.json (the report's programme tab)
     cluster_checks/             step cluster_checks (see clusters.md)
     analysis/                   step analysis, see below
     pipeline_info/run_name.txt

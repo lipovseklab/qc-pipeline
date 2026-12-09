@@ -3,6 +3,7 @@
 Data: simulated here. Merged replicate spectra are written the way cNMF writes them
 (<run>/cnmf_tmp/<run>.spectra.k_<k>.merged.df.npz, rows 'iter<i>_topic<j>'), from a known set of programmes.
 """
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -90,23 +91,26 @@ def test_reliability_uses_cnmf_numbers(run, tmp_path):
     stored.index = [1, 2, 3, 4]
     stored.to_csv(run / 'run.spectra.k_4.dt_2_0.consensus.txt', sep='\t')
     out = tmp_path / 'gep_checks'
-    published = tmp_path / 'published_meta.json'           # the user's own GEP-check descriptions stay
-    published.write_text(json.dumps({'eta2': 'mine', 'programme rho': 0.3, 'reliability.csv': 'old key'}))
     k_rule.main(['reliability', '--run-dir', str(run), '--name', 'run', '--selected-k', '4', '--threshold', '2',
-                 '--neighbour-threshold', '2', '--k', '2', '3', '4', '5', '6', '--meta', str(published),
-                 '--out', str(out)])
+                 '--neighbour-threshold', '2', '--k', '2', '3', '4', '5', '6', '--out', str(out)])
     rel = pd.read_csv(out / 'reliability.csv')
     assert rel['gep'].tolist() == [1, 2, 3, 4]
     assert (rel['cosine to cNMF consensus'] > 0.999).all()
     assert (rel['reproducibility'] == 1).all()
     assert 'cosine at k 3 (previous)' in rel and 'cosine at k 5 (next)' in rel
-    meta = json.loads((out / 'meta.json').read_text())
-    assert meta['eta2'] == 'mine' and meta['programme rho'] == 0.3 and 'reliability' in meta
-    assert 'reliability.csv' not in meta
-    import hashlib
+    assert not (out / 'meta.json').exists()                 # meta.json stays the user's own file
     rec = json.loads((out / 'reliability.json').read_text())
-    assert rec['selected_k'] == 4 and rec['threshold'] == 2.0
+    assert rec['selected_k'] == 4 and rec['threshold'] == 2.0 and rec['written'].endswith('Z')
     assert rec['reliability.csv sha256'] == hashlib.sha256((out / 'reliability.csv').read_bytes()).hexdigest()
+    assert rec['description'].startswith('k = 4')
+
+
+def test_report_takes_the_reliability_description_from_reliability_json(tmp_path):
+    from gep_lib import checks
+    (tmp_path / 'meta.json').write_text(json.dumps({'eta2': 'mine', 'reliability': 'stale'}))
+    (tmp_path / 'reliability.json').write_text(json.dumps({'selected_k': 4, 'description': 'k = 4, current'}))
+    meta = checks._meta(tmp_path)
+    assert meta == {'eta2': 'mine', 'reliability': 'k = 4, current'}
 
 
 def test_reliability_needs_the_consensus_file(run, tmp_path):

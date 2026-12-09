@@ -6,8 +6,8 @@ Two subcommands, both reading cNMF's merged replicate spectra (<run>/cnmf_tmp/<r
   grid         step cnmf, after combine: the k rule over the run's k values. Writes k_rule/per_gep.csv,
                new_reliable.csv, k_rule.json and k_rule.png. It suggests a k; selected_k stays the user's choice.
   reliability  step consensus: one row per GEP of the chosen k, numbered as cNMF numbers them, for the report's
-               programme tab (gep_checks/reliability.csv, reliability.json with the k and threshold it is for, and
-               meta.json: the published meta.json, if any, with the 'reliability' description added).
+               programme tab (gep_checks/reliability.csv, and reliability.json: the k and threshold it is for, the
+               CSV's checksum, when it was written, and the description the report shows).
 A k with too few replicate components below the density threshold is left out (and named in the outputs).
 
 Consensus GEPs are rebuilt the way cnmf.consensus() builds them: L2-normalise the replicate components, drop those
@@ -20,6 +20,7 @@ with local density >= the threshold, KMeans(k, n_init=10, random_state=1), media
 See docs/cnmf-reference.md, "Choosing k".
 """
 import argparse
+import datetime
 import hashlib
 import itertools
 import json
@@ -157,13 +158,13 @@ def cmd_grid(a):
         r = merged_spectra(a.run_dir, a.name, k)
         try:
             cons[k], kept[k] = build_consensus(r, k, a.threshold)
+            repro[k] = reproducibility(r, cons[k], a.cosine)
+            log.info(f'k = {k}: {kept[k]:.1%} of components kept at density < {a.threshold}')
         except TooFewComponents as e:
             log.warning(f'{e}: left out of the k rule')
             skipped[k] = str(e)
-            continue
-        repro[k] = reproducibility(r, cons[k], a.cosine)
-        del r
-        log.info(f'k = {k}: {kept[k]:.1%} of components kept at density < {a.threshold}')
+        finally:
+            del r
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if len(cons) < 2:
@@ -213,6 +214,7 @@ def cmd_reliability(a):
     rebuilt = cons.iloc[order.to_numpy()]
     rebuilt.index = order.index
     repro = reproducibility(reps, rebuilt, a.cosine)
+    del reps   # the neighbours' matrices load next
     res = pd.DataFrame({'gep': order.index, 'reproducibility': repro,
                         'cosine to cNMF consensus': sim[row, col]})
     # neighbours: the nearest k below and above that the k rule can use (as its grid builds them, its threshold),
@@ -233,20 +235,17 @@ def cmd_reliability(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     res.round(4).to_csv(out / 'reliability.csv', index=False)
-    # the CSV's checksum binds this record to it: step analysis checks it before using the folder
+    # reliability.json travels with the CSV: the CSV's checksum (step analysis checks it before using the folder), when
+    # it was written (to tell the user's older tables apart) and the description the report shows (so meta.json stays
+    # the user's own file)
     digest = hashlib.sha256((out / 'reliability.csv').read_bytes()).hexdigest()
-    (out / 'reliability.json').write_text(json.dumps({'selected_k': k, 'threshold': a.threshold,
-                                                      'reliability.csv sha256': digest}, indent=1) + '\n')
-    # meta.json: keep what the published folder already has (the user's own tables), add our description
-    m = {}
-    if a.meta and Path(a.meta).is_file():
-        m = json.loads(Path(a.meta).read_text())
-    m.pop('reliability.csv', None)   # the key an earlier version used
-    m['reliability'] = (f'k = {k}, density threshold {a.threshold}: reproducibility = share of the cNMF runs with a '
-                        f'component at cosine >= {a.cosine} to the GEP; cosine at the neighbouring k of the grid = '
-                        f'best match there (rebuilt at threshold {a.neighbour_threshold}; >= {a.cosine}: the GEP '
-                        f'persists)')
-    (out / 'meta.json').write_text(json.dumps(m, indent=1) + '\n')
+    description = (f'k = {k}, density threshold {a.threshold}: reproducibility = share of the cNMF runs with a '
+                   f'component at cosine >= {a.cosine} to the GEP; cosine at the neighbouring k of the grid = best '
+                   f'match there (rebuilt at threshold {a.neighbour_threshold}; >= {a.cosine}: the GEP persists)')
+    written = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    (out / 'reliability.json').write_text(json.dumps({
+        'selected_k': k, 'threshold': a.threshold, 'reliability.csv sha256': digest, 'written': written,
+        'description': description}, indent=1) + '\n')
     log.info(f'k = {k}: reproducibility median {np.median(repro):.2f}; >= 0.8: {(repro >= 0.8).sum()} of {k} GEPs')
 
 
@@ -271,7 +270,6 @@ def main(argv=None):
                     help='warn when a rebuilt GEP matches cNMF\'s consensus below this cosine')
     rl.add_argument('--neighbour-threshold', type=float, default=0.1,
                     help='density threshold for the consensus at the previous and next k (the k rule\'s)')
-    rl.add_argument('--meta', default=None, help='the published meta.json to keep and add to (optional)')
     a = p.parse_args(argv)
     {'grid': cmd_grid, 'reliability': cmd_reliability}[a.cmd](a)
 

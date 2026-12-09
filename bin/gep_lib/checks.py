@@ -40,9 +40,17 @@ def _read(folder: Optional[Path], name: str, **kw) -> Optional[pd.DataFrame]:
 
 
 def _meta(folder: Optional[Path]) -> dict:
-    if folder is None or not (folder / 'meta.json').exists():
+    """meta.json (the user's descriptions); the reliability description comes from reliability.json when step
+    consensus wrote it (it travels with reliability.csv)."""
+    if folder is None:
         return {}
-    return json.loads((folder / 'meta.json').read_text())
+    meta = json.loads((folder / 'meta.json').read_text()) if (folder / 'meta.json').exists() else {}
+    rec = folder / 'reliability.json'
+    if rec.exists():
+        description = json.loads(rec.read_text()).get('description')
+        if description:
+            meta['reliability'] = description
+    return meta
 
 
 def _order(labels) -> List[str]:
