@@ -30,7 +30,7 @@ def programmes(seed=0):
 
 
 def write_merged(run_dir, name, k, seed=1):
-    """Replicate components for k: the true programmes (with noise); k above TRUE_K splits programme 0 in random ways."""
+    """Replicate components for k: the true programmes (with noise); above TRUE_K, random halves of programme 0."""
     rng = np.random.default_rng(seed + k)
     P = programmes()
     rows, index = [], []
@@ -90,14 +90,19 @@ def test_reliability_uses_cnmf_numbers(run, tmp_path):
     stored.index = [1, 2, 3, 4]
     stored.to_csv(run / 'run.spectra.k_4.dt_2_0.consensus.txt', sep='\t')
     out = tmp_path / 'gep_checks'
+    published = tmp_path / 'published_meta.json'           # the user's own GEP-check descriptions stay
+    published.write_text(json.dumps({'eta2': 'mine', 'programme rho': 0.3}))
     k_rule.main(['reliability', '--run-dir', str(run), '--name', 'run', '--selected-k', '4', '--threshold', '2',
-                 '--previous-k', '3', '--next-k', '5', '--out', str(out)])
+                 '--neighbour-threshold', '2', '--previous-k', '3', '--next-k', '5', '--meta', str(published),
+                 '--out', str(out)])
     rel = pd.read_csv(out / 'reliability.csv')
     assert rel['gep'].tolist() == [1, 2, 3, 4]
     assert (rel['cosine to cNMF consensus'] > 0.999).all()
     assert (rel['reproducibility'] == 1).all()
     assert 'cosine at k 3 (previous)' in rel and 'cosine at k 5 (next)' in rel
-    assert 'reliability.csv' in json.loads((out / 'meta.json').read_text())
+    meta = json.loads((out / 'meta.json').read_text())
+    assert meta['eta2'] == 'mine' and meta['programme rho'] == 0.3 and 'reliability' in meta
+    assert json.loads((out / 'reliability.json').read_text()) == {'selected_k': 4, 'threshold': 2.0}
 
 
 def test_reliability_needs_the_consensus_file(run, tmp_path):
@@ -109,3 +114,20 @@ def test_reliability_needs_the_consensus_file(run, tmp_path):
 def test_missing_k_is_reported(run, tmp_path):
     with pytest.raises(SystemExit, match='did cnmf combine run for k = 9'):
         k_rule.main(['grid', '--run-dir', str(run), '--name', 'run', '--k', '4', '9', '--out', str(tmp_path / 'x')])
+
+
+def test_a_k_with_too_few_components_is_left_out(run, tmp_path, monkeypatch):
+    real = k_rule.build_consensus
+
+    def strict(reps, k, threshold):
+        if k == 6:
+            raise k_rule.TooFewComponents('k = 6: only 3 replicate components below density threshold 2')
+        return real(reps, k, threshold)
+
+    monkeypatch.setattr(k_rule, 'build_consensus', strict)
+    out = tmp_path / 'k_rule'
+    k_rule.main(['grid', '--run-dir', str(run), '--name', 'run', '--k', '2', '3', '4', '5', '6', '--out', str(out),
+                 '--threshold', '2'])
+    info = json.loads((out / 'k_rule.json').read_text())
+    assert info['k'] == [2, 3, 4, 5] and '6' in info['skipped k']
+    assert info['suggested k']['0.8'] == TRUE_K

@@ -177,11 +177,13 @@ stop earlier), so report the steps with the k you choose. It is a suggestion: yo
 
 Files in `<outdir>/cnmf/<tag>/k_rule/`: `k_rule.png` (new reliable GEPs per step), `new_reliable.csv`,
 `per_gep.csv` (every GEP at every k; these GEP numbers are the rule's own, not cNMF's) and `k_rule.json` (settings and
-suggestions).
+suggestions). A k with too few replicate components below the threshold is left out and named in `k_rule.json`.
 
 After step `consensus`, `<outdir>/cnmf/<tag>/gep_checks/reliability.csv` has one row per GEP of `selected_k`, with
 cNMF's GEP numbers: its reproducibility, its cosine to cNMF's own consensus (should be 1) and its best match at the
-neighbouring `k` values of the grid.
+neighbouring `k` values of the grid (rebuilt as the k rule builds them). `reliability.json` records the `selected_k`
+and `threshold` it was made for: step `analysis` uses the folder by default only if they match. Other tables you put
+in `gep_checks/` stay, and `meta.json` keeps your entries.
 
 | file | columns | what |
 |---|---|---|
@@ -212,7 +214,7 @@ running (`squeue -u $USER` shows the jobs).
     topometry/                  TopOMetry plots and object
     clustering/                 clustree_<series>.png, cluster_comparison_on_embedding_<series>.png
     k_rule/                     step cnmf: the k rule (k_rule.png, new_reliable.csv, per_gep.csv, k_rule.json)
-    gep_checks/                 step consensus: reliability.csv, meta.json (the report's programme tab)
+    gep_checks/                 step consensus: reliability.csv, reliability.json, meta.json (the report's programme tab)
     cluster_checks/             step cluster_checks (see clusters.md)
     analysis/                   step analysis, see below
     pipeline_info/run_name.txt

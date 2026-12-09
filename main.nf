@@ -497,10 +497,20 @@ def cnmfRuns(ds) {
             def published = file("${params.outdir}/cnmf/${m.tag}/cluster_checks")
             def cc = m.cluster_checks == 'none' ? null
                    : m.cluster_checks ?: (published.resolve('clusters.csv').exists() ? published.toString() : null)
-            // GEP checks default to what step consensus wrote (gep_checks/reliability.csv)
+            // GEP checks default to what step consensus wrote (gep_checks/), if it was made for this selected_k and
+            // threshold (reliability.json): reliability rows of another k would be joined to the wrong GEPs
             def gepPublished = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
-            def gc = m.gep_checks == 'none' ? null
-                   : m.gep_checks ?: (gepPublished.resolve('reliability.csv').exists() ? gepPublished.toString() : null)
+            def gc = m.gep_checks == 'none' ? null : m.gep_checks
+            if( m.gep_checks == null && gepPublished.isDirectory() ) {
+                def made = gepPublished.resolve('reliability.json')
+                def info = made.exists() ? new groovy.json.JsonSlurper().parse(made.toFile()) : null
+                if( info && info.selected_k == m.selected_k && (info.threshold as double) == (m.threshold as double) )
+                    gc = gepPublished.toString()
+                else if( gepPublished.resolve('reliability.csv').exists() )
+                    log.warn "cnmf ${m.tag}: ${gepPublished} was made for another selected_k or threshold " +
+                             "(${info ? "k ${info.selected_k}, threshold ${info.threshold}" : 'unknown'}): not used. " +
+                             "Run step consensus again, or set gep_checks"
+            }
             ['cluster_checks': cc, 'gep_checks': gc].each { key, v ->
                 if( v && !v.toString().startsWith('/') )
                     error "cnmf ${m.tag}: ${key} must be an absolute path (got ${v})"
