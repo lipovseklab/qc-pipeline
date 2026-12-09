@@ -20,6 +20,7 @@ with local density >= the threshold, KMeans(k, n_init=10, random_state=1), media
 See docs/cnmf-reference.md, "Choosing k".
 """
 import argparse
+import hashlib
 import itertools
 import json
 import logging
@@ -88,17 +89,17 @@ def reproducibility(reps, cons, cosine):
     return (sim.groupby(run).max() >= cosine).mean(axis=0).to_numpy()
 
 
-def per_gep(reps, cons, cosine):
-    """One row per GEP and k: reproducibility, best cosine to a GEP at the previous and the next k of the grid."""
+def per_gep(repro, cons):
+    """One row per GEP and k: reproducibility (computed per k, see cmd_grid), best cosine to a GEP at the previous and
+    the next k of the grid."""
     ks = sorted(cons)
     U = {k: unit(cons[k].to_numpy()) for k in ks}
     rows = []
     for i, k in enumerate(ks):
-        repro = reproducibility(reps[k], cons[k], cosine)
         prev = ks[i - 1] if i else None
         nxt = ks[i + 1] if i + 1 < len(ks) else None
         for g in range(k):
-            rows.append({'k': k, 'gep': g + 1, 'reproducibility': repro[g],
+            rows.append({'k': k, 'gep': g + 1, 'reproducibility': repro[k][g],
                          'cosine at previous k': float((U[prev] @ U[k][g]).max()) if prev else np.nan,
                          'cosine at next k': float((U[nxt] @ U[k][g]).max()) if nxt else np.nan})
     return pd.DataFrame(rows)
@@ -151,8 +152,8 @@ def cmd_grid(a):
         (out / 'k_rule.json').write_text(json.dumps({'k requested': ks, 'k used': [],
                                                      'note': 'fewer than two k values'}, indent=1) + '\n')
         return
-    reps, cons, kept, skipped = {}, {}, {}, {}
-    for k in ks:
+    repro, cons, kept, skipped = {}, {}, {}, {}
+    for k in ks:   # one k's replicate matrix in memory at a time
         r = merged_spectra(a.run_dir, a.name, k)
         try:
             cons[k], kept[k] = build_consensus(r, k, a.threshold)
@@ -160,7 +161,8 @@ def cmd_grid(a):
             log.warning(f'{e}: left out of the k rule')
             skipped[k] = str(e)
             continue
-        reps[k] = r
+        repro[k] = reproducibility(r, cons[k], a.cosine)
+        del r
         log.info(f'k = {k}: {kept[k]:.1%} of components kept at density < {a.threshold}')
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -170,7 +172,7 @@ def cmd_grid(a):
         log.warning('fewer than two usable k values: no k rule')
         return
     ks = sorted(cons)
-    table = per_gep(reps, cons, a.cosine)
+    table = per_gep(repro, cons)
     new = {r: new_reliable(table, r, a.cosine) for r in a.r}
     picks = {r: pick_k(table, r, a.cosine) for r in a.r}
     table.round(4).to_csv(out / 'per_gep.csv', index=False)
@@ -231,7 +233,10 @@ def cmd_reliability(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     res.round(4).to_csv(out / 'reliability.csv', index=False)
-    (out / 'reliability.json').write_text(json.dumps({'selected_k': k, 'threshold': a.threshold}, indent=1) + '\n')
+    # the CSV's checksum binds this record to it: step analysis checks it before using the folder
+    digest = hashlib.sha256((out / 'reliability.csv').read_bytes()).hexdigest()
+    (out / 'reliability.json').write_text(json.dumps({'selected_k': k, 'threshold': a.threshold,
+                                                      'reliability.csv sha256': digest}, indent=1) + '\n')
     # meta.json: keep what the published folder already has (the user's own tables), add our description
     m = {}
     if a.meta and Path(a.meta).is_file():

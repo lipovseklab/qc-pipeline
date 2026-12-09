@@ -9,7 +9,10 @@ process cnmf_gep_reliability {
     label 'cnmf_consensus'
     container "${params.container_dir}/cnmf_env.sif"
     tag "${meta.tag}"
-    publishDir { "${params.outdir}/cnmf/${meta.tag}" }, mode: 'copy'
+    // reliability.csv/json always replace what is there (also from a cached task: they must describe the active
+    // selected_k); meta.json keeps Nextflow's default, so a cached copy never replaces later edits
+    publishDir { "${params.outdir}/cnmf/${meta.tag}" }, pattern: 'gep_checks/reliability.*', mode: 'copy', overwrite: true
+    publishDir { "${params.outdir}/cnmf/${meta.tag}" }, pattern: 'gep_checks/meta.json', mode: 'copy'
 
     input:
     val meta
@@ -40,7 +43,7 @@ process cnmf_gep_reliability {
     """
     mkdir gep_checks
     echo 'gep,reproducibility' > gep_checks/reliability.csv
-    echo '{"selected_k": ${meta.selected_k}, "threshold": ${meta.threshold}}' > gep_checks/reliability.json
+    echo '{"selected_k": ${meta.selected_k}, "threshold": ${meta.threshold}, "reliability.csv sha256": "'\$(sha256sum gep_checks/reliability.csv | cut -d' ' -f1)'"}' > gep_checks/reliability.json
     echo '{}' > gep_checks/meta.json
     """
 }

@@ -8,7 +8,9 @@ process cnmf_k_rule {
     label 'cnmf_consensus'
     container "${params.container_dir}/cnmf_env.sif"
     tag "${meta.tag}"
-    publishDir { "${params.outdir}/cnmf/${meta.tag}" }, pattern: 'k_rule', mode: 'copy'
+    // overwrite: a resumed run that reuses this cached task restores its own results (Nextflow's default keeps the
+    // files a later run published)
+    publishDir { "${params.outdir}/cnmf/${meta.tag}" }, pattern: 'k_rule', mode: 'copy', overwrite: true
 
     input:
     val meta

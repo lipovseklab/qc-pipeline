@@ -251,7 +251,18 @@ def reliabilityInfo(dir) {
         return null
     try {
         def j = new groovy.json.JsonSlurper().parse(f.toFile())
-        return (j?.selected_k != null && j?.threshold != null) ? [selected_k: j.selected_k, threshold: j.threshold as double] : null
+        if( j?.selected_k == null || j?.threshold == null )
+            return null
+        // the record must describe the reliability.csv next to it (a copy interrupted between the two files, or files
+        // of two runs, would otherwise attach one k's values to another k's GEPs)
+        def csv = dir.resolve('reliability.csv')
+        def want = j['reliability.csv sha256']
+        def have = csv.exists() ? java.security.MessageDigest.getInstance('SHA-256').digest(csv.bytes).encodeHex().toString() : null
+        if( want == null || want != have ) {
+            log.warn "${f}: does not match ${csv} (checksum); treated as missing"
+            return null
+        }
+        return [selected_k: j.selected_k, threshold: j.threshold as double]
     } catch( Exception e ) {
         log.warn "${f}: can't be read (${e.message}); treated as missing"
         return null

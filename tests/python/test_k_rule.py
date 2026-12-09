@@ -103,7 +103,10 @@ def test_reliability_uses_cnmf_numbers(run, tmp_path):
     meta = json.loads((out / 'meta.json').read_text())
     assert meta['eta2'] == 'mine' and meta['programme rho'] == 0.3 and 'reliability' in meta
     assert 'reliability.csv' not in meta
-    assert json.loads((out / 'reliability.json').read_text()) == {'selected_k': 4, 'threshold': 2.0}
+    import hashlib
+    rec = json.loads((out / 'reliability.json').read_text())
+    assert rec['selected_k'] == 4 and rec['threshold'] == 2.0
+    assert rec['reliability.csv sha256'] == hashlib.sha256((out / 'reliability.csv').read_bytes()).hexdigest()
 
 
 def test_reliability_needs_the_consensus_file(run, tmp_path):
