@@ -644,6 +644,25 @@ nextflow_pipeline {
         }
     }
 
+    test("step analysis leaves out a gep_checks folder with reliability.csv but no reliability.json (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                def d = new File("$outputDir/cnmf/sample_LN_A/gep_checks")
+                d.mkdirs()
+                new File(d, 'reliability.csv').text = 'gep,reproducibility\n1,0.9\n'
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged']] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            assert !path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.contains('--gep_checks')
+        }
+    }
+
     test("step analysis leaves out a gep_checks folder whose reliability.csv changed (stub)") {
         options "-stub-run"
         when {

@@ -549,7 +549,12 @@ def cnmfRuns(ds) {
             if( m.gep_checks == null && gepPublished.isDirectory() && gepPublished.list()?.size() ) {
                 def made = gepPublished.resolve('reliability.json')
                 def info = made.exists() ? reliabilityInfo(gepPublished) : null
-                if( !made.exists() )
+                if( !made.exists() && gepPublished.resolve('reliability.csv').exists() )
+                    // no record of the k it is for (e.g. an interrupted first copy): it could be joined to the wrong GEPs
+                    log.warn "cnmf ${m.tag}: ${gepPublished} has reliability.csv but no reliability.json (no record of " +
+                             "the k it is for): not used. Run step consensus with k_rule: true, or set gep_checks to " +
+                             "the folder if the table is your own"
+                else if( !made.exists() )
                     gc = gepPublished.toString()
                 else if( info.problem )
                     log.warn "cnmf ${m.tag}: ${gepPublished} not used: ${info.problem}. Run step consensus again with " +

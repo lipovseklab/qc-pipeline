@@ -185,9 +185,10 @@ cNMF's GEP numbers: its reproducibility, its cosine to cNMF's own consensus (sho
 neighbouring `k` values of the grid (rebuilt as the k rule builds them). `reliability.json` records the `selected_k`
 and `threshold` it was made for, the checksum of `reliability.csv`, when it was written and the description the report
 shows. Step `analysis` uses the folder by default only if they match and the checksum is right, so do not edit
-`reliability.csv` (copy it elsewhere instead). A folder of your own tables only, with no `reliability.json`, is used
-as it is. A resumed run that reuses the cached task copies its `k_rule/` and `reliability.*` files again, so they
-always describe the settings of that run. The pipeline does not write `meta.json`: it stays yours. Other tables you put
+`reliability.csv` (copy it elsewhere instead). A folder of your own tables, with no `reliability.json`, is used as
+it is, unless it has a `reliability.csv` (its k is then not known: set `gep_checks` to the folder to use your own). A
+resumed run that reuses the cached task copies its `k_rule/` and `reliability.*` files again, so they always describe
+the settings of that run. The pipeline does not write `meta.json`: it stays yours. Other tables you put
 in `gep_checks/` stay. They stay also when you change `selected_k`: step
 `consensus` warns, and step `analysis` warns while they are older than `reliability.csv`. Move them out if they were
 made for the old k: the report joins tables to GEPs by number. The neighbouring k
