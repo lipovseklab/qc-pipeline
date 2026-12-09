@@ -203,7 +203,8 @@ def cnmfDefaults() { [
     cluster_labels: null,           // analysis: CSV of cell labels (barcode, then label columns) joined into obs first
     cluster_checks: null,           // analysis: folder of cluster-check tables for the report (default: what step
                                     //   cluster_checks wrote for this subset, if anything; 'none' to leave out)
-    gep_checks    : null,           // analysis: folder of GEP-check tables for the report (absolute path; optional)
+    gep_checks    : null,           // analysis: folder of GEP-check tables for the report (default: what step
+                                    //   consensus wrote for this subset, if anything; 'none' to leave out)
     projection    : 'projection',   // obsm key of the embedding to plot on
     age           : 'age_pretty',   // analysis: obs column with the age labels
     summary_cols  : null,           // analysis: projection summary columns (default: age, clusters, ctype_detailed)
@@ -223,6 +224,11 @@ def cnmfDefaults() { [
     formats       : 'png,pdf',      // analysis: figure formats
     analysis_dir  : 'analysis',     // analysis: output folder name in <outdir>/cnmf/<tag>
     recluster     : false,          // cnmf: redo subset + topometry even when step cluster has published them
+    k_rule        : true,           // cnmf: k rule over the run's k values (k_rule/); consensus: GEP reliability
+                                    //   (gep_checks/reliability.csv, the report's programme tab). docs/cnmf-reference.md
+    k_rule_reproducibility : [0.8, 0.9], // k rule: a GEP is reliable if found in at least this share of the runs
+    k_rule_threshold : 0.1,         // k rule: local density threshold of the consensus rebuilt at each k
+    k_rule_cosine : 0.9,            // k rule and reliability: cosine at which two GEPs count as the same
     // cluster_checks: count splitting (docs/clusters.md)
     countsplit_splits          : 10,     // number of count splits (seeds 0 .. n-1)
     countsplit_start           : 0.6,    // start resolution of the half-A multiscale clusters ...
@@ -262,6 +268,15 @@ def cnmfRuns(ds) {
         def k = s.k instanceof List ? s.k : [s.k]
         if( !k || !k.every { kv -> kv instanceof Integer && kv > 1 } )
             error "${where}: k must be a list of whole numbers above 1, e.g. [20, 30, 40] (got ${s.k})"
+        s.k = k
+        def repro = s.k_rule_reproducibility instanceof List ? s.k_rule_reproducibility : [s.k_rule_reproducibility]
+        if( !repro || !repro.every { r -> r instanceof Number && r > 0 && r <= 1 } )
+            error "${where}: k_rule_reproducibility must be a list of numbers between 0 and 1, e.g. [0.8, 0.9] (got ${s.k_rule_reproducibility})"
+        s.k_rule_reproducibility = repro
+        ['k_rule_threshold', 'k_rule_cosine'].each { key ->
+            if( !(s[key] instanceof Number) || s[key] <= 0 || (key == 'k_rule_cosine' && s[key] > 1) )
+                error "${where}: ${key} must be a number${key == 'k_rule_cosine' ? ' between 0 and 1' : ' above 0'} (got ${s[key]})"
+        }
         def minimum = [n_iters: 1, stride: 1, n_top_genes: 1, seed: 0, geps_per_page: 0, superplot_max_points: 0, report_cells: 0,
                        min_cells: 1, membership_genes: 1] +
             (s.selected_k != null ? [selected_k: 2] : [:])
@@ -287,7 +302,7 @@ def cnmfRuns(ds) {
             if( !(s[key] instanceof Number) || s[key] < 0 || (key != 'countsplit_lfc' && s[key] > 1) )
                 error "${where}: ${key} must be a number${key == 'countsplit_lfc' ? ' >= 0' : ' between 0 and 1'} (got ${s[key]})"
         }
-        ['superplot_genes', 'report', 'recluster'].each { key ->
+        ['superplot_genes', 'report', 'recluster', 'k_rule'].each { key ->
             if( !(s[key] instanceof Boolean) )
                 error "${where}: ${key} must be true or false (got ${s[key]})"
         }
@@ -482,13 +497,17 @@ def cnmfRuns(ds) {
             def published = file("${params.outdir}/cnmf/${m.tag}/cluster_checks")
             def cc = m.cluster_checks == 'none' ? null
                    : m.cluster_checks ?: (published.resolve('clusters.csv').exists() ? published.toString() : null)
-            ['cluster_checks': cc, 'gep_checks': m.gep_checks].each { key, v ->
+            // GEP checks default to what step consensus wrote (gep_checks/reliability.csv)
+            def gepPublished = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
+            def gc = m.gep_checks == 'none' ? null
+                   : m.gep_checks ?: (gepPublished.resolve('reliability.csv').exists() ? gepPublished.toString() : null)
+            ['cluster_checks': cc, 'gep_checks': gc].each { key, v ->
                 if( v && !v.toString().startsWith('/') )
                     error "cnmf ${m.tag}: ${key} must be an absolute path (got ${v})"
                 if( v && !workflow.stubRun && !file(v).isDirectory() )
                     error "cnmf ${m.tag}: ${key} folder ${v} not found"
             }
-            m + [analysis_adata: a, cluster_checks: cc]
+            m + [analysis_adata: a, cluster_checks: cc, gep_checks: gc]
         }
         ['progeny', 'gmt', 'collectri'].each { key ->
             if( !workflow.stubRun && !file(params[key]).exists() )

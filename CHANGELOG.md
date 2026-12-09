@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### `Added`
+
+- **k rule** (`k_rule: true`, default): step `cnmf` rebuilds the consensus at every `k` of the run and counts the new
+  reliable GEPs per step of the grid (reliable = found in >= 0.8 / 0.9 of the runs at cosine >= 0.9; new = no match
+  at the previous k). It suggests the k before the first step that adds none (`k_rule/k_rule.png`, tables). Step
+  `consensus` then writes each GEP's reproducibility at `selected_k` with cNMF's GEP numbers
+  (`gep_checks/reliability.csv`), which the report's programme tab now uses by default (`gep_checks: none` leaves it
+  out). New settings `k_rule`, `k_rule_reproducibility`, `k_rule_threshold`, `k_rule_cosine`; the k rule settings
+  don't invalidate a resumed factorisation. `bin/k_rule.py`; docs/cnmf-reference.md, "Choosing k".
+
 ## [1.2.0] - 2026-12-08
 
 ### `Added`

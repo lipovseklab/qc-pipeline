@@ -15,7 +15,7 @@ Use the same `run.yaml` and the same `outdir` for all steps. Before each step, c
 |---|---|---|---|
 | `cluster` | makes the subsets, runs TopOMetry, and clusters each subset at several resolutions | `clustering/clustree_*.png`: the resolution that gives stable clusters | `k`: a range that starts near the number of stable clusters |
 | `cluster_checks` (optional) | tests the clusters of step `cluster` by count splitting. Needs `replicate`. About 1 hour for 50,000 cells | `cluster_checks/clusters.csv` and `lineage.csv`: which clusters the checks kept and merged | `cluster_labels` and `clusters: clusters_countsplit`, to use these clusters in step `analysis` |
-| `cnmf` | runs cNMF for each value of `k`. This is the longest step | `<run_name>/*.k_selection.png`: stability (high is good) against error (low is good) | `selected_k` |
+| `cnmf` | runs cNMF for each value of `k`. This is the longest step | `<run_name>/*.k_selection.png`: stability (high is good) against error (low is good). `k_rule/k_rule.png`: the k the [k rule](cnmf-reference.md#choosing-k) suggests | `selected_k` |
 | `consensus` | makes the GEPs for `selected_k` | `<run_name>/*.clustering.k_*.png`: the local-density histogram | `clusters`. If the histogram shows outliers, set `threshold` and run `consensus` again first |
 | `analysis` | calculates usages, genes and enrichment, and makes the figures and `report.html`. About 10 minutes for 10,000 cells | `analysis/report.html` | nothing. The analysis is complete |
 

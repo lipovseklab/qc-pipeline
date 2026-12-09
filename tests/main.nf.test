@@ -248,7 +248,45 @@ nextflow_pipeline {
             assert path("$outputDir/cnmf/test/anndatas/adata_test.h5ad").exists()       // whole dataset: parent results set aside
             // factorize chunks: (2 k x 5) / 4 -> 3, (1 x 5) / 4 -> 2, (2 x 5) / 4 -> 3
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_factorize') }.size() == 8
+            // k rule: only the subsets with two or more k (LN_A and the whole dataset; 'LN B' has k [4])
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_k_rule') }.size() == 2
+            assert path("$outputDir/cnmf/sample_LN_A/k_rule/k_rule.json").json.k == [2, 3]
+            assert !path("$outputDir/cnmf/sample_LN_B/k_rule").exists()
             assert path("$outputDir/pipeline_info/provenance.json").json.status == 'completed'
+        }
+    }
+
+    test("step cnmf: k_rule false skips the k rule (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'cnmf'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', k: [2, 3], n_iters: 5, stride: 5, k_rule: false,
+                                      subsets: [[value: 'LN_A']] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_k_rule') }.size() == 0
+        }
+    }
+
+    test("k_rule_reproducibility outside 0-1 is rejected") {
+        options "-stub-run"
+        when {
+            params {
+                outdir   = "$outputDir"
+                step     = 'cnmf'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', k: [2, 3], k_rule_reproducibility: [80],
+                                      subsets: [[value: 'LN_A']] ] ]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('k_rule_reproducibility must be a list of numbers between 0 and 1') }
         }
     }
 
@@ -522,6 +560,8 @@ nextflow_pipeline {
             assert workflow.success
             // LN_C has no selected_k, so only LN_A runs
             assert workflow.trace.tasks().findAll { it.name.contains('cnmf_consensus') }.size() == 1
+            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_gep_reliability') }.size() == 1
+            assert path("$outputDir/cnmf/sample_LN_A/gep_checks/reliability.csv").exists()
         }
     }
 

@@ -50,6 +50,10 @@ datasets:
 | `stride` | `10` | the number of cNMF runs in one job |
 | `seed` | `42` | the seed for `cnmf prepare`. A run folder made with a different seed stops the run, so that runs are never mixed |
 | `recluster` | `false` | make the subset and run TopOMetry again, also when step `cluster` already made them |
+| `k_rule` | `true` | the k rule over the run's `k` values (step `cnmf`, needs two or more) and the reliability of each GEP of `selected_k` (step `consensus`). See [Choosing k](#choosing-k) |
+| `k_rule_reproducibility` | `[0.8, 0.9]` | k rule: a GEP is reliable if at least this share of the cNMF runs find it. Each value gets its own suggestion |
+| `k_rule_threshold` | `0.1` | k rule: the local density threshold of the consensus that the rule rebuilds at each k |
+| `k_rule_cosine` | `0.9` | k rule and reliability: the cosine similarity at which two GEPs count as the same |
 
 ### Step `consensus`
 
@@ -88,7 +92,7 @@ datasets:
 | `report` | `true` | write `report.html`, one interactive file. It needs a browser from 2023 or later |
 | `report_cells` | `30000` | the number of cells in the maps of the report. The sample keeps every cluster. `0` means all cells |
 | `cluster_checks` | what step `cluster_checks` wrote | the folder of cluster-check tables for the report's cluster tab. By default the report uses `<outdir>/cnmf/<tag>/cluster_checks/` if step `cluster_checks` made it. `none` leaves the tab out. Another folder must be an absolute path |
-| `gep_checks` | — | the folder of GEP-check tables for the report's programme tab (absolute path). See [GEP checks](#gep-checks) |
+| `gep_checks` | what step `consensus` wrote | the folder of GEP-check tables for the report's programme tab. By default the report uses `<outdir>/cnmf/<tag>/gep_checks/` if step `consensus` made it. `none` leaves the tables out. Another folder must be an absolute path. See [GEP checks](#gep-checks) |
 
 ### Other settings
 
@@ -155,7 +159,29 @@ do one of these:
 ## GEP checks
 
 The report's programme tab can show more about each GEP. Give a folder with some or all of these tables as
-`gep_checks`. The report shows what it finds, and leaves out the rest. No pipeline step makes these tables yet.
+`gep_checks`. The report shows what it finds, and leaves out the rest. Step `consensus` makes `reliability.csv` (with
+`k_rule: true`); the other tables come from your own checks.
+
+## Choosing k
+
+With `k_rule: true` (the default), step `cnmf` adds the **k rule** to the k selection plot. For each `k` of the run
+it rebuilds the consensus GEPs the way cNMF does (local density threshold `k_rule_threshold`). Then:
+
+- a GEP's **reproducibility** is the share of the cNMF runs that have a component at cosine `k_rule_cosine` or more to it;
+- a GEP is **reliable** if its reproducibility is at least `k_rule_reproducibility`;
+- a reliable GEP is **new** at k if no GEP at the previous k of the grid matches it.
+
+The rule suggests the k before the first step of the grid that adds no new reliable GEP. If every step adds one, it
+suggests nothing: add higher values of `k`. The suggestion depends on the steps between your `k` values (finer steps
+stop earlier), so report the steps with the k you choose. It is a suggestion: you still set `selected_k`.
+
+Files in `<outdir>/cnmf/<tag>/k_rule/`: `k_rule.png` (new reliable GEPs per step), `new_reliable.csv`,
+`per_gep.csv` (every GEP at every k; these GEP numbers are the rule's own, not cNMF's) and `k_rule.json` (settings and
+suggestions).
+
+After step `consensus`, `<outdir>/cnmf/<tag>/gep_checks/reliability.csv` has one row per GEP of `selected_k`, with
+cNMF's GEP numbers: its reproducibility, its cosine to cNMF's own consensus (should be 1) and its best match at the
+neighbouring `k` values of the grid.
 
 | file | columns | what |
 |---|---|---|
@@ -185,6 +211,8 @@ running (`squeue -u $USER` shows the jobs).
     hvgs_<tag>.csv              the HVGs given to cNMF
     topometry/                  TopOMetry plots and object
     clustering/                 clustree_<series>.png, cluster_comparison_on_embedding_<series>.png
+    k_rule/                     step cnmf: the k rule (k_rule.png, new_reliable.csv, per_gep.csv, k_rule.json)
+    gep_checks/                 step consensus: reliability.csv, meta.json (the report's programme tab)
     cluster_checks/             step cluster_checks (see clusters.md)
     analysis/                   step analysis, see below
     pipeline_info/run_name.txt

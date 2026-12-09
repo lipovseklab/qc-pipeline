@@ -12,3 +12,5 @@ decoupler==2.3.1
 plotly==7.2.0
 jinja2==3.1.6
 pytest
+# bin/k_rule.py runs in containers/cnmf_env (scikit-learn 1.6); tested here with a current release
+scikit-learn>=1.6

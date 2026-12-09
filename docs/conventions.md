@@ -35,6 +35,11 @@ replicate runs into consensus GEPs. Choose k in these steps:
    component with cosine similarity of 0.9 or more to it. This share measures how reproducible the GEP is. Also match
    GEPs across neighbouring values of k (a GEP tree). The tree shows where a GEP splits into two at a higher k, or
    merges at a lower k.
+   **The k rule** turns this into a suggestion. A GEP is reliable if at least a share r of the runs find it (r = 0.8
+   and 0.9 are both shown). A reliable GEP is new at k if no GEP at the previous k of the grid matches it (cosine
+   0.9 or more). The rule suggests the k before the first step of the grid that adds no new reliable GEP. On
+   simulated data with a known number of programmes it finds that number. The answer depends on the grid step:
+   finer grids stop earlier. So report the step with the k you choose.
 5. **Interpretation.** Among the stable, reproducible solutions, choose k by what the GEPs describe. Good GEPs
    separate known cell types and activities. Bad ones split one programme into parts without a distinct gene
    content.
@@ -50,9 +55,11 @@ split-half test within cell types:
 If technical replicates exist (for example the same sample processed twice), the same comparison between them gives
 a second, technical estimate.
 
-The pipeline makes the k selection plot for each subset. It runs the consensus for the chosen k and threshold
-(`selected_k`, `threshold`, see [cnmf.md](cnmf.md)). The reproducibility, GEP tree and split-half checks are not part
-of the pipeline.
+The pipeline makes the k selection plot for each subset, and the k rule next to it (`k_rule/`). It runs the
+consensus for the chosen k and threshold (`selected_k`, `threshold`, see [cnmf.md](cnmf.md)), and then the
+reproducibility of each GEP of that k, with its best match at the neighbouring k of the grid
+(`gep_checks/reliability.csv`, shown in the report's programme tab). The split-half check is not part of the
+pipeline.
 
 ## GEP usage is summarised as mean usage
 
