@@ -621,6 +621,29 @@ nextflow_pipeline {
         }
     }
 
+    test("step analysis uses a gep_checks folder whose reliability.json matches (stub)") {
+        options "-stub-run"
+        when {
+            params {
+                // as step consensus writes it: the checksum of reliability.csv in reliability.json
+                def d = new File("$outputDir/cnmf/sample_LN_A/gep_checks")
+                d.mkdirs()
+                def csv = new File(d, 'reliability.csv')
+                csv.text = 'gep,reproducibility\n1,0.9\n'
+                def sha = java.security.MessageDigest.getInstance('SHA-256').digest(csv.bytes).encodeHex().toString()
+                new File(d, 'reliability.json').text = """{"selected_k": 3, "threshold": 2, "reliability.csv sha256": "${sha}"}"""
+                outdir   = "$outputDir"
+                step     = 'analysis'
+                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
+                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged']] ] ]]
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.contains('--gep_checks')
+        }
+    }
+
     test("step analysis leaves out a gep_checks folder whose reliability.csv changed (stub)") {
         options "-stub-run"
         when {

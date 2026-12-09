@@ -47,9 +47,12 @@ def _meta(folder: Optional[Path]) -> dict:
     meta = json.loads((folder / 'meta.json').read_text()) if (folder / 'meta.json').exists() else {}
     rec = folder / 'reliability.json'
     if rec.exists():
-        description = json.loads(rec.read_text()).get('description')
-        if description:
-            meta['reliability'] = description
+        try:
+            data = json.loads(rec.read_text())
+        except (OSError, ValueError):
+            data = None   # a damaged record: the report leaves the description out
+        if isinstance(data, dict) and data.get('description'):
+            meta['reliability'] = data['description']
     return meta
 
 

@@ -40,6 +40,6 @@ process cnmf_gep_reliability {
     """
     mkdir gep_checks
     echo 'gep,reproducibility' > gep_checks/reliability.csv
-    echo '{"selected_k": ${meta.selected_k}, "threshold": ${meta.threshold}, "reliability.csv sha256": "'\$(sha256sum gep_checks/reliability.csv | cut -d' ' -f1)'"}' > gep_checks/reliability.json
+    echo '{"selected_k": ${meta.selected_k}, "threshold": ${meta.threshold}, "written": "2026-01-01T00:00:00Z", "description": "stub", "reliability.csv sha256": "'\$(sha256sum gep_checks/reliability.csv | cut -d' ' -f1)'"}' > gep_checks/reliability.json
     """
 }

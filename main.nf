@@ -243,18 +243,21 @@ def cnmfDefaults() { [
     countsplit_min_nuclei      : 10,     // merge tests and cluster DGEs: pseudobulk samples with fewer nuclei are dropped
 ] }
 
-// gep_checks/reliability.json (written by step consensus with reliability.csv): [selected_k, threshold, written] when
+// gep_checks/reliability.json (written by step consensus with reliability.csv): [selected_k, threshold] when
 // it describes the reliability.csv next to it, else [problem: why not]. Never stops the run: an interrupted copy must
 // not stop the step that rewrites it.
 def reliabilityInfo(dir) {
-    def f = dir.resolve('reliability.json')
-    def j
     try {
-        j = new groovy.json.JsonSlurper().parse(f.toFile())
-    } catch( Exception e ) {
-        return [problem: "reliability.json can't be read (${e.message})"]
+        return readReliability(dir)
+    } catch( Exception e ) {   // a file of the wrong shape, an unreadable CSV, ...
+        return [problem: "reliability.json or reliability.csv can't be read (${e.message})"]
     }
-    if( j?.selected_k == null || j?.threshold == null )
+}
+
+def readReliability(dir) {
+    def f = dir.resolve('reliability.json')
+    def j = new groovy.json.JsonSlurper().parse(f.toFile())
+    if( !(j instanceof Map) || j.selected_k == null || j.threshold == null )
         return [problem: 'reliability.json does not name its selected_k and threshold']
     def want = j['reliability.csv sha256']
     if( want == null )
@@ -264,9 +267,7 @@ def reliabilityInfo(dir) {
     def have = csv.exists() ? java.security.MessageDigest.getInstance('SHA-256').digest(csv.bytes).encodeHex().toString() : null
     if( want != have )
         return [problem: "reliability.csv ${csv.exists() ? 'was changed after it was written (checksum differs)' : 'is missing'}"]
-    def written = null
-    try { written = j.written ? java.time.Instant.parse(j.written as String).toEpochMilli() : null } catch( Exception ignored ) { }
-    return [selected_k: j.selected_k, threshold: j.threshold as double, written: written]
+    return [selected_k: j.selected_k, threshold: j.threshold as double]
 }
 
 // the user's own tables in a gep_checks folder (everything step consensus does not write)
@@ -514,13 +515,14 @@ def cnmfRuns(ds) {
         // shown against the new GEP numbers (reliability.csv itself is rewritten); step analysis warns again
         def gepDir = file("${params.outdir}/cnmf/${m.tag}/gep_checks")
         def info = params.step == 'consensus' && m.k_rule && gepDir.resolve('reliability.json').exists() ? reliabilityInfo(gepDir) : null
-        if( info && !info.problem && (info.selected_k != m.selected_k || info.threshold != (m.threshold as double)) ) {
-            def own = userGepTables(gepDir)
-            if( own )
-                log.warn "cnmf ${m.tag}: ${gepDir} holds your tables ${own.join(', ')}, next to reliability.csv for k " +
-                         "${info.selected_k}. If they were made for that k, they won't match the GEPs of k ${m.selected_k}: " +
-                         "move them out before step analysis"
-        }
+        def own = info ? userGepTables(gepDir) : []
+        if( own && info.problem )
+            log.warn "cnmf ${m.tag}: ${gepDir} holds your tables ${own.join(', ')}, and ${info.problem}: check that " +
+                     "they belong to k ${m.selected_k} before step analysis"
+        else if( own && (info.selected_k != m.selected_k || info.threshold != (m.threshold as double)) )
+            log.warn "cnmf ${m.tag}: ${gepDir} holds your tables ${own.join(', ')}, next to reliability.csv for k " +
+                     "${info.selected_k}. If they were made for that k, they won't match the GEPs of k ${m.selected_k}: " +
+                     "move them out before step analysis"
     }
     if( params.step == 'analysis' ) {
         chosen = chosen.collect { m ->
@@ -554,9 +556,10 @@ def cnmfRuns(ds) {
                              "k_rule: true, or set gep_checks"
                 else if( info.selected_k == m.selected_k && info.threshold == (m.threshold as double) ) {
                     gc = gepPublished.toString()
-                    // the time step consensus recorded, not the file's: a resumed run copies the file again
-                    def older = info.written == null ? [] : userGepTables(gepPublished).findAll { f ->
-                        gepPublished.resolve(f).lastModified() < info.written }
+                    // older than the copy of reliability.json: may warn about tables made for this k after a resumed
+                    // run copied it again, but never misses tables left from an earlier k
+                    def older = userGepTables(gepPublished).findAll { f ->
+                        gepPublished.resolve(f).lastModified() < made.lastModified() }
                     if( older )
                         log.warn "cnmf ${m.tag}: ${gepPublished}: ${older.join(', ')} are older than reliability.csv " +
                                  "(k ${m.selected_k}). If they were made for an earlier k, move them out: the report " +
