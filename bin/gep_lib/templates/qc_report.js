@@ -156,12 +156,13 @@
     const M = DB.map;
     FEAT.forEach(([k, title], i) => {
       if (!M || !M[k]) return;
-      const colour = k === 'call' ? {color: M.call.map(c => c ? OUT : css('--rule')), opacity: 0.7}
+      // doublet calls on the two sides of the diverging palette: singlets light heritage blue, doublets purple
+      const colour = k === 'call' ? (D.diverging ? {color: M.call.map(c => c ? DIVS[5] : DIVS[2])} : {color: M.call.map(c => c ? OUT : css('--rule')), opacity: 0.7})
         : (s => ({color: M[k], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(M[k], Math.min(...M[k]), q99(M[k]), D.diverging));
       map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : M[k].map(v => `${title} ${v}`),
         {title: {text: title, font: {size: 12}, x: 0.02}});
     });
-    bullets('db-map-note', ['One dot = one nucleus (a sample). First map: purple = called a doublet. Other maps: genes, transcripts and reads per nucleus (log10).',
+    bullets('db-map-note', [`One dot = one nucleus (a sample). First map: purple = called a doublet, ${D.diverging ? 'light blue' : 'grey'} = singlet. Other maps: genes, transcripts and reads per nucleus (log10).`,
       'Colour limit: the 99th percentile of each value. Nuclei above it get the top colour.',
       D.diverging ? 'Colour: centred on the median (white). Blue = below the median, purple = above.' : '',
       'Doublets often have more genes, transcripts and reads than their neighbours. A purple patch with high counts is a doublet cluster, not a cell type.']);
@@ -171,7 +172,7 @@
       const [a, b] = DB.callers.map(short);
       draw('db-venn', [{type: 'scatter', mode: 'markers', x: [0, 10], y: [0, 6.2], marker: {opacity: 0}, hoverinfo: 'skip'}],
         {xaxis: {visible: false, range: [0, 10], fixedrange: true}, yaxis: {visible: false, range: [0, 6.2], fixedrange: true, scaleanchor: 'x', constrain: 'domain'},
-        shapes: [{type: 'circle', x0: 1.2, x1: 5.8, y0: 0.7, y1: 5.3, line: {color: css('--accent'), width: 2}, fillcolor: css('--accent'), opacity: 0.15},
+        shapes: [{type: 'circle', x0: 1.2, x1: 5.8, y0: 0.7, y1: 5.3, line: {color: D.diverging ? DIVS[5] : css('--accent'), width: 2}, fillcolor: D.diverging ? DIVS[5] : css('--accent'), opacity: 0.15},
                  {type: 'circle', x0: 4.2, x1: 8.8, y0: 0.7, y1: 5.3, line: {color: '#24a0bf', width: 2}, fillcolor: '#24a0bf', opacity: 0.15}],
         annotations: [[2.6, 3, n0(A.only_a)], [5, 3, n0(A.both)], [7.4, 3, n0(A.only_b)], [3.5, 5.7, a], [6.5, 5.7, b]]
           .map(([x, y, t]) => ({x, y, text: t, showarrow: false, font: {size: 14, color: css('--text')}})),
