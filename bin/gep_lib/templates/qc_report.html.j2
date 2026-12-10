@@ -1,0 +1,82 @@
+{% extends "base.html.j2" %}
+{% import "_shared.html.j2" as shared %}
+{% set tabs = [('steps', 'Steps'), ('cellbender', 'CellBender'), ('doublets', 'Doublets'), ('outliers', 'Outliers'),
+               ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] %}
+
+{% block sub %}
+<div class="note">{{ payload.subtitle | join(' · ') }}</div>
+<dl class="facts">
+{% for value, label in payload.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{% endblock %}
+
+{% block panels %}
+<section role="tabpanel" id="panel-steps" class="scroll">
+  <ul class="note" id="steps-note"></ul>
+  <div class="row">
+    <div class="card"><div id="steps-funnel" style="height:300px"></div></div>
+    <div class="card"><div class="table-wrap" id="steps-table" data-name="qc_steps"></div></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-cellbender" class="scroll" hidden>
+  <ul class="note" id="cellbender-note"></ul>
+  <div class="row"><div class="card"><div id="cb-prob" style="height:320px"></div></div>
+    <div class="card"><div id="cb-plate" style="height:320px"></div></div></div>
+</section>
+
+<section role="tabpanel" id="panel-doublets" class="scroll" hidden>
+  <div class="row">
+    <div class="card"><div id="db-map" style="height:380px"></div><ul class="note" id="db-map-note"></ul></div>
+    <div class="card"><div class="controls"><label>Plate <select id="db-plate"></select></label></div>
+      <div id="db-wells" style="height:330px"></div><ul class="note" id="db-wells-note"></ul></div>
+  </div>
+  <div class="row">
+    <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div></div>
+    <div class="card"><ul class="note" id="db-agree"></ul></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-outliers" class="scroll" hidden>
+  <div class="controls"><label>Metric <select id="ol-metric"></select></label></div>
+  <div id="ol-violin" style="height:380px"></div>
+  <ul class="note" id="ol-note"></ul>
+  <div class="table-wrap tall" id="ol-table" data-name="outliers_by_cluster"></div>
+</section>
+
+<section role="tabpanel" id="panel-topometry" class="scroll" hidden>
+  <div class="row">
+    <div class="card"><div id="tp-eval" style="height:300px"></div><ul class="note" id="tp-eval-note"></ul></div>
+    <div class="card"><div id="tp-id" style="height:300px"></div><ul class="note" id="tp-id-note"></ul></div>
+  </div>
+  <div class="grid-3" id="tp-maps"></div>
+  <ul class="note" id="tp-maps-note"></ul>
+</section>
+
+<section role="tabpanel" id="panel-clusters" class="scroll" hidden>
+  <div class="controls"><label>Colour by <select id="cl-colour"></select></label>
+    <label>Across resolutions <select id="cl-view">
+      <option value="sankey">flows (Sankey)</option><option value="jaccard">stability (Jaccard)</option>
+      <option value="checks">count-split checks</option></select></label></div>
+  <div class="row">
+    <div class="card"><div id="cl-map" style="height:420px"></div><ul class="note" id="cl-map-note"></ul></div>
+    <div class="card"><div id="cl-across" style="height:420px"></div><ul class="note" id="cl-across-note"></ul></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-methods" class="scroll" hidden>
+  <div class="prose">
+  {% for section in payload.methods %}
+  <h2>{{ section[0] }}</h2><ul>{% for item in section[1] %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% endfor %}
+  </div>
+</section>
+{{ shared.provenance(record, created) }}
+{% endblock %}
+
+{% block scripts %}
+<script type="text/plain" id="report-data">{{ data }}</script>
+<script>
+{{ report_js | safe }}
+</script>
+{% endblock %}

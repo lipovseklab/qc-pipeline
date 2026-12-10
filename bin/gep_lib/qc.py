@@ -1,0 +1,220 @@
+"""The QC report (DRAFT): payload for `templates/qc_report.html.j2` + `qc_report.js`, rendered by `report.render_page`.
+
+Tabs in pipeline order: Steps (funnel), CellBender, Doublets, Outliers, TopOMetry, Clusters, Methods, Provenance.
+Every function takes plain tables (obs, 2-D embeddings, step statistics), so the pipeline can call it with
+`adata.obs` and a draft can call it with cached tables. No barcodes are written; per-nucleus values are kept for a
+sample of nuclei only (embeddings, violins).
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Sequence
+
+import numpy as np
+import pandas as pd
+from scipy.stats import median_abs_deviation
+
+from .figures import _sorted_categories
+from .style import categorical_palette
+
+EMBED_MAX = 20000          # nuclei drawn on embeddings (display limit)
+VIOLIN_MAX = 600           # nuclei per cluster and metric in the outlier violins (display limit)
+SEED = 0
+
+
+def _sample(labels: pd.Series, n_max: int, seed: int = SEED) -> np.ndarray:
+    """Positions of a sample of at most `n_max` nuclei, every group kept in proportion (at least 20 each)."""
+    rng = np.random.default_rng(seed)
+    if len(labels) <= n_max:
+        return np.arange(len(labels))
+    take = []
+    codes = pd.Categorical(labels.astype(str)).codes
+    for c in np.unique(codes):
+        pos = np.flatnonzero(codes == c)
+        k = min(len(pos), max(20, int(round(n_max * len(pos) / len(labels)))))
+        take.append(rng.choice(pos, k, replace=False))
+    return np.sort(np.concatenate(take))
+
+
+def _cat(values: pd.Series, colours: Optional[Sequence[str]] = None) -> dict:
+    """A categorical column as codes + categories + colours (stored colours reused when they match)."""
+    values = values.astype('category') if not hasattr(values, 'cat') else values
+    cats = _sorted_categories(values)
+    codes = pd.Categorical(values.astype(str), categories=[str(c) for c in cats]).codes
+    pal = (dict(zip(map(str, values.cat.categories), colours))
+           if colours is not None and len(colours) == len(values.cat.categories) else categorical_palette(map(str, cats)))
+    return {'codes': codes.tolist(), 'categories': [str(c) for c in cats], 'colours': [pal[str(c)] for c in cats]}
+
+
+def _xy(arr: np.ndarray, take: np.ndarray) -> dict:
+    a = np.asarray(arr)[take, :2]
+    return {'x': np.round(a[:, 0], 3).tolist(), 'y': np.round(a[:, 1], 3).tolist()}
+
+
+# --- Steps -----------------------------------------------------------------------------------------------------------
+def steps(rows: List[dict]) -> List[dict]:
+    """Funnel rows: step, what it does, settings, nuclei in → out, reads kept, median genes. `rows` in pipeline order,
+    each with 'step', 'what', 'settings' and 'stats' (a report_stats table: total_nuclei, total_mread_count, ...)."""
+    out, before = [], None
+    for r in rows:
+        st = r['stats']
+        n = int(st['total_nuclei'])
+        out.append({'step': r['step'], 'what': r['what'], 'settings': r.get('settings', ''),
+                    'n_in': before, 'n_out': n, 'reads': float(st['total_mread_count']),
+                    'median_genes': float(st['median_gene_count']), 'median_umis': float(st['median_tscp_count'])})
+        before = n
+    return out
+
+
+# --- Doublets --------------------------------------------------------------------------------------------------------
+def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb: Optional[np.ndarray],
+             take: np.ndarray) -> dict:
+    """Doublet rates per plate and per well (the unit doublets form in), agreement between callers, and the calls
+    on an embedding."""
+    flag = {c: (obs[c].astype(str) == 'doublet') for c in calls if c in obs}
+    by_plate = []
+    for p, idx in obs.groupby(plate, observed=True).groups.items():
+        row = {'plate': str(p), 'n': int(len(idx))}
+        row.update({c: round(100 * float(f.loc[idx].mean()), 2) for c, f in flag.items()})
+        by_plate.append(row)
+    by_well = {}
+    first = next(iter(flag), None)
+    if first and well in obs:
+        g = pd.DataFrame({'plate': obs[plate].astype(str), 'well': obs[well].astype(str), 'd': flag[first]})
+        for p, d in g.groupby('plate'):
+            t = d.groupby('well')['d'].agg(['size', 'mean']).sort_values('size', ascending=False)
+            by_well[p] = [[w, int(n), round(100 * m, 2)] for w, (n, m) in t.iterrows()]
+    agree = None
+    if len(flag) == 2:
+        (a, fa), (b, fb) = flag.items()
+        agree = {'a': a, 'b': b, 'both': int((fa & fb).sum()), 'only_a': int((fa & ~fb).sum()),
+                 'only_b': int((~fa & fb).sum()), 'neither': int((~fa & ~fb).sum())}
+    out = {'callers': list(flag), 'by_plate': by_plate, 'by_well': by_well, 'well_caller': first, 'agree': agree}
+    if emb is not None and first:
+        out['map'] = {**_xy(emb, take), 'call': flag[first].to_numpy()[take].astype(int).tolist()}
+    return out
+
+
+# --- Outliers --------------------------------------------------------------------------------------------------------
+def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads: float = 3, mread_cap: float = 75000,
+                       mito_nmads: float = 5, mito_max: float = 1.0, mito_mad_floor: float = 1.0) -> tuple:
+    """Per-cluster thresholds and per-nucleus flags of the outlier step's rule, computed on singlets (doublets first).
+    Returns (thresholds: DataFrame cluster × [metric_low, metric_high], flags: DataFrame nucleus × rule).
+    Rule as in bin/outlier_filter.py: reads, UMIs below median - nmads·MAD; genes outside median ± nmads·MAD;
+    reads above `mread_cap`; mito % above median + mito_nmads·MAD and above `mito_mad_floor`, or above `mito_max`."""
+    single = ~(obs[doublet].astype(str) == 'doublet')
+    flags = pd.DataFrame(False, index=obs.index,
+                         columns=['doublet', 'tscp_count', 'mread_count', 'gene_count', 'pct_counts_mito'])
+    flags['doublet'] = ~single
+    rows = {}
+    for c, idx in obs.loc[single].groupby(clusters, observed=True).groups.items():
+        o = obs.loc[idx]
+        t = {}
+        for m in ('tscp_count', 'mread_count', 'gene_count'):
+            med, mad = np.median(o[m]), median_abs_deviation(o[m])
+            lo, hi = med - nmads * mad, (med + nmads * mad if m == 'gene_count' else None)
+            if m == 'mread_count':
+                hi = mread_cap
+            bad = o[m] < lo
+            if hi is not None:
+                bad |= o[m] > hi
+            flags.loc[idx, m] = bad.to_numpy()
+            t[f'{m}_low'], t[f'{m}_high'] = lo, hi
+        mi = o['pct_counts_mito']
+        mhi = np.median(mi) + mito_nmads * median_abs_deviation(mi)
+        flags.loc[idx, 'pct_counts_mito'] = (((mi > mhi) & (mi > mito_mad_floor)) | (mi > mito_max)).to_numpy()
+        t['pct_counts_mito_low'], t['pct_counts_mito_high'] = None, min(max(mhi, mito_mad_floor), mito_max)
+        rows[str(c)] = t
+    flags['any'] = flags.any(axis=1)
+    return pd.DataFrame.from_dict(rows, orient='index'), flags
+
+
+METRICS = (('mread_count', 'reads', True), ('tscp_count', 'UMIs', True), ('gene_count', 'genes', True),
+           ('pct_counts_mito', 'mito %', False))
+
+
+def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame) -> dict:
+    """Violins per cluster and metric (a sample of nuclei; flagged ones marked) with each cluster's thresholds, and a
+    table: nuclei, flagged per rule and kept, per cluster."""
+    cats = [str(c) for c in _sorted_categories(obs[clusters])]
+    lab = obs[clusters].astype(str)
+    rng = np.random.default_rng(SEED)
+    violins = {m: [] for m, _, _ in METRICS}
+    marks = []
+    for c in cats:
+        pos = np.flatnonzero(lab.to_numpy() == c)
+        take = np.sort(rng.choice(pos, min(len(pos), VIOLIN_MAX), replace=False)) if len(pos) else pos
+        marks.append(flags['any'].to_numpy()[take].astype(int).tolist())
+        for m, _, _ in METRICS:
+            violins[m].append(np.round(obs[m].to_numpy()[take].astype(float), 3).tolist())
+    th = {m: [[_num(thresholds.at[c, f'{m}_low']) if c in thresholds.index else None,
+               _num(thresholds.at[c, f'{m}_high']) if c in thresholds.index else None] for c in cats]
+          for m, _, _ in METRICS}
+    rules = ['doublet', 'mread_count', 'tscp_count', 'gene_count', 'pct_counts_mito']
+    f = flags.assign(cluster=lab)
+    table = [[c, int((f.cluster == c).sum())] + [int(f.loc[f.cluster == c, r].sum()) for r in rules]
+             + [int((~f.loc[f.cluster == c, 'any']).sum())] for c in cats]
+    totals = {r: int(flags[r].sum()) for r in rules + ['any']}
+    return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in METRICS], 'violins': violins,
+            'flagged': marks, 'thresholds': th, 'rules': rules, 'table': table, 'totals': totals}
+
+
+def _num(v):
+    return None if v is None or (isinstance(v, float) and not np.isfinite(v)) else round(float(v), 3)
+
+
+# --- TopOMetry -------------------------------------------------------------------------------------------------------
+def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], local_id: Optional[pd.Series],
+              embeddings: Dict[str, np.ndarray], take: np.ndarray, colour: dict) -> dict:
+    """Geometry preservation per representation, intrinsic dimension (global estimates, local histogram), and the
+    2-D embeddings side by side, coloured by cluster."""
+    ev = (evaluation.sort_values('PF1', ascending=False).round(3).values.tolist()
+          if evaluation is not None else [])
+    loc = None
+    if local_id is not None:
+        v = local_id.dropna().to_numpy(float)
+        p99 = float(np.quantile(v, 0.99))
+        counts, edges = np.histogram(v[v <= p99], bins=40)
+        loc = {'counts': counts.tolist(), 'edges': np.round(edges, 2).tolist(), 'median': round(float(np.median(v)), 1),
+               'p99': round(p99, 1)}
+    ecc = {name: _eccentricity(arr) for name, arr in embeddings.items()}
+    return {'evaluation': {'header': list(evaluation.columns) if evaluation is not None else [], 'rows': ev},
+            'global_id': {m: _id_range(v) for m, v in (global_id or {}).items()},
+            'local_id': loc, 'eccentricity': ecc,
+            'maps': [{'name': n, **_xy(a, take)} for n, a in embeddings.items()], 'colour': colour}
+
+
+def _id_range(v) -> str:
+    """A global dimension estimate: one value, or min–max over the neighbourhood sizes (k) TopOMetry tried."""
+    if not isinstance(v, dict):
+        return f'{float(np.asarray(v).ravel()[0]):.0f}'
+    vals = {int(k): float(np.asarray(x).ravel()[0]) for k, x in v.items()}
+    lo, hi = min(vals.values()), max(vals.values())
+    return f'{lo:.0f}–{hi:.0f} (k {min(vals)}–{max(vals)})'
+
+
+def _eccentricity(a: np.ndarray) -> float:
+    """How elongated the whole embedding is: 1 - (minor / major axis)² of its 2-D covariance (0 = round)."""
+    a = np.asarray(a, float)[:, :2]
+    ev = np.sort(np.linalg.eigvalsh(np.cov(a[np.isfinite(a).all(1)].T)))
+    return round(float(np.sqrt(1 - ev[0] / ev[1])) if ev[1] > 0 else 0.0, 3)
+
+
+# --- Clusters --------------------------------------------------------------------------------------------------------
+def clusters(obs: pd.DataFrame, resolutions: Sequence[str], emb: np.ndarray, take: np.ndarray,
+             colour_cols: Dict[str, dict]) -> dict:
+    """Clusters on the embedding (and plate, sublibrary...), plus two views across resolutions: flows between
+    neighbouring resolutions (Sankey) and the Jaccard index between their clusters (stability)."""
+    labs = {r: obs[r].astype(str) for r in resolutions}
+    cats = {r: [str(c) for c in _sorted_categories(obs[r])] for r in resolutions}
+    flows, jaccard = [], []
+    for a, b in zip(resolutions, resolutions[1:]):
+        ct = pd.crosstab(labs[a], labs[b]).reindex(index=cats[a], columns=cats[b], fill_value=0)
+        flows.append([[i, j, int(ct.iat[i, j])] for i in range(ct.shape[0]) for j in range(ct.shape[1])
+                      if ct.iat[i, j] > 0])
+        size_a, size_b = ct.sum(1).to_numpy()[:, None], ct.sum(0).to_numpy()[None, :]
+        jac = ct.to_numpy() / (size_a + size_b - ct.to_numpy())
+        jaccard.append(np.round(jac, 3).tolist())
+    best = [[round(float(max(row)), 3) for row in j] for j in jaccard]     # each cluster's best match at the next step
+    return {'resolutions': list(resolutions), 'categories': cats, 'sizes': {r: labs[r].value_counts().reindex(
+            cats[r]).astype(int).tolist() for r in resolutions}, 'flows': flows, 'jaccard': jaccard, 'best': best,
+            'map': _xy(emb, take), 'colour_by': colour_cols}

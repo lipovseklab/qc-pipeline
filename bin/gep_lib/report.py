@@ -328,8 +328,9 @@ def pack(text: str) -> str:
     return base64.b64encode(gzip.compress(text.encode('utf-8'), 9, mtime=0)).decode('ascii')
 
 
-def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
-    """The HTML page for a payload; `record` is the analysis call record (analysis_call.json) shown under Methods."""
+def render_page(template: str, script: str, payload: dict, title: str, record: Optional[dict] = None) -> str:
+    """Any report page: `template` (extends base.html.j2) filled with the packed payload, the shared style and scripts,
+    and the report's own script. `record` is the run record shown under Provenance."""
     import jinja2
     from plotly.offline import get_plotlyjs
 
@@ -337,9 +338,14 @@ def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
                              lstrip_blocks=True)
     data = json.dumps(payload, separators=(',', ':'), allow_nan=False)
     read = lambda name: (TEMPLATES / name).read_text(encoding='utf-8')          # noqa: E731
-    return env.get_template('report.html.j2').render(
+    return env.get_template(template).render(
         title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
-        css=read('report.css'), base_js=read('base.js'), report_js=read('report.js'), plotly_js=pack(get_plotlyjs()))
+        css=read('report.css'), base_js=read('base.js'), report_js=read(script), plotly_js=pack(get_plotlyjs()))
+
+
+def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
+    """The cNMF analysis report page; `record` is the analysis call record (analysis_call.json)."""
+    return render_page('report.html.j2', 'report.js', payload, title, record)
 
 
 def write_report(path, adata, *, title: str, record_file=None, **inputs) -> Path:

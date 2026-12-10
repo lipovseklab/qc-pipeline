@@ -1,0 +1,30 @@
+{# Parts every report shares: a plain table and the Provenance tab (conventions: every report has one). #}
+{% macro table(header, rows) %}
+<table>
+  <thead><tr>{% for h in header %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
+
+{% macro provenance(record, created) %}
+<section role="tabpanel" id="panel-provenance" class="scroll" hidden>
+  <div class="prose prov">
+  <h2>Report</h2>
+  <table><tbody><tr><th>created</th><td>{{ created }}</td></tr>
+    {% if record.date %}<tr><th>analysis run</th><td>{{ record.date }}</td></tr>{% endif %}</tbody></table>
+  {% if record %}
+  {% if record.nextflow %}<h3>Pipeline run</h3>{{ table(['field', 'value'], record.nextflow.items() | list) }}{% endif %}
+  <h3>Command (every option written out)</h3><code class="block">{{ record.command }}</code>
+  {% if record.command_as_typed and record.command_as_typed != record.command %}
+  <h3>Command as typed</h3><code class="block">{{ record.command_as_typed }}</code>{% endif %}
+  <h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}
+  <h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}
+  <h3>Inputs</h3>
+  <table><thead><tr><th>input</th><th>path</th><th>modified</th></tr></thead>
+    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or 'not found' }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}
+  <p class="note">No run record was found (analysis_call.json), so the command, settings and inputs are not shown.</p>
+  {% endif %}
+  </div>
+</section>
+{% endmacro %}

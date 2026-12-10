@@ -146,3 +146,5 @@ code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; backg
   .explorer, .within-row { grid-template-columns: 1fr; }
   .within-row .plot { height: 50vh; flex: none; }
 }
+/* QC report (draft): small multiples of maps */
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 14px; }
