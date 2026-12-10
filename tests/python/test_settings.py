@@ -23,7 +23,7 @@ def test_the_table_is_valid_and_names_are_flat():
 
 
 def test_decided_defaults():
-    """Defaults decided for v2 (docs/v2-settings-audit.md): a change here is a change of results."""
+    """Defaults decided for v2: a change here is a change of results."""
     d = {p: s.get('default') for _, p, s in settings.params(TABLE)}
     assert d['seed'] == 444 and d['species'] == 'mouse'
     assert (d['outliers_nmads'], d['outliers_reads_max'], d['outliers_mito_max'], d['outliers_rrna_max']) == \

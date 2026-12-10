@@ -2,7 +2,7 @@
 # in the docs and for the stage contracts (bin/core/contracts.py), so the two can't drift apart.
 #
 # Names follow one rule: <thing>_<scope>[_<detail>]. The scope is `qc` for the QC stage, the subset name for a
-# subset run, and nothing for the whole data (docs/v2-settings-audit.md, section 14). `{scope}` below stands for
+# subset run, and nothing for the whole data. `{scope}` below stands for
 # "_<scope>" or nothing.
 #
 # Each entry: where (obs, obsm, obsp, layers, uns), written_by (a stage, or `input` for what the user brings),
