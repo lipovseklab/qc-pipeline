@@ -174,7 +174,7 @@
   $('ol-x').value = 'mread_count'; $('ol-y').value = 'gene_count';
   O.clusters.forEach(c => $('ol-cluster').add(new Option(c, c)));
   ['ol-x', 'ol-y', 'ol-cluster'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
-  const tv = (m, v) => SC.find(s => s[0] === m)[2] ? Math.log1p(v) : v;
+  const tv = (m, v) => v == null ? null : SC.find(s => s[0] === m)[2] ? Math.log1p(v) : v;   // missing stays missing
 
   subtabs('outliers', {
     common: cur => {

@@ -257,7 +257,7 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
                + ([[amb, 'ambient share', False]] if amb else []))
     return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in plotted], 'points': pts,
             'scatter_metrics': scatter, 'ambient': ambient,
-            'thresholds': th, 'medians': med, 'rules': rules, 'table': table,
+            'thresholds': th, 'medians': med, 'rules': rules, 'table': table, 'sample': VIOLIN_MAX,
             'totals': {'singlets': int(single.sum()), 'kept': int((first == 0).sum()),
                        **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)},
                        **{f'{r}_any': int(f[:, k].sum()) for k, r in enumerate(rules)}}}
@@ -312,6 +312,9 @@ def _local_eccentricity(a: np.ndarray, take: np.ndarray, k: int) -> list:
     """Per nucleus in `take`: eccentricity of its k nearest neighbours on the 2-D map (all nuclei are neighbours)."""
     from scipy.spatial import cKDTree
     a = np.asarray(a, float)[:, :2]
+    k = min(k, len(a))                                              # small maps: every nucleus is a neighbour
+    if k < 3:                                                       # too few points for a neighbourhood shape
+        return [None] * len(take)
     _, nn = cKDTree(a).query(a[take], k=k)
     p = a[nn] - a[nn].mean(1, keepdims=True)
     cov = np.einsum('nki,nkj->nij', p, p) / k

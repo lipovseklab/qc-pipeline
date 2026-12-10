@@ -93,7 +93,7 @@ const TopoTab = (() => {
     const host = $('tp-maps'), mode = tpColour();
       if (!host.childElementCount) T.maps.forEach(() => { const d = document.createElement('div'); d.style.height = '280px'; host.append(d); });
       // eccentricity: one diverging scale for all maps, centred on the median over all maps; limits at the 1st/99th percentile
-      const all = T.maps.flatMap(mp => mp.ecc || []).sort((x, y) => x - y), qa = f => all[Math.floor(f * (all.length - 1))];
+      const all = T.maps.flatMap(mp => mp.ecc || []).filter(v => v != null).sort((x, y) => x - y), qa = f => all[Math.floor(f * (all.length - 1))];
       const ECC_MID = qa(0.5), ECC_LO = qa(0.01), ECC_HI = Math.max(qa(0.99), ECC_LO + 0.01), hd = (DIV.length - 1) / 2;
       const ep = Math.min(0.98, Math.max(0.02, (ECC_MID - ECC_LO) / (ECC_HI - ECC_LO)));
       const eccScale = DIV.map((c, k) => [k <= hd ? ep * k / hd : ep + (1 - ep) * (k - hd) / hd, c]);

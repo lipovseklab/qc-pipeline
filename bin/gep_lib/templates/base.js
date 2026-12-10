@@ -249,11 +249,16 @@ const Report = (() => {
     const DIV = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
     const divAt = p => { p = Math.min(0.98, Math.max(0.02, p)); const h = (DIV.length - 1) / 2;
       return DIV.map((c, i) => [i <= h ? p * i / h : p + (1 - p) * (i - h) / h, c]); };
-    const median = v => { const s = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+    const median = v => { const s = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y), m = s.length >> 1;
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };     // even count: mean of the two middle values
     // a segmented control filled from [value, label] pairs; returns a getter for the chosen value
     function buttons(id, items, onChange) {
       const host = $(id);
-      host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
+      host.replaceChildren(...items.map(([v, l], i) => {          // DOM, not markup: names are data
+        const b = document.createElement('button');
+        b.type = 'button'; b.dataset.value = v; b.setAttribute('aria-pressed', String(i === 0)); b.textContent = l;
+        return b;
+      }));
       let cur = items.length ? items[0][0] : null;
       segmented(host, v => { cur = v; onChange(v); });
       return () => cur;

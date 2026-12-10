@@ -99,10 +99,14 @@ def group_palettes(adata: ad.AnnData, age_col: str, cluster_col: str, other_cols
         if palette is None or not set(cats) <= set(palette):
             if col == age_col:
                 palette = age_palette([str(c) for c in _sorted_categories(adata.obs[col], keep_absent=True)])
-            elif basis is not None and (basis in adata.obsm or f'X_{basis}' in adata.obsm):
-                palette = projection_palette(adata, col, basis)
             else:
-                palette = categorical_palette(cats)
+                try:
+                    palette = (projection_palette(adata, col, basis)
+                               if basis is not None and (basis in adata.obsm or f'X_{basis}' in adata.obsm)
+                               else categorical_palette(cats))
+                except ValueError as e:                        # more groups than the UCL palette holds
+                    print(f'WARNING: {col}: {e}; using husl colours for its {len(cats)} groups')
+                    palette = dict(zip(cats, sb.color_palette('husl', len(cats)).as_hex(), strict=True))
         palettes[col] = {c: palette[c] for c in cats}
         adata.obs[col] = pd.Categorical(adata.obs[col].astype(str), categories=cats)      # category order = colour order
         adata.uns[f'{col}_colors'] = [palettes[col][c] for c in cats]
