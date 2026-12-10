@@ -105,10 +105,12 @@ def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb
 
 
 # --- CellBender ------------------------------------------------------------------------------------------------------
-def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: pd.DataFrame) -> dict:
+def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: pd.DataFrame,
+               extra: Optional[pd.DataFrame] = None) -> dict:
     """CellBender per batch: the knee (barcodes ranked by raw UMIs, coloured by cell probability; a display sample),
     the training curves, CellBender's metrics, and what happens to the called nuclei later (kept / removed).
-    `knee`: plate, rank, umis, p (blank = not analysed). `called`: per plate, called and kept (after all QC)."""
+    `knee`: plate, rank, umis, p (blank = not analysed). `called`: per plate, called and kept (after all QC).
+    `extra`: more columns per plate for the metrics table (e.g. the median ambient share), indexed by plate."""
     plates = sorted(knee['plate'].astype(str).unique())
     kn = {}
     for p in plates:
@@ -118,6 +120,8 @@ def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: 
     keep = ['expected_cells', 'found_cells', 'found_empties', 'fraction_counts_removed_from_cells',
             'average_counts_removed_per_cell', 'convergence_indicator']
     m = metrics.reindex(plates)[[c for c in keep if c in metrics]]
+    if extra is not None:
+        m = m.join(extra.set_axis(extra.index.astype(str)).reindex(plates))
     return {'plates': plates, 'knee': kn, 'curves': {p: curves.get(p) for p in plates},
             'metrics': {'header': ['plate'] + list(m.columns),
                         'rows': [[p] + [_num(v) for v in m.loc[p]] for p in plates]},

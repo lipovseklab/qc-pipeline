@@ -109,7 +109,8 @@
   const knees = $('cb-knees');
   B.plates.forEach(p => { const d = document.createElement('div'); d.style.height = '280px'; knees.append(d); });
   Report.onShow('cellbender', () => {
-    bullets('cellbender-note', ['CellBender runs once per plate. It removes ambient RNA and gives each barcode a cell probability.',
+    bullets('cellbender-note', ['CellBender runs once per plate. It gives each barcode a cell probability and estimates the share of ambient RNA in each nucleus.',
+      'The counts stay raw. The report uses the ambient estimate only (ambient flag, Outliers tab).',
       'A barcode with probability above 0.5 is kept as a nucleus.']);
     B.plates.forEach((p, i) => {
       const K = B.knee[p], an = K.p.map((v, j) => v === null ? null : j).filter(j => j !== null);
@@ -143,7 +144,8 @@
       'A curve that is flat at the end has converged. A test curve that falls while training rises means over-fitting.']);
     table('cb-metrics', B.metrics.header.map(h => h.replace(/_/g, ' ')), B.metrics.rows, 'plate');
     bullets('cb-metrics-note', ['CellBender\'s own summary, one row per plate. Found cells: barcodes above probability 0.5.',
-      'Convergence indicator: CellBender\'s check of the last epochs. Lower is better; above about 1 can mean a run should be longer.']);
+      'Convergence indicator: CellBender\'s check of the last epochs. Lower is better; above about 1 can mean a run should be longer.',
+      ...(B.metrics.header.some(h => h.startsWith('median ambient')) ? ['Median ambient share: the median share of a nucleus\'s raw transcripts that CellBender estimates to be ambient RNA. "Nuclei": after the minimal filter. "Kept": after all QC.'] : [])]);
   });
 
   // --- Doublets -----------------------------------------------------------------------------------------------------
@@ -242,7 +244,7 @@
       const traces = ORDER.map(k => ({type: 'scattergl', mode: 'markers', x: IDX[k].map(i => P.cluster[i] + jitter(i)),
         y: IDX[k].map(i => P[m][i]), customdata: IDX[k].map(i => O.clusters[P.cluster[i]]), marker: dotStyle(k),
         hovertemplate: `cluster %{customdata}<br>${label} %{y:,}<br>${reasonLabel(k)}<extra></extra>`}));
-      if (MED) MED.groups.forEach((g, j) => traces.push({type: 'scatter', mode: 'markers',
+      if (MED) MED.groups.forEach((g, j) => traces.push({type: 'scattergl', mode: 'markers',
         x: O.clusters.map((_, i) => i + (j - (MED.groups.length - 1) / 2) * 0.16), y: MED.values[m].map(row => row[j]),
         customdata: O.clusters.map((c, i) => [c, MED.n[i][j]]), marker: {symbol: SYM[j % 6], size: 8, color: css('--text'), line: {width: 1.5}},
         hovertemplate: `cluster %{customdata[0]}<br>plate ${g}: median ${label} %{y:,}<br>%{customdata[1]:,} singlets<extra></extra>`}));
@@ -253,7 +255,8 @@
       if (isAmb) {
         shapes.push({type: 'line', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: A.max_median, y1: A.max_median, line: {color: css('--text'), width: 1.2, dash: 'dash'}});
         O.clusters.forEach((c, i) => { const v = A.medians[c]; if (v == null) return;
-          shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: FLAG.has(c) ? DIVS[5] : css('--text'), width: 2.5}}); });
+          if (FLAG.has(c)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.47, x1: i + 0.47, y0: v, y1: v, line: {color: css('--text'), width: 5}});
+          shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: FLAG.has(c) ? '#ffffff' : css('--text'), width: 2.5}}); });
       }
       draw('ol-plot', traces, {shapes, xaxis: axis({title: 'QC cluster', range: [-0.6, O.clusters.length - 0.4],
         tickvals: O.clusters.map((_, i) => i), ticktext: tickText()}), yaxis: axis({title: label, type: log ? 'log' : 'linear'}),
@@ -261,7 +264,8 @@
       if (isAmb) return bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it.',
         'Ambient share: the share of a nucleus\'s transcripts that CellBender estimates to be ambient RNA (0 = none, 1 = all).',
         `Thick line: the median of the cluster's kept nuclei. Dashed line: the flag limit, ${A.max_median}.`,
-        'A cluster with its median above the limit is flagged: purple line and purple cluster number. The flag is a label; it removes no nucleus.',
+        'A cluster with its median above the limit is flagged: white line with a dark edge, and a purple cluster number. The flag is a label; it removes no nucleus.',
+        'Open symbols: the median of each plate in the cluster, from all of its singlets: ' + (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.',
         'The share also rises with age and differs between cell types, so the flag works per cluster, not per nucleus.']);
       bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
         `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`,
