@@ -39,6 +39,11 @@ section.page > * + * { margin-top: 10px; }
 section.page .table-wrap { max-height: none; }
 section.page .subpanel { display: block; height: auto; }
 section.page .subpanel > * + * { margin-top: 10px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.grid-4 > div { min-width: 0; }
+.grid-3c { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.maps-2x2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.maps-2x2 > div { height: 300px; min-width: 0; }
 .wells { display: grid; gap: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .subpanel { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .subpanel.scroll { display: block; overflow: auto; }

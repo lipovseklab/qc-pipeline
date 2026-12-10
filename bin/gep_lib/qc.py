@@ -172,7 +172,7 @@ def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads:
     return pd.DataFrame.from_dict(rows, orient='index'), flags
 
 
-METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp_count', 'UMIs', True),
+METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp_count', 'transcripts', True),
            ('pct_counts_mito', 'mito %', False), ('pct_rrna', 'rRNA %', False))
 
 

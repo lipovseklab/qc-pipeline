@@ -28,7 +28,7 @@
   const blank = {visible: false};
 
   // a plain table with the shared tool row (downloads); rows already in their default order
-  function table(id, head, rows, order) {
+  function table(id, head, rows, order, full) {
     const host = $(id), t = document.createElement('table');
     const tr = cells => { const r = document.createElement('tr');
       cells.forEach((c, j) => { const td = document.createElement(cells === head ? 'th' : 'td'); td.textContent = c;
@@ -37,7 +37,7 @@
     const tb = document.createElement('tbody'); rows.forEach(r => tb.append(tr(r.map(v => typeof v !== 'number' ? v
       : Number.isInteger(v) || Math.abs(v) >= 100 ? n0(v) : v.toLocaleString('en-GB', {maximumFractionDigits: 2})))));
     t.append(th, tb); host.replaceChildren(t);
-    Report.tableTools(host, {name: host.dataset.name, order, data: () => [head, rows]});
+    Report.tableTools(host, {name: host.dataset.name, order, data: full || (() => [head, rows])});
   }
   const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,
     hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.8}, colour)}],
@@ -76,45 +76,44 @@
   // --- Steps -------------------------------------------------------------------------------------------------------
   let stepsBy = 'n';
   Report.segmented($('steps-by'), v => { stepsBy = v; Report.redraw(); });
-  Object.keys(D.steps_plate).forEach(p => $('steps-plate').add(new Option(p, p)));
+  Object.keys(D.steps_all).filter(k => k !== 'all plates').forEach(p => $('steps-plate').add(new Option(p, p)));
   $('steps-plate').addEventListener('change', () => Report.redraw());
+  const STEP_HEAD = ['step', 'what it does', 'settings', 'nuclei in', 'nuclei out', 'removed', 'reads kept', 'median genes', 'median transcripts'];
   Report.onShow('steps', () => {
-    const S = D.steps, plate = $('steps-plate').value;
-    const vals = plate ? D.steps_plate[plate].map(r => stepsBy === 'n' ? r[0] : r[1]) : S.map(s => stepsBy === 'n' ? s.n_out : s.reads);
-    draw('steps-funnel', [{type: 'funnel', y: S.map(s => s.step), x: vals, texttemplate: '%{x:,} (%{percentInitial:.0%})',
-      marker: {color: css('--accent')}, connector: {line: {color: css('--line')}},
+    const scope = $('steps-plate').value || 'all plates', rows = D.steps_all[scope];
+    draw('steps-funnel', [{type: 'funnel', y: rows.map(r => r[0]), x: rows.map(r => stepsBy === 'n' ? r[4] : r[6]),
+      texttemplate: '%{x:,} (%{percentInitial:.0%})', marker: {color: css('--accent')}, connector: {line: {color: css('--line')}},
       hovertemplate: `%{y}<br>%{x:,} ${stepsBy === 'n' ? 'nuclei' : 'reads'}<extra></extra>`}],
-      {margin: {l: 110, r: 10, t: 30, b: 10}, yaxis: axis({}),
-       title: {text: `${stepsBy === 'n' ? 'Nuclei' : 'Reads'} left after each step: ${plate || 'all plates'}`, font: {size: 13}, x: 0.01}});
-    bullets('steps-note', ['One row per step, in pipeline order. The bar shows what is left after the step.',
-      'Use the buttons to count nuclei or reads, and the plate list to see one plate.',
-      'The table is for all plates. It gives what each step does, its settings, nuclei in and out, and the reads left.',
-      D.steps_caveat]);
-    table('steps-table', ['step', 'what it does', 'settings', 'nuclei in', 'nuclei out', 'removed', 'reads kept', 'median genes'],
-      S.map(s => [s.step, s.what, s.settings, s.n_in ?? '', s.n_out, s.n_in ? s.n_in - s.n_out : '', s.reads, s.median_genes]),
-      'pipeline order');
+      {margin: {l: 130, r: 10, t: 30, b: 10}, yaxis: axis({}),
+       title: {text: `${stepsBy === 'n' ? 'Nuclei' : 'Reads'} left after each step: ${scope}`, font: {size: 13}, x: 0.01}});
+    bullets('steps-note', ['One row per step, in pipeline order. The outlier step has one row per rule, in rule order.',
+      'Outlier rows: a nucleus counts under the first rule it fails, so each row starts from the nuclei left by the row above.',
+      'Use the buttons to count nuclei or reads. The plate list changes the plot and the table.',
+      'Downloads hold every scope (all plates and each plate), with a scope column.', D.steps_caveat]);
+    table('steps-table', STEP_HEAD, rows.map(r => r.map(v => v ?? '')), 'pipeline order',
+      () => [['scope', ...STEP_HEAD], Object.entries(D.steps_all).flatMap(([k, rs]) => rs.map(r => [k, ...r.map(v => v ?? '')]))]);
   });
 
   // --- CellBender ---------------------------------------------------------------------------------------------------
   const B = D.cellbender, PC = plateColour(B.plates);
   const knees = $('cb-knees');
-  B.plates.forEach(p => { const d = document.createElement('div'); d.style.height = '300px'; knees.append(d); });
+  B.plates.forEach(p => { const d = document.createElement('div'); d.style.height = '280px'; knees.append(d); });
   Report.onShow('cellbender', () => {
     bullets('cellbender-note', ['CellBender runs once per plate. It removes ambient RNA and gives each barcode a cell probability.',
       'A barcode with probability above 0.5 is kept as a nucleus.']);
     B.plates.forEach((p, i) => {
       const K = B.knee[p], an = K.p.map((v, j) => v === null ? null : j).filter(j => j !== null);
       draw(knees.children[i], [
-        {type: 'scattergl', mode: 'lines', x: K.rank, y: K.umis, line: {color: css('--text'), width: 1.5}, name: 'UMIs',
-         hovertemplate: 'rank %{x:,}<br>%{y:,} UMIs<extra></extra>'},
+        {type: 'scattergl', mode: 'lines', x: K.rank, y: K.umis, line: {color: css('--text'), width: 1.5}, name: 'transcripts',
+         hovertemplate: 'rank %{x:,}<br>%{y:,} transcripts<extra></extra>'},
         {type: 'scattergl', mode: 'markers', x: an.map(j => K.rank[j]), y: an.map(j => K.p[j]), yaxis: 'y2', name: 'cell probability',
          marker: {size: 3, color: '#e2001a', opacity: 0.35}, hovertemplate: 'rank %{x:,}<br>cell probability %{y:.2f}<extra></extra>'}],
         {title: {text: `${p}: ${n0(B.called.called[B.called.plate.indexOf(p)])} nuclei called`, font: {size: 13}, x: 0.01},
-         xaxis: axis({title: 'barcode rank (by raw UMIs)', type: 'log'}), yaxis: axis({title: 'raw UMIs', type: 'log'}),
+         xaxis: axis({title: 'barcode rank', type: 'log'}), yaxis: axis({title: 'raw transcripts', type: 'log'}),
          yaxis2: axis({title: 'cell probability', overlaying: 'y', side: 'right', range: [-0.02, 1.02], showline: false}),
-         margin: {l: 60, r: 50, t: 30, b: 44}});
+         margin: {l: 52, r: 40, t: 30, b: 44}});
     });
-    bullets('cb-knee-note', ['One plot per plate. Line: raw UMIs of every barcode, largest first (log scales).',
+    bullets('cb-knee-note', ['One plot per plate. Line: raw transcripts of every barcode, largest first (log scales).',
       'Red dots: CellBender\'s cell probability (right axis) for the barcodes it analysed. A sample of up to 6,000 per plate.',
       'Expected shape: probability near 1 on the plateau, then a sharp drop near the knee of the line.']);
     const F = B.called, parts = [['kept', css('--accent')], ['outliers', '#9a94a3'], ['doublets', '#c9c4cf'], ['minimal filter', css('--line')]];
@@ -133,6 +132,8 @@
     bullets('cb-curves-note', ['Training curves: line = training ELBO per epoch, dots = test ELBO.',
       'A curve that is flat at the end has converged. A test curve that falls while training rises means over-fitting.']);
     table('cb-metrics', B.metrics.header.map(h => h.replace(/_/g, ' ')), B.metrics.rows, 'plate');
+    bullets('cb-metrics-note', ['CellBender\'s own summary, one row per plate. Found cells: barcodes above probability 0.5.',
+      'Convergence indicator: CellBender\'s check of the last epochs. Lower is better; above about 1 can mean a run should be longer.']);
   });
 
   // --- Doublets -----------------------------------------------------------------------------------------------------
@@ -142,19 +143,21 @@
   Object.keys(DB.agree_plate || {}).forEach(p => vennSel.add(new Option(p, p)));
   [plateSel, vennSel].forEach(x => x.addEventListener('change', () => Report.redraw()));
   const dbMaps = $('db-maps');
-  const FEAT = [['call', `Doublet calls: ${short(DB.well_caller)}`], ['gene_count', 'genes (log10)'], ['tscp_count', 'UMIs (log10)'], ['mread_count', 'reads (log10)']];
-  FEAT.forEach(() => { const d = document.createElement('div'); d.className = 'plot'; dbMaps.append(d); });
+  const FEAT = [['call', `Doublet calls: ${short(DB.well_caller)}`], ['gene_count', 'genes (log10)'], ['tscp_count', 'transcripts (log10)'], ['mread_count', 'reads (log10)']];
+  FEAT.forEach(() => dbMaps.append(document.createElement('div')));
+  const q99 = v => { const s2 = [...v].sort((x, y) => x - y); return s2[Math.floor(0.99 * (s2.length - 1))]; };
   Report.onShow('doublets', () => {
     const M = DB.map;
     FEAT.forEach(([k, title], i) => {
       if (!M || !M[k]) return;
       const colour = k === 'call' ? {color: M.call.map(c => c ? OUT : css('--rule'))}
-        : {color: M[k], colorscale: ramp(), cmin: Math.min(...M[k]), cmax: Math.max(...M[k]), colorbar: {thickness: 8, len: 0.7}};
+        : {color: M[k], colorscale: ramp(), cmin: Math.min(...M[k]), cmax: q99(M[k]), colorbar: {thickness: 8, len: 0.7}};
       map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : M[k].map(v => `${title} ${v}`),
         {title: {text: title, font: {size: 12}, x: 0.02}});
     });
-    bullets('db-map-note', ['One dot = one nucleus (a sample). First map: red = called a doublet. Other maps: genes, UMIs and reads per nucleus.',
-      'Doublets often have more genes, UMIs and reads than their neighbours. A red patch with high counts is a doublet cluster, not a cell type.']);
+    bullets('db-map-note', ['One dot = one nucleus (a sample). First map: red = called a doublet. Other maps: genes, transcripts and reads per nucleus (log10).',
+      'Colour limit: the 99th percentile of each value. Nuclei above it get the top colour.',
+      'Doublets often have more genes, transcripts and reads than their neighbours. A red patch with high counts is a doublet cluster, not a cell type.']);
     // Venn of the two callers
     const A = vennSel.value ? DB.agree_plate[vennSel.value] : DB.agree;
     if (A) {
@@ -190,7 +193,7 @@
   // --- Outliers ------------------------------------------------------------------------------------------------------
   // Dots coloured by the first rule that removes the nucleus. Sub-tabs: limits per cluster, scatter, map, table.
   const O = D.outliers, P = O.points, T0 = O.totals, MED = O.medians;
-  const RULE = {mread_count: ['reads', '#e2001a'], gene_count: ['genes', '#ea7600'], tscp_count: ['UMIs', '#8f993e'],
+  const RULE = {mread_count: ['reads', '#e2001a'], gene_count: ['genes', '#ea7600'], tscp_count: ['transcripts', '#8f993e'],
                 pct_counts_mito: ['mito %', '#0097a9'], pct_rrna: ['rRNA %', '#9d5cb8']};
   const LOW = '#1f6fd1';
   const SYM = ['circle-open', 'square-open', 'diamond-open', 'triangle-up-open', 'x-thin-open', 'star-open'];
@@ -211,10 +214,8 @@
   const tv = (m, v) => SC.find(s => s[0] === m)[2] ? Math.log1p(v) : v;
 
   subtabs('outliers', {
-    common: () => {
-      bullets('ol-note', [`A singlet is removed if it fails any rule (limits per QC cluster). Kept: ${n0(T0.kept)} of ` +
-        `${n0(T0.singlets)} singlets. The paper run kept ${n0(O.paper_kept)}.`, ...O.rule_rows,
-        `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`]);
+    common: cur => {
+      bullets('ol-note', cur === 'plots' ? [] : [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets. See Methods for the filters.`]);
       $('ol-legend').innerHTML = O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
     },
@@ -232,8 +233,12 @@
         if (v !== null && (!log || v > 0)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: colour, width: 1.5}}); }));
       draw('ol-plot', traces, {shapes, xaxis: axis({title: 'QC cluster', range: [-0.6, O.clusters.length - 0.4],
         tickvals: O.clusters.map((_, i) => i), ticktext: O.clusters}), yaxis: axis({title: label, type: log ? 'log' : 'linear'}),
-        margin: {l: 64, r: 10, t: 16, b: 44}});
+        margin: {l: 64, r: 10, t: 128, b: 44},
+        title: {text: [`<b>A singlet is removed if it fails any rule. Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets ` +
+          `(paper run: ${n0(O.paper_kept)}).</b>`, ...O.rule_rows].join('<br>'), x: 0, xref: 'paper', xanchor: 'left',
+          y: 0.98, yref: 'container', yanchor: 'top', font: {size: 12}}});
       bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
+        `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`,
         'Lines: the cluster\'s limits. Dark line: upper limit. Blue line: lower limit.',
         'Open symbols: the median of each plate in the cluster, from all of its singlets: ' +
         (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.']);
@@ -288,14 +293,20 @@
     const reps = E.rows.map(r => r[ix('representation')]);
     const used = [T.basis, T.projection].filter(Boolean).map(String);
     const isUsed = rep => used.some(u => rep === u || rep.toLowerCase() === u.toLowerCase().replace(/^x_/, ''));
-    draw('tp-eval', [{type: 'heatmap', x: scores, y: reps, z: E.rows.map(r => scores.map(s => r[ix(s)])), colorscale: ramp(),
-      zmin: 0, text: E.rows.map(r => scores.map(s => r[ix(s)].toFixed(3))), texttemplate: '%{text}', xgap: 2, ygap: 2,
-      hovertemplate: '%{y}<br>%{x} %{z:.3f}<extra></extra>', colorbar: {thickness: 8, title: 'score'}}],
-      {xaxis: axis({side: 'top'}), yaxis: axis({autorange: 'reversed', tickvals: reps,
-        ticktext: reps.map(r => isUsed(r) ? `<b><span style="color:${css('--accent')}">${r} (used)</span></b>` : r)}),
-       margin: {l: 190, r: 10, t: 30, b: 10}});
-    bullets('tp-eval-note', ['One row = one representation, best first by PF1. One column = one score.',
-      'PF1, PJS and SP score how well the representation keeps the neighbourhoods of the full data. Higher is better.',
+    // local scores (PF1, PJS) and the global score (SP) as two grids, each with its own colour scale
+    const local = scores.filter(x => x !== 'SP'), glob = scores.filter(x => x === 'SP');
+    const ticktext = reps.map(r => isUsed(r) ? `<b><span style="color:${css('--accent')}">${r} (used)</span></b>` : r);
+    const grid = (cols, xa) => ({type: 'heatmap', x: cols, y: reps, z: E.rows.map(r => cols.map(c => r[ix(c)])), xaxis: xa,
+      colorscale: ramp(), showscale: false, text: E.rows.map(r => cols.map(c => r[ix(c)].toFixed(3))), texttemplate: '%{text}',
+      xgap: 2, ygap: 2, hovertemplate: '%{y}<br>%{x} %{z:.3f}<extra></extra>'});
+    draw('tp-eval', [grid(local, 'x'), grid(glob, 'x2')],
+      {xaxis: axis({side: 'top', domain: [0, 0.6]}), xaxis2: axis({side: 'top', domain: [0.7, 0.92], anchor: 'y'}),
+       yaxis: axis({autorange: 'reversed', tickvals: reps, ticktext}),
+       annotations: [['local', 0.3], ['global', 0.81]].map(([t, x]) => ({text: `<b>${t}</b>`, x, xref: 'paper', y: 1.13, yref: 'paper',
+         showarrow: false, font: {size: 12, color: css('--muted')}})), margin: {l: 190, r: 10, t: 56, b: 10}});
+    bullets('tp-eval-note', ['One row = one representation, best first by PF1. One column = one score. Higher is better.',
+      'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
+      'Colour is scaled separately for the local scores and for SP, so compare colours only within a block.',
       `Purple bold rows: used in this run (basis ${T.basis}; map ${T.projection}).`]);
     if (T.local_id) {
       const L = T.local_id;
@@ -339,12 +350,19 @@
         marker: {size: N.map(n => 8 + 26 * Math.sqrt(n[3] / maxN)), color: N.map(n => n[4]), cmin: 0, cmax: 1,
           colorscale: ramp(), line: {color: css('--muted'), width: 0.8}, colorbar: {title: 'stability', thickness: 8, len: 0.5}},
         hovertemplate: '%{customdata[0]}, cluster %{customdata[1]}<br>%{customdata[2]:,} nuclei<br>stability %{customdata[3]:.2f}<extra></extra>'});
+      const ci = R.indexOf(K.chosen);
+      if (ci >= 0) traces.push({type: 'scatter', mode: 'markers', x: N.filter(n => n[0] === ci).map(n => n[1]), y: N.filter(n => n[0] === ci).map(n => -ci),
+        marker: {size: N.filter(n => n[0] === ci).map(n => 12 + 26 * Math.sqrt(n[3] / maxN)), color: 'rgba(0,0,0,0)', line: {color: css('--accent'), width: 2.5}}, hoverinfo: 'skip'});
       draw('cl-tree', traces, {xaxis: Object.assign({range: [-0.03, 1.03]}, blank),
-        yaxis: axis({tickvals: R.map((_, i) => -i), ticktext: R.map(lab), showline: false, ticks: ''}), margin: {l: 60, r: 10, t: 10, b: 10}});
+        yaxis: axis({tickvals: R.map((_, i) => -i), showline: false, ticks: '',
+          ticktext: R.map((r, i) => i === ci ? `<b><span style="color:${css('--accent')}">${lab(r)} (used)</span></b>` : lab(r))}),
+        shapes: ci >= 0 ? [{type: 'rect', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: -ci - 0.25, y1: -ci + 0.25,
+          fillcolor: css('--accent-soft'), line: {width: 0}, layer: 'below'}] : [], margin: {l: 90, r: 10, t: 10, b: 10}});
       bullets('cl-tree-note', ['A clustree-style tree. One row = one resolution, low at the top. One circle = one cluster; size = nuclei.',
         `A line joins a cluster to one at the next resolution that takes at least ${100 * TR.min_prop}% of its nuclei from it. Thicker, darker lines: a larger share.`,
         'Circle colour: stability, the mean best Jaccard index with the clusters of the other resolutions. Dark = the cluster stays the same.',
-        'Many lines into one circle mean it mixes nuclei from several parents. That split is less stable.']);
+        'Many lines into one circle mean it mixes nuclei from several parents. That split is less stable.',
+        `Purple band and outlines: the resolution used for the QC clusters (${K.chosen ? K.chosen.replace(/^.*res/, 'res ') : ''}).`]);
     },
   });
 

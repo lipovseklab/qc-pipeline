@@ -26,25 +26,28 @@
 
 <section role="tabpanel" id="panel-cellbender" class="page" hidden>
   <ul class="note" id="cellbender-note"></ul>
-  <div class="grid-2" id="cb-knees"></div>
+  <div class="grid-4" id="cb-knees"></div>
   <ul class="note" id="cb-knee-note"></ul>
-  <div class="row">
-    <div class="card"><div id="cb-fate" style="height:300px"></div><ul class="note" id="cb-fate-note"></ul></div>
+  <div class="grid-3c">
     <div class="card"><div id="cb-curves" style="height:300px"></div><ul class="note" id="cb-curves-note"></ul></div>
+    <div class="card"><div id="cb-fate" style="height:300px"></div><ul class="note" id="cb-fate-note"></ul></div>
+    <div class="card"><div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div><ul class="note" id="cb-metrics-note"></ul></div>
   </div>
-  <div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div>
 </section>
 
 <section role="tabpanel" id="panel-doublets" class="page" hidden>
-  <ul class="note" id="db-map-note"></ul>
-  <div class="maps-4" id="db-maps"></div>
   <div class="row">
-    <div class="card"><div class="controls"><label>Plate <select id="db-venn-plate"><option value="">all plates</option></select></label></div>
-      <div id="db-venn" style="height:300px"></div><ul class="note" id="db-agree"></ul></div>
-    <div class="card"><div class="controls"><label>Plate <select id="db-plate"></select></label></div>
-      <div id="db-wells" style="height:300px"></div><ul class="note" id="db-wells-note"></ul></div>
+    <div class="card"><div class="maps-2x2" id="db-maps"></div><ul class="note" id="db-map-note"></ul></div>
+    <div class="card">
+      <div class="row">
+        <div class="card"><div class="controls"><label>Plate <select id="db-venn-plate"><option value="">all plates</option></select></label></div>
+          <div id="db-venn" style="height:220px"></div><ul class="note" id="db-agree"></ul></div>
+        <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div></div>
+      </div>
+      <div class="controls"><label>Plate <select id="db-plate"></select></label></div>
+      <div id="db-wells" style="height:280px"></div><ul class="note" id="db-wells-note"></ul>
+    </div>
   </div>
-  <div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div>
 </section>
 
 <section role="tabpanel" id="panel-outliers" class="page" hidden>
@@ -56,11 +59,11 @@
       <button type="button" data-value="table" aria-pressed="false">Table</button>
     </div>
   </div>
-  <ul class="note" id="ol-note"></ul>
   <div class="legend" id="ol-legend"></div>
+  <ul class="note" id="ol-note"></ul>
   <div class="subpanel" data-tab="outliers" data-sub="plots">
     <div class="controls"><div class="segmented" id="ol-metric"></div></div>
-    <div id="ol-plot" style="height:560px"></div>
+    <div id="ol-plot" style="height:660px"></div>
     <ul class="note" id="ol-read"></ul>
   </div>
   <div class="subpanel" data-tab="outliers" data-sub="scatter" hidden>
@@ -111,7 +114,8 @@
   {% for section in payload.methods %}
   <h2>{{ section[0] }}</h2><ul>{% for item in section[1] %}<li>{{ item }}</li>{% endfor %}</ul>
   {% if section | length > 2 %}<div class="table-wrap"><table><thead><tr>{% for h in section[2][0] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
-  <tbody>{% for row in section[2][1] %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  <tbody>{% for row in section[2][1] %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  <div style="height:18px"></div>{% endif %}
   {% endfor %}
   </div>
 </section>
