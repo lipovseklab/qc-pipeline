@@ -126,3 +126,22 @@ code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; backg
   .maps-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fill.plot, .row.fill > .plot, .grow { height: 70vh; flex: none; }
 }
+
+/* table tools: default order, reset, downloads */
+.table-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 2px 0 6px; }
+.tbtn { border-color: var(--rule); color: var(--text); font-size: 13px; padding: 2px 8px; }
+
+/* GEP explorer: maps 2 x 2 on the left, the two gene tables stacked on the right */
+.explorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.maps-2x2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.maps-2x2 .plot { height: min(300px, calc((100vh - 300px) / 2)); min-height: 200px; }
+.stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.table-wrap.half { max-height: min(260px, calc((100vh - 420px) / 2)); min-height: 140px; }
+/* within a cluster: two plots and the table in one row, filling the screen */
+.within-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; min-height: 300px; }
+.grid-2.fill > .card, .within-row > .card { min-height: 0; }
+.card > .grow { flex: 1; min-height: 0; }
+@media (max-width: 1000px) {
+  .explorer, .within-row { grid-template-columns: 1fr; }
+  .within-row .plot { height: 50vh; flex: none; }
+}

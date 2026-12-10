@@ -152,5 +152,71 @@ const Report = (() => {
     }));
   }
 
-  return {theme, onShow, start, redraw, picker, segmented, unpack, library, fail};
+  // --- table downloads: CSV, and Excel as a minimal .xlsx (stored zip, inline strings; no library needed) -----------
+  // Saving: inside the claude.ai artifact viewer through its downloads capability; elsewhere a plain browser download.
+  const dl = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+  async function save(name, blob) {
+    const d = await dl;
+    if (d) { try { await d.save({filename: name, data: blob}); } catch (e) { if (e && e.code !== 'declined') alert('Download not available here: ' + (e.message || e.code)); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+  const csvCell = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const toCsv = (head, rows) => [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zip(files) {   // [[name, text]] -> Blob (no compression)
+    const enc = new TextEncoder(), out = [], cen = []; let off = 0;
+    for (const [fname, text] of files) {
+      const nm = enc.encode(fname), data = enc.encode(text), crc = crc32(data), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0, 2], [8, 0, 2], [10, 0, 2], [12, 33, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nm.length, 2], [28, 0, 2]]
+        .forEach(([o, v, w]) => w === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0, 2], [10, 0, 2], [12, 0, 2], [14, 33, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
+        .forEach(([o, v, w]) => w === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+      out.push(h, nm, data); cen.push(c, nm); off += 30 + nm.length + data.length;
+    }
+    const size = cen.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+    [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, off, 4], [20, 0, 2]]
+      .forEach(([o, v, w]) => w === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+    return new Blob([...out, ...cen, e], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function toXlsx(sheet, head, rows) {
+    const x = v => String(v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+    const cell = v => typeof v === 'number' && isFinite(v) ? `<c><v>${v}</v></c>` : `<c t="inlineStr"><is><t xml:space="preserve">${x(v ?? '')}</t></is></c>`;
+    const S = 'http://schemas.openxmlformats.org/', R = S + 'officeDocument/2006/relationships';
+    return zip([
+      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${S}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`],
+      ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${S}package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${S}spreadsheetml/2006/main" xmlns:r="${R}"><sheets><sheet name="${x(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${S}package/2006/relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
+      ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${S}spreadsheetml/2006/main"><sheetData>` +
+        [head, ...rows].map(r => '<row>' + r.map(cell).join('') + '</row>').join('') + '</sheetData></worksheet>']]);
+  }
+  function download(base, kind, head, rows) {
+    if (kind === 'csv') save(base + '.csv', new Blob([toCsv(head, rows)], {type: 'text/csv'}));
+    else save(base + '.xlsx', toXlsx(base.slice(0, 31), head, rows));
+  }
+
+  // A tool row above a table: the default order, a reset button, CSV and Excel downloads of the rows as shown.
+  // opts: {name (file name), order (text), reset(), data() -> [header, rows]}. Returns the row element.
+  function tableTools(host, opts) {
+    let bar = host.previousElementSibling;
+    if (!bar || !bar.classList.contains('table-tools')) {
+      bar = document.createElement('div');
+      bar.className = 'table-tools';
+      host.before(bar);
+    }
+    bar.replaceChildren();
+    const span = document.createElement('span');
+    span.textContent = `Default order: ${opts.order}. Click a column to sort.`;
+    bar.append(span);
+    const button = (text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn';
+      b.textContent = text; b.addEventListener('click', fn); bar.append(b); };
+    if (opts.reset) button('Reset order', opts.reset);
+    const lead = document.createElement('span'); lead.textContent = 'Download:'; bar.append(lead);
+    button('CSV', () => { const [h, r] = opts.data(); download(opts.name, 'csv', h, r); });
+    button('Excel', () => { const [h, r] = opts.data(); download(opts.name, 'xlsx', h, r); });
+    return bar;
+  }
+
+  return {theme, onShow, start, redraw, picker, segmented, unpack, library, fail, download, tableTools};
 })();
