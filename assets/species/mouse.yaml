@@ -1,0 +1,39 @@
+# Mouse (Mus musculus). Gene sets for the QC metrics and the reference resources (bin/core/species.py).
+#
+# A gene set is any combination of rules; a gene is in the set if any rule matches:
+#   prefix: [..]      gene name starts with one of these (case-insensitive)
+#   names: regex      gene name matches this regular expression (case-insensitive, whole name)
+#   chromosome: [..]  var['chromosome'] is one of these (needs genes_gtf or a chromosome column)
+#   biotype: [..]     var['biotype'] is one of these (needs genes_gtf or a biotype column)
+# With a GTF, the annotation rules are used first and the name rules fill in genes the GTF doesn't place.
+
+name: mouse
+taxon: 10090
+gene_sets:
+  mito:                 # mitochondrial genome: all of its genes (mRNAs and mt-Rnr1/2) count towards the mito share
+    prefix: ['mt-']
+    chromosome: [MT, chrM]
+  rrna:                 # nuclear rRNA only: the rRNA share marks low-quality nuclei and contamination
+    names: '^(Rn45s|Rn18s(-rs\d+)?|Rn28s1|Rn5-8s|Rn4\.5s|Rn5s)$'
+    biotype: [rRNA]
+  ribo:                 # ribosomal proteins (metric only; expected in every nucleus). Excludes the Rps6k kinases.
+    names: '^(Rp[ls]\d+[a-z]?\d*|Rplp\d)$'
+  hemo:                 # haemoglobins (metric only)
+    names: '^Hb[ab]-.*$'
+# Orthogonal QC panel: plotted next to the QC metrics, never used to remove nuclei. Each gene with the reason.
+damage_panel:
+  Malat1: nuclear lncRNA; low = cytoplasm carry-over or debris (Montserrat-Ayuso & Esteve-Codina 2024)
+  Cdk8: stress and survival after ribosome stress (Friedson et al. 2025)
+  Lars2: often reported with rRNA-rich, low-quality nuclei
+  Cmss1: often reported with rRNA-rich, low-quality nuclei
+  Mir6236: often reported with rRNA-rich, low-quality nuclei
+  Hspa5: ER chaperone; high in nuclei that kept rough ER
+  Hsp90b1: ER chaperone
+  Calr: ER chaperone
+  Pdia3: ER chaperone
+  Canx: ER chaperone
+resources:              # files written by bin/fetch_resources.py --species mouse
+  go_gmt: MOUSE_GO_bp_no_GO_iea_symbol.gmt
+  progeny: progeny_mouse_top500.parquet
+  collectri: collectri_mouse.parquet
+  liana: cellchat_connectome_mouse.csv.gz

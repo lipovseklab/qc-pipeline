@@ -1,0 +1,712 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/lipovseklab/qc-pipeline/v2/nextflow_schema.json",
+  "title": "lipovseklab/qc-pipeline parameters",
+  "description": "Built from assets/settings.yaml by bin/helpers/build_schema.py; edit that file, not this one.",
+  "type": "object",
+  "$defs": {
+    "run": {
+      "title": "Run",
+      "type": "object",
+      "description": "What to run, on what, and where the results go.",
+      "properties": {
+        "input": {
+          "type": "string",
+          "description": "Samplesheet (CSV): one row per dataset, with its AnnData and the names of its batch, sample and replicate columns.",
+          "format": "file-path"
+        },
+        "outdir": {
+          "type": "string",
+          "description": "Folder for all results.",
+          "default": "results",
+          "format": "directory-path"
+        },
+        "start": {
+          "type": "string",
+          "description": "First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it.",
+          "default": "qc",
+          "enum": [
+            "cellbender",
+            "qc",
+            "outliers",
+            "clusters",
+            "programmes",
+            "communication"
+          ]
+        },
+        "stop": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Last stage to run. Default: programmes, or communication when labels are given.",
+          "enum": [
+            "cellbender",
+            "qc",
+            "outliers",
+            "clusters",
+            "programmes",
+            "communication",
+            null
+          ]
+        },
+        "labels": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."
+        },
+        "subsets": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}."
+        },
+        "species": {
+          "type": "string",
+          "description": "Species file (assets/species/<name>.yaml): the gene sets for QC metrics and the reference resources.",
+          "default": "mouse"
+        },
+        "genes_gtf": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are found by annotation, not by name.",
+          "format": "file-path"
+        },
+        "seed": {
+          "type": "integer",
+          "description": "One seed for every random step; each stage records it.",
+          "default": 444,
+          "minimum": 0
+        },
+        "container_dir": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Folder holding the apptainer images.",
+          "format": "directory-path"
+        },
+        "allow_dirty": {
+          "type": "boolean",
+          "description": "Run even if the pipeline code has uncommitted changes (test runs only).",
+          "default": false
+        }
+      },
+      "required": [
+        "input"
+      ]
+    },
+    "cellbender": {
+      "title": "CellBender (optional)",
+      "type": "object",
+      "description": "Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.",
+      "properties": {
+        "cellbender": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets)."
+        },
+        "cellbender_h5": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only.",
+          "format": "directory-path"
+        },
+        "cellbender_learning_rate": {
+          "type": "number",
+          "description": "CellBender learning rate.",
+          "default": 5e-05,
+          "minimum": 0
+        },
+        "cellbender_fpr": {
+          "type": "number",
+          "description": "CellBender target false positive rate.",
+          "default": 0.01,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "cellbender_epochs": {
+          "type": "integer",
+          "description": "CellBender training epochs.",
+          "default": 150,
+          "minimum": 1
+        }
+      }
+    },
+    "qc": {
+      "title": "QC",
+      "type": "object",
+      "description": "Minimal filter, doublets, TopOMetry and QC clusters.",
+      "properties": {
+        "qc_min_genes": {
+          "type": "integer",
+          "description": "Nuclei with fewer genes than this are removed before anything else.",
+          "default": 200,
+          "minimum": 0
+        },
+        "qc_min_cells": {
+          "type": "integer",
+          "description": "Genes detected in fewer nuclei than this are removed.",
+          "default": 3,
+          "minimum": 0
+        },
+        "qc_doublets": {
+          "type": "string",
+          "description": "Doublet method(s), run per batch.",
+          "default": "scdblfinder",
+          "enum": [
+            "scdblfinder",
+            "vaeda",
+            "both"
+          ]
+        },
+        "qc_doublet_unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs."
+        },
+        "qc_doublet_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Expected doublet rate per unit; default: the tool's own estimate.",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "qc_n_hvgs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Highly variable genes for TopOMetry; default: TopOMetry's own.",
+          "minimum": 100
+        },
+        "qc_basis": {
+          "type": "string",
+          "description": "Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison.",
+          "default": "auto"
+        },
+        "qc_resolutions": {
+          "type": "array",
+          "description": "Leiden resolutions for the QC cluster series.",
+          "default": [
+            0.2,
+            0.4,
+            0.6,
+            0.8,
+            1.0,
+            1.2
+          ]
+        },
+        "qc_resolution": {
+          "type": "number",
+          "description": "The resolution whose clusters the outlier rule uses.",
+          "default": 0.4,
+          "minimum": 0
+        },
+        "qc_leiden": {
+          "type": "string",
+          "description": "Leiden implementation.",
+          "default": "igraph",
+          "enum": [
+            "igraph",
+            "leidenalg"
+          ]
+        },
+        "qc_n_neighbors": {
+          "type": "integer",
+          "description": "Neighbours for TopOMetry's graphs.",
+          "default": 30,
+          "minimum": 2
+        },
+        "qc_projections": {
+          "type": "array",
+          "description": "TopOMetry projections to compute.",
+          "default": [
+            "MAP",
+            "PaCMAP"
+          ]
+        },
+        "qc_id_method": {
+          "type": "string",
+          "description": "Intrinsic-dimension estimator; it sets how many components the basis keeps.",
+          "default": "fsa",
+          "enum": [
+            "fsa",
+            "mle"
+          ]
+        },
+        "qc_id_ks": {
+          "type": "integer",
+          "description": "Neighbourhood size for the intrinsic-dimension estimate.",
+          "default": 50,
+          "minimum": 2
+        },
+        "qc_id_quantile": {
+          "type": "number",
+          "description": "Quantile of the local estimates used as the global intrinsic dimension.",
+          "default": 0.99,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "qc_id_min_components": {
+          "type": "integer",
+          "description": "Fewest components the basis keeps.",
+          "default": 128,
+          "minimum": 2
+        },
+        "qc_id_max_components": {
+          "type": "integer",
+          "description": "Most components the basis keeps.",
+          "default": 1024,
+          "minimum": 2
+        },
+        "qc_pca_comps": {
+          "type": "integer",
+          "description": "PCA baseline: components computed.",
+          "default": 100,
+          "minimum": 2
+        },
+        "qc_pca_npcs": {
+          "type": "integer",
+          "description": "PCA baseline: components used for its graph and map.",
+          "default": 40,
+          "minimum": 2
+        },
+        "qc_n_jobs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset.",
+          "minimum": 1
+        }
+      }
+    },
+    "outliers": {
+      "title": "Outliers",
+      "type": "object",
+      "description": "Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.",
+      "properties": {
+        "outliers_clusters": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "obs column with the clusters the limits are computed in; default: the QC clusters at qc.resolution."
+        },
+        "outliers_doublet_column": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "obs column with the doublet calls; default: from qc.doublets."
+        },
+        "outliers_nmads": {
+          "type": "number",
+          "description": "Median absolute deviations from the cluster median for the reads and genes limits.",
+          "default": 4,
+          "minimum": 0
+        },
+        "outliers_transform": {
+          "type": "string",
+          "description": "Scale the reads and genes limits are computed on.",
+          "default": "log1p",
+          "enum": [
+            "log1p",
+            "none"
+          ]
+        },
+        "outliers_reads_max": {
+          "type": "integer",
+          "description": "Hard cap on reads per nucleus (0 = none).",
+          "default": 75000,
+          "minimum": 0
+        },
+        "outliers_mito_max": {
+          "type": "number",
+          "description": "Hard cap on the mitochondrial share (%).",
+          "default": 1,
+          "maximum": 100,
+          "minimum": 0
+        },
+        "outliers_rrna_max": {
+          "type": "number",
+          "description": "Hard cap on the nuclear rRNA share (%).",
+          "default": 3,
+          "maximum": 100,
+          "minimum": 0
+        },
+        "outliers_ambient_column": {
+          "type": "string",
+          "description": "obs column with the ambient estimate per nucleus (CellBender).",
+          "default": "background_fraction"
+        },
+        "outliers_ambient_max": {
+          "type": "number",
+          "description": "A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed).",
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "outliers_metrics": {
+          "type": "object",
+          "description": "obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms).",
+          "default": {
+            "reads": "mread_count",
+            "transcripts": "tscp_count",
+            "genes": "gene_count"
+          }
+        }
+      }
+    },
+    "clusters": {
+      "title": "Clusters",
+      "type": "object",
+      "description": "Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole dataset and on each subset.",
+      "properties": {
+        "clusters_min_cells": {
+          "type": "integer",
+          "description": "Genes detected in fewer kept nuclei than this are removed.",
+          "default": 3,
+          "minimum": 0
+        },
+        "clusters_splits": {
+          "type": "integer",
+          "description": "Count splits.",
+          "default": 10,
+          "minimum": 2
+        },
+        "clusters_start_resolution": {
+          "type": "number",
+          "description": "Start resolution of the half-A clusters.",
+          "default": 0.6,
+          "minimum": 0
+        },
+        "clusters_max_start_resolution": {
+          "type": "number",
+          "description": "Highest start resolution tried while no split merges any pair.",
+          "default": 1.0,
+          "minimum": 0
+        },
+        "clusters_theta_groups": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters."
+        },
+        "clusters_min_share": {
+          "type": "number",
+          "description": "Neighbouring clusters: share of half-A graph weight to the other.",
+          "default": 0.02,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "clusters_lfc": {
+          "type": "number",
+          "description": "Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ...",
+          "default": 1,
+          "minimum": 0
+        },
+        "clusters_fdr": {
+          "type": "number",
+          "description": "... at this FDR; a pair with none is merged.",
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "clusters_min_replicates": {
+          "type": "integer",
+          "description": "Pairs in fewer shared replicates are tested as 'cell type + condition' and not merged.",
+          "default": 3,
+          "minimum": 1
+        },
+        "clusters_min_jaccard": {
+          "type": "number",
+          "description": "A cluster is found in another split if its best Jaccard is at least this.",
+          "default": 0.6,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "clusters_min_found": {
+          "type": "integer",
+          "description": "A cluster is kept if found in at least this many splits.",
+          "default": 6,
+          "minimum": 1
+        },
+        "clusters_min_nuclei": {
+          "type": "integer",
+          "description": "Pseudobulk samples with fewer nuclei are dropped from the tests.",
+          "default": 10,
+          "minimum": 1
+        },
+        "clusters_describe": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional obs column shown next to the clusters in the comparison plots."
+        },
+        "clusters_save_topographs": {
+          "type": "string",
+          "description": "Keep the TopOGraph of the selected split only, or of every split (large).",
+          "default": "selected",
+          "enum": [
+            "selected",
+            "all"
+          ]
+        }
+      }
+    },
+    "programmes": {
+      "title": "Programmes (cNMF)",
+      "type": "object",
+      "description": "cNMF over a k grid, the k rule, consensus and the GEP analysis.",
+      "properties": {
+        "programmes_k": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "k values; default: a grid from the number of clusters in steps of k_step."
+        },
+        "programmes_k_step": {
+          "type": "integer",
+          "description": "Step of the k grid.",
+          "default": 10,
+          "minimum": 1
+        },
+        "programmes_n_iters": {
+          "type": "integer",
+          "description": "Factorisations per k.",
+          "default": 100,
+          "minimum": 1
+        },
+        "programmes_stride": {
+          "type": "integer",
+          "description": "Factorisations per task.",
+          "default": 10,
+          "minimum": 1
+        },
+        "programmes_hvgs": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional gene list for cNMF; default: the clusters stage's HVGs.",
+          "format": "file-path"
+        },
+        "programmes_selected_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Chosen k; default: the k rule.",
+          "minimum": 2
+        },
+        "programmes_threshold": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Local density threshold; default: per k from the density histogram."
+        },
+        "programmes_k_rule_reproducibility": {
+          "type": "array",
+          "description": "A GEP is reliable if found in at least this share of the runs.",
+          "default": [
+            0.8,
+            0.9
+          ]
+        },
+        "programmes_k_rule_threshold": {
+          "type": "number",
+          "description": "Density threshold of the consensus rebuilt at each k for the k rule.",
+          "default": 0.1,
+          "minimum": 0
+        },
+        "programmes_k_rule_cosine": {
+          "type": "number",
+          "description": "Cosine at which two GEPs count as the same.",
+          "default": 0.9,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "programmes_k_rule_n_init": {
+          "type": "integer",
+          "description": "KMeans restarts in the k rule.",
+          "default": 10,
+          "minimum": 1
+        },
+        "programmes_group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "obs column the plots are split by; default: the clusters."
+        },
+        "programmes_order": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional obs column with an ordered condition (e.g. age)."
+        },
+        "programmes_summary_cols": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "obs columns in the projection summary; default: order and clusters."
+        },
+        "programmes_min_cells_group": {
+          "type": "integer",
+          "description": "Smallest group of nuclei summarised (also used by communication).",
+          "default": 20,
+          "minimum": 1
+        },
+        "programmes_n_top_genes": {
+          "type": "integer",
+          "description": "Top genes per GEP in the tables.",
+          "default": 100,
+          "minimum": 1
+        },
+        "programmes_membership_genes": {
+          "type": "integer",
+          "description": "Top genes per GEP tested with the membership rule.",
+          "default": 200,
+          "minimum": 1
+        },
+        "programmes_membership_r2": {
+          "type": "number",
+          "description": "Membership rule: R² of group-mean expression on group-mean usage.",
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "programmes_membership_rho": {
+          "type": "number",
+          "description": "Membership rule: Spearman correlation of the same values.",
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "programmes_programme_rho": {
+          "type": "number",
+          "description": "Programme genes: within-cluster Spearman correlation with usage above this.",
+          "default": 0.2,
+          "maximum": 1,
+          "minimum": 0
+        }
+      }
+    },
+    "communication": {
+      "title": "Communication (LIANA+)",
+      "type": "object",
+      "description": "Ligand-receptor analysis per labelled group, per replicate where possible. Needs log-normalised counts.",
+      "properties": {
+        "communication_resource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Ligand-receptor resource (CSV); default: the species file's.",
+          "format": "file-path"
+        },
+        "communication_expr_prop": {
+          "type": "number",
+          "description": "Share of a group's nuclei that must express a gene.",
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0
+        },
+        "communication_n_perms": {
+          "type": "integer",
+          "description": "Permutations for the specificity p-values.",
+          "default": 1000,
+          "minimum": 0
+        },
+        "communication_edges": {
+          "type": "string",
+          "description": "Edge rule: below the tied p = 0 value, or specificity_rank < 0.01.",
+          "default": "below_tie",
+          "enum": [
+            "below_tie",
+            "rank"
+          ]
+        },
+        "communication_adjacency": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional CSV of which groups touch, for contact-type caveats (tissue-specific).",
+          "format": "file-path"
+        }
+      }
+    },
+    "report": {
+      "title": "Reports",
+      "type": "object",
+      "description": "Settings shared by every report.",
+      "properties": {
+        "report_max_cells": {
+          "type": "integer",
+          "description": "Nuclei shown in the report maps (0 = all).",
+          "default": 30000,
+          "minimum": 0
+        },
+        "report_geps_per_page": {
+          "type": "integer",
+          "description": "GEPs per page in multi-GEP figures (0 = one page).",
+          "default": 6,
+          "minimum": 0
+        },
+        "report_formats": {
+          "type": "string",
+          "description": "Figure formats.",
+          "default": "png,pdf"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "#/$defs/run"
+    },
+    {
+      "$ref": "#/$defs/cellbender"
+    },
+    {
+      "$ref": "#/$defs/qc"
+    },
+    {
+      "$ref": "#/$defs/outliers"
+    },
+    {
+      "$ref": "#/$defs/clusters"
+    },
+    {
+      "$ref": "#/$defs/programmes"
+    },
+    {
+      "$ref": "#/$defs/communication"
+    },
+    {
+      "$ref": "#/$defs/report"
+    }
+  ]
+}

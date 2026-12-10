@@ -388,7 +388,7 @@ What ties v1.2.0 to mouse, and the v2 fix:
 
 | Mouse-specific today | Where | v2 |
 |---|---|---|
-| mito genes = names starting `mt-` | `outlier_filter.py:193`, `qc_plots.py:18`, `check_input.py:136` | `genes.mito`: prefix, chromosome (`MT`) or a gene list; chicken annotations may not use an `mt-` prefix (to check in our GTF), so chromosome `MT` from a GTF is the robust default |
+| mito genes = names starting `mt-` | `outlier_filter.py:193`, `qc_plots.py:18`, `check_input.py:136` | `genes.mito`: prefix, chromosome (`MT`) or a gene list; chicken annotations may not use an `mt-` prefix, so chromosome `MT` from a GTF is the safer default |
 | "ribo" = names starting `Rrp` or `Rp` | `outlier_filter.py:194` | `genes.ribo`. Note `Rrp*` are rRNA-processing genes, not ribosomal proteins: a v1.2.0 slip (only plotted, no rule) |
 | rRNA = a hand list of mouse gene names | outside the pipeline (rRNA rule ≤ 3%) | `genes.rrna`: biotype `rRNA` / `Mt_rRNA` from a GTF, plus an optional extra list in run settings |
 | "hemo" = names starting `Hb` | `outlier_filter.py:195` | `genes.hemo` or drop |

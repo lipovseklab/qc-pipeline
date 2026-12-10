@@ -1,0 +1,149 @@
+# Parameters
+
+<!-- Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->
+
+Every setting, by stage. Write the ones you change in your params file; the rest keep these defaults.
+
+## Run
+
+What to run, on what, and where the results go.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `input` (required) | – | Samplesheet (CSV): one row per dataset, with its AnnData and the names of its batch, sample and replicate columns. |
+| `outdir` | `results` | Folder for all results. |
+| `start` | `qc` | First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
+| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. |
+| `species` | `mouse` | Species file (assets/species/<name>.yaml): the gene sets for QC metrics and the reference resources. |
+| `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are found by annotation, not by name. |
+| `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |
+| `container_dir` | – | Folder holding the apptainer images. |
+| `allow_dirty` | `false` | Run even if the pipeline code has uncommitted changes (test runs only). |
+
+## CellBender (optional)
+
+Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `cellbender` | – | auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets). |
+| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. |
+| `cellbender_learning_rate` | `5e-05` | CellBender learning rate. (≥ 0) |
+| `cellbender_fpr` | `0.01` | CellBender target false positive rate. (≥ 0; ≤ 1) |
+| `cellbender_epochs` | `150` | CellBender training epochs. (≥ 1) |
+
+## QC
+
+Minimal filter, doublets, TopOMetry and QC clusters.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `qc_min_genes` | `200` | Nuclei with fewer genes than this are removed before anything else. (≥ 0) |
+| `qc_min_cells` | `3` | Genes detected in fewer nuclei than this are removed. (≥ 0) |
+| `qc_doublets` | `scdblfinder` | Doublet method(s), run per batch. (one of `scdblfinder`, `vaeda`, `both`) |
+| `qc_doublet_unit` | – | obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs. |
+| `qc_doublet_rate` | – | Expected doublet rate per unit; default: the tool's own estimate. (≥ 0; ≤ 1) |
+| `qc_n_hvgs` | – | Highly variable genes for TopOMetry; default: TopOMetry's own. (≥ 100) |
+| `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison. |
+| `qc_resolutions` | `[0.2, 0.4, 0.6, 0.8, 1.0, 1.2]` | Leiden resolutions for the QC cluster series. |
+| `qc_resolution` | `0.4` | The resolution whose clusters the outlier rule uses. (≥ 0) |
+| `qc_leiden` | `igraph` | Leiden implementation. (one of `igraph`, `leidenalg`) |
+| `qc_n_neighbors` | `30` | Neighbours for TopOMetry's graphs. (≥ 2) |
+| `qc_projections` | `["MAP", "PaCMAP"]` | TopOMetry projections to compute. |
+| `qc_id_method` | `fsa` | Intrinsic-dimension estimator; it sets how many components the basis keeps. (one of `fsa`, `mle`) |
+| `qc_id_ks` | `50` | Neighbourhood size for the intrinsic-dimension estimate. (≥ 2) |
+| `qc_id_quantile` | `0.99` | Quantile of the local estimates used as the global intrinsic dimension. (≥ 0; ≤ 1) |
+| `qc_id_min_components` | `128` | Fewest components the basis keeps. (≥ 2) |
+| `qc_id_max_components` | `1024` | Most components the basis keeps. (≥ 2) |
+| `qc_pca_comps` | `100` | PCA baseline: components computed. (≥ 2) |
+| `qc_pca_npcs` | `40` | PCA baseline: components used for its graph and map. (≥ 2) |
+| `qc_n_jobs` | – | TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset. (≥ 1) |
+
+## Outliers
+
+Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `outliers_clusters` | – | obs column with the clusters the limits are computed in; default: the QC clusters at qc.resolution. |
+| `outliers_doublet_column` | – | obs column with the doublet calls; default: from qc.doublets. |
+| `outliers_nmads` | `4` | Median absolute deviations from the cluster median for the reads and genes limits. (≥ 0) |
+| `outliers_transform` | `log1p` | Scale the reads and genes limits are computed on. (one of `log1p`, `none`) |
+| `outliers_reads_max` | `75000` | Hard cap on reads per nucleus (0 = none). (≥ 0) |
+| `outliers_mito_max` | `1` | Hard cap on the mitochondrial share (%). (≥ 0; ≤ 100) |
+| `outliers_rrna_max` | `3` | Hard cap on the nuclear rRNA share (%). (≥ 0; ≤ 100) |
+| `outliers_ambient_column` | `background_fraction` | obs column with the ambient estimate per nucleus (CellBender). |
+| `outliers_ambient_max` | `0.5` | A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed). (≥ 0; ≤ 1) |
+| `outliers_metrics` | `{"reads": "mread_count", "transcripts": "tscp_count", "genes": "gene_count"}` | obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms). |
+
+## Clusters
+
+Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole dataset and on each subset.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `clusters_min_cells` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
+| `clusters_splits` | `10` | Count splits. (≥ 2) |
+| `clusters_start_resolution` | `0.6` | Start resolution of the half-A clusters. (≥ 0) |
+| `clusters_max_start_resolution` | `1.0` | Highest start resolution tried while no split merges any pair. (≥ 0) |
+| `clusters_theta_groups` | – | obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters. |
+| `clusters_min_share` | `0.02` | Neighbouring clusters: share of half-A graph weight to the other. (≥ 0; ≤ 1) |
+| `clusters_lfc` | `1` | Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ... (≥ 0) |
+| `clusters_fdr` | `0.05` | ... at this FDR; a pair with none is merged. (≥ 0; ≤ 1) |
+| `clusters_min_replicates` | `3` | Pairs in fewer shared replicates are tested as 'cell type + condition' and not merged. (≥ 1) |
+| `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (≥ 0; ≤ 1) |
+| `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits. (≥ 1) |
+| `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests. (≥ 1) |
+| `clusters_describe` | – | Optional obs column shown next to the clusters in the comparison plots. |
+| `clusters_save_topographs` | `selected` | Keep the TopOGraph of the selected split only, or of every split (large). (one of `selected`, `all`) |
+
+## Programmes (cNMF)
+
+cNMF over a k grid, the k rule, consensus and the GEP analysis.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `programmes_k` | – | k values; default: a grid from the number of clusters in steps of k_step. |
+| `programmes_k_step` | `10` | Step of the k grid. (≥ 1) |
+| `programmes_n_iters` | `100` | Factorisations per k. (≥ 1) |
+| `programmes_stride` | `10` | Factorisations per task. (≥ 1) |
+| `programmes_hvgs` | – | Optional gene list for cNMF; default: the clusters stage's HVGs. |
+| `programmes_selected_k` | – | Chosen k; default: the k rule. (≥ 2) |
+| `programmes_threshold` | – | Local density threshold; default: per k from the density histogram. |
+| `programmes_k_rule_reproducibility` | `[0.8, 0.9]` | A GEP is reliable if found in at least this share of the runs. |
+| `programmes_k_rule_threshold` | `0.1` | Density threshold of the consensus rebuilt at each k for the k rule. (≥ 0) |
+| `programmes_k_rule_cosine` | `0.9` | Cosine at which two GEPs count as the same. (≥ 0; ≤ 1) |
+| `programmes_k_rule_n_init` | `10` | KMeans restarts in the k rule. (≥ 1) |
+| `programmes_group` | – | obs column the plots are split by; default: the clusters. |
+| `programmes_order` | – | Optional obs column with an ordered condition (e.g. age). |
+| `programmes_summary_cols` | – | obs columns in the projection summary; default: order and clusters. |
+| `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised (also used by communication). (≥ 1) |
+| `programmes_n_top_genes` | `100` | Top genes per GEP in the tables. (≥ 1) |
+| `programmes_membership_genes` | `200` | Top genes per GEP tested with the membership rule. (≥ 1) |
+| `programmes_membership_r2` | `0.5` | Membership rule: R² of group-mean expression on group-mean usage. (≥ 0; ≤ 1) |
+| `programmes_membership_rho` | `0.5` | Membership rule: Spearman correlation of the same values. (≥ 0; ≤ 1) |
+| `programmes_programme_rho` | `0.2` | Programme genes: within-cluster Spearman correlation with usage above this. (≥ 0; ≤ 1) |
+
+## Communication (LIANA+)
+
+Ligand-receptor analysis per labelled group, per replicate where possible. Needs log-normalised counts.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `communication_resource` | – | Ligand-receptor resource (CSV); default: the species file's. |
+| `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express a gene. (≥ 0; ≤ 1) |
+| `communication_n_perms` | `1000` | Permutations for the specificity p-values. (≥ 0) |
+| `communication_edges` | `below_tie` | Edge rule: below the tied p = 0 value, or specificity_rank < 0.01. (one of `below_tie`, `rank`) |
+| `communication_adjacency` | – | Optional CSV of which groups touch, for contact-type caveats (tissue-specific). |
+
+## Reports
+
+Settings shared by every report.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `report_max_cells` | `30000` | Nuclei shown in the report maps (0 = all). (≥ 0) |
+| `report_geps_per_page` | `6` | GEPs per page in multi-GEP figures (0 = one page). (≥ 0) |
+| `report_formats` | `png,pdf` | Figure formats. |

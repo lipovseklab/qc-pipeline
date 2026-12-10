@@ -1,0 +1,259 @@
+"""Stage contracts: what each v2 stage needs in the AnnData it starts from, and one check that lists everything missing.
+
+Any stage can start from an AnnData written elsewhere (`start: clusters`), so each stage checks its input against
+its contract before anything runs. Column meanings are in assets/columns.yaml (the column glossary); the names here
+must match it (tests/python/test_contracts.py checks this).
+
+| stage starts from | must have | optional (a warning if missing) |
+|---|---|---|
+| cellbender, qc | raw counts in X; obs: batch, sample; mito genes (and rRNA genes if rrna_max > 0) | replicate |
+| outliers | + obs: reads, transcripts, genes, pct_mito, pct_rrna, doublet calls, QC clusters; obsm: QC map | ambient |
+| clusters | raw counts (layers['counts'], .raw or X) | qc_pass (else every nucleus is used), replicate |
+| programmes | + obs: clusters; obsm: basis and map | replicate |
+| communication | log-normalised (natural log) counts in X; obs: labels | replicate |
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+import anndata as ad
+import h5py
+import numpy as np
+import pandas as pd
+
+from core import species as species_mod
+from core.h5 import counts_matrix, counts_problems, names, read_table
+
+STAGES = ('cellbender', 'qc', 'outliers', 'clusters', 'programmes', 'communication')
+BLANK = ['', 'nan', 'NaN', 'None', '<NA>']   # empty text as plain-string writes store it
+N_ROWS = 2000                                 # nuclei read for the log-normalisation check
+SPECIES_STAGES = ('cellbender', 'qc')         # the gene sets are used where the QC metrics are computed
+
+
+def key(thing: str, scope: Optional[str]) -> str:
+    """`<thing>_<scope>`, or `<thing>` for the whole data (no scope)."""
+    return f'{thing}_{scope}' if scope else thing
+
+
+@dataclass
+class Inputs:
+    """The names a contract needs, resolved from the settings and the samplesheet."""
+    batch: Optional[str] = None
+    sample: Optional[str] = None
+    replicate: Optional[str] = None
+    metrics: Dict[str, str] = field(default_factory=lambda: {'reads': 'mread_count', 'transcripts': 'tscp_count',
+                                                             'genes': 'gene_count'})
+    doublet_column: str = 'doublet'
+    qc_clusters: str = 'cluster_qc'
+    ambient_column: Optional[str] = 'background_fraction'
+    labels: Optional[str] = None       # obs column with the cell-type labels (communication)
+    scope: Optional[str] = None        # subset name; None = the whole data
+    species: Optional[dict] = None     # a loaded species file (core.species.load)
+    gene_symbols: Optional[str] = None  # var column with gene names, if var_names are IDs
+    genes_gtf: Optional[str] = None     # GTF adding chromosome and biotype to the genes
+    rrna_max: float = 3.0
+
+
+@dataclass
+class Result:
+    found: List[str] = field(default_factory=list)
+    problems: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+    def lines(self) -> List[str]:
+        return (self.found + [f'check: {"passed" if self.ok else "FAILED"}']
+                + [f'problem: {x}' for x in self.problems] + [f'warning: {x}' for x in self.warnings])
+
+
+def needs(stage: str, inp: Inputs) -> dict:
+    """What `stage` needs: obs columns (required, optional), obsm keys, where the counts are, and checks to run."""
+    if stage not in STAGES:
+        raise ValueError(f'unknown stage {stage!r}; stages: {", ".join(STAGES)}')
+    obs, optional, obsm = [inp.batch, inp.sample], [inp.replicate], []
+    counts, log_norm = 'layer_or_raw', False
+    if stage in ('cellbender', 'qc'):
+        counts = 'x'
+    if stage == 'outliers':
+        obs += list(inp.metrics.values()) + ['pct_mito', inp.doublet_column, inp.qc_clusters]
+        if inp.rrna_max > 0:
+            obs.append('pct_rrna')
+        optional.append(inp.ambient_column)
+        obsm.append('X_projection_qc')
+    if stage == 'clusters':
+        optional.append('qc_pass')
+    if stage == 'programmes':
+        obs.append(key('cluster', inp.scope))
+        obsm += [key('X_basis', inp.scope), key('X_projection', inp.scope)]
+    if stage == 'communication':
+        counts, log_norm = None, True
+        obs.append(inp.labels)
+    sets = []
+    if stage in SPECIES_STAGES and inp.species is not None:
+        sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else [])
+    return {'obs': [c for c in obs if c], 'optional': [c for c in optional if c], 'obsm': obsm, 'counts': counts,
+            'log_normalised': log_norm, 'species_sets': sets}
+
+
+def _blank(col: pd.Series) -> pd.Series:
+    return col.isna() | col.astype(str).str.strip().isin(BLANK)
+
+
+def _head_rows(node, n: int) -> np.ndarray:
+    """The first n rows of an h5ad matrix as a dense array (sparse read through anndata, so CSR and CSC both work)."""
+    if isinstance(node, h5py.Group):
+        m = ad.io.sparse_dataset(node)[:n]
+        return np.asarray(m.toarray())
+    return np.asarray(node[:n])
+
+
+def log_normalised_problems(values: np.ndarray, where: str = 'X') -> tuple[list, list, str]:
+    """Is `values` (nuclei by genes) normalise_total + natural log1p? Returns problems, warnings and what was found.
+    With every gene present, expm1 of each row sums to the same total; log2 or log10 values don't."""
+    v = np.asarray(values, dtype=float)
+    if v.size == 0:
+        return ['X is empty'], [], ''
+    if not np.isfinite(v).all():
+        return [f'{where} has values that are not finite (NaN or infinite)'], [], ''
+    if (v < 0).any():
+        return [f'{where} has negative values: it looks scaled or centred. Communication needs log-normalised counts '
+                f'(normalise_total, then natural log1p)'], [], ''
+    if (v == np.round(v)).all():
+        return [f'{where} holds whole numbers only: it looks like raw counts. Communication needs log-normalised '
+                f'counts (normalise_total, then natural log1p) in X'], [], ''
+    if v.max() > 20:
+        return [f'{where} has values up to {v.max():.0f}: too large for log-normalised counts. Communication needs '
+                f'normalise_total, then natural log1p'], [], ''
+    rows = v[v.sum(axis=1) > 0]
+
+    def spread(totals):
+        return float(np.std(totals) / np.mean(totals)) if len(totals) and np.mean(totals) > 0 else np.inf
+    natural = spread(np.expm1(rows).sum(axis=1))
+    if natural < 0.01:
+        total = float(np.median(np.expm1(rows).sum(axis=1)))
+        return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
+    for base, name in ((2, 'log2'), (10, 'log10')):
+        if spread((np.power(base, rows) - 1).sum(axis=1)) < 0.01:
+            return [f'{where} looks like {name}(x + 1) counts. LIANA+ assumes the natural log: use np.log1p, or '
+                    f'sc.pp.log1p without base'], [], ''
+    note = (f'{where}: cannot confirm natural-log normalisation (the totals per nucleus vary). Fine if X holds a gene '
+            f'subset; otherwise check that X is normalise_total, then natural log1p')
+    return [], [note], f'{where}: not confirmed'
+
+
+def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
+    """Check an open h5ad file against the contract of `stage`; every problem is listed, none stops the check."""
+    r = Result()
+    need = needs(stage, inp)
+    obs = read_table(f, 'obs')
+    obs.index = obs.index.astype(str)
+    var_names = names(f, 'var')
+    r.found += [f'stage: {stage}', f'scope: {inp.scope or "whole data"}',
+                f'nuclei: {len(obs):,}, genes: {len(var_names):,}']
+    if len(obs) == 0:
+        r.problems.append('the AnnData has no nuclei')
+    dup = obs.index[obs.index.duplicated()]
+    if len(dup):
+        r.problems.append(f'{len(dup):,} barcodes (obs_names) occur more than once, e.g. {list(dup.unique()[:3])}. '
+                          f'Make them unique, e.g. obs_names = barcode + "_" + batch')
+
+    # obs columns
+    missing = [c for c in need['obs'] if c not in obs.columns]
+    if missing:
+        have = list(obs.columns)
+        r.problems.append(f'obs has no column {", ".join(repr(c) for c in missing)}. '
+                          f'Columns present: {have[:30]}{" ..." if len(have) > 30 else ""}')
+    for c in need['obs']:
+        if c not in obs.columns:
+            continue
+        blank = _blank(obs[c])
+        # clusters and labels may be empty for nuclei outside the run (not qc_pass, or outside the subset)
+        partial_ok = c in (key('cluster', inp.scope), inp.labels)
+        if blank.all():
+            r.problems.append(f"obs['{c}'] is empty for every nucleus")
+        elif blank.any() and partial_ok:
+            r.warnings.append(f"obs['{c}'] is empty for {int(blank.sum()):,} nuclei; they are left out of this stage")
+        elif blank.any():
+            r.problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
+    r.found.append(f'obs columns needed: {need["obs"] or "none"}')
+    for c in need['optional']:
+        if c not in obs.columns:
+            r.warnings.append(_optional_note(c, stage, inp))
+
+    # obsm keys
+    obsm = set(f['obsm'].keys()) if 'obsm' in f else set()
+    gone = [k for k in need['obsm'] if k not in obsm]
+    if gone:
+        r.problems.append(f'obsm has no {", ".join(repr(k) for k in gone)}. Keys present: {sorted(obsm)[:20]}')
+
+    # counts
+    if need['counts']:
+        X, genes, where = counts_matrix(f, need['counts'])
+        r.found.append(f'counts read from: {where}')
+        if X is None:
+            r.problems.append('the AnnData has no count matrix (X is empty, and there is no .raw or layer to read)')
+        elif len(obs):
+            r.problems += counts_problems(X, len(obs), where)
+            if where == 'X' and stage not in ('cellbender', 'qc'):
+                r.warnings.append("raw counts read from X; later stages write them to layers['counts']")
+        dup = genes[genes.duplicated()]
+        if len(dup):
+            r.problems.append(f'{len(dup):,} gene names in {where} occur more than once, '
+                              f'e.g. {list(dup.unique()[:3])}. Make them unique (adata.var_names_make_unique())')
+    if need['log_normalised']:
+        if f.get('X') is None:
+            r.problems.append('X is empty: communication needs log-normalised counts in X')
+        elif len(obs):
+            problems, warnings, what = log_normalised_problems(_head_rows(f['X'], N_ROWS))
+            r.problems += problems
+            r.warnings += warnings
+            if what:
+                r.found.append(what)
+
+    # species gene sets
+    if need['species_sets']:
+        var = read_table(f, 'var')
+        var.index = var.index.astype(str)
+        if inp.genes_gtf:
+            var = species_mod.annotate(var, species_mod.read_gtf_genes(inp.genes_gtf))
+            r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
+        if inp.gene_symbols and inp.gene_symbols not in var.columns:
+            r.problems.append(f"var has no column {inp.gene_symbols!r} (gene_symbols)")
+            symbols = None
+        else:
+            symbols = var[inp.gene_symbols].astype(str) if inp.gene_symbols else None
+        rep = species_mod.report(var, inp.species, names=symbols)
+        for name, info in rep.items():
+            r.found.append(f'{name} genes ({inp.species["name"]}): {info["n"]}'
+                           + (f', e.g. {", ".join(info["examples"])}' if info['n'] else ''))
+        for name in need['species_sets']:
+            if rep[name]['n'] == 0:
+                r.problems.append(_empty_set_note(name, inp))
+        for name in set(rep) - set(need['species_sets']):
+            if rep[name]['n'] == 0:
+                r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')
+    return r
+
+
+def _optional_note(column: str, stage: str, inp: Inputs) -> str:
+    if column == 'qc_pass':
+        return 'obs has no qc_pass column: every nucleus is used'
+    if column == inp.ambient_column:
+        return f'obs has no {column!r} column: no ambient label (run CellBender, or set outliers_ambient_column)'
+    if column == inp.replicate:
+        return f'obs has no replicate column {column!r}: no per-replicate tests'
+    return f'obs has no {column!r} column'
+
+
+def _empty_set_note(name: str, inp: Inputs) -> str:
+    what = {'mito': 'mitochondrial', 'rrna': 'nuclear rRNA'}[name]
+    msg = (f'no {what} genes found with the {inp.species["name"]} species file, so pct_{name} would be 0 for every '
+           f'nucleus. Are the gene names symbols, not IDs (set gene_symbols to the var column with the symbols)? '
+           f'Is the species right? A GTF (genes_gtf) finds them by chromosome and biotype')
+    if name == 'rrna':
+        msg += '. If the reference has no rRNA genes, set outliers_rrna_max to 0 to skip the rRNA rule'
+    return msg
