@@ -13,12 +13,15 @@
 <body>
 <header>
   <h1>{{ title }}</h1>
+  {% block sub %}{% endblock %}
+  <div class="navrow">
   <nav role="tablist">
   {% for id, label in tabs %}
     <button role="tab" id="tab-{{ id }}" data-tab="{{ id }}" aria-controls="panel-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
   {% endfor %}
   </nav>
   <button id="theme-toggle" type="button" aria-label="Switch between light and dark">Light / dark</button>
+  </div>
 </header>
 <p id="loading" class="note" role="status">Opening the report…</p>
 <main>

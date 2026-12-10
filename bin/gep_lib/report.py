@@ -278,7 +278,7 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback,
         warnings.append(f'GEP {", ".join(map(str, fallback))}: no gene passes the membership rule (top {rule["genes"]} '
                         f'genes, R² > {rule["r2"]}, Spearman ρ > {rule["rho"]}), so their top genes by score are shown.')
     facts = [['Cells', f'{adata.n_obs:,}'], ['Cells in the interactive maps', f'{len(take):,}'],
-             ['GEPs', f'{len(geps)}'], ['Clusters', f'{adata.obs[clusters].nunique()} ({clusters})']]
+             ['GEPs', f'{len(geps)}'], [f'Clusters ({clusters})', f'{adata.obs[clusters].nunique()}']]
     return {'facts': facts, 'tables': tables, 'warnings': warnings}
 
 

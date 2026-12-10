@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% set cc = payload.cluster_checks %}
 {% set tabs = [('overview', 'Overview'), ('projection', 'Projection'), ('explore', 'Explore obs')] +
-              ([('clusters', 'Clusters')] if cc else []) + [('programmes', 'Programmes'), ('methods', 'Methods')] %}
+              ([('clusters', 'Clusters')] if cc else []) + [('programmes', 'Programmes'), ('methods', 'Methods'), ('provenance', 'Provenance')] %}
 {% set pg = payload.programmes %}
 
 {% macro table(header, rows) %}
@@ -164,7 +164,7 @@
     </div>
   </div>
 
-  <div class="subpanel scroll" data-tab="programmes" data-sub="within" hidden>
+  <div class="subpanel fill" data-tab="programmes" data-sub="within" hidden>
     <div class="controls">
       <label>Cluster <span id="pick-wcluster"></span></label>
       <label>GEP A <span id="pick-wa"></span></label>
@@ -172,14 +172,14 @@
     </div>
     <p class="note" id="within-cluster-note"></p>
     <div class="grid-2">
-      <div class="card"><h2>GEPs in this cluster</h2>
-        <p class="note">One row per GEP. Spread: the standard deviation of usage across the cluster's cells. A GEP that only
-          part of the cluster uses has a high spread. Default order: spread, highest first. Click a row to make it GEP A.</p>
-        <div class="table-wrap tall" id="within-cluster-table"></div></div>
-      <div class="card"><h2 id="wa-title">Usage</h2><p class="note" id="wa-note"></p><div class="plot h440" id="wa-hist"></div></div>
+      <div class="card"><h2 id="wa-title">Usage</h2><p class="note" id="wa-note"></p><div class="plot h-half" id="wa-hist"></div></div>
+      <div class="card"><h2 id="share-title">Share between two GEPs</h2><p class="note" id="share-note"></p>
+        <div class="plot h-half" id="share-hist"></div></div>
     </div>
-    <div class="card"><h2 id="share-title">Share between two GEPs</h2><p class="note" id="share-note"></p>
-      <div class="plot h440" id="share-hist"></div></div>
+    <div class="card grow"><h2>GEPs in this cluster</h2>
+      <p class="note">One row per GEP. Spread: the standard deviation of usage across the cluster's cells. A GEP that only
+        part of the cluster uses has a high spread. Default order: spread, highest first. Click a row to make it GEP A.</p>
+      <div class="table-wrap grow" id="within-cluster-table"></div></div>
   </div>
 
   <div class="subpanel fill" data-tab="programmes" data-sub="usage" hidden>
@@ -249,18 +249,28 @@
     <li>Score-based enrichment: decoupler ULM on the cNMF gene scores, Benjamini-Hochberg adjusted p &lt;
         {{ payload.rule.pval }} within each GEP. csvs/gsea_*.csv keep every gene set in both directions.</li>
   </ul>
-  {% if record %}
-  <h2>How the analysis was run</h2>
-  <p><code>{{ record.command }}</code></p>
-  <div class="columns">
-    <div><h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}</div>
-    <div><h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}</div>
-  </div>
-  <h3>Inputs</h3>
-  <table><tbody>{% for name, info in record.inputs.items() %}<tr><th>{{ name }}</th><td>{{ info.path }}</td><td>{{ info.modified }}</td></tr>{% endfor %}</tbody></table>
-  {% endif %}
   <h2>obs columns left out of Explore obs</h2>
   {{ table(['column', 'why'], payload.excluded) }}
+  </div>
+</section>
+<section role="tabpanel" id="panel-provenance" class="scroll" hidden>
+  <div class="prose prov">
+  <h2>Report</h2>
+  <table><tbody><tr><th>created</th><td>{{ created }}</td></tr>
+    {% if record.date %}<tr><th>analysis run</th><td>{{ record.date }}</td></tr>{% endif %}</tbody></table>
+  {% if record %}
+  {% if record.nextflow %}<h3>Pipeline run</h3>{{ table(['field', 'value'], record.nextflow.items() | list) }}{% endif %}
+  <h3>Command (every option written out)</h3><code class="block">{{ record.command }}</code>
+  {% if record.command_as_typed and record.command_as_typed != record.command %}
+  <h3>Command as typed</h3><code class="block">{{ record.command_as_typed }}</code>{% endif %}
+  <h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}
+  <h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}
+  <h3>Inputs</h3>
+  <table><thead><tr><th>input</th><th>path</th><th>modified</th></tr></thead>
+    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or 'not found' }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}
+  <p class="note">No run record was found (analysis_call.json), so the command, settings and inputs are not shown.</p>
+  {% endif %}
   </div>
 </section>
 {% endblock %}

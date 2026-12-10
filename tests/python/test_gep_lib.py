@@ -553,7 +553,8 @@ def test_script_writes_the_report(inputs):
     assert data['programmes'] and set(data['programmes']['rows']) == {str(g) for g in data['all']} == {'1', '2', '3'}
     assert all(data['programmes']['rows'][g]['using'] for g in ('1', '2', '3'))
     assert data['cluster_checks'] is None
-    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'programmes', 'methods'))
+    assert all(f'id="panel-{tab}"' in html for tab in ('overview', 'projection', 'explore', 'programmes', 'methods', 'provenance'))
+    assert 'Command (every option written out)' in html                    # provenance tab shows the run record
     assert 'id="panel-clusters"' not in html and 'data-tab="clusters"' not in html      # no checks: no Clusters tab
     # PROGENy first, every pathway listed for every GEP, ranked by score; the plots' terms are enriched only
     assert [name for name, _ in data['databases']] == ['progeny', 'gobp', 'collectri']

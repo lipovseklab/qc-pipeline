@@ -15,7 +15,7 @@
 
   function layout(extra) {
     return Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
-      font: {color: css('--text'), size: 11.5, family: css('--font')}, margin: {l: 50, r: 10, t: 28, b: 40},
+      font: {color: css('--text'), size: 12, family: css('--font')}, margin: {l: 50, r: 10, t: 28, b: 40},
       showlegend: false, hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}},
       extra);
   }
