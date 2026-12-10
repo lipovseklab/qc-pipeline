@@ -11,66 +11,107 @@
 {% endblock %}
 
 {% block panels %}
-<section role="tabpanel" id="panel-steps" class="scroll">
+<section role="tabpanel" id="panel-steps" class="page">
   <ul class="note" id="steps-note"></ul>
+  <div class="controls">
+    <div class="segmented" id="steps-by"><button type="button" data-value="n" aria-pressed="true">nuclei</button>
+      <button type="button" data-value="reads" aria-pressed="false">reads</button></div>
+    <label>Plate <select id="steps-plate"><option value="">all plates</option></select></label>
+  </div>
   <div class="row">
-    <div class="card"><div id="steps-funnel" style="height:300px"></div></div>
-    <div class="card"><div class="table-wrap" id="steps-table" data-name="qc_steps"></div></div>
+    <div class="card"><div id="steps-funnel" style="height:320px"></div></div>
+    <div class="card" style="flex:1.4"><div class="table-wrap" id="steps-table" data-name="qc_steps"></div></div>
   </div>
 </section>
 
-<section role="tabpanel" id="panel-cellbender" class="scroll" hidden>
+<section role="tabpanel" id="panel-cellbender" class="page" hidden>
   <ul class="note" id="cellbender-note"></ul>
-  <div class="row"><div class="card"><div id="cb-prob" style="height:320px"></div></div>
-    <div class="card"><div id="cb-plate" style="height:320px"></div></div></div>
+  <div class="grid-2" id="cb-knees"></div>
+  <ul class="note" id="cb-knee-note"></ul>
+  <div class="row">
+    <div class="card"><div id="cb-fate" style="height:300px"></div><ul class="note" id="cb-fate-note"></ul></div>
+    <div class="card"><div id="cb-curves" style="height:300px"></div><ul class="note" id="cb-curves-note"></ul></div>
+  </div>
+  <div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div>
 </section>
 
-<section role="tabpanel" id="panel-doublets" class="scroll" hidden>
+<section role="tabpanel" id="panel-doublets" class="page" hidden>
+  <ul class="note" id="db-map-note"></ul>
+  <div class="maps-4" id="db-maps"></div>
   <div class="row">
-    <div class="card"><div id="db-map" style="height:380px"></div><ul class="note" id="db-map-note"></ul></div>
+    <div class="card"><div class="controls"><label>Plate <select id="db-venn-plate"><option value="">all plates</option></select></label></div>
+      <div id="db-venn" style="height:300px"></div><ul class="note" id="db-agree"></ul></div>
     <div class="card"><div class="controls"><label>Plate <select id="db-plate"></select></label></div>
-      <div id="db-wells" style="height:330px"></div><ul class="note" id="db-wells-note"></ul></div>
+      <div id="db-wells" style="height:300px"></div><ul class="note" id="db-wells-note"></ul></div>
   </div>
-  <div class="row">
-    <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div></div>
-    <div class="card"><ul class="note" id="db-agree"></ul></div>
-  </div>
+  <div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div>
 </section>
 
 <section role="tabpanel" id="panel-outliers" class="page" hidden>
+  <div class="controls">
+    <div class="segmented subtabs" data-tab="outliers">
+      <button type="button" data-value="plots" aria-pressed="true">Limits per cluster</button>
+      <button type="button" data-value="scatter" aria-pressed="false">Scatter</button>
+      <button type="button" data-value="map" aria-pressed="false">Map</button>
+      <button type="button" data-value="table" aria-pressed="false">Table</button>
+    </div>
+  </div>
   <ul class="note" id="ol-note"></ul>
-  <ul class="note" id="ol-read"></ul>
   <div class="legend" id="ol-legend"></div>
-  <div id="ol-plots"></div>
-  <h3>Per cluster</h3>
-  <ul class="note" id="ol-table-note"></ul>
-  <div class="table-wrap" id="ol-table" data-name="outliers_by_cluster"></div>
+  <div class="subpanel" data-tab="outliers" data-sub="plots">
+    <div class="controls"><div class="segmented" id="ol-metric"></div></div>
+    <div id="ol-plot" style="height:560px"></div>
+    <ul class="note" id="ol-read"></ul>
+  </div>
+  <div class="subpanel" data-tab="outliers" data-sub="scatter" hidden>
+    <div class="controls"><label>x <select id="ol-x"></select></label><label>y <select id="ol-y"></select></label>
+      <label>QC cluster <select id="ol-cluster"><option value="">all</option></select></label></div>
+    <div id="ol-scatter" style="height:600px; max-width:900px"></div>
+    <ul class="note" id="ol-scatter-note"></ul>
+  </div>
+  <div class="subpanel" data-tab="outliers" data-sub="map" hidden>
+    <div class="controls"><div class="segmented" id="ol-map-rule"></div></div>
+    <div id="ol-map" style="height:640px; max-width:900px"></div>
+    <ul class="note" id="ol-map-note"></ul>
+  </div>
+  <div class="subpanel" data-tab="outliers" data-sub="table" hidden>
+    <ul class="note" id="ol-table-note"></ul>
+    <div class="table-wrap" id="ol-table" data-name="outliers_by_cluster"></div>
+  </div>
 </section>
 
-<section role="tabpanel" id="panel-topometry" class="scroll" hidden>
+<section role="tabpanel" id="panel-topometry" class="page" hidden>
   <div class="row">
-    <div class="card"><div id="tp-eval" style="height:300px"></div><ul class="note" id="tp-eval-note"></ul></div>
-    <div class="card"><div id="tp-id" style="height:300px"></div><ul class="note" id="tp-id-note"></ul></div>
+    <div class="card"><div id="tp-eval" style="height:340px"></div><ul class="note" id="tp-eval-note"></ul></div>
+    <div class="card"><div id="tp-id" style="height:340px"></div><ul class="note" id="tp-id-note"></ul></div>
   </div>
   <div class="grid-3" id="tp-maps"></div>
   <ul class="note" id="tp-maps-note"></ul>
 </section>
 
-<section role="tabpanel" id="panel-clusters" class="scroll" hidden>
-  <div class="controls"><label>Colour by <select id="cl-colour"></select></label>
-    <label>Across resolutions <select id="cl-view">
-      <option value="sankey">flows (Sankey)</option><option value="jaccard">stability (Jaccard)</option>
-      <option value="checks">count-split checks</option></select></label></div>
-  <div class="row">
-    <div class="card"><div id="cl-map" style="height:420px"></div><ul class="note" id="cl-map-note"></ul></div>
-    <div class="card"><div id="cl-across" style="height:420px"></div><ul class="note" id="cl-across-note"></ul></div>
+<section role="tabpanel" id="panel-clusters" class="page" hidden>
+  <div class="controls">
+    <div class="segmented subtabs" data-tab="clusters">
+      <button type="button" data-value="maps" aria-pressed="true">Clusters, plates, sublibraries</button>
+      <button type="button" data-value="tree" aria-pressed="false">Across resolutions</button>
+    </div>
+  </div>
+  <div class="subpanel" data-tab="clusters" data-sub="maps">
+    <ul class="note" id="cl-map-note"></ul>
+    <div class="grid-3" id="cl-maps"></div>
+  </div>
+  <div class="subpanel" data-tab="clusters" data-sub="tree" hidden>
+    <ul class="note" id="cl-tree-note"></ul>
+    <div id="cl-tree" style="height:720px"></div>
   </div>
 </section>
 
-<section role="tabpanel" id="panel-methods" class="scroll" hidden>
+<section role="tabpanel" id="panel-methods" class="page" hidden>
   <div class="prose">
   {% for section in payload.methods %}
   <h2>{{ section[0] }}</h2><ul>{% for item in section[1] %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% if section | length > 2 %}<div class="table-wrap"><table><thead><tr>{% for h in section[2][0] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in section[2][1] %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
   {% endfor %}
   </div>
 </section>

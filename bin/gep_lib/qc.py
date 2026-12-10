@@ -88,23 +88,53 @@ def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb
         (a, fa), (b, fb) = flag.items()
         agree = {'a': a, 'b': b, 'both': int((fa & fb).sum()), 'only_a': int((fa & ~fb).sum()),
                  'only_b': int((~fa & fb).sum()), 'neither': int((~fa & ~fb).sum())}
-    out = {'callers': list(flag), 'by_plate': by_plate, 'by_well': by_well, 'well_caller': first, 'agree': agree}
+    agree_plate = {}
+    if len(flag) == 2:
+        (a, fa), (b, fb) = flag.items()
+        for p, idx in obs.groupby(plate, observed=True).groups.items():
+            x, y = fa.loc[idx], fb.loc[idx]
+            agree_plate[str(p)] = {'both': int((x & y).sum()), 'only_a': int((x & ~y).sum()),
+                                   'only_b': int((~x & y).sum()), 'neither': int((~x & ~y).sum())}
+    out = {'callers': list(flag), 'by_plate': by_plate, 'by_well': by_well, 'well_caller': first, 'agree': agree,
+           'agree_plate': agree_plate}
     if emb is not None and first:
-        out['map'] = {**_xy(emb, take), 'call': flag[first].to_numpy()[take].astype(int).tolist()}
+        out['map'] = {**_xy(emb, take), 'call': flag[first].to_numpy()[take].astype(int).tolist(),
+                      **{m: np.round(np.log10(obs[m].to_numpy(float)[take] + 1), 3).tolist()
+                         for m in ('gene_count', 'tscp_count', 'mread_count') if m in obs}}
     return out
+
+
+# --- CellBender ------------------------------------------------------------------------------------------------------
+def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: pd.DataFrame) -> dict:
+    """CellBender per batch: the knee (barcodes ranked by raw UMIs, coloured by cell probability; a display sample),
+    the training curves, CellBender's metrics, and what happens to the called nuclei later (kept / removed).
+    `knee`: plate, rank, umis, p (blank = not analysed). `called`: per plate, called and kept (after all QC)."""
+    plates = sorted(knee['plate'].astype(str).unique())
+    kn = {}
+    for p in plates:
+        k = knee[knee['plate'].astype(str) == p].sort_values('rank')
+        kn[p] = {'rank': k['rank'].astype(int).tolist(), 'umis': k['umis'].astype(int).tolist(),
+                 'p': [None if not np.isfinite(v) else round(float(v), 3) for v in k['p']]}
+    keep = ['expected_cells', 'found_cells', 'found_empties', 'fraction_counts_removed_from_cells',
+            'average_counts_removed_per_cell', 'convergence_indicator']
+    m = metrics.reindex(plates)[[c for c in keep if c in metrics]]
+    return {'plates': plates, 'knee': kn, 'curves': {p: curves.get(p) for p in plates},
+            'metrics': {'header': ['plate'] + list(m.columns),
+                        'rows': [[p] + [_num(v) for v in m.loc[p]] for p in plates]},
+            'called': called.reindex(plates).reset_index().to_dict('list')}
 
 
 # --- Outliers --------------------------------------------------------------------------------------------------------
 def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads: float = 3, mread_cap: float = 75000,
                        mito_nmads: float = 5, mito_max: float = 1.0, mito_mad_floor: float = 1.0, log1p: bool = False,
-                       umi_rule: bool = True, rrna_max: Optional[float] = None) -> tuple:
+                       umi_rule: bool = True, rrna_max: Optional[float] = None, reads_first: bool = False) -> tuple:
     """Per-cluster thresholds and per-nucleus flags of the outlier step's rule, computed on singlets (doublets first).
     Returns (thresholds: DataFrame cluster × [metric_low, metric_high], flags: DataFrame nucleus × rule).
     Default rule (bin/outlier_filter.py): reads, UMIs below median - nmads·MAD; genes outside median ± nmads·MAD; reads
     above `mread_cap`; mito % above median + mito_nmads·MAD and above `mito_mad_floor`, or above `mito_max`.
     log1p=True: reads and genes outside median ± nmads·MAD of log1p(value), both sides (limits returned on the raw
     scale); reads above `mread_cap` too. umi_rule=False drops the UMI rule. rrna_max: rRNA share (obs 'pct_rrna')
-    above this is removed."""
+    above this is removed. reads_first=True: the genes and UMI limits come from the nuclei that pass the reads rule."""
     single = ~(obs[doublet].astype(str) == 'doublet')
     rules = ['mread_count', 'gene_count'] + (['tscp_count'] if umi_rule else []) + ['pct_counts_mito']
     rules += ['pct_rrna'] if rrna_max is not None else []
@@ -115,12 +145,13 @@ def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads:
         o = obs.loc[idx]
         t = {}
         for m in ('mread_count', 'gene_count') + (('tscp_count',) if umi_rule else ()):
+            ref = o if not (reads_first and m != 'mread_count') else o.loc[~flags.loc[idx, 'mread_count'].to_numpy()]
             if log1p and m != 'tscp_count':
-                v = np.log1p(o[m].to_numpy(float))
+                v = np.log1p(ref[m].to_numpy(float))
                 med, mad = np.median(v), median_abs_deviation(v)
                 lo, hi = float(np.expm1(med - nmads * mad)), float(np.expm1(med + nmads * mad))
             else:
-                med, mad = np.median(o[m]), median_abs_deviation(o[m])
+                med, mad = np.median(ref[m]), median_abs_deviation(ref[m])
                 lo, hi = med - nmads * mad, (med + nmads * mad if m == 'gene_count' else None)
             if m == 'mread_count':
                 hi = mread_cap if hi is None else min(hi, mread_cap)
@@ -146,7 +177,7 @@ METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp
 
 
 def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame,
-             group: Optional[str] = None) -> dict:
+             group: Optional[str] = None, emb: Optional[np.ndarray] = None) -> dict:
     """Strip plots per cluster and metric for the singlets: every removed nucleus and a sample of up to VIOLIN_MAX
     kept ones, coloured by the first rule that removes it (order of `flags` columns); each cluster's limits; the
     median per `group` (e.g. plate) per cluster; and a table per cluster: medians, limits, nuclei removed per rule
@@ -160,15 +191,20 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
     cats = [str(c) for c in _sorted_categories(obs[clusters]) if str(c) in set(o[clusters].astype(str))]
     lab = o[clusters].astype(str).to_numpy()
     rng = np.random.default_rng(SEED)
-    pts = {'cluster': [], 'reason': [], **{m: [] for m, _, _ in metrics}}
+    shown = [m for m, _, _ in METRICS if m in rules or m == 'tscp_count']      # UMIs always, for the scatter
+    pts = {'cluster': [], 'reason': [], 'x': [], 'y': [], **{m: [] for m in shown}}
+    xy = np.asarray(emb)[single, :2] if emb is not None else None
     for i, c in enumerate(cats):
         pos = np.flatnonzero(lab == c)
         keep, gone = pos[first[pos] == 0], pos[first[pos] > 0]
         take = np.sort(np.concatenate([gone, rng.choice(keep, min(len(keep), VIOLIN_MAX), replace=False)]))
         pts['cluster'] += [i] * len(take)
         pts['reason'] += first[take].tolist()
-        for m, _, _ in metrics:
+        for m in shown:
             pts[m] += np.round(o[m].to_numpy(float)[take], 3).tolist()
+        if xy is not None:
+            pts['x'] += np.round(xy[take, 0], 3).tolist()
+            pts['y'] += np.round(xy[take, 1], 3).tolist()
     th = {m: [[_num(thresholds.at[c, f'{m}_low']) if c in thresholds.index else None,
                _num(thresholds.at[c, f'{m}_high']) if c in thresholds.index else None] for c in cats]
           for m, _, _ in metrics}
@@ -191,6 +227,7 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
         row += [int((first[s] == k + 1).sum()) for k in range(len(rules))] + [int((first[s] == 0).sum())]
         table.append(row)
     return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in metrics], 'points': pts,
+            'scatter_metrics': [[m, label, log] for m, label, log in METRICS if m in shown],
             'thresholds': th, 'medians': med, 'rules': rules, 'table': table,
             'totals': {'singlets': int(single.sum()), 'kept': int((first == 0).sum()),
                        **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)},
@@ -254,6 +291,47 @@ def clusters(obs: pd.DataFrame, resolutions: Sequence[str], emb: np.ndarray, tak
         jac = ct.to_numpy() / (size_a + size_b - ct.to_numpy())
         jaccard.append(np.round(jac, 3).tolist())
     best = [[round(float(max(row)), 3) for row in j] for j in jaccard]     # each cluster's best match at the next step
+    tree = _clustree(labs, cats, resolutions)
     return {'resolutions': list(resolutions), 'categories': cats, 'sizes': {r: labs[r].value_counts().reindex(
             cats[r]).astype(int).tolist() for r in resolutions}, 'flows': flows, 'jaccard': jaccard, 'best': best,
-            'map': _xy(emb, take), 'colour_by': colour_cols}
+            'map': _xy(emb, take), 'colour_by': colour_cols, 'tree': tree}
+
+
+def _clustree(labs: Dict[str, pd.Series], cats: Dict[str, list], resolutions: Sequence[str],
+              min_prop: float = 0.1) -> dict:
+    """A clustree-style tree (Zappia & Oshlack 2018): one row per resolution, one node per cluster (size = nuclei),
+    an edge from a cluster to a cluster at the next resolution when that one takes at least `min_prop` of its nuclei
+    from it ('in-proportion'). Node stability = mean, over the other resolutions, of the best Jaccard index with any of
+    their clusters. x positions: each row ordered by the weighted mean position of its parents, then spread evenly."""
+    R = list(resolutions)
+    ct = {(a, b): pd.crosstab(labs[a], labs[b]).reindex(index=cats[a], columns=cats[b], fill_value=0).to_numpy()
+          for a in R for b in R if a != b}
+    size = {r: labs[r].value_counts().reindex(cats[r]).to_numpy() for r in R}
+
+    def jac(a, b):
+        c = ct[(a, b)]
+        return c / (size[a][:, None] + size[b][None, :] - c)
+    stab = {r: np.mean([jac(r, q).max(1) for q in R if q != r], axis=0) for r in R}
+    order = np.argsort(-size[R[0]])
+    x = {R[0]: np.empty(len(order))}
+    x[R[0]][order] = np.linspace(0, 1, len(order)) if len(order) > 1 else [0.5]
+    for _ in range(3):                      # a few down and up sweeps settle the order
+        for a, b in zip(R, R[1:]):
+            c = ct[(a, b)]
+            raw = (c * x[a][:, None]).sum(0) / np.maximum(c.sum(0), 1)
+            x[b] = np.empty(len(raw)); x[b][np.argsort(raw)] = np.linspace(0, 1, len(raw))
+        for a, b in zip(R[::-1], R[::-1][1:]):
+            c = ct[(a, b)]
+            raw = (c * x[a][:, None]).sum(0) / np.maximum(c.sum(0), 1)
+            x[b] = np.empty(len(raw)); x[b][np.argsort(raw)] = np.linspace(0, 1, len(raw))
+    nodes, edges = [], []
+    for i, r in enumerate(R):
+        for j, c in enumerate(cats[r]):
+            nodes.append([i, round(float(x[r][j]), 4), c, int(size[r][j]), round(float(stab[r][j]), 3)])
+    for i, (a, b) in enumerate(zip(R, R[1:])):
+        c = ct[(a, b)]
+        inprop = c / np.maximum(size[b][None, :], 1)
+        for p, q in zip(*np.nonzero(inprop >= min_prop)):
+            edges.append([i, round(float(x[a][p]), 4), round(float(x[b][q]), 4), int(c[p, q]),
+                          round(float(inprop[p, q]), 3), cats[a][p], cats[b][q]])
+    return {'nodes': nodes, 'edges': edges, 'min_prop': min_prop}
