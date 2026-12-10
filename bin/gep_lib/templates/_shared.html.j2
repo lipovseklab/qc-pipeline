@@ -6,7 +6,7 @@
 </table>
 {% endmacro %}
 
-{% macro provenance(record, created) %}
+{% macro provenance(record, created, references=None) %}
 <section role="tabpanel" id="panel-provenance" class="scroll" hidden>
   <div class="prose prov">
   <h2>Report</h2>
@@ -25,6 +25,7 @@
   {% else %}
   <p class="note">No run record was found (analysis_call.json), so the command, settings and inputs are not shown.</p>
   {% endif %}
+  {% if references %}{{ ref_table(references) }}{% endif %}
   </div>
 </section>
 {% endmacro %}
@@ -40,5 +41,18 @@
   <div class="legend" id="tp-legend"></div>
   <div class="grid-3" id="tp-maps"></div>
   <ul class="note" id="tp-maps-note"></ul>
+</section>
+{% endmacro %}
+
+{% macro ref_table(references) %}
+  <h3>References</h3>
+  <p class="note">Every tool the report used or emulated. Used: the tool ran, at this version. Emulated: the report re-implements its method or plot. Compared: shown for comparison only.</p>
+  <table><thead><tr><th>tool</th><th>version</th><th>role</th><th>reference</th></tr></thead>
+    <tbody>{% for name, version, role, ref, doi in references %}<tr><td>{{ name }}</td><td>{{ version }}</td><td>{{ role }}</td><td>{{ ref }}{% if doi %} {% for d in doi.split('; ') %}<a href="https://doi.org/{{ d }}" target="_blank" rel="noopener">doi:{{ d }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% endmacro %}
+
+{% macro references_tab(references) %}
+<section role="tabpanel" id="panel-references" class="scroll" hidden>
+  <div class="prose prov">{{ ref_table(references) }}</div>
 </section>
 {% endmacro %}

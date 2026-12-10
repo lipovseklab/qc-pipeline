@@ -11,7 +11,7 @@
   const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
   const n0 = v => v === null || v === undefined ? '' : Number(v).toLocaleString('en-GB', {maximumFractionDigits: 0});
   const pct = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : '';
-  const OUT = '#e2001a';     // flagged / removed (draft colour; to match the outlier plots)
+  const OUT = css('--accent');     // doublets: UCL purple
 
   function layout(extra) {
     return Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
@@ -46,6 +46,14 @@
   const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
 
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
+  // continuous colour: purple ramp, or (payload 'diverging') the UCL diverging scale centred on the median of the values
+  const DIVS = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
+  const median = v => { const s2 = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s2[Math.floor((s2.length - 1) / 2)]; };
+  const cscale = (vals, lo, hi, div) => { if (!div) return {colorscale: ramp(), lo, hi};
+    return {colorscale: divAt((median(vals) - lo) / Math.max(hi - lo, 1e-9)), lo, hi}; };
+  // diverging colours with white at position p (0-1): the blue half spread over [0, p], the purple half over [p, 1]
+  const divAt = p => { p = Math.min(0.98, Math.max(0.02, p)); const h = (DIVS.length - 1) / 2;
+    return DIVS.map((c, i) => [i <= h ? p * i / h : p + (1 - p) * (i - h) / h, c]); };
   const plateColour = (plates) => Object.fromEntries(plates.map((p, i) => [p, ['#4b2e83', '#0097a9', '#ea7600', '#8f993e', '#d50032', '#6c1f80'][i % 6]]));
 
   // sub-tabs (same as report.js; to move to base.js)
@@ -149,13 +157,14 @@
     FEAT.forEach(([k, title], i) => {
       if (!M || !M[k]) return;
       const colour = k === 'call' ? {color: M.call.map(c => c ? OUT : css('--rule'))}
-        : {color: M[k], colorscale: ramp(), cmin: Math.min(...M[k]), cmax: q99(M[k]), colorbar: {thickness: 8, len: 0.7}};
+        : (s => ({color: M[k], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(M[k], Math.min(...M[k]), q99(M[k]), D.diverging));
       map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : M[k].map(v => `${title} ${v}`),
         {title: {text: title, font: {size: 12}, x: 0.02}});
     });
-    bullets('db-map-note', ['One dot = one nucleus (a sample). First map: red = called a doublet. Other maps: genes, transcripts and reads per nucleus (log10).',
+    bullets('db-map-note', ['One dot = one nucleus (a sample). First map: purple = called a doublet. Other maps: genes, transcripts and reads per nucleus (log10).',
       'Colour limit: the 99th percentile of each value. Nuclei above it get the top colour.',
-      'Doublets often have more genes, transcripts and reads than their neighbours. A red patch with high counts is a doublet cluster, not a cell type.']);
+      D.diverging ? 'Colour: centred on the median (white). Blue = below the median, purple = above.' : '',
+      'Doublets often have more genes, transcripts and reads than their neighbours. A purple patch with high counts is a doublet cluster, not a cell type.']);
     // Venn of the two callers
     const A = vennCur() ? DB.agree_plate[vennCur()] : DB.agree;
     if (A) {
@@ -163,7 +172,7 @@
       draw('db-venn', [{type: 'scatter', mode: 'markers', x: [0, 10], y: [0, 6.2], marker: {opacity: 0}, hoverinfo: 'skip'}],
         {xaxis: {visible: false, range: [0, 10], fixedrange: true}, yaxis: {visible: false, range: [0, 6.2], fixedrange: true, scaleanchor: 'x', constrain: 'domain'},
         shapes: [{type: 'circle', x0: 1.2, x1: 5.8, y0: 0.7, y1: 5.3, line: {color: css('--accent'), width: 2}, fillcolor: css('--accent'), opacity: 0.15},
-                 {type: 'circle', x0: 4.2, x1: 8.8, y0: 0.7, y1: 5.3, line: {color: '#ea7600', width: 2}, fillcolor: '#ea7600', opacity: 0.15}],
+                 {type: 'circle', x0: 4.2, x1: 8.8, y0: 0.7, y1: 5.3, line: {color: '#24a0bf', width: 2}, fillcolor: '#24a0bf', opacity: 0.15}],
         annotations: [[2.6, 3, n0(A.only_a)], [5, 3, n0(A.both)], [7.4, 3, n0(A.only_b)], [3.5, 5.7, a], [6.5, 5.7, b]]
           .map(([x, y, t]) => ({x, y, text: t, showarrow: false, font: {size: 14, color: css('--text')}})),
         margin: {l: 4, r: 4, t: 10, b: 4}});
@@ -177,7 +186,8 @@
     const cols = [...new Set(W.map(w => +w[0].match(/\d+$/)[0]))].sort((x, y) => x - y);
     const at = Object.fromEntries(W.map(w => [w[0], w]));
     const z = rows.map(r => cols.map(c => at[`${r}${c}`] ? at[`${r}${c}`][2] : null));
-    draw('db-wells', [{type: 'heatmap', x: cols.map(String), y: rows, z, colorscale: ramp(), xgap: 2, ygap: 2,
+    const zf = z.flat().filter(v => v !== null), ws = cscale(zf, Math.min(...zf), Math.max(...zf), D.diverging);
+    draw('db-wells', [{type: 'heatmap', x: cols.map(String), y: rows, z, colorscale: ws.colorscale, zmin: ws.lo, zmax: ws.hi, xgap: 2, ygap: 2,
       text: rows.map(r => cols.map(c => at[`${r}${c}`] ? `${at[`${r}${c}`][2].toFixed(0)}` : '')), texttemplate: '%{text}',
       customdata: rows.map(r => cols.map(c => at[`${r}${c}`] ? at[`${r}${c}`][1] : 0)),
       hovertemplate: 'well %{y}%{x}<br>%{z:.1f}% doublets of %{customdata:,} nuclei<extra></extra>', colorbar: {title: '%', thickness: 8}}],
@@ -282,7 +292,7 @@
   });
 
   // --- TopOMetry: shared tab (topometry_tab.js) -------------------------------------------------------------------
-  TopoTab.init(D.topometry);
+  TopoTab.init(D.topometry && Object.assign({diverging: D.diverging}, D.topometry));
 
   // --- Clusters ------------------------------------------------------------------------------------------------------
   const K = D.clusters, clMaps = $('cl-maps');
@@ -305,8 +315,8 @@
       traces.push({type: 'scatter', mode: 'markers+text', x: N.map(n => n[1]), y: N.map(n => -n[0]), text: N.map(n => n[2]),
         textfont: {size: 8, color: css('--text')}, textposition: 'middle center',
         customdata: N.map(n => [lab(R[n[0]]), n[2], n[3], n[4]]),
-        marker: {size: N.map(n => 8 + 26 * Math.sqrt(n[3] / maxN)), color: N.map(n => n[4]), cmin: 0, cmax: 1,
-          colorscale: ramp(), line: {color: css('--muted'), width: 0.8}, colorbar: {title: 'stability', thickness: 8, len: 0.5}},
+        marker: Object.assign({size: N.map(n => 8 + 26 * Math.sqrt(n[3] / maxN)), color: N.map(n => n[4])},
+          (s => ({cmin: s.lo, cmax: s.hi, colorscale: s.colorscale}))(cscale(N.map(n => n[4]), 0, 1, D.diverging)), { line: {color: css('--muted'), width: 0.8}, colorbar: {title: 'stability', thickness: 8, len: 0.5}}),
         hovertemplate: '%{customdata[0]}, cluster %{customdata[1]}<br>%{customdata[2]:,} nuclei<br>stability %{customdata[3]:.2f}<extra></extra>'});
       const ci = R.indexOf(K.chosen);
       if (ci >= 0) traces.push({type: 'scatter', mode: 'markers', x: N.filter(n => n[0] === ci).map(n => n[1]), y: N.filter(n => n[0] === ci).map(n => -ci),

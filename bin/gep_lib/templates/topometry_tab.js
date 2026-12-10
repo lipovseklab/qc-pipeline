@@ -25,6 +25,7 @@ const TopoTab = (() => {
   // UCL diverging: heritage blue low, purple high (utricle palettes UCL_DIVERGING)
   const DIV = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
   const diverging = () => DIV.map((c, i) => [i / (DIV.length - 1), c]);
+  const median = v => { const s2 = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s2[Math.floor((s2.length - 1) / 2)]; };
   function buttons(id, items, onChange) {
     const host = $(id);
     host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
@@ -58,9 +59,11 @@ const TopoTab = (() => {
       const means = g.map(([r]) => r[ix('mean')]), lo = Math.min(...means), hi = Math.max(...means);
       cols.forEach(([cs], ci) => {
         const z = cs[0] === 'mean' ? g.map(([r]) => [hi > lo ? (r[ix('mean')] - lo) / (hi - lo) : 1]) : g.map(([r]) => cs.map(c => r[ix(c)]));
+        const zf = z.flat(), zlo = cs[0] === 'mean' ? 0 : Math.min(...zf), zhi = cs[0] === 'mean' ? 1 : Math.max(...zf);
+        const zp = Math.min(0.98, Math.max(0.02, (median(zf) - zlo) / Math.max(zhi - zlo, 1e-9))), hh = (DIV.length - 1) / 2;
+        const zdiv = DIV.map((c, k) => [k <= hh ? zp * k / hh : zp + (1 - zp) * (k - hh) / hh, c]);
         traces.push({type: 'heatmap', x: cs, y: g.map(([r]) => r[ix('representation')]), z, xaxis: ci ? `x${ci + 1}` : 'x', yaxis: ya,
-          zmin: cs[0] === 'mean' ? 0 : undefined, zmax: cs[0] === 'mean' ? 1 : undefined,
-          colorscale: ramp(), showscale: false, text: g.map(([r]) => cs.map(c => r[ix(c)].toFixed(3))), texttemplate: '%{text}',
+          zmin: zlo, zmax: zhi, colorscale: T.diverging ? zdiv : ramp(), showscale: false, text: g.map(([r]) => cs.map(c => r[ix(c)].toFixed(3))), texttemplate: '%{text}',
           xgap: 2, ygap: 2, hovertemplate: '%{y}<br>%{x} %{text}<extra></extra>'});
       });
     });
@@ -79,7 +82,8 @@ const TopoTab = (() => {
     bullets('tp-eval-note', ['One row = one representation. Top block: bases (high-dimensional). Bottom block: 2-D maps. Higher is better.',
         'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
         'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. The basis and the map with the highest mean are used (purple bold).',
-        'Colour is scaled separately for local, global and mean (mean: within each block), so compare colours only within a block.']);
+        'Colour is scaled separately for local, global and mean (mean: within each block), so compare colours only within a block.',
+        T.diverging ? 'Colour: centred on the median of each column group in each block (white). Blue = below, purple = above.' : '']);
       if (T.eigen) {
       // TopOMetry's decay_plot (tg.eigenspectrum()): eigengap = number of positive eigenvalues if any are <= 0,
       // otherwise argmax of the first differences + 1
@@ -119,10 +123,12 @@ const TopoTab = (() => {
       if (!host.childElementCount) T.maps.forEach(() => { const d = document.createElement('div'); d.style.height = '280px'; host.append(d); });
       // eccentricity: one diverging scale for all maps, centred on the median over all maps; limits at the 1st/99th percentile
       const all = T.maps.flatMap(mp => mp.ecc || []).sort((x, y) => x - y), qa = f => all[Math.floor(f * (all.length - 1))];
-      const ECC_MID = qa(0.5), ECC_HALF = Math.max(ECC_MID - qa(0.01), qa(0.99) - ECC_MID, 0.01);
+      const ECC_MID = qa(0.5), ECC_LO = qa(0.01), ECC_HI = Math.max(qa(0.99), ECC_LO + 0.01), hd = (DIV.length - 1) / 2;
+      const ep = Math.min(0.98, Math.max(0.02, (ECC_MID - ECC_LO) / (ECC_HI - ECC_LO)));
+      const eccScale = DIV.map((c, k) => [k <= hd ? ep * k / hd : ep + (1 - ep) * (k - hd) / hd, c]);
       T.maps.forEach((mp, i) => {
         let colour, text;
-        if (mode === 'ecc') { colour = {color: mp.ecc, colorscale: diverging(), cmin: ECC_MID - ECC_HALF, cmax: ECC_MID + ECC_HALF, colorbar: i === T.maps.length - 1 ? {thickness: 8, len: 0.7} : undefined, showscale: i === T.maps.length - 1};
+        if (mode === 'ecc') { colour = {color: mp.ecc, colorscale: eccScale, cmin: ECC_LO, cmax: ECC_HI, colorbar: i === T.maps.length - 1 ? {thickness: 8, len: 0.7} : undefined, showscale: i === T.maps.length - 1};
           text = mp.ecc.map(v => `local eccentricity ${v}`); }
         else if (mode === 'removed') { colour = catColour(T.removed); text = catText(T.removed); }
         else { colour = catColour(T.colour); text = catText(T.colour); }

@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% import "_shared.html.j2" as shared %}
 {% set tabs = [('steps', 'Steps'), ('cellbender', 'CellBender'), ('doublets', 'Doublets'), ('outliers', 'Outliers'),
-               ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] %}
+               ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
 
 {% block sub %}
 <div class="note">{{ payload.subtitle | join(' · ') }}</div>
@@ -112,7 +112,8 @@
   {% endfor %}
   </div>
 </section>
-{{ shared.provenance(record, created) }}
+{{ shared.provenance(record, created, [] if ref_tab else references) }}
+{% if ref_tab %}{{ shared.references_tab(references) }}{% endif %}
 {% endblock %}
 
 {% block scripts %}

@@ -347,9 +347,11 @@ def pack(text: str) -> str:
     return base64.b64encode(gzip.compress(text.encode('utf-8'), 9, mtime=0)).decode('ascii')
 
 
-def render_page(template: str, script: str, payload: dict, title: str, record: Optional[dict] = None) -> str:
+def render_page(template: str, script: str, payload: dict, title: str, record: Optional[dict] = None,
+                references: Optional[list] = None) -> str:
     """Any report page: `template` (extends base.html.j2) filled with the packed payload, the shared style and scripts,
-    and the report's own script. `record` is the run record shown under Provenance."""
+    and the report's own script. `record` is the run record shown under Provenance; `references` the rows of
+    references.cite() (shown under Provenance, or on their own tab when there are more than REF_TAB_MIN)."""
     import jinja2
     from plotly.offline import get_plotlyjs
 
@@ -359,12 +361,40 @@ def render_page(template: str, script: str, payload: dict, title: str, record: O
     read = lambda name: (TEMPLATES / name).read_text(encoding='utf-8')          # noqa: E731
     return env.get_template(template).render(
         title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
+        references=references or [], ref_tab=len(references or []) > REF_TAB_MIN,
         css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script), plotly_js=pack(get_plotlyjs()))
+
+
+REF_TAB_MIN = 8      # more references than this: they get their own tab
+
+
+def _version(pkg: str):
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version(pkg)
+    except PackageNotFoundError:
+        return None
+
+
+def analysis_references(payload: dict, record: Optional[dict] = None) -> list:
+    """References for the cNMF analysis report: the tools that ran (versions from the run record, else the
+    installed package) and the methods the report re-implements."""
+    from .references import cite
+    v = (record or {}).get('versions', {})
+    tools = {'cNMF': (v.get('cnmf') or _version('cnmf'), 'used'),
+             'Scanpy': (v.get('scanpy') or _version('scanpy'), 'used'),
+             'anndata': (v.get('anndata') or _version('anndata'), 'used'),
+             'decoupler': (v.get('decoupler') or _version('decoupler'), 'used'),
+             'PROGENy': (None, 'used'), 'CollecTRI': (None, 'used'),
+             'GEP membership rule': (None, 'emulated')}
+    if payload.get('topometry'):
+        tools['TopOMetry'] = (v.get('topometry') or _version('topometry'), 'used')
+    return cite(tools)
 
 
 def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
     """The cNMF analysis report page; `record` is the analysis call record (analysis_call.json)."""
-    return render_page('report.html.j2', 'report.js', payload, title, record)
+    return render_page('report.html.j2', 'report.js', payload, title, record, analysis_references(payload, record))
 
 
 def write_report(path, adata, *, title: str, record_file=None, **inputs) -> Path:
