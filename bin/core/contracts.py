@@ -114,7 +114,8 @@ def _head_rows(node, n: int) -> np.ndarray:
 
 def log_normalised_problems(values: np.ndarray, where: str = 'X') -> tuple[list, list, str]:
     """Is `values` (nuclei by genes) normalise_total + natural log1p? Returns problems, warnings and what was found.
-    With every gene present, expm1 of each row sums to the same total; log2 or log10 values don't."""
+    With every gene present, expm1 of each row sums to the same total; log2 or log10 values don't. Only the first
+    N_ROWS nuclei of the file are read, so a file joined from differently normalised parts may pass."""
     v = np.asarray(values, dtype=float)
     if v.size == 0:
         return ['X is empty'], [], ''
@@ -251,8 +252,8 @@ def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: In
         r.found.append(f'{name} genes ({inp.species["name"]}): {info["n"]}'
                        + (f', e.g. {", ".join(info["examples"])}' if info['n'] else ''))
     problems = [_empty_set_note(name, inp) for name in required if name in rep and rep[name]['n'] == 0]
-    problems += [f'the {inp.species["name"]} species file has no {name} gene set' for name in required
-                 if name not in rep]
+    problems += [f'the {inp.species["name"]} species file has no {name} gene set: add one, or set '
+                 f'outliers_rrna_max to 0 to skip the rRNA rule' for name in required if name not in rep]
     for name in sorted(set(rep) - set(required)):
         if rep[name]['n'] == 0:
             r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')

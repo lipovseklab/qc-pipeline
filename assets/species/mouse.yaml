@@ -2,10 +2,11 @@
 #
 # A gene set is any combination of rules; a gene is in the set if any rule matches:
 #   prefix: [..]      gene name starts with one of these (case-insensitive)
-#   names: regex      gene name matches this regular expression (case-insensitive, whole name)
+#   names: regex      gene name matches this one regular expression (case-insensitive, whole name; not a list)
 #   chromosome: [..]  var['chromosome'] is one of these (needs genes_gtf or a chromosome column)
 #   biotype: [..]     var['biotype'] is one of these (needs genes_gtf or a biotype column)
 # Rules add up: with a GTF, a gene is in the set if its annotation OR its name matches.
+# mito is required; rrna is needed while outliers_rrna_max > 0; ribo and hemo are optional (shown only).
 
 name: mouse
 taxon: 10090
