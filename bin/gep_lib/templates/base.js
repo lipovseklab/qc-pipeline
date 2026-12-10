@@ -192,7 +192,7 @@ const Report = (() => {
         [head, ...rows].map(r => '<row>' + r.map(cell).join('') + '</row>').join('') + '</sheetData></worksheet>']]);
   }
   function download(base, kind, head, rows) {
-    if (kind === 'csv') save(base + '.csv', new Blob(['\uFEFF' + toCsv(head, rows)], {type: 'text/csv'}));   // BOM: Excel reads UTF-8
+    if (kind === 'csv') save(base + '.csv', new Blob([toCsv(head, rows)], {type: 'text/csv'}));   // no BOM: R and pandas read the header as is; Excel users get .xlsx
     else save(base + '.xlsx', toXlsx(base.slice(0, 31), head, rows));
   }
 

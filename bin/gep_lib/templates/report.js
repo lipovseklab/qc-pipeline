@@ -11,7 +11,8 @@
   const fmt = v => v === null || v === undefined ? 'missing' : Number(v).toPrecision(3);
   const fmtp = v => v === null || v === undefined ? '' : (v < 1e-3 ? Number(v).toExponential(1) : Number(v).toPrecision(2));
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const name = c => (D.cluster_names && D.cluster_names[c]) || c;
+  const rawOf = Object.fromEntries(Object.entries(D.cluster_clean || {}).map(([raw, c]) => [c, raw]));   // cleaned -> raw
+  const name = c => (D.cluster_names && (D.cluster_names[c] ?? D.cluster_names[rawOf[c]])) || c;
   const clean = c => (D.cluster_clean && D.cluster_clean[c]) ?? c;
   // a note as bullet points: one item per point (text, escaped)
   const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
@@ -652,7 +653,7 @@
   // No usage cut-off and no GEP left out (conventions: mean usage, every GEP).
   const CL = (C.columns[D.cluster_column] || {}).type === 'cat' ? C.columns[D.cluster_column] : null;   // categories only
   const usageOf = g => (C.columns[`GEP_${g}`] || {}).values || [];
-  const W = {cluster: CL ? CL.categories[0] : null, a: null, b: null, stats: null};
+  const W = {cluster: CL ? (CL.categories.find((_, k) => CL.codes.includes(k)) ?? CL.categories[0]) : null, a: null, b: null, stats: null};
   const clusterCells = label => { const code = CL.categories.indexOf(label), idx = [];
     CL.codes.forEach((c, i) => { if (c === code) idx.push(i); }); return idx; };
   const finite = v => v !== null && v !== undefined && isFinite(v);
@@ -663,7 +664,7 @@
       const sd = n > 1 ? Math.sqrt(v.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : null;
       const K = P && P.curves[g];          // mean usage per cluster over every cell (the knee curves)
       let other = null, otherName = '';
-      if (K) K.clusters.forEach((c, i) => { if (clean(c) !== W.cluster && (other === null || K.means[i] > other)) { other = K.means[i]; otherName = c; } });
+      if (K) K.clusters.forEach((c, i) => { if (clean(c) !== W.cluster && (other === null || K.means[i] > other)) { other = K.means[i]; otherName = clean(c); } });
       return {g, mean, sd, other, otherName};
     });
   }
