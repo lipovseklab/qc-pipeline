@@ -37,11 +37,14 @@
   </div>
 </section>
 
-<section role="tabpanel" id="panel-outliers" class="scroll" hidden>
-  <div class="controls"><label>Metric <select id="ol-metric"></select></label></div>
-  <div id="ol-violin" style="height:380px"></div>
+<section role="tabpanel" id="panel-outliers" class="page" hidden>
   <ul class="note" id="ol-note"></ul>
-  <div class="table-wrap tall" id="ol-table" data-name="outliers_by_cluster"></div>
+  <ul class="note" id="ol-read"></ul>
+  <div class="legend" id="ol-legend"></div>
+  <div id="ol-plots"></div>
+  <h3>Per cluster</h3>
+  <ul class="note" id="ol-table-note"></ul>
+  <div class="table-wrap" id="ol-table" data-name="outliers_by_cluster"></div>
 </section>
 
 <section role="tabpanel" id="panel-topometry" class="scroll" hidden>

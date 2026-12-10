@@ -34,7 +34,8 @@
       cells.forEach((c, j) => { const td = document.createElement(cells === head ? 'th' : 'td'); td.textContent = c;
         if (typeof rows[0]?.[j] === 'number') td.className = 'num'; r.append(td); }); return r; };
     const th = document.createElement('thead'); th.append(tr(head));
-    const tb = document.createElement('tbody'); rows.forEach(r => tb.append(tr(r.map(v => typeof v === 'number' ? n0(v) : v))));
+    const tb = document.createElement('tbody'); rows.forEach(r => tb.append(tr(r.map(v => typeof v !== 'number' ? v
+      : Number.isInteger(v) || Math.abs(v) >= 100 ? n0(v) : v.toLocaleString('en-GB', {maximumFractionDigits: 2})))));
     t.append(th, tb); host.replaceChildren(t);
     Report.tableTools(host, {name: host.dataset.name, order, data: () => [head, rows]});
   }
@@ -98,24 +99,64 @@
   });
 
   // --- Outliers ------------------------------------------------------------------------------------------------------
-  const O = D.outliers, metricSel = $('ol-metric');
-  O.metrics.forEach(([m, label]) => metricSel.add(new Option(label, m)));
-  metricSel.addEventListener('change', () => Report.redraw());
+  // One strip plot per metric: dots coloured by the first rule that removes the nucleus, limits as lines, plate medians
+  // as open symbols. The panel flows with the page (class "page"), so the plots are stacked at full width.
+  const O = D.outliers;
+  const RULE = {mread_count: ['reads', '#e2001a'], gene_count: ['genes', '#ea7600'], tscp_count: ['UMIs', '#8f993e'],
+                pct_counts_mito: ['mito %', '#0097a9'], pct_rrna: ['rRNA %', '#9d5cb8']};
+  const LOW = '#1f6fd1';                                  // lower limits
+  const SYM = ['circle-open', 'square-open', 'diamond-open', 'triangle-up-open', 'x-thin-open', 'star-open'];
+  const SYM_TEXT = ['○', '□', '◇', '△', '×', '☆'];
+  const jitter = i => (((i * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 0.7;
+  const plots = $('ol-plots');
+  O.metrics.forEach(([m]) => { const d = document.createElement('div'); d.id = `ol-${m}`; d.style.height = '300px'; plots.append(d); });
   Report.onShow('outliers', () => {
-    const k = O.metrics.findIndex(m => m[0] === metricSel.value), [m, label, log] = O.metrics[k];
-    const traces = O.clusters.map((c, i) => ({type: 'violin', x: O.violins[m][i].map(() => c), y: O.violins[m][i],
-      points: 'all', pointpos: 0, jitter: 0.6, line: {width: 1, color: css('--muted')}, fillcolor: 'rgba(0,0,0,0)',
-      marker: {size: 2.5, color: O.flagged[i].map(f => f ? OUT : css('--rule'))}, spanmode: 'hard', width: 0.9,
-      hoveron: 'points', hovertemplate: `cluster ${c}<br>${label} %{y:,}<extra></extra>`}));
-    const shapes = [];
-    O.clusters.forEach((c, i) => O.thresholds[m][i].forEach(v => { if (v !== null && (!log || v > 0)) shapes.push({type: 'line',
-      xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: OUT, width: 1.5}}); }));
-    draw('ol-violin', traces, {shapes, violingap: 0.1, xaxis: axis({title: 'QC cluster', type: 'category'}),
-      yaxis: axis({title: label, type: log ? 'log' : 'linear'})});
-    bullets('ol-note', [`One violin = one QC cluster; dots = a sample of up to ${O.sample} of its nuclei. Red dot: removed by any rule (doublets too).`,
-      'Red lines: the cluster\'s own thresholds for this metric. A nucleus beyond a line is removed.',
-      O.rule, O.caveat]);
-    const head = ['cluster', 'nuclei', ...O.rules.map(r => `removed: ${r}`), 'kept'];
+    const P = O.points, T = O.totals, M = O.medians;
+    bullets('ol-note', [`A singlet is removed if it fails any rule (limits per QC cluster). Kept: ${n0(T.kept)} of ` +
+      `${n0(T.singlets)} singlets. The paper run kept ${n0(O.paper_kept)}.`, ...O.rule_rows]);
+    bullets('ol-read', ['One plot per metric. One dot = one singlet. The x position is its QC cluster, spread at random ' +
+      'inside the column.', `The plots show every removed nucleus and up to ${O.sample} kept nuclei per cluster.`,
+      'Dot colour: the first rule that removes the nucleus, in the legend order. Grey: kept.',
+      'Lines: the cluster\'s limits. Dark line: upper limit. Blue line: lower limit.',
+      'Open symbols: the median of each plate in the cluster, from all of its singlets.']);
+    $('ol-legend').innerHTML = O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} ` +
+      `(${n0(T[r])})</span>`).join('') + `<span><i style="background:${css('--rule')}"></i>kept</span>` +
+      (M ? ' · plate median: ' + M.groups.map((g, j) => `<span><b>${SYM_TEXT[j % 6]}</b>${esc(g)}</span>`).join('') : '');
+    const reasonOf = k => k ? O.rules[k - 1] : null;
+    const ticks = {tickvals: O.clusters.map((_, i) => i), ticktext: O.clusters};
+    O.metrics.forEach(([m, label, log]) => {
+      // kept first (bottom), then removed with the first rule on top
+      const order = [0, ...O.rules.map((_, k) => O.rules.length - k)];
+      const traces = order.map(k => {
+        const idx = P.reason.flatMap((r, i) => r === k ? [i] : []);
+        const r = reasonOf(k);
+        return {type: 'scattergl', mode: 'markers', x: idx.map(i => P.cluster[i] + jitter(i)), y: idx.map(i => P[m][i]),
+          customdata: idx.map(i => O.clusters[P.cluster[i]]),
+          marker: {size: k ? 3.5 : 2.5, color: k ? RULE[r][1] : css('--rule'), opacity: k ? 0.9 : 0.6},
+          hovertemplate: `cluster %{customdata}<br>${label} %{y:,}<br>${k ? 'removed: ' + RULE[r][0] : 'kept'}<extra></extra>`};
+      });
+      if (M) M.groups.forEach((g, j) => traces.push({type: 'scatter', mode: 'markers',
+        x: O.clusters.map((_, i) => i + (j - (M.groups.length - 1) / 2) * 0.16), y: M.values[m].map(row => row[j]),
+        customdata: O.clusters.map((c, i) => [c, M.n[i][j]]),
+        marker: {symbol: SYM[j % 6], size: 8, color: css('--text'), line: {width: 1.5}},
+        hovertemplate: `cluster %{customdata[0]}<br>plate ${g}: median ${label} %{y:,}<br>%{customdata[1]:,} singlets<extra></extra>`}));
+      const shapes = [];
+      O.thresholds[m].forEach(([lo, hi], i) => [[lo, LOW], [hi, css('--text')]].forEach(([v, colour]) => {
+        if (v !== null && (!log || v > 0)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45,
+          y0: v, y1: v, line: {color: colour, width: 1.5}}); }));
+      draw(`ol-${m}`, traces, {shapes, title: {text: label, font: {size: 13}, x: 0.01},
+        xaxis: axis(Object.assign({title: 'QC cluster', range: [-0.6, O.clusters.length - 0.4]}, ticks)),
+        yaxis: axis({title: label, type: log ? 'log' : 'linear'}), margin: {l: 64, r: 10, t: 30, b: 44}});
+    });
+    bullets('ol-table-note', ['One row per QC cluster, in cluster order. Sort by a column with its header; reset restores cluster order.',
+      'Median and limits per metric are for the cluster\'s singlets. Blank: no limit on that side.',
+      '"removed: <rule>" counts each nucleus once, under the first rule it fails, so the counts add up to the removed total.']);
+    const name = m => RULE[m][0];
+    const head = ['cluster', 'singlets'];
+    O.metrics.forEach(([m]) => { if (m === 'tscp_count') return;
+      head.push(`median ${name(m)}`, ...(['mread_count', 'gene_count'].includes(m) ? [`${name(m)} lower limit`] : []),
+        `${name(m)} upper limit`); });
+    head.push(...O.rules.map(r => `removed: ${name(r)}`), 'kept');
     table('ol-table', head, O.table, 'cluster');
   });
 

@@ -32,6 +32,11 @@ main { flex: 1; min-height: 0; padding: 16px 28px 20px; }
 section[role="tabpanel"] { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: 10px; }
 section[role="tabpanel"][hidden], .subpanel[hidden] { display: none !important; }
 section.scroll { display: block; overflow: auto; }
+/* a panel that flows with the page: the page scrolls, not a box inside it */
+html:has(section.page:not([hidden])), body:has(section.page:not([hidden])) { height: auto; }
+section.page { display: block; height: auto; }
+section.page > * + * { margin-top: 10px; }
+section.page .table-wrap { max-height: none; }
 .subpanel { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .subpanel.scroll { display: block; overflow: auto; }
 .subpanel.scroll > * + * { margin-top: 10px; }
@@ -115,6 +120,8 @@ code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; backg
 .prose li { margin: 3px 0; }
 .legend span { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.legend { font-size: 13px; color: var(--muted); }
+.legend b { font-weight: 600; color: var(--text); }
 .small-multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
 
 /* narrow screens: let the page scroll instead of squeezing */

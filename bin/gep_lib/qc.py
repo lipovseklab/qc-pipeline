@@ -96,24 +96,34 @@ def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb
 
 # --- Outliers --------------------------------------------------------------------------------------------------------
 def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads: float = 3, mread_cap: float = 75000,
-                       mito_nmads: float = 5, mito_max: float = 1.0, mito_mad_floor: float = 1.0) -> tuple:
+                       mito_nmads: float = 5, mito_max: float = 1.0, mito_mad_floor: float = 1.0, log1p: bool = False,
+                       umi_rule: bool = True, rrna_max: Optional[float] = None) -> tuple:
     """Per-cluster thresholds and per-nucleus flags of the outlier step's rule, computed on singlets (doublets first).
     Returns (thresholds: DataFrame cluster × [metric_low, metric_high], flags: DataFrame nucleus × rule).
-    Rule as in bin/outlier_filter.py: reads, UMIs below median - nmads·MAD; genes outside median ± nmads·MAD;
-    reads above `mread_cap`; mito % above median + mito_nmads·MAD and above `mito_mad_floor`, or above `mito_max`."""
+    Default rule (bin/outlier_filter.py): reads, UMIs below median - nmads·MAD; genes outside median ± nmads·MAD; reads
+    above `mread_cap`; mito % above median + mito_nmads·MAD and above `mito_mad_floor`, or above `mito_max`.
+    log1p=True: reads and genes outside median ± nmads·MAD of log1p(value), both sides (limits returned on the raw
+    scale); reads above `mread_cap` too. umi_rule=False drops the UMI rule. rrna_max: rRNA share (obs 'pct_rrna')
+    above this is removed."""
     single = ~(obs[doublet].astype(str) == 'doublet')
-    flags = pd.DataFrame(False, index=obs.index,
-                         columns=['doublet', 'tscp_count', 'mread_count', 'gene_count', 'pct_counts_mito'])
+    rules = ['mread_count', 'gene_count'] + (['tscp_count'] if umi_rule else []) + ['pct_counts_mito']
+    rules += ['pct_rrna'] if rrna_max is not None else []
+    flags = pd.DataFrame(False, index=obs.index, columns=['doublet'] + rules)
     flags['doublet'] = ~single
     rows = {}
     for c, idx in obs.loc[single].groupby(clusters, observed=True).groups.items():
         o = obs.loc[idx]
         t = {}
-        for m in ('tscp_count', 'mread_count', 'gene_count'):
-            med, mad = np.median(o[m]), median_abs_deviation(o[m])
-            lo, hi = med - nmads * mad, (med + nmads * mad if m == 'gene_count' else None)
+        for m in ('mread_count', 'gene_count') + (('tscp_count',) if umi_rule else ()):
+            if log1p and m != 'tscp_count':
+                v = np.log1p(o[m].to_numpy(float))
+                med, mad = np.median(v), median_abs_deviation(v)
+                lo, hi = float(np.expm1(med - nmads * mad)), float(np.expm1(med + nmads * mad))
+            else:
+                med, mad = np.median(o[m]), median_abs_deviation(o[m])
+                lo, hi = med - nmads * mad, (med + nmads * mad if m == 'gene_count' else None)
             if m == 'mread_count':
-                hi = mread_cap
+                hi = mread_cap if hi is None else min(hi, mread_cap)
             bad = o[m] < lo
             if hi is not None:
                 bad |= o[m] > hi
@@ -123,39 +133,68 @@ def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads:
         mhi = np.median(mi) + mito_nmads * median_abs_deviation(mi)
         flags.loc[idx, 'pct_counts_mito'] = (((mi > mhi) & (mi > mito_mad_floor)) | (mi > mito_max)).to_numpy()
         t['pct_counts_mito_low'], t['pct_counts_mito_high'] = None, min(max(mhi, mito_mad_floor), mito_max)
+        if rrna_max is not None:
+            flags.loc[idx, 'pct_rrna'] = (o['pct_rrna'] > rrna_max).to_numpy()
+            t['pct_rrna_low'], t['pct_rrna_high'] = None, rrna_max
         rows[str(c)] = t
     flags['any'] = flags.any(axis=1)
     return pd.DataFrame.from_dict(rows, orient='index'), flags
 
 
-METRICS = (('mread_count', 'reads', True), ('tscp_count', 'UMIs', True), ('gene_count', 'genes', True),
-           ('pct_counts_mito', 'mito %', False))
+METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp_count', 'UMIs', True),
+           ('pct_counts_mito', 'mito %', False), ('pct_rrna', 'rRNA %', False))
 
 
-def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame) -> dict:
-    """Violins per cluster and metric (a sample of nuclei; flagged ones marked) with each cluster's thresholds, and a
-    table: nuclei, flagged per rule and kept, per cluster."""
-    cats = [str(c) for c in _sorted_categories(obs[clusters])]
-    lab = obs[clusters].astype(str)
+def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame,
+             group: Optional[str] = None) -> dict:
+    """Strip plots per cluster and metric for the singlets: every removed nucleus and a sample of up to VIOLIN_MAX
+    kept ones, coloured by the first rule that removes it (order of `flags` columns); each cluster's limits; the
+    median per `group` (e.g. plate) per cluster; and a table per cluster: medians, limits, nuclei removed per rule
+    (first rule only, so the counts add up) and kept."""
+    rules = [r for r in flags.columns if r not in ('doublet', 'any')]
+    metrics = [(m, label, log) for m, label, log in METRICS if m in rules]
+    single = ~flags['doublet'].to_numpy()
+    o = obs.loc[single]
+    f = flags.loc[single, rules].to_numpy()
+    first = np.where(f.any(1), f.argmax(1) + 1, 0)           # 0 = kept, k = first failing rule (1-based)
+    cats = [str(c) for c in _sorted_categories(obs[clusters]) if str(c) in set(o[clusters].astype(str))]
+    lab = o[clusters].astype(str).to_numpy()
     rng = np.random.default_rng(SEED)
-    violins = {m: [] for m, _, _ in METRICS}
-    marks = []
-    for c in cats:
-        pos = np.flatnonzero(lab.to_numpy() == c)
-        take = np.sort(rng.choice(pos, min(len(pos), VIOLIN_MAX), replace=False)) if len(pos) else pos
-        marks.append(flags['any'].to_numpy()[take].astype(int).tolist())
-        for m, _, _ in METRICS:
-            violins[m].append(np.round(obs[m].to_numpy()[take].astype(float), 3).tolist())
+    pts = {'cluster': [], 'reason': [], **{m: [] for m, _, _ in metrics}}
+    for i, c in enumerate(cats):
+        pos = np.flatnonzero(lab == c)
+        keep, gone = pos[first[pos] == 0], pos[first[pos] > 0]
+        take = np.sort(np.concatenate([gone, rng.choice(keep, min(len(keep), VIOLIN_MAX), replace=False)]))
+        pts['cluster'] += [i] * len(take)
+        pts['reason'] += first[take].tolist()
+        for m, _, _ in metrics:
+            pts[m] += np.round(o[m].to_numpy(float)[take], 3).tolist()
     th = {m: [[_num(thresholds.at[c, f'{m}_low']) if c in thresholds.index else None,
                _num(thresholds.at[c, f'{m}_high']) if c in thresholds.index else None] for c in cats]
-          for m, _, _ in METRICS}
-    rules = ['doublet', 'mread_count', 'tscp_count', 'gene_count', 'pct_counts_mito']
-    f = flags.assign(cluster=lab)
-    table = [[c, int((f.cluster == c).sum())] + [int(f.loc[f.cluster == c, r].sum()) for r in rules]
-             + [int((~f.loc[f.cluster == c, 'any']).sum())] for c in cats]
-    totals = {r: int(flags[r].sum()) for r in rules + ['any']}
-    return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in METRICS], 'violins': violins,
-            'flagged': marks, 'thresholds': th, 'rules': rules, 'table': table, 'totals': totals}
+          for m, _, _ in metrics}
+    med = None
+    if group is not None:
+        g = o[group].astype(str)
+        groups = sorted(g.unique())
+        med = {'groups': groups, 'values': {m: [[_num(o.loc[(lab == c) & (g == p).to_numpy(), m].median())
+                                                  if ((lab == c) & (g == p).to_numpy()).any() else None
+                                                  for p in groups] for c in cats] for m, _, _ in metrics},
+               'n': [[int(((lab == c) & (g == p).to_numpy()).sum()) for p in groups] for c in cats]}
+    table = []
+    for c in cats:
+        s = lab == c
+        row = [c, int(s.sum())]
+        for m, _, _ in metrics:
+            if m in ('mread_count', 'gene_count', 'pct_counts_mito', 'pct_rrna'):
+                lo, hi = th[m][cats.index(c)]
+                row += [_num(o.loc[s, m].median())] + ([lo] if m in ('mread_count', 'gene_count') else []) + [hi]
+        row += [int((first[s] == k + 1).sum()) for k in range(len(rules))] + [int((first[s] == 0).sum())]
+        table.append(row)
+    return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in metrics], 'points': pts,
+            'thresholds': th, 'medians': med, 'rules': rules, 'table': table,
+            'totals': {'singlets': int(single.sum()), 'kept': int((first == 0).sum()),
+                       **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)},
+                       **{f'{r}_any': int(f[:, k].sum()) for k, r in enumerate(rules)}}}
 
 
 def _num(v):
