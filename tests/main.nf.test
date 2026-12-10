@@ -168,6 +168,22 @@ nextflow_pipeline {
         }
     }
 
+    test("outliers_rrna_max 0 and an ambient column are accepted, and recorded as not applied") {
+        options "-stub-run"
+        when {
+            params {
+                outdir                  = "$outputDir"
+                outliers_rrna_max       = 0
+                outliers_ambient_column = 'ambient'
+            }
+        }
+        then {
+            assert workflow.success
+            def not_applied = path("$outputDir/pipeline_info/provenance.json").json.dataset.settings_not_applied
+            assert 'outliers_ambient_column' in not_applied && !('outliers_rrna_max' in not_applied)
+        }
+    }
+
     test("a changed setting the v1 code ignores is refused") {
         options "-stub-run"
         when {
@@ -188,6 +204,7 @@ nextflow_pipeline {
             params {
                 outdir = "$outputDir"
                 qc_resolution = 0.5
+                stop          = 'qc'
             }
         }
         then {

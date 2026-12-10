@@ -154,25 +154,37 @@ def settingsNotApplied(List stages) {
     if( !groups ) return []
     groups += ['run']                                         // seed
     // settings the stages do read, and run settings that are not rules of a stage
-    // (outliers_rrna_max: the contract check reads it, so rrna_max 0 lets data without rRNA genes in)
-    def read = ['cellbender', 'qc_doublets', 'qc_resolution', 'outliers_clusters', 'outliers_doublet_column',
-                'outliers_mito_max', 'outliers_rrna_max',
+    def read = ['cellbender', 'cellbender_learning_rate', 'cellbender_fpr', 'cellbender_epochs',
+                'qc_doublets', 'qc_resolution', 'outliers_clusters', 'outliers_doublet_column', 'outliers_mito_max',
                 'input', 'outdir', 'start', 'stop', 'labels', 'subsets', 'species', 'genes_gtf', 'container_dir',
                 'allow_dirty']
     def schema = new groovy.json.JsonSlurper().parse(file("${projectDir}/nextflow_schema.json").toFile())
     def defaults = groups.collectEntries { g -> schema['$defs'][g].properties.collectEntries { name, prop ->
         [name, prop.default] } }.findAll { name, _d -> !(name in read) }
-    def changed = defaults.findAll { name, value -> !sameValue(params[name], value) }
+    def changed = defaults.findAll { name, value -> !sameValue(params[name], value) && !contractOnly(name) }
     if( changed )
         error "These settings are not used yet by the qc and outliers stages (v2 build step 3): " +
               changed.collect { name, _d -> "${name} = ${params[name]}" }.join('; ') + ". Leave them at their defaults."
-    return (defaults.keySet() - v1Defaults()).sort()
+    // the rRNA cap at 0 is applied: no rRNA rule, as in v1
+    def notApplied = defaults.keySet() - v1Defaults()
+    if( sameValue(params.outliers_rrna_max, 0) ) notApplied -= ['outliers_rrna_max']
+    return notApplied.sort()
+}
+
+/*
+* Settings only the contract check reads in this version, so they may be changed: outliers_rrna_max 0 lets data
+* without rRNA genes start (v1 has no rRNA rule), and outliers_ambient_column names, or blanks, the column the check
+* looks for (v1 has no ambient rule). Their rules still do not run, so they stay in settings_not_applied.
+*/
+def contractOnly(String name) {
+    return (name == 'outliers_rrna_max' && sameValue(params.outliers_rrna_max, 0)) || name == 'outliers_ambient_column'
 }
 
 // v2 settings whose default the v1 code applies as a fixed value: the 75,000 reads cap and the Parse metric names in
-// bin/outlier_filter.py, the learning rate in modules/local/run_cellbender, and CellBender's own fpr and epochs
+// bin/outlier_filter.py, min_genes / min_cells in bin/minimal_filter.py, the resolutions and projections in
+// bin/topometry.py
 def v1Defaults() {
-    ['outliers_reads_max', 'outliers_metrics', 'cellbender_learning_rate', 'cellbender_fpr', 'cellbender_epochs']
+    ['outliers_reads_max', 'outliers_metrics', 'qc_min_genes', 'qc_min_cells', 'qc_resolutions', 'qc_projections']
 }
 
 // equal settings values; numbers compare by value (444 == 444.0, 0.4 as Double == 0.4 from JSON)
@@ -194,7 +206,8 @@ def legacyDataset(Map meta, List stages) {
         skip_cellbender : !('cellbender' in stages),  // start: qc skips CellBender even when it is set
         cellbender_csv  : params.cellbender && params.cellbender != 'auto' ? file(params.cellbender) : null,
         doublets        : params.qc_doublets,
-        clusters        : 'outliers' in stages ? qcClusters() : null,
+        // checked whenever QC runs, so a qc_resolution TopOMetry does not write is refused before the QC stage
+        clusters        : ('qc' in stages || 'outliers' in stages) ? qcClusters() : null,
         doublet_column  : doubletColumn(),
         mito_max        : params.outliers_mito_max,
         mito_mad_floor  : 1,                          // v1 rule; the mito MAD rule is removed in build step 3
