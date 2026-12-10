@@ -156,7 +156,7 @@
     const M = DB.map;
     FEAT.forEach(([k, title], i) => {
       if (!M || !M[k]) return;
-      const colour = k === 'call' ? {color: M.call.map(c => c ? OUT : css('--rule'))}
+      const colour = k === 'call' ? {color: M.call.map(c => c ? OUT : css('--rule')), opacity: 0.7}
         : (s => ({color: M[k], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(M[k], Math.min(...M[k]), q99(M[k]), D.diverging));
       map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : M[k].map(v => `${title} ${v}`),
         {title: {text: title, font: {size: 12}, x: 0.02}});
