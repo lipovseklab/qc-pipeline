@@ -176,14 +176,32 @@ METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp
            ('pct_counts_mito', 'mito %', False), ('pct_rrna', 'rRNA %', False))
 
 
+def ambient_flag(obs: pd.DataFrame, clusters: str, background: str, kept: pd.Series, max_median: float = 0.5):
+    """Flag (not remove) whole clusters whose kept nuclei hold mostly ambient RNA: a cluster is flagged when the median of
+    `background` (per nucleus, e.g. CellBender's background_fraction: the share of its counts estimated to be ambient)
+    over its kept nuclei is above `max_median`. A cluster-level rule because the share of ambient RNA also depends on
+    cell type, so a per-nucleus cut would thin out some cell types. Returns the per-nucleus flag (kept nuclei in a flagged
+    cluster) and a summary for the report."""
+    lab = obs[clusters].astype(str)
+    kept = kept.reindex(obs.index).fillna(False).astype(bool)
+    med = obs.loc[kept, background].groupby(lab[kept]).median()
+    flagged = [str(c) for c in _sorted_categories(obs[clusters]) if str(c) in med.index and med[str(c)] > max_median]
+    flag = kept & lab.isin(flagged)
+    return flag, {'column': background, 'max_median': max_median, 'medians': {c: _num(v) for c, v in med.items()},
+                  'flagged': flagged, 'n': int(flag.sum())}
+
+
 def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame,
-             group: Optional[str] = None, emb: Optional[np.ndarray] = None) -> dict:
+             group: Optional[str] = None, emb: Optional[np.ndarray] = None, ambient: Optional[dict] = None) -> dict:
     """Strip plots per cluster and metric for the singlets: every removed nucleus and a sample of up to VIOLIN_MAX
     kept ones, coloured by the first rule that removes it (order of `flags` columns); each cluster's limits; the
     median per `group` (e.g. plate) per cluster; and a table per cluster: medians, limits, nuclei removed per rule
-    (first rule only, so the counts add up) and kept."""
+    (first rule only, so the counts add up) and kept. `ambient`: the summary from ambient_flag(); its column is added as
+    a metric to plot (no limits) and to the table."""
     rules = [r for r in flags.columns if r not in ('doublet', 'any')]
     metrics = [(m, label, log) for m, label, log in METRICS if m in rules]
+    amb = ambient['column'] if ambient else None
+    plotted = metrics + ([(amb, 'ambient share', False)] if amb else [])
     single = ~flags['doublet'].to_numpy()
     o = obs.loc[single]
     f = flags.loc[single, rules].to_numpy()
@@ -191,7 +209,7 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
     cats = [str(c) for c in _sorted_categories(obs[clusters]) if str(c) in set(o[clusters].astype(str))]
     lab = o[clusters].astype(str).to_numpy()
     rng = np.random.default_rng(SEED)
-    shown = [m for m, _, _ in METRICS if m in rules or m == 'tscp_count']      # UMIs always, for the scatter
+    shown = [m for m, _, _ in METRICS if m in rules or m == 'tscp_count'] + ([amb] if amb else [])  # transcripts always
     pts = {'cluster': [], 'reason': [], 'x': [], 'y': [], **{m: [] for m in shown}}
     xy = np.asarray(emb)[single, :2] if emb is not None else None
     for i, c in enumerate(cats):
@@ -201,20 +219,22 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
         pts['cluster'] += [i] * len(take)
         pts['reason'] += first[take].tolist()
         for m in shown:
-            pts[m] += np.round(o[m].to_numpy(float)[take], 3).tolist()
+            pts[m] += [None if not np.isfinite(v) else v for v in np.round(o[m].to_numpy(float)[take], 3).tolist()]
         if xy is not None:
             pts['x'] += np.round(xy[take, 0], 3).tolist()
             pts['y'] += np.round(xy[take, 1], 3).tolist()
     th = {m: [[_num(thresholds.at[c, f'{m}_low']) if c in thresholds.index else None,
                _num(thresholds.at[c, f'{m}_high']) if c in thresholds.index else None] for c in cats]
           for m, _, _ in metrics}
+    if amb:
+        th[amb] = [[None, None] for _ in cats]
     med = None
     if group is not None:
         g = o[group].astype(str)
         groups = sorted(g.unique())
         med = {'groups': groups, 'values': {m: [[_num(o.loc[(lab == c) & (g == p).to_numpy(), m].median())
                                                   if ((lab == c) & (g == p).to_numpy()).any() else None
-                                                  for p in groups] for c in cats] for m, _, _ in metrics},
+                                                  for p in groups] for c in cats] for m, _, _ in plotted},
                'n': [[int(((lab == c) & (g == p).to_numpy()).sum()) for p in groups] for c in cats]}
     table = []
     for c in cats:
@@ -225,9 +245,12 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
                 lo, hi = th[m][cats.index(c)]
                 row += [_num(o.loc[s, m].median())] + ([lo] if m in ('mread_count', 'gene_count') else []) + [hi]
         row += [int((first[s] == k + 1).sum()) for k in range(len(rules))] + [int((first[s] == 0).sum())]
+        if amb:
+            row += [ambient['medians'].get(c), 'flagged' if c in ambient['flagged'] else '']
         table.append(row)
-    return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in metrics], 'points': pts,
-            'scatter_metrics': [[m, label, log] for m, label, log in METRICS if m in shown],
+    scatter = [[m, label, log] for m, label, log in METRICS if m in shown] + ([[amb, 'ambient share', False]] if amb else [])
+    return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in plotted], 'points': pts,
+            'scatter_metrics': scatter, 'ambient': ambient,
             'thresholds': th, 'medians': med, 'rules': rules, 'table': table,
             'totals': {'singlets': int(single.sum()), 'kept': int((first == 0).sum()),
                        **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)},

@@ -89,13 +89,15 @@
   const STEP_HEAD = ['step', 'what it does', 'settings', 'nuclei in', 'nuclei out', 'removed', 'reads kept', 'median genes', 'median transcripts'];
   Report.onShow('steps', () => {
     const scope = $('steps-plate').value || 'all plates', rows = D.steps_all[scope];
-    draw('steps-funnel', [{type: 'funnel', y: rows.map(r => r[0]), x: rows.map(r => stepsBy === 'n' ? r[4] : r[6]),
+    const fr = rows.filter(r => !String(r[0]).endsWith('(label)'));        // label rows remove nothing: table only
+    draw('steps-funnel', [{type: 'funnel', y: fr.map(r => r[0]), x: fr.map(r => stepsBy === 'n' ? r[4] : r[6]),
       texttemplate: '%{x:,} (%{percentInitial:.0%})', marker: {color: css('--accent')}, connector: {line: {color: css('--line')}},
       hovertemplate: `%{y}<br>%{x:,} ${stepsBy === 'n' ? 'nuclei' : 'reads'}<extra></extra>`}],
       {margin: {l: 130, r: 10, t: 30, b: 10}, yaxis: axis({}),
        title: {text: `${stepsBy === 'n' ? 'Nuclei' : 'Reads'} left after each step: ${scope}`, font: {size: 13}, x: 0.01}});
     bullets('steps-note', ['One row per step, in pipeline order. The outlier step has one row per rule, in rule order.',
       'Outlier rows: a nucleus counts under the first rule it fails, so each row starts from the nuclei left by the row above.',
+      'Rows marked "(label)" add a label and remove no nucleus. They are in the table, not the plot.',
       'Use the buttons to count nuclei or reads. The plate list changes the plot and the table.',
       'Downloads hold every scope (all plates and each plate), with a scope column.', D.steps_caveat]);
     table('steps-table', STEP_HEAD, rows.map(r => r.map(v => v ?? '')), 'pipeline order',
@@ -214,7 +216,11 @@
   const reasonLabel = k => k ? 'removed: ' + RULE[O.rules[k - 1]][0] : 'kept';
   const dotStyle = k => ({size: k ? 3.5 : 2.5, color: k ? RULE[O.rules[k - 1]][1] : css('--rule'), opacity: k ? 0.9 : 0.6});
   const curMetric = buttons('ol-metric', O.metrics.map(([m, l]) => [m, l]), () => Report.redraw());
-  const curMapRule = buttons('ol-map-rule', [['all', 'all rules'], ...O.rules.map(r => [r, RULE[r][0]])], () => Report.redraw());
+  const A = O.ambient, AMB = A ? A.column : null, FLAG = A ? new Set(A.flagged) : new Set();
+  const flagged = i => P.reason[i] === 0 && FLAG.has(O.clusters[P.cluster[i]]);
+  const curMapRule = buttons('ol-map-rule', [['all', 'all rules'], ...O.rules.map(r => [r, RULE[r][0]]),
+    ...(A ? [['ambient', 'ambient flag']] : [])], () => Report.redraw());
+  const tickText = () => O.clusters.map(c => FLAG.has(c) ? `<b><span style="color:${DIVS[5]}">${c}</span></b>` : c);
   const SC = O.scatter_metrics.map(([m, l, log]) => [m, log ? `log1p ${l}` : l, log]);
   SC.forEach(([m, l]) => { $('ol-x').add(new Option(l, m)); $('ol-y').add(new Option(l, m)); });
   $('ol-x').value = 'mread_count'; $('ol-y').value = 'gene_count';
@@ -224,7 +230,10 @@
 
   subtabs('outliers', {
     common: cur => {
-      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets (paper run: ${n0(O.paper_kept)}). A singlet is removed if it fails any rule. See Methods for the rules.`]);
+      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets (paper run: ${n0(O.paper_kept)}). A singlet is removed if it fails any rule. See Methods for the rules.`,
+        ...(A ? [A.flagged.length
+          ? `Ambient flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} kept nuclei. They are labelled, not removed.`
+          : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
       $('ol-legend').innerHTML = O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
     },
@@ -240,9 +249,20 @@
       const shapes = [];
       O.thresholds[m].forEach(([lo, hi], i) => [[lo, LOW], [hi, css('--text')]].forEach(([v, colour]) => {
         if (v !== null && (!log || v > 0)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: colour, width: 1.5}}); }));
+      const isAmb = m === AMB;
+      if (isAmb) {
+        shapes.push({type: 'line', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: A.max_median, y1: A.max_median, line: {color: css('--text'), width: 1.2, dash: 'dash'}});
+        O.clusters.forEach((c, i) => { const v = A.medians[c]; if (v == null) return;
+          shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: FLAG.has(c) ? DIVS[5] : css('--text'), width: 2.5}}); });
+      }
       draw('ol-plot', traces, {shapes, xaxis: axis({title: 'QC cluster', range: [-0.6, O.clusters.length - 0.4],
-        tickvals: O.clusters.map((_, i) => i), ticktext: O.clusters}), yaxis: axis({title: label, type: log ? 'log' : 'linear'}),
+        tickvals: O.clusters.map((_, i) => i), ticktext: tickText()}), yaxis: axis({title: label, type: log ? 'log' : 'linear'}),
         margin: {l: 64, r: 10, t: 14, b: 44}});
+      if (isAmb) return bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it.',
+        'Ambient share: the share of a nucleus\'s transcripts that CellBender estimates to be ambient RNA (0 = none, 1 = all).',
+        `Thick line: the median of the cluster's kept nuclei. Dashed line: the flag limit, ${A.max_median}.`,
+        'A cluster with its median above the limit is flagged: purple line and purple cluster number. The flag is a label; it removes no nucleus.',
+        'The share also rises with age and differs between cell types, so the flag works per cluster, not per nucleus.']);
       bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
         `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`,
         'Lines: the cluster\'s limits. Dark line: upper limit. Blue line: lower limit.',
@@ -269,6 +289,16 @@
     map: () => {
       const r = curMapRule(), M = P;
       if (!M.x.length) return;
+      if (r === 'ambient') {
+        const on = M.reason.flatMap((_, i) => flagged(i) ? [i] : []), off = M.reason.flatMap((_, i) => flagged(i) ? [] : [i]);
+        draw('ol-map', [[off, {size: 2.5, color: css('--line'), opacity: 0.25}, 'not flagged'], [on, {size: 3, color: DIVS[5], opacity: 0.6}, 'kept, ambient flag']]
+          .map(([idx, marker, what]) => ({type: 'scattergl', mode: 'markers', x: idx.map(i => M.x[i]), y: idx.map(i => M.y[i]), marker,
+            customdata: idx.map(i => [O.clusters[M.cluster[i]], M[AMB][i]]),
+            hovertemplate: `cluster %{customdata[0]}<br>ambient share %{customdata[1]:.2f}<br>${what}<extra></extra>`})),
+          {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
+        return bullets('ol-map-note', ['The QC map (msTopoMAP). Purple: kept nuclei in a flagged QC cluster. Grey: all other singlets. Kept nuclei are a sample.',
+          'A flagged cluster that sits apart on the map is a group of its own. Flagged nuclei spread over the map sit near real cell types.']);
+      }
       const kOf = rr => O.rules.indexOf(rr) + 1;
       const traces = ORDER.map(k => { const on = r === 'all' || k === kOf(r);
         return {type: 'scattergl', mode: 'markers', x: IDX[k].map(i => M.x[i]), y: IDX[k].map(i => M.y[i]),
@@ -278,16 +308,17 @@
       if (r !== 'all') { const k = kOf(r); traces.push(traces.splice(ORDER.indexOf(k), 1)[0]); }
       draw('ol-map', traces, {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
       bullets('ol-map-note', ['The QC map (msTopoMAP). One dot = one singlet: every removed nucleus and a sample of the kept ones.',
-        'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).']);
+        'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).' + (A ? ' "ambient flag" shows the flagged kept nuclei.' : '')]);
     },
     table: () => {
       bullets('ol-table-note', ['One row per QC cluster, in cluster order. Sort by a column with its header; reset restores cluster order.',
         'Median and limits per metric are for the cluster\'s singlets. Blank: no limit on that side.',
-        '"removed: <rule>" counts each nucleus once, under the first rule it fails, so the counts add up to the removed total.']);
+        '"removed: <rule>" counts each nucleus once, under the first rule it fails, so the counts add up to the removed total.',
+        ...(A ? [`Ambient flag: "flagged" if the median ambient share of the kept nuclei is above ${A.max_median}. Blank: not flagged.`] : [])]);
       const name = m => RULE[m][0], head = ['cluster', 'singlets'];
-      O.metrics.forEach(([m]) => { if (m === 'tscp_count') return;
+      O.metrics.forEach(([m]) => { if (m === 'tscp_count' || m === AMB) return;
         head.push(`median ${name(m)}`, ...(['mread_count', 'gene_count'].includes(m) ? [`${name(m)} lower limit`] : []), `${name(m)} upper limit`); });
-      head.push(...O.rules.map(r => `removed: ${name(r)}`), 'kept');
+      head.push(...O.rules.map(r => `removed: ${name(r)}`), 'kept', ...(A ? ['median ambient share (kept)', 'ambient flag'] : []));
       table('ol-table', head, O.table, 'cluster');
     },
   });
