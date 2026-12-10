@@ -62,11 +62,33 @@
             "array",
             "null"
           ],
-          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}."
+          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "column": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array"
+              },
+              "where": {
+                "type": "object"
+              }
+            }
+          }
         },
         "species": {
           "type": "string",
-          "description": "Species file (assets/species/<name>.yaml): the gene sets for QC metrics and the reference resources.",
+          "description": "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources.",
           "default": "mouse"
         },
         "genes_gtf": {
@@ -208,7 +230,11 @@
             0.8,
             1.0,
             1.2
-          ]
+          ],
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
         },
         "qc_resolution": {
           "type": "number",
@@ -237,7 +263,10 @@
           "default": [
             "MAP",
             "PaCMAP"
-          ]
+          ],
+          "items": {
+            "type": "string"
+          }
         },
         "qc_id_method": {
           "type": "string",
@@ -305,14 +334,14 @@
             "string",
             "null"
           ],
-          "description": "obs column with the clusters the limits are computed in; default: the QC clusters at qc.resolution."
+          "description": "obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution."
         },
         "outliers_doublet_column": {
           "type": [
             "string",
             "null"
           ],
-          "description": "obs column with the doublet calls; default: from qc.doublets."
+          "description": "obs column with the doublet calls; default: from qc_doublets."
         },
         "outliers_nmads": {
           "type": "number",
@@ -368,6 +397,18 @@
             "reads": "mread_count",
             "transcripts": "tscp_count",
             "genes": "gene_count"
+          },
+          "additionalProperties": false,
+          "properties": {
+            "reads": {
+              "type": "string"
+            },
+            "transcripts": {
+              "type": "string"
+            },
+            "genes": {
+              "type": "string"
+            }
           }
         }
       }
@@ -481,7 +522,11 @@
             "array",
             "null"
           ],
-          "description": "k values; default: a grid from the number of clusters in steps of k_step."
+          "description": "k values; default: a grid from the number of clusters in steps of k_step.",
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
         },
         "programmes_k_step": {
           "type": "integer",
@@ -530,7 +575,12 @@
           "default": [
             0.8,
             0.9
-          ]
+          ],
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
         },
         "programmes_k_rule_threshold": {
           "type": "number",

@@ -16,7 +16,7 @@ What to run, on what, and where the results go.
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
 | `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. |
-| `species` | `mouse` | Species file (assets/species/<name>.yaml): the gene sets for QC metrics and the reference resources. |
+| `species` | `mouse` | Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources. |
 | `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches). |
 | `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |
 | `container_dir` | – | Folder holding the apptainer images. |
@@ -67,8 +67,8 @@ Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient labe
 
 | Parameter | Default | Description |
 |---|---|---|
-| `outliers_clusters` | – | obs column with the clusters the limits are computed in; default: the QC clusters at qc.resolution. |
-| `outliers_doublet_column` | – | obs column with the doublet calls; default: from qc.doublets. |
+| `outliers_clusters` | – | obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution. |
+| `outliers_doublet_column` | – | obs column with the doublet calls; default: from qc_doublets. |
 | `outliers_nmads` | `4` | Median absolute deviations from the cluster median for the reads and genes limits. (≥ 0) |
 | `outliers_transform` | `log1p` | Scale the reads and genes limits are computed on. (one of `log1p`, `none`) |
 | `outliers_reads_max` | `75000` | Hard cap on reads per nucleus (0 = none). (≥ 0) |

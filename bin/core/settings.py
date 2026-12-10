@@ -7,6 +7,7 @@ name (`cellbender` in the cellbender group).
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, Iterator, Tuple
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'assets' / 'settings.yaml'
 TYPES = {'string', 'integer', 'number', 'boolean', 'array', 'object'}
 CHECKS = {'minimum', 'maximum', 'enum', 'pattern', 'format'}
+NESTED = {'items', 'properties', 'additionalProperties'}   # JSON Schema for list entries and object members
 FORMATS = {'file-path', 'directory-path'}
 SCHEMA_ID = 'https://raw.githubusercontent.com/lipovseklab/qc-pipeline/v2/nextflow_schema.json'
 
@@ -72,7 +74,7 @@ def check(table: Dict[str, Any]) -> None:
             problems.append(f'{where}: no description')
         if 'default' not in spec:
             problems.append(f'{where}: no default (write default: null for none)')
-        extra = set(spec) - CHECKS - {'type', 'default', 'description', 'required'}
+        extra = set(spec) - CHECKS - NESTED - {'type', 'default', 'description', 'required'}
         if extra:
             problems.append(f'{where}: unknown keys {sorted(extra)}')
         if spec.get('format') and spec['format'] not in FORMATS:
@@ -87,6 +89,14 @@ def check(table: Dict[str, Any]) -> None:
                 problems.append(f'{where}: default {d} is below the minimum {spec["minimum"]}')
             if 'maximum' in spec and kind in ('integer', 'number') and d > spec['maximum']:
                 problems.append(f'{where}: default {d} is above the maximum {spec["maximum"]}')
+            if 'pattern' in spec and kind == 'string' and not re.search(spec['pattern'], d):
+                problems.append(f'{where}: default {d!r} does not match its pattern {spec["pattern"]}')
+            item = spec.get('items', {}).get('type')
+            if kind == 'array' and item and not all(_type_ok(v, item) for v in d):
+                problems.append(f'{where}: default {d!r} has entries that are not {item}s')
+            members = spec.get('properties')
+            if kind == 'object' and members and spec.get('additionalProperties') is False and set(d) - set(members):
+                problems.append(f'{where}: default has unknown members {sorted(set(d) - set(members))}')
     if problems:
         raise ValueError('settings table: ' + '; '.join(problems))
 
@@ -102,7 +112,7 @@ def schema(table: Dict[str, Any]) -> Dict[str, Any]:
             prop = {'type': [spec['type'], 'null'] if nullable else spec['type'], 'description': spec['description']}
             if spec.get('default') is not None:
                 prop['default'] = spec['default']
-            for k in sorted(CHECKS & set(spec)):
+            for k in sorted((CHECKS | NESTED) & set(spec)):
                 prop[k] = spec[k]
             if 'enum' in prop and isinstance(prop['type'], list):
                 prop['enum'] = list(prop['enum']) + [None]

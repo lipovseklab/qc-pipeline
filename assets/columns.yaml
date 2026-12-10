@@ -33,17 +33,17 @@ input:
     where: obs
     written_by: input
     type: integer
-    meaning: "Reads per nucleus. Named by outliers.metrics.reads (default mread_count)."
+    meaning: "Reads per nucleus. Named by `reads` in outliers_metrics (default mread_count)."
   transcripts:
     where: obs
     written_by: input
     type: integer
-    meaning: "Transcripts (UMIs) per nucleus. Named by outliers.metrics.transcripts (default tscp_count)."
+    meaning: "Transcripts (UMIs) per nucleus. Named by `transcripts` in outliers_metrics (default tscp_count)."
   genes:
     where: obs
     written_by: input
     type: integer
-    meaning: "Genes detected per nucleus. Named by outliers.metrics.genes (default gene_count)."
+    meaning: "Genes detected per nucleus. Named by `genes` in outliers_metrics (default gene_count)."
 
 cellbender:
   background_fraction:
@@ -78,24 +78,24 @@ qc:
     where: obs
     written_by: qc
     type: category (singlet, doublet)
-    meaning: "Doublet call used by the outliers stage: the single method's call, or doublet if either method calls it when qc.doublets is both."
+    meaning: "Doublet call used by the outliers stage: the single method's call, or doublet if either method calls it when qc_doublets is both."
   doublet_scdblfinder:
     where: obs
     written_by: qc
     type: category (singlet, doublet)
     meaning: "scDblFinder's call, per batch."
-    na: "scDblFinder was not run (qc.doublets is vaeda)."
+    na: "scDblFinder was not run (qc_doublets is vaeda)."
   doublet_vaeda:
     where: obs
     written_by: qc
     type: category (singlet, doublet)
     meaning: "vaeda's call, per batch."
-    na: "vaeda was not run (qc.doublets is scdblfinder)."
+    na: "vaeda was not run (qc_doublets is scdblfinder)."
   cluster_qc:
     where: obs
     written_by: qc
     type: category
-    meaning: "QC clusters at qc.resolution, on the graph of the QC basis. The outlier limits are computed per QC cluster."
+    meaning: "QC clusters at qc_resolution, on the graph of the QC basis. The outlier limits are computed per QC cluster."
   X_basis_qc:
     where: obsm
     written_by: qc
@@ -133,7 +133,7 @@ outliers:
     where: obs
     written_by: outliers
     type: boolean
-    meaning: "True if the nucleus's QC cluster has a median ambient estimate above outliers.ambient_max. A label only: nothing is removed."
+    meaning: "True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max. A label only: nothing is removed."
     na: "No ambient estimate (CellBender not run)."
 
 clusters:
@@ -146,7 +146,7 @@ clusters:
     where: obs
     written_by: clusters
     type: category
-    meaning: "Clusters kept by the count-split rule (found in at least clusters.min_found splits after merging)."
+    meaning: "Clusters kept by the count-split rule (found in at least clusters_min_found splits after merging)."
     na: "The nucleus is not in this run (outside the subset, or not qc_pass)."
   cluster_support{scope}:
     where: obs

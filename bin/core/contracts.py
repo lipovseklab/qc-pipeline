@@ -29,6 +29,7 @@ STAGES = ('cellbender', 'qc', 'outliers', 'clusters', 'programmes', 'communicati
 BLANK = ['', 'nan', 'NaN', 'None', '<NA>']   # empty text as plain-string writes store it
 N_ROWS = 500                                  # nuclei read for the log-normalisation check (dense: keep it small)
 SPECIES_STAGES = ('cellbender', 'qc')         # the gene sets are used where the QC metrics are computed
+METRICS = ('reads', 'transcripts', 'genes')  # the QC metrics the outlier rules read, by their role
 
 
 def key(thing: str, scope: Optional[str]) -> str:
@@ -53,6 +54,8 @@ class Inputs:
     gene_symbols: Optional[str] = None  # var column with gene names, if var_names are IDs
     genes_gtf: Optional[str] = None     # GTF adding chromosome and biotype to the genes
     rrna_max: float = 3.0
+    log_max: float = 20.0              # communication: a log-normalised value above this is not on a log scale
+    total_spread: float = 0.01         # communication: largest spread (sd / mean) of per-nucleus totals called 'same'
 
 
 @dataclass
@@ -74,30 +77,32 @@ def needs(stage: str, inp: Inputs) -> dict:
     """What `stage` needs: obs columns (required, optional), obsm keys, where the counts are, and checks to run."""
     if stage not in STAGES:
         raise ValueError(f'unknown stage {stage!r}; stages: {", ".join(STAGES)}')
-    obs, optional, obsm = [inp.batch, inp.sample], [inp.replicate], []
+    # required columns by their role, so a name that was not given is reported as such (not silently dropped)
+    obs = {'batch': inp.batch, 'sample': inp.sample}
+    optional, obsm = [inp.replicate], []
     counts, log_norm = 'layer_or_raw', False
     if stage in ('cellbender', 'qc'):
         counts = 'x'
     if stage == 'outliers':
         counts = 'raw'                 # .raw, else X: the order the outlier step reads
-        obs += list(inp.metrics.values()) + ['pct_mito', inp.doublet_column, inp.qc_clusters]
+        obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})
+        obs.update({'mito share': 'pct_mito', 'doublet calls': inp.doublet_column, 'QC clusters': inp.qc_clusters})
         if inp.rrna_max > 0:
-            obs.append('pct_rrna')
+            obs['rRNA share'] = 'pct_rrna'
         optional.append(inp.ambient_column)
         obsm.append('X_projection_qc')
     if stage == 'clusters':
         optional.append('qc_pass')
     if stage == 'programmes':
-        obs.append(key('cluster', inp.scope))
+        obs['clusters'] = key('cluster', inp.scope)
         obsm += [key('X_basis', inp.scope), key('X_projection', inp.scope)]
     if stage == 'communication':
         counts, log_norm = None, True
-        obs.append(inp.labels)
-    sets = []
-    if stage in SPECIES_STAGES and inp.species is not None:
-        sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else [])
-    return {'obs': [c for c in obs if c], 'optional': [c for c in optional if c], 'obsm': obsm, 'counts': counts,
-            'log_normalised': log_norm, 'species_sets': sets}
+        obs['labels'] = inp.labels
+    sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
+    return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
+            'optional': [c for c in optional if c], 'obsm': obsm, 'counts': counts, 'log_normalised': log_norm,
+            'species_sets': sets}
 
 
 def _blank(col: pd.Series) -> pd.Series:
@@ -112,10 +117,13 @@ def _head_rows(node, n: int) -> np.ndarray:
     return np.asarray(node[:n])
 
 
-def log_normalised_problems(values: np.ndarray, where: str = 'X') -> tuple[list, list, str]:
+def log_normalised_problems(values: np.ndarray, where: str = 'X', log_max: float = 20.0,
+                            total_spread: float = 0.01) -> tuple[list, list, str]:
     """Is `values` (nuclei by genes) normalise_total + natural log1p? Returns problems, warnings and what was found.
-    With every gene present, expm1 of each row sums to the same total; log2 or log10 values don't. Only the first
-    N_ROWS nuclei of the file are read, so a file joined from differently normalised parts may pass."""
+
+    After normalise_total every nucleus has the same total, so undoing the log (expm1 for the natural log, 2^x - 1 for
+    log2, 10^x - 1 for log10) gives the same row sum for every nucleus with the right base only. Only the first N_ROWS
+    nuclei of the file are read, so a file joined from differently normalised parts may pass."""
     v = np.asarray(values, dtype=float)
     if v.size == 0:
         return ['X is empty'], [], ''
@@ -127,25 +135,31 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X') -> tuple[list,
     if (v == np.round(v)).all():
         return [f'{where} holds whole numbers only: it looks like raw counts. Communication needs log-normalised '
                 f'counts (normalise_total, then natural log1p) in X'], [], ''
-    if v.max() > 20:
+    if v.max() > log_max:
         return [f'{where} has values up to {v.max():.0f}: too large for log-normalised counts. Communication needs '
                 f'normalise_total, then natural log1p'], [], ''
     rows = v[v.sum(axis=1) > 0]
 
     def spread(totals):
         return float(np.std(totals) / np.mean(totals)) if len(totals) and np.mean(totals) > 0 else np.inf
+    # which log bases give the same total for every nucleus
+    totals = {name: np.power(base, rows).sum(axis=1) - rows.shape[1]
+              for name, base in (('natural log', np.e), ('log2', 2), ('log10', 10))}
+    fits = [name for name, t in totals.items() if spread(t) < total_spread]
+    if fits == ['natural log']:
+        total = float(np.median(totals['natural log']))
+        return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
+    if len(fits) > 1:       # e.g. every nucleus has the same value in every gene: the base can't be told
+        return [], [f'{where}: the totals per nucleus are the same with {", ".join(fits)}, so the log base cannot be '
+                    f'confirmed. LIANA+ assumes the natural log'], f'{where}: base not confirmed'
+    if fits:
+        return [f'{where} looks like {fits[0]}(x + 1) counts. LIANA+ assumes the natural log: use np.log1p, or '
+                f'sc.pp.log1p without base'], [], ''
+    # no base gives equal totals: raw counts under log1p undo to whole numbers; anything else may be a gene subset
     stored = np.expm1(rows[rows > 0])                 # non-zero values only: small, and enough to tell
     if np.allclose(stored, np.round(stored), rtol=1e-4, atol=1e-3):
         return [f'{where} looks like log1p of raw counts, not normalised. Communication needs normalise_total, then '
                 f'natural log1p'], [], ''
-    totals = np.expm1(rows).sum(axis=1)
-    if spread(totals) < 0.01:
-        total = float(np.median(totals))
-        return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
-    for base, name in ((2, 'log2'), (10, 'log10')):
-        if spread((np.power(base, rows) - 1).sum(axis=1)) < 0.01:
-            return [f'{where} looks like {name}(x + 1) counts. LIANA+ assumes the natural log: use np.log1p, or '
-                    f'sc.pp.log1p without base'], [], ''
     note = (f'{where}: cannot confirm natural-log normalisation (the totals per nucleus vary). Fine if X holds a gene '
             f'subset; otherwise check that X is normalise_total, then natural log1p')
     return [], [note], f'{where}: not confirmed'
@@ -186,6 +200,8 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         elif blank.any():
             r.problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
     r.found.append(f'obs columns needed: {need["obs"] or "none"}')
+    for role in need['unnamed']:
+        r.problems.append(f'no column name given for the {role}')
     for c in need['optional']:
         if c not in obs.columns:
             r.warnings.append(_optional_note(c, stage, inp))
@@ -216,14 +232,17 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         if f.get('X') is None:
             r.problems.append('X is empty: communication needs log-normalised counts in X')
         elif len(obs):
-            problems, warnings, what = log_normalised_problems(_head_rows(f['X'], N_ROWS))
+            problems, warnings, what = log_normalised_problems(_head_rows(f['X'], N_ROWS), log_max=inp.log_max,
+                                                               total_spread=inp.total_spread)
             r.problems += problems
             r.warnings += warnings
             if what:
                 r.found.append(what)
 
     # species gene sets
-    if need['species_sets']:
+    if need['species_sets'] and inp.species is None:
+        r.problems.append(f'no species given: the {stage} stage needs its gene sets (mitochondrial, rRNA)')
+    elif need['species_sets']:
         var = read_table(f, 'var')
         var.index = var.index.astype(str)
         r.problems += _species_problems(r, var, need['species_sets'], inp)
@@ -233,18 +252,18 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
 def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: Inputs) -> List[str]:
     """Count the species gene sets in the data; a required set with no gene is a problem, another one a warning."""
     problems = []
-    if inp.genes_gtf:
-        try:
-            var = species_mod.annotate(var, species_mod.read_gtf_genes(inp.genes_gtf))
-            r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
-        except (OSError, ValueError, EOFError) as e:
-            problems.append(f'genes_gtf {inp.genes_gtf}: cannot read its gene records ({e})')
-    symbols = None
+    symbols = None                    # gene names, when var_names are IDs
     if inp.gene_symbols and inp.gene_symbols not in var.columns:
         problems.append(f'var has no column {inp.gene_symbols!r} (gene_symbols). '
                         f'Columns present: {list(var.columns)[:20]}')
     elif inp.gene_symbols:
         symbols = var[inp.gene_symbols].astype(str)
+    if inp.genes_gtf:
+        try:
+            var = species_mod.annotate(var, species_mod.read_gtf_genes(inp.genes_gtf), names=symbols)
+            r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
+        except (OSError, ValueError, EOFError) as e:
+            problems.append(f'genes_gtf {inp.genes_gtf}: cannot read its gene records ({e})')
     if problems:          # the gene sets would be counted on the wrong names: report only what to fix
         return problems
     rep = species_mod.report(var, inp.species, names=symbols)

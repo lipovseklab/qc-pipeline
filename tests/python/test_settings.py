@@ -40,6 +40,9 @@ def test_decided_defaults():
     (lambda t: t['qc']['settings']['leiden'].pop('description'), 'no description'),
     (lambda t: t['qc']['settings']['leiden'].pop('default'), 'no default'),
     (lambda t: t['qc']['settings']['leiden'].update(typo=1), 'unknown keys'),
+    (lambda t: t['qc']['settings']['leiden'].update(pattern='^good$'), 'does not match its pattern'),
+    (lambda t: t['qc']['settings']['resolutions'].update(default=['a']), 'not numbers'),
+    (lambda t: t['outliers']['settings']['metrics']['default'].update(umis='x'), 'unknown members'),
     (lambda t: t['run']['settings'].update(qc_leiden={'type': 'string', 'default': None, 'description': 'x'}),
      'same parameter name'),
 ])
@@ -65,3 +68,11 @@ def test_generated_files_are_up_to_date():
     r = subprocess.run([sys.executable, str(ROOT / 'bin' / 'helpers' / 'build_schema.py'), '--check'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr + r.stdout
+
+
+def test_list_entries_and_object_members_reach_the_schema():
+    s = settings.schema(TABLE)
+    props = {k: v for block in s['$defs'].values() for k, v in block['properties'].items()}
+    assert props['programmes_k']['items'] == {'type': 'integer', 'minimum': 2}
+    assert props['subsets']['items']['required'] == ['name']
+    assert props['outliers_metrics']['additionalProperties'] is False

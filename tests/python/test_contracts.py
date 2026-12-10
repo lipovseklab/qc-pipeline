@@ -216,4 +216,49 @@ def test_gtf_and_symbol_column_problems_are_listed_together(tmp_path):
     gtf.write_text('1\tx\texon\t1\t9\t.\t+\t.\tgene_id "G1";\n')
     r = check(make(tmp_path), 'qc', species=MOUSE, genes_gtf=str(gtf), gene_symbols='symbol')
     assert len(r.problems) == 2
-    assert r.problems[0].startswith('genes_gtf') and r.problems[1].startswith("var has no column 'symbol'")
+    assert sorted(p.split(' ')[0] for p in r.problems) == ['genes_gtf', 'var']
+
+
+def test_required_names_that_were_not_given_are_problems(tmp_path):
+    path = make(tmp_path, log_norm)
+    assert 'no column name given for the labels' in check(path, 'communication').problems
+    assert 'no column name given for the batch' in check(path, 'clusters', batch=None).problems
+    assert any('reads metric' in p for p in check(path, 'outliers', metrics={'genes': 'gene_count'}).problems)
+
+
+def test_qc_needs_a_species(tmp_path):
+    assert any('no species given' in p for p in check(make(tmp_path), 'qc').problems)
+    assert check(make(tmp_path), 'clusters').ok           # later stages don't
+
+
+def test_equal_values_in_every_gene_leave_the_base_unconfirmed():
+    """Each nucleus with one value in every gene: every log base gives equal totals, so none is confirmed."""
+    rows = np.log1p(np.repeat([[100.0], [100.0]], 100, axis=1))      # normalised to 10,000 over 100 genes
+    problems, warnings, _ = contracts.log_normalised_problems(rows)
+    assert not problems and 'cannot be confirmed' in warnings[0]
+
+
+def test_log_thresholds_are_settings():
+    rows = np.log1p(np.random.default_rng(0).poisson(3, (50, 40)) / 120 * 1e4)
+    assert contracts.log_normalised_problems(rows, log_max=20)[0] == []
+    assert 'too large' in contracts.log_normalised_problems(rows, log_max=1)[0][0]
+
+
+def test_metrics_option_merges_and_checks():
+    sys.path.insert(0, str(ROOT / 'bin'))
+    import check_contract
+    assert check_contract.parse_metrics('{"reads": "n_reads"}')['genes'] == 'gene_count'
+    for bad in ('[]', '{"reads": ""}', '{"umis": "x"}', 'not json'):
+        with pytest.raises(ValueError):
+            check_contract.parse_metrics(bad)
+
+
+def test_gtf_matches_through_the_symbols_column(tmp_path):
+    gtf = tmp_path / 'genes.gtf'
+    gtf.write_text('MT\tx\tgene\t1\t9\t.\t+\t.\tgene_id "G1"; gene_name "COX1"; gene_biotype "protein_coding";\n')
+
+    def spoil(a):
+        a.var['symbol'] = ['COX1'] + [g.replace('mt-', 'x-') for g in a.var_names[1:]]   # mito only through the GTF
+        a.var_names = ['G1.1'] + [f'ID{i}' for i in range(1, a.n_vars)]
+    r = check(make(tmp_path, spoil), 'qc', species=MOUSE, genes_gtf=str(gtf), gene_symbols='symbol')
+    assert any(line.startswith('mito genes (mouse): 1') for line in r.found), r.found

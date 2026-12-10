@@ -19,9 +19,12 @@ run:
     labels:       {type: string, default: null,
                    description: "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."}
     subsets:      {type: array, default: null,
+                   items: {type: object, required: [name], additionalProperties: false,
+                           properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
+                                        values: {type: array}, where: {type: object}}},
                    description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}."}
     species:      {type: string, default: mouse,
-                   description: "Species file (assets/species/<name>.yaml): the gene sets for QC metrics and the reference resources."}
+                   description: "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
                    description: "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches)."}
     seed:         {type: integer, default: 444, minimum: 0, description: "One seed for every random step; each stage records it."}
@@ -53,11 +56,11 @@ qc:
     n_hvgs:              {type: integer, default: null, minimum: 100, description: "Highly variable genes for TopOMetry; default: TopOMetry's own."}
     basis:               {type: string, default: auto,
                           description: "Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison."}
-    resolutions:         {type: array, default: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], description: "Leiden resolutions for the QC cluster series."}
+    resolutions:         {type: array, items: {type: number, minimum: 0}, default: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], description: "Leiden resolutions for the QC cluster series."}
     resolution:          {type: number, default: 0.4, minimum: 0, description: "The resolution whose clusters the outlier rule uses."}
     leiden:              {type: string, default: igraph, enum: [igraph, leidenalg], description: "Leiden implementation."}
     n_neighbors:         {type: integer, default: 30, minimum: 2, description: "Neighbours for TopOMetry's graphs."}
-    projections:         {type: array, default: [MAP, PaCMAP], description: "TopOMetry projections to compute."}
+    projections:         {type: array, items: {type: string}, default: [MAP, PaCMAP], description: "TopOMetry projections to compute."}
     id_method:           {type: string, default: fsa, enum: [fsa, mle], description: "Intrinsic-dimension estimator; it sets how many components the basis keeps."}
     id_ks:               {type: integer, default: 50, minimum: 2, description: "Neighbourhood size for the intrinsic-dimension estimate."}
     id_quantile:         {type: number, default: 0.99, minimum: 0, maximum: 1, description: "Quantile of the local estimates used as the global intrinsic dimension."}
@@ -72,8 +75,8 @@ outliers:
   title: Outliers
   description: Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.
   settings:
-    clusters:            {type: string, default: null, description: "obs column with the clusters the limits are computed in; default: the QC clusters at qc.resolution."}
-    doublet_column:      {type: string, default: null, description: "obs column with the doublet calls; default: from qc.doublets."}
+    clusters:            {type: string, default: null, description: "obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution."}
+    doublet_column:      {type: string, default: null, description: "obs column with the doublet calls; default: from qc_doublets."}
     nmads:               {type: number, default: 4, minimum: 0, description: "Median absolute deviations from the cluster median for the reads and genes limits."}
     transform:           {type: string, default: log1p, enum: [log1p, none], description: "Scale the reads and genes limits are computed on."}
     reads_max:           {type: integer, default: 75000, minimum: 0, description: "Hard cap on reads per nucleus (0 = none)."}
@@ -82,7 +85,9 @@ outliers:
     ambient_column:      {type: string, default: background_fraction, description: "obs column with the ambient estimate per nucleus (CellBender)."}
     ambient_max:         {type: number, default: 0.5, minimum: 0, maximum: 1,
                           description: "A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed)."}
-    metrics:             {type: object, default: {reads: mread_count, transcripts: tscp_count, genes: gene_count},
+    metrics:             {type: object, additionalProperties: false,
+                          properties: {reads: {type: string}, transcripts: {type: string}, genes: {type: string}},
+                          default: {reads: mread_count, transcripts: tscp_count, genes: gene_count},
                           description: "obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms)."}
 
 clusters:
@@ -108,14 +113,14 @@ programmes:
   title: Programmes (cNMF)
   description: cNMF over a k grid, the k rule, consensus and the GEP analysis.
   settings:
-    k:                   {type: array, default: null, description: "k values; default: a grid from the number of clusters in steps of k_step."}
+    k:                   {type: array, items: {type: integer, minimum: 2}, default: null, description: "k values; default: a grid from the number of clusters in steps of k_step."}
     k_step:              {type: integer, default: 10, minimum: 1, description: "Step of the k grid."}
     n_iters:             {type: integer, default: 100, minimum: 1, description: "Factorisations per k."}
     stride:              {type: integer, default: 10, minimum: 1, description: "Factorisations per task."}
     hvgs:                {type: string, format: file-path, default: null, description: "Optional gene list for cNMF; default: the clusters stage's HVGs."}
     selected_k:          {type: integer, default: null, minimum: 2, description: "Chosen k; default: the k rule."}
     threshold:           {type: number, default: null, description: "Local density threshold; default: per k from the density histogram."}
-    k_rule_reproducibility: {type: array, default: [0.8, 0.9], description: "A GEP is reliable if found in at least this share of the runs."}
+    k_rule_reproducibility: {type: array, items: {type: number, minimum: 0, maximum: 1}, default: [0.8, 0.9], description: "A GEP is reliable if found in at least this share of the runs."}
     k_rule_threshold:    {type: number, default: 0.1, minimum: 0, description: "Density threshold of the consensus rebuilt at each k for the k rule."}
     k_rule_cosine:       {type: number, default: 0.9, minimum: 0, maximum: 1, description: "Cosine at which two GEPs count as the same."}
     k_rule_n_init:       {type: integer, default: 10, minimum: 1, description: "KMeans restarts in the k rule."}

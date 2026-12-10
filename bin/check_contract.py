@@ -27,8 +27,9 @@ def parse_args(argv=None):
     p.add_argument('--batch', help='obs column with the processing batch')
     p.add_argument('--sample', help='obs column with the sample')
     p.add_argument('--replicate', help='obs column with the biological replicate (optional)')
-    p.add_argument('--metrics', default='{"reads": "mread_count", "transcripts": "tscp_count", "genes": "gene_count"}',
-                   help='JSON: obs columns holding reads, transcripts and genes per nucleus')
+    p.add_argument('--metrics', default='{}',
+                   help='JSON: obs columns holding reads, transcripts and genes per nucleus; members left out keep '
+                        'their defaults (mread_count, tscp_count, gene_count)')
     p.add_argument('--doublet-column', default='doublet')
     p.add_argument('--qc-clusters', default='cluster_qc')
     p.add_argument('--ambient-column', default='background_fraction')
@@ -38,23 +39,43 @@ def parse_args(argv=None):
     p.add_argument('--gene-symbols', help='var column with the gene names, if var_names are gene IDs')
     p.add_argument('--genes-gtf', help='GTF adding chromosome and biotype to the genes')
     p.add_argument('--rrna-max', type=float, default=3.0, help='rRNA cap (%%); 0 = no rRNA rule, no rRNA genes needed')
+    p.add_argument('--log-max', type=float, default=20.0,
+                   help='communication: a value above this is not log-normalised (default 20)')
+    p.add_argument('--total-spread', type=float, default=0.01,
+                   help='communication: largest spread (sd / mean) of the per-nucleus totals counted as equal')
     p.add_argument('--out', default='contract_check.txt')
     return p.parse_args(argv)
+
+
+def parse_metrics(text: str) -> dict:
+    """The metric columns from JSON: members given replace the defaults; each must be a column name."""
+    given = json.loads(text)
+    if not isinstance(given, dict):
+        raise ValueError(f'--metrics must be a JSON object such as {{"reads": "n_reads"}} (got {text})')
+    unknown = set(given) - set(contracts.METRICS)
+    if unknown:
+        raise ValueError(f'--metrics: unknown members {sorted(unknown)}; use {", ".join(contracts.METRICS)}')
+    metrics = {**contracts.Inputs().metrics, **given}
+    bad = [k for k, v in metrics.items() if not isinstance(v, str) or not v.strip()]
+    if bad:
+        raise ValueError(f'--metrics: {", ".join(bad)} must be an obs column name')
+    return metrics
 
 
 def main(argv=None):
     logging.basicConfig(level=logging.INFO, format='{asctime} {levelname} {message}', style='{')
     args = parse_args(argv)
     try:
-        metrics = json.loads(args.metrics)
+        metrics = parse_metrics(args.metrics)
         spec = species.load(args.species) if args.species else None
-    except (ValueError, json.JSONDecodeError) as e:
+    except ValueError as e:      # json.JSONDecodeError is a ValueError
         log.error(str(e))
         sys.exit(1)
     inp = contracts.Inputs(batch=args.batch, sample=args.sample, replicate=args.replicate, metrics=metrics,
                            doublet_column=args.doublet_column, qc_clusters=args.qc_clusters,
                            ambient_column=args.ambient_column, labels=args.labels, scope=args.scope, species=spec,
-                           gene_symbols=args.gene_symbols, genes_gtf=args.genes_gtf, rrna_max=args.rrna_max)
+                           gene_symbols=args.gene_symbols, genes_gtf=args.genes_gtf, rrna_max=args.rrna_max,
+                           log_max=args.log_max, total_spread=args.total_spread)
     with h5py.File(args.adata, 'r') as f:
         result = contracts.check(f, args.stage, inp)
     with open(args.out, 'w') as out:
