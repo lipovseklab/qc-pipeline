@@ -160,7 +160,7 @@ const Report = (() => {
     if (d) { try { await d.save({filename: name, data: blob}); } catch (e) { if (e && e.code !== 'declined') alert('Download not available here: ' + (e.message || e.code)); } return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
-  const csvCell = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const csvCell = v => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const toCsv = (head, rows) => [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   const crc32 = b => { let c = 0xFFFFFFFF; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
@@ -192,7 +192,7 @@ const Report = (() => {
         [head, ...rows].map(r => '<row>' + r.map(cell).join('') + '</row>').join('') + '</sheetData></worksheet>']]);
   }
   function download(base, kind, head, rows) {
-    if (kind === 'csv') save(base + '.csv', new Blob([toCsv(head, rows)], {type: 'text/csv'}));
+    if (kind === 'csv') save(base + '.csv', new Blob(['\uFEFF' + toCsv(head, rows)], {type: 'text/csv'}));   // BOM: Excel reads UTF-8
     else save(base + '.xlsx', toXlsx(base.slice(0, 31), head, rows));
   }
 

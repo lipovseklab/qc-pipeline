@@ -12,8 +12,12 @@
   const fmtp = v => v === null || v === undefined ? '' : (v < 1e-3 ? Number(v).toExponential(1) : Number(v).toPrecision(2));
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const name = c => (D.cluster_names && D.cluster_names[c]) || c;
+  const clean = c => (D.cluster_clean && D.cluster_clean[c]) ?? c;
   // a note as bullet points: one item per point (text, escaped)
   const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
+  // empty a table host and drop its tool row (whose downloads would still hold the old rows)
+  const clearTable = host => { const bar = host.previousElementSibling;
+    if (bar && bar.classList.contains('table-tools')) bar.remove(); host.replaceChildren(); };
   const fileName = s => String(s).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
 
   function layout(extra) {
@@ -484,7 +488,7 @@
         ...W.clusters.map(c => ({label: `ρ in ${c}`, type: 'num', fmt: v => v === null ? '' : fmt(v), cls, title: name(c)}))], rows, {sort: 2, name: `programme_genes_GEP${gep}`});
     } else {
       bullets('within-note', ['No correlations inside clusters for this GEP: none were given, or no cluster uses it.']);
-      $('within-table').replaceChildren();
+      clearTable($('within-table'));
     }
     // genes by score (across clusters)
     bullets('score-note', info.fallback ? [`No gene passes the rule across clusters (R² > ${R.r2}, ρ > ${R.rho}).`, 'The table shows the top genes by score.']
@@ -501,7 +505,7 @@
     heat.hidden = enrichView !== 'heatmap'; tab.hidden = enrichView !== 'table';
     const tools = tab.previousElementSibling;
     if (tools && tools.classList.contains('table-tools')) tools.hidden = tab.hidden;
-    if (!T) { bullets('enrich-note', ['No enrichment results.']); Plotly.purge(heat); tab.replaceChildren(); return; }
+    if (!T) { bullets('enrich-note', ['No enrichment results.']); Plotly.purge(heat); clearTable(tab); return; }
     const sources = [['by gene score', T.score || []], ...Object.entries(T.within || {}).map(([c, rows]) => [`within ${name(c)}`, rows])];
     bullets('enrich-note', [`Method: ULM. Adjusted p < ${D.rule.pval}.`,
       'By gene score: tested on the cNMF gene scores. It shows what sets the using cells apart.',
@@ -545,7 +549,7 @@
     const ax = Object.fromEntries(ages.map((a, i) => [a, i]));
     const top = Math.max(0.02, ...U.groups.map((g, k) => Math.max(data[k][8], ...data[k][10].map(r => r[1])))) * 1.08;
     // the note first: its height changes the space left for the plot
-    bullets('usage-note', [`GEP ${gep}. One row = one cluster. One column = one age. Purple rows: clusters that use the GEP (${used.size}). Grey rows: the other clusters.`,
+    bullets('usage-note', [`GEP ${gep}. One row = one cluster. One column = one age. Purple rows: clusters that use the GEP (${rows.filter(c => used.has(c)).length}). Grey rows: the other clusters.`,
       'Bands: the deciles of the usage of every cell, from the 10th to the 90th percentile. Bands get wider and darker towards the median. Line: the median.',
       `◆: the mean of each ${U.replicate || 'replicate'}. Every row has the same y scale. Groups with fewer than ${D.min_cells} cells are left out.`]);
     const M = {t: 10, b: 50}, gap = 6;
@@ -646,7 +650,7 @@
   // Which GEPs split a cluster: per GEP, the mean and spread (standard deviation) of usage over the cluster's cells in
   // the report's sample; usage histograms of two GEPs; and the share A / (A + B), as used to split a cluster in two.
   // No usage cut-off and no GEP left out (conventions: mean usage, every GEP).
-  const CL = C.columns[D.cluster_column];
+  const CL = (C.columns[D.cluster_column] || {}).type === 'cat' ? C.columns[D.cluster_column] : null;   // categories only
   const usageOf = g => (C.columns[`GEP_${g}`] || {}).values || [];
   const W = {cluster: CL ? CL.categories[0] : null, a: null, b: null, stats: null};
   const clusterCells = label => { const code = CL.categories.indexOf(label), idx = [];
@@ -659,7 +663,7 @@
       const sd = n > 1 ? Math.sqrt(v.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : null;
       const K = P && P.curves[g];          // mean usage per cluster over every cell (the knee curves)
       let other = null, otherName = '';
-      if (K) K.clusters.forEach((c, i) => { if (c !== W.cluster && (other === null || K.means[i] > other)) { other = K.means[i]; otherName = c; } });
+      if (K) K.clusters.forEach((c, i) => { if (clean(c) !== W.cluster && (other === null || K.means[i] > other)) { other = K.means[i]; otherName = c; } });
       return {g, mean, sd, other, otherName};
     });
   }
@@ -677,13 +681,13 @@
       marker: {color: colour, line: {width: 0}}, opacity: 0.75, hovertemplate: `${label}<br>usage %{x}<br>%{y:.1f}% of cells<extra></extra>`};
   }
   function drawWithin() {
-    if (!CL) { $('within-cluster-note').textContent = 'No cluster column in this report.'; return; }
+    if (!CL) { bullets('within-cluster-note', ['No categorical cluster column in this report.']); return; }
     withinPickers();
     const idx = clusterCells(W.cluster);
     if (!W.stats || W.stats.cluster !== W.cluster) W.stats = {cluster: W.cluster, rows: withinStats(idx)};
     const rows = W.stats.rows, bySpread = rows.filter(r => finite(r.sd)).sort((x, y) => y.sd - x.sd);
     if (W.a === null) W.a = bySpread[0] ? bySpread[0].g : D.all[0];
-    if (W.b === null) W.b = (bySpread.find(r => r.g !== W.a) || {g: D.all[0]}).g;
+    if (W.b === null) W.b = (bySpread.find(r => r.g !== W.a) || {g: D.all.find(g => g !== W.a) ?? W.a}).g;
     wPickers.cluster.set(W.cluster); wPickers.a.set(W.a); wPickers.b.set(W.b);
     bullets('within-cluster-note', [`Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} cells in the sample of this report. Every GEP is listed.`,
       'A GEP with a high spread and a low mean is used by part of the cluster only. It can mark a subtype or a state.']);
@@ -723,7 +727,9 @@
     const src = host.querySelector('table');
     const head = [...src.querySelectorAll('thead th')].map(th => th.textContent);
     const body = [...src.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent));
-    const isNum = head.map((h, j) => body.every(r => r[j] === '' || !isNaN(Number(r[j]))));
+    // numeric only when every cell is a plain number as written (no leading zeros, no exponents): labels stay text
+    const plainNum = v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v);
+    const isNum = head.map((h, j) => body.every(r => r[j] === '' || plainNum(r[j])));
     table(host, head.map((h, j) => ({label: h, type: isNum[j] ? 'num' : 'text'})),
       body.map(r => r.map((v, j) => isNum[j] && v !== '' ? Number(v) : v)), {name: host.dataset.name});
   });

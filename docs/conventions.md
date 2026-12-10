@@ -196,12 +196,12 @@ Every HTML report of the pipeline uses one layout and style: `bin/gep_lib/templa
 `base.js`. New reports (for example the QC report) reuse these files.
 
 - One self-contained file. It works offline. It holds no cell barcodes.
-- Header: the title, then the key numbers as tiles (number large, label under it), then the tabs.
+- Key numbers as tiles (number large, label under it): in the header, or at the top of the first tab.
 - Text: 15 px system font. Plot notes are short bullet points under the plot.
 - No boxes around plots. Thin lines. One accent colour (UCL purple). Light and dark themes.
 - A tab fits a laptop screen (about 1440 × 860) where possible.
-- Every report has a **Provenance** tab: when it was made, the pipeline version and git commit, the full command,
-  every setting, the software versions and the inputs.
+- Every report has a **Provenance** tab: when it was made, the full command, every setting, the software versions and
+  the inputs. Runs through Nextflow add the pipeline version and git commit.
 
 ## References
 

@@ -314,6 +314,9 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         'programmes': checks.programme_payload(gep_checks, adata, geps, clusters, age, replicate, results, membership,
                                                rule['pval'], min_cells, clean_label),
         'cluster_names': _cluster_names(adata, clusters, group_col),
+        # raw cluster label -> the cleaned label the cell columns use (the check tables keep raw labels)
+        'cluster_clean': {str(c): clean_label(c) for c in adata.obs[clusters].astype(str).unique()}
+        if clusters in adata.obs else {},
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
         'subsampled': bool(len(take) < adata.n_obs),
