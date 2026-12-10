@@ -29,14 +29,14 @@ const TopoTab = (() => {
   function buttons(id, items, onChange) {
     const host = $(id);
     host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
-    let cur = items[0][0];
+    let cur = items.length ? items[0][0] : null;
     Report.segmented(host, v => { cur = v; onChange(v); });
     return () => cur;
   }
 
   function init(T) {
     if (!T) return;
-    const tpColour = buttons('tp-colour', [['cluster', 'QC cluster'], ...(T.removed ? [['removed', 'removed nuclei']] : []),
+    const tpColour = buttons('tp-colour', [['cluster', T.cluster_label || 'cluster'], ...(T.removed ? [['removed', 'removed nuclei']] : []),
       ['ecc', 'local eccentricity']], () => Report.redraw());
     Report.onShow('topometry', () => {
       const E = T.evaluation, ix = name => E.header.indexOf(name), scores = ['PF1', 'PJS', 'SP'].filter(s => ix(s) >= 0);
@@ -52,6 +52,9 @@ const TopoTab = (() => {
     const ydom = groups.map(g => { const d = [top - g.length * unit, top]; top = d[0] - gap; return d; });
     const cols = [[local, [0, 0.46], 'local'], [glob, [0.52, 0.71], 'global'], [['mean'], [0.79, 1], 'mean']];
     const traces = [], layoutAxes = {};
+    // local and global colours: one range per column block over all rows (mean: 0-1 within each row block)
+    const span = cs => { const all = E.rows.flatMap(r => cs.map(c => r[ix(c)])).filter(v => v != null); return [Math.min(...all), Math.max(...all)]; };
+    const ranges = cols.map(([cs]) => cs[0] === 'mean' ? [0, 1] : span(cs));
     groups.forEach((g, gi) => {
       const ya = gi ? `y${gi + 1}` : 'y';
       layoutAxes[gi ? `yaxis${gi + 1}` : 'yaxis'] = axis({domain: ydom[gi], autorange: 'reversed', tickvals: g.map(([r]) => r[ix('representation')]),
@@ -59,17 +62,14 @@ const TopoTab = (() => {
       const means = g.map(([r]) => r[ix('mean')]), lo = Math.min(...means), hi = Math.max(...means);
       cols.forEach(([cs], ci) => {
         const z = cs[0] === 'mean' ? g.map(([r]) => [hi > lo ? (r[ix('mean')] - lo) / (hi - lo) : 1]) : g.map(([r]) => cs.map(c => r[ix(c)]));
-        const zf = z.flat(), zlo = cs[0] === 'mean' ? 0 : Math.min(...zf), zhi = cs[0] === 'mean' ? 1 : Math.max(...zf);
+        const zf = z.flat().filter(v => v != null), [zlo, zhi] = ranges[ci];
         const zp = Math.min(0.98, Math.max(0.02, (median(zf) - zlo) / Math.max(zhi - zlo, 1e-9))), hh = (DIV.length - 1) / 2;
         const zdiv = DIV.map((c, k) => [k <= hh ? zp * k / hh : zp + (1 - zp) * (k - hh) / hh, c]);
         traces.push({type: 'heatmap', x: cs, y: g.map(([r]) => r[ix('representation')]), z, xaxis: ci ? `x${ci + 1}` : 'x', yaxis: ya,
-          zmin: zlo, zmax: zhi, colorscale: T.diverging ? zdiv : ramp(), showscale: false, text: g.map(([r]) => cs.map(c => r[ix(c)].toFixed(3))), texttemplate: '%{text}',
+          zmin: zlo, zmax: zhi, colorscale: T.diverging ? zdiv : ramp(), showscale: false, text: g.map(([r]) => cs.map(c => r[ix(c)] == null ? '' : r[ix(c)].toFixed(3))), texttemplate: '%{text}',
           xgap: 2, ygap: 2, hovertemplate: '%{y}<br>%{x} %{text}<extra></extra>'});
       });
     });
-    // local and global colours: one scale per column block over all rows
-    cols.slice(0, 2).forEach(([cs], ci) => { const all = E.rows.flatMap(r => cs.map(c => r[ix(c)]));
-      traces.filter(t => t.xaxis === (ci ? `x${ci + 1}` : 'x')).forEach(t => { t.zmin = Math.min(...all); t.zmax = Math.max(...all); }); });
     cols.forEach(([, dom], ci) => { layoutAxes[ci ? `xaxis${ci + 1}` : 'xaxis'] = axis({side: 'top', domain: dom, anchor: 'y', showline: false, ticks: ''}); });
     const sc = {size: 12, color: css('--muted'), variant: 'small-caps'};
     draw('tp-eval', traces, Object.assign(layoutAxes, {
@@ -81,7 +81,7 @@ const TopoTab = (() => {
       margin: {l: 200, r: 10, t: 78, b: 10}}));
     bullets('tp-eval-note', ['One row = one representation. Top block: bases (high-dimensional). Bottom block: 2-D maps. Higher is better.',
         'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
-        'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. The basis and the map with the highest mean are used (purple bold).',
+        'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. Purple bold: the basis and map this run used.',
         'Colour is scaled separately for local, global and mean (mean: within each block), so compare colours only within a block.',
         T.diverging ? 'Colour: centred on the median of each column group in each block (white). Blue = below, purple = above.' : '']);
       if (T.eigen) {
@@ -138,7 +138,7 @@ const TopoTab = (() => {
       $('tp-legend').innerHTML = mode === 'removed' ? T.removed.categories.map((c, j) => `<span><i style="background:${T.removed.colours[j]}"></i>${esc(c)}</span>`).join('')
         : mode === 'ecc' ? `Local eccentricity, centred on the median of all maps (${ECC_MID.toFixed(2)}): <span style="color:${DIV[1]}">■</span> rounder than the median · <span style="color:${DIV[3]}">■</span> median · <span style="color:${DIV[5]}">■</span> more stretched` : '';
       bullets('tp-maps-note', ['One map per 2-D embedding. The same sample of nuclei in every map. Choose the colouring with the buttons.',
-        'Removed nuclei: doublets, or the first outlier rule that removes the nucleus. Kept: grey.',
+        ...(T.removed ? ['Removed nuclei: doublets, or the first outlier rule that removes the nucleus. Kept: grey.'] : []),
         `Local eccentricity: per nucleus, how stretched its ${T.k_ecc} nearest neighbours are on that map (0 = round, 1 = a line). Colour: blue = rounder than the median over all maps, purple = more stretched. Many purple nuclei mean the map draws cells as strings.`,
         'Number in the title: eccentricity of the whole map (0 = round cloud, near 1 = long and thin).']);
     });

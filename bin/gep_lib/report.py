@@ -319,9 +319,18 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         if clusters in adata.obs else {},
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
-        'topometry': topometry_payload(adata, clusters, take),
+        'topometry': _optional_tab('TopOMetry', topometry_payload, adata, clusters, take),
         'subsampled': bool(len(take) < adata.n_obs),
     }
+
+
+def _optional_tab(name: str, build, *args):
+    """An optional tab's payload, or None (tab left out) if building it fails: the rest of the report still renders."""
+    try:
+        return build(*args)
+    except Exception as e:                                          # noqa: BLE001 - any failure only drops the tab
+        print(f'WARNING: {name} tab left out of the report: {type(e).__name__}: {e}')
+        return None
 
 
 def topometry_payload(adata, clusters: str, take: np.ndarray) -> Optional[dict]:
@@ -362,7 +371,8 @@ def render_page(template: str, script: str, payload: dict, title: str, record: O
     return env.get_template(template).render(
         title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
         references=references or [], ref_tab=len(references or []) > REF_TAB_MIN,
-        css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script), plotly_js=pack(get_plotlyjs()))
+        css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script),
+        plotly_js=pack(get_plotlyjs()))
 
 
 REF_TAB_MIN = 8      # more references than this: they get their own tab

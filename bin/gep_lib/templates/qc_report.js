@@ -76,7 +76,7 @@
   function buttons(id, items, onChange) {
     const host = $(id);
     host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
-    let cur = items[0][0];
+    let cur = items.length ? items[0][0] : null;
     Report.segmented(host, v => { cur = v; onChange(v); });
     return () => cur;
   }
@@ -149,7 +149,7 @@
   });
 
   // --- Doublets -----------------------------------------------------------------------------------------------------
-  const DB = D.doublets, short = c => c.replace(/_calls$/, '');
+  const DB = D.doublets, short = c => c ? c.replace(/_calls$/, '') : '';
   const plateCur = buttons('db-plate', Object.keys(DB.by_well).map(p => [p, p]), () => Report.redraw());
   const vennCur = buttons('db-venn-plate', [['', 'all plates'], ...Object.keys(DB.agree_plate || {}).map(p => [p, p])], () => Report.redraw());
   const dbMaps = $('db-maps');
@@ -186,7 +186,7 @@
         `${short(DB.well_caller)} decides which nuclei are removed. ${DB.callers.length > 1 ? short(DB.callers[1]) : ''} is for comparison only.`]);
     }
     // wells as a plate grid
-    const W = DB.by_well[plateCur()] || [];
+    const W = (DB.by_well[plateCur()] || []).filter(w => /^[A-Z]+\d+$/.test(w[0]));   // skip missing or odd labels
     const rows = [...new Set(W.map(w => w[0].match(/^[A-Z]+/)[0]))].sort();
     const cols = [...new Set(W.map(w => +w[0].match(/\d+$/)[0]))].sort((x, y) => x - y);
     const at = Object.fromEntries(W.map(w => [w[0], w]));
@@ -232,7 +232,7 @@
 
   subtabs('outliers', {
     common: cur => {
-      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets ${O.compare ? ` (${esc(O.compare.label)}: ${n0(O.compare.kept)})` : ''}. A singlet is removed if it fails any rule. See Methods for the rules.`,
+      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets ${O.compare ? ` (${O.compare.label}: ${n0(O.compare.kept)})` : ''}. A singlet is removed if it fails any rule. See Methods for the rules.`,
         ...(A ? [A.flagged.length
           ? `Ambient flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} kept nuclei. They are labelled, not removed.`
           : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
@@ -330,7 +330,7 @@
   });
 
   // --- TopOMetry: shared tab (topometry_tab.js) -------------------------------------------------------------------
-  TopoTab.init(D.topometry && Object.assign({diverging: D.diverging}, D.topometry));
+  TopoTab.init(D.topometry && Object.assign({diverging: D.diverging, cluster_label: 'QC cluster'}, D.topometry));
 
   // --- Clusters ------------------------------------------------------------------------------------------------------
   const K = D.clusters, clMaps = $('cl-maps');
@@ -341,7 +341,7 @@
         {title: {text: name, font: {size: 12}, x: 0.02}}));
       bullets('cl-map-note', ['The QC map (msTopoMAP), one map per colouring. One dot = one nucleus (a sample).',
         'Plate and sublibrary should mix inside every cluster. A cluster of one plate or sublibrary is a batch effect, not a cell type.',
-        'The outlier plots per cluster (Methods Fig 7) are on the Outliers tab.']);
+        'The outlier plots per cluster are on the Outliers tab.']);
     },
     tree: () => {
       const TR = K.tree, R = K.resolutions, lab = r => r.replace(/^.*res/, 'res ');

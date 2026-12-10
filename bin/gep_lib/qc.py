@@ -40,8 +40,9 @@ def _cat(values: pd.Series, colours: Optional[Sequence[str]] = None) -> dict:
     values = values.astype('category') if not hasattr(values, 'cat') else values
     cats = _sorted_categories(values)
     codes = pd.Categorical(values.astype(str), categories=[str(c) for c in cats]).codes
-    pal = (dict(zip(map(str, values.cat.categories), colours))
-           if colours is not None and len(colours) == len(values.cat.categories) else categorical_palette(map(str, cats)))
+    pal = (dict(zip(map(str, values.cat.categories), colours, strict=False))
+           if colours is not None and len(colours) == len(values.cat.categories)
+           else categorical_palette(map(str, cats)))
     return {'codes': codes.tolist(), 'categories': [str(c) for c in cats], 'colours': [pal[str(c)] for c in cats]}
 
 
@@ -181,11 +182,12 @@ METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp
 
 
 def ambient_flag(obs: pd.DataFrame, clusters: str, background: str, kept: pd.Series, max_median: float = 0.5):
-    """Flag (not remove) whole clusters whose kept nuclei hold mostly ambient RNA: a cluster is flagged when the median of
-    `background` (per nucleus, e.g. CellBender's background_fraction: the share of its counts estimated to be ambient)
-    over its kept nuclei is above `max_median`. A cluster-level rule because the share of ambient RNA also depends on
-    cell type, so a per-nucleus cut would thin out some cell types. Returns the per-nucleus flag (kept nuclei in a flagged
-    cluster) and a summary for the report."""
+    """Flag (not remove) whole clusters whose kept nuclei hold mostly ambient RNA: a cluster is flagged when the median
+    of `background` (per nucleus, e.g. CellBender's background_fraction: the share of its counts estimated to be
+    ambient)
+    over its kept nuclei is above `max_median`. A cluster-level rule because the share of ambient RNA also depends
+    on cell type, so a per-nucleus cut would thin out some cell types. Returns the per-nucleus flag (kept nuclei in
+    a flagged cluster) and a summary for the report."""
     lab = obs[clusters].astype(str)
     kept = kept.reindex(obs.index).fillna(False).astype(bool)
     med = obs.loc[kept, background].groupby(lab[kept]).median()
@@ -252,7 +254,8 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
         if amb:
             row += [ambient['medians'].get(c), 'flagged' if c in ambient['flagged'] else '']
         table.append(row)
-    scatter = [[m, label, log] for m, label, log in METRICS if m in shown] + ([[amb, 'ambient share', False]] if amb else [])
+    scatter = ([[m, label, log] for m, label, log in METRICS if m in shown]
+               + ([[amb, 'ambient share', False]] if amb else []))
     return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in plotted], 'points': pts,
             'scatter_metrics': scatter, 'ambient': ambient,
             'thresholds': th, 'medians': med, 'rules': rules, 'table': table,
@@ -262,7 +265,10 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
 
 
 def _num(v):
-    return None if v is None or (isinstance(v, float) and not np.isfinite(v)) else round(float(v), 3)
+    if v is None:
+        return None
+    v = float(v)                                   # numpy float32 is not a Python float: convert before the check
+    return round(v, 3) if np.isfinite(v) else None
 
 
 # --- TopOMetry -------------------------------------------------------------------------------------------------------
@@ -275,12 +281,15 @@ def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], loc
     1 - (minor / major axis)² of its `k_ecc` nearest neighbours on that map (0 = round neighbourhood, 1 = a line)."""
     if evaluation is not None:
         evaluation = evaluation.copy()
+        if 'representation' not in evaluation:                       # names kept in the index
+            evaluation = evaluation.rename_axis('representation').reset_index()
         scores = [c for c in ('PF1', 'PJS', 'SP') if c in evaluation]
         evaluation['mean'] = evaluation[scores].mean(1)
         evaluation['kind'] = np.where(evaluation['representation'].isin(list(embeddings)), 'map', 'basis')
         evaluation = evaluation.sort_values(['kind', 'mean'], ascending=[True, False])
         evaluation[scores + ['mean']] = evaluation[scores + ['mean']].round(3)
-    ev = evaluation.values.tolist() if evaluation is not None else []
+    blank = lambda v: None if isinstance(v, float) and not np.isfinite(v) else v      # noqa: E731 - missing score: blank
+    ev = [[blank(v) for v in row] for row in evaluation.values.tolist()] if evaluation is not None else []
     loc = None
     if local_id is not None:
         v = local_id.dropna().to_numpy(float)
@@ -319,7 +328,8 @@ def _id_range(v) -> str:
 
 
 def _eccentricity(a: np.ndarray) -> float:
-    """How elongated the whole embedding is: 1 - (minor / major axis)² of its 2-D covariance (0 = round)."""
+    """How elongated the whole embedding is: sqrt(1 - λmin / λmax) of its 2-D covariance, i.e. the eccentricity of the
+    ellipse whose axes are sqrt(λ) (0 = round, near 1 = a line)."""
     a = np.asarray(a, float)[:, :2]
     ev = np.sort(np.linalg.eigvalsh(np.cov(a[np.isfinite(a).all(1)].T)))
     return round(float(np.sqrt(1 - ev[0] / ev[1])) if ev[1] > 0 else 0.0, 3)
@@ -333,7 +343,7 @@ def clusters(obs: pd.DataFrame, resolutions: Sequence[str], emb: np.ndarray, tak
     labs = {r: obs[r].astype(str) for r in resolutions}
     cats = {r: [str(c) for c in _sorted_categories(obs[r])] for r in resolutions}
     flows, jaccard = [], []
-    for a, b in zip(resolutions, resolutions[1:]):
+    for a, b in zip(resolutions, resolutions[1:], strict=False):
         ct = pd.crosstab(labs[a], labs[b]).reindex(index=cats[a], columns=cats[b], fill_value=0)
         flows.append([[i, j, int(ct.iat[i, j])] for i in range(ct.shape[0]) for j in range(ct.shape[1])
                       if ct.iat[i, j] > 0])
@@ -361,27 +371,30 @@ def _clustree(labs: Dict[str, pd.Series], cats: Dict[str, list], resolutions: Se
     def jac(a, b):
         c = ct[(a, b)]
         return c / (size[a][:, None] + size[b][None, :] - c)
-    stab = {r: np.mean([jac(r, q).max(1) for q in R if q != r], axis=0) for r in R}
+    stab = {r: (np.mean([jac(r, q).max(1) for q in R if q != r], axis=0) if len(R) > 1
+                else np.full(len(cats[r]), np.nan)) for r in R}   # one resolution: no stability
     order = np.argsort(-size[R[0]])
     x = {R[0]: np.empty(len(order))}
     x[R[0]][order] = np.linspace(0, 1, len(order)) if len(order) > 1 else [0.5]
     for _ in range(3):                      # a few down and up sweeps settle the order
-        for a, b in zip(R, R[1:]):
+        for a, b in zip(R, R[1:], strict=False):
             c = ct[(a, b)]
             raw = (c * x[a][:, None]).sum(0) / np.maximum(c.sum(0), 1)
-            x[b] = np.empty(len(raw)); x[b][np.argsort(raw)] = np.linspace(0, 1, len(raw))
-        for a, b in zip(R[::-1], R[::-1][1:]):
+            x[b] = np.empty(len(raw))
+            x[b][np.argsort(raw)] = np.linspace(0, 1, len(raw))
+        for a, b in zip(R[::-1], R[::-1][1:], strict=False):
             c = ct[(a, b)]
             raw = (c * x[a][:, None]).sum(0) / np.maximum(c.sum(0), 1)
-            x[b] = np.empty(len(raw)); x[b][np.argsort(raw)] = np.linspace(0, 1, len(raw))
+            x[b] = np.empty(len(raw))
+            x[b][np.argsort(raw)] = np.linspace(0, 1, len(raw))
     nodes, edges = [], []
     for i, r in enumerate(R):
         for j, c in enumerate(cats[r]):
-            nodes.append([i, round(float(x[r][j]), 4), c, int(size[r][j]), round(float(stab[r][j]), 3)])
-    for i, (a, b) in enumerate(zip(R, R[1:])):
+            nodes.append([i, round(float(x[r][j]), 4), c, int(size[r][j]), _num(stab[r][j])])
+    for i, (a, b) in enumerate(zip(R, R[1:], strict=False)):
         c = ct[(a, b)]
         inprop = c / np.maximum(size[b][None, :], 1)
-        for p, q in zip(*np.nonzero(inprop >= min_prop)):
+        for p, q in zip(*np.nonzero(inprop >= min_prop), strict=True):
             edges.append([i, round(float(x[a][p]), 4), round(float(x[b][q]), 4), int(c[p, q]),
                           round(float(inprop[p, q]), 3), cats[a][p], cats[b][q]])
     return {'nodes': nodes, 'edges': edges, 'min_prop': min_prop}
