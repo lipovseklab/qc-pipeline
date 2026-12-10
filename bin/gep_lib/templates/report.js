@@ -737,5 +737,6 @@
       body.map(r => r.map((v, j) => isNum[j] && v !== '' ? Number(v) : v)), {name: host.dataset.name});
   });
 
+  TopoTab.init(D.topometry);     // shared tab (topometry_tab.js); no-op without TopOMetry scores
   Report.start();
 })().catch(Report.fail);

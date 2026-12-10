@@ -28,3 +28,17 @@
   </div>
 </section>
 {% endmacro %}
+
+{# The TopOMetry tab (scores, intrinsic dimension, maps); drawn by topometry_tab.js. #}
+{% macro topometry_panel() %}
+<section role="tabpanel" id="panel-topometry" class="page" hidden>
+  <div class="row">
+    <div class="card"><div id="tp-eval" style="height:420px"></div><ul class="note" id="tp-eval-note"></ul></div>
+    <div class="card"><div id="tp-id" style="height:420px"></div><ul class="note" id="tp-id-note"></ul></div>
+  </div>
+  <div class="controls"><span class="note">Colour maps by</span><div class="segmented" id="tp-colour"></div></div>
+  <div class="legend" id="tp-legend"></div>
+  <div class="grid-3" id="tp-maps"></div>
+  <ul class="note" id="tp-maps-note"></ul>
+</section>
+{% endmacro %}

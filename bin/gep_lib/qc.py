@@ -240,11 +240,20 @@ def _num(v):
 
 # --- TopOMetry -------------------------------------------------------------------------------------------------------
 def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], local_id: Optional[pd.Series],
-              embeddings: Dict[str, np.ndarray], take: np.ndarray, colour: dict) -> dict:
-    """Geometry preservation per representation, intrinsic dimension (global estimates, local histogram), and the
-    2-D embeddings side by side, coloured by cluster."""
-    ev = (evaluation.sort_values('PF1', ascending=False).round(3).values.tolist()
-          if evaluation is not None else [])
+              embeddings: Dict[str, np.ndarray], take: np.ndarray, colour: dict, removed: Optional[dict] = None,
+              k_ecc: int = 30) -> dict:
+    """Geometry preservation per representation (with the mean of the scores, and whether it is a basis or a 2-D map),
+    intrinsic dimension (global estimates, local histogram), and the 2-D embeddings side by side. Maps can be coloured
+    by cluster, by `removed` (codes + categories + colours for the `take` nuclei) or by local eccentricity: per nucleus,
+    1 - (minor / major axis)² of its `k_ecc` nearest neighbours on that map (0 = round neighbourhood, 1 = a line)."""
+    if evaluation is not None:
+        evaluation = evaluation.copy()
+        scores = [c for c in ('PF1', 'PJS', 'SP') if c in evaluation]
+        evaluation['mean'] = evaluation[scores].mean(1)
+        evaluation['kind'] = np.where(evaluation['representation'].isin(list(embeddings)), 'map', 'basis')
+        evaluation = evaluation.sort_values(['kind', 'mean'], ascending=[True, False])
+        evaluation[scores + ['mean']] = evaluation[scores + ['mean']].round(3)
+    ev = evaluation.values.tolist() if evaluation is not None else []
     loc = None
     if local_id is not None:
         v = local_id.dropna().to_numpy(float)
@@ -253,10 +262,24 @@ def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], loc
         loc = {'counts': counts.tolist(), 'edges': np.round(edges, 2).tolist(), 'median': round(float(np.median(v)), 1),
                'p99': round(p99, 1)}
     ecc = {name: _eccentricity(arr) for name, arr in embeddings.items()}
+    local_ecc = {name: _local_eccentricity(arr, take, k_ecc) for name, arr in embeddings.items()}
     return {'evaluation': {'header': list(evaluation.columns) if evaluation is not None else [], 'rows': ev},
             'global_id': {m: _id_range(v) for m, v in (global_id or {}).items()},
             'local_id': loc, 'eccentricity': ecc,
-            'maps': [{'name': n, **_xy(a, take)} for n, a in embeddings.items()], 'colour': colour}
+            'maps': [{'name': n, **_xy(a, take), 'ecc': local_ecc[n]} for n, a in embeddings.items()], 'colour': colour,
+            'removed': removed, 'k_ecc': k_ecc}
+
+
+def _local_eccentricity(a: np.ndarray, take: np.ndarray, k: int) -> list:
+    """Per nucleus in `take`: eccentricity of its k nearest neighbours on the 2-D map (all nuclei are neighbours)."""
+    from scipy.spatial import cKDTree
+    a = np.asarray(a, float)[:, :2]
+    _, nn = cKDTree(a).query(a[take], k=k)
+    p = a[nn] - a[nn].mean(1, keepdims=True)
+    cov = np.einsum('nki,nkj->nij', p, p) / k
+    ev = np.linalg.eigvalsh(cov)                                    # ascending
+    e = np.sqrt(np.clip(1 - ev[:, 0] / np.maximum(ev[:, 1], 1e-12), 0, 1))
+    return np.round(e, 3).tolist()
 
 
 def _id_range(v) -> str:

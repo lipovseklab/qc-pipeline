@@ -286,45 +286,8 @@
     },
   });
 
-  // --- TopOMetry -----------------------------------------------------------------------------------------------------
-  const T = D.topometry;
-  Report.onShow('topometry', () => {
-    const E = T.evaluation, ix = name => E.header.indexOf(name), scores = ['PF1', 'PJS', 'SP'].filter(s => ix(s) >= 0);
-    const reps = E.rows.map(r => r[ix('representation')]);
-    const used = [T.basis, T.projection].filter(Boolean).map(String);
-    const isUsed = rep => used.some(u => rep === u || rep.toLowerCase() === u.toLowerCase().replace(/^x_/, ''));
-    // local scores (PF1, PJS) and the global score (SP) as two grids, each with its own colour scale
-    const local = scores.filter(x => x !== 'SP'), glob = scores.filter(x => x === 'SP');
-    const ticktext = reps.map(r => isUsed(r) ? `<b><span style="color:${css('--accent')}">${r} (used)</span></b>` : r);
-    const grid = (cols, xa) => ({type: 'heatmap', x: cols, y: reps, z: E.rows.map(r => cols.map(c => r[ix(c)])), xaxis: xa,
-      colorscale: ramp(), showscale: false, text: E.rows.map(r => cols.map(c => r[ix(c)].toFixed(3))), texttemplate: '%{text}',
-      xgap: 2, ygap: 2, hovertemplate: '%{y}<br>%{x} %{z:.3f}<extra></extra>'});
-    draw('tp-eval', [grid(local, 'x'), grid(glob, 'x2')],
-      {xaxis: axis({side: 'top', domain: [0, 0.6]}), xaxis2: axis({side: 'top', domain: [0.7, 0.92], anchor: 'y'}),
-       yaxis: axis({autorange: 'reversed', tickvals: reps, ticktext}),
-       annotations: [['local', 0.3], ['global', 0.81]].map(([t, x]) => ({text: `<b>${t}</b>`, x, xref: 'paper', y: 1.13, yref: 'paper',
-         showarrow: false, font: {size: 12, color: css('--muted')}})), margin: {l: 190, r: 10, t: 56, b: 10}});
-    bullets('tp-eval-note', ['One row = one representation, best first by PF1. One column = one score. Higher is better.',
-      'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
-      'Colour is scaled separately for the local scores and for SP, so compare colours only within a block.',
-      `Purple bold rows: used in this run (basis ${T.basis}; map ${T.projection}).`]);
-    if (T.local_id) {
-      const L = T.local_id;
-      draw('tp-id', [{type: 'bar', x: L.edges.slice(0, -1), y: L.counts, marker: {color: css('--accent')},
-        hovertemplate: 'local dimension %{x}<br>%{y:,} nuclei<extra></extra>'}],
-        {bargap: 0, xaxis: axis({title: 'local intrinsic dimension (per nucleus)'}), yaxis: axis({title: 'nuclei'})});
-      bullets('tp-id-note', [`Median local dimension: ${L.median}. Axis cut at the 99th percentile (${L.p99}).`,
-        `Global estimates: ${Object.entries(T.global_id).map(([k, v]) => `${k} ${v}`).join(', ')}.`,
-        'Draft: the eigengap plot replaces this one when the re-run saves the eigenvalues.']);
-    }
-    const host = $('tp-maps');
-    if (!host.childElementCount) T.maps.forEach(() => { const d = document.createElement('div'); d.style.height = '280px'; host.append(d); });
-    T.maps.forEach((mp, i) => map(host.children[i], mp, catColour(T.colour), catText(T.colour),
-      {title: {text: `${mp.name} · eccentricity ${T.eccentricity[mp.name]}`, font: {size: 12}, x: 0.02}}));
-    bullets('tp-maps-note', ['One map per 2-D embedding, coloured by QC cluster. The same sample of nuclei in every map.',
-      'Eccentricity: how stretched the whole map is (0 = round, near 1 = a long thin cloud).',
-      'Draft: colouring by per-nucleus eccentricity needs values the paper run did not save.']);
-  });
+  // --- TopOMetry: shared tab (topometry_tab.js) -------------------------------------------------------------------
+  TopoTab.init(D.topometry);
 
   // --- Clusters ------------------------------------------------------------------------------------------------------
   const K = D.clusters, clMaps = $('cl-maps');

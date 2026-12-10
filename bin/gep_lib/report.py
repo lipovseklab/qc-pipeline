@@ -319,8 +319,27 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         if clusters in adata.obs else {},
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
+        'topometry': topometry_payload(adata, clusters, take),
         'subsampled': bool(len(take) < adata.n_obs),
     }
+
+
+def topometry_payload(adata, clusters: str, take: np.ndarray) -> Optional[dict]:
+    """The shared TopOMetry tab (gep_lib.qc.topometry) from what topometry.py stores in the AnnData; None (no tab)
+    when the scores are missing. Maps: every 2-D obsm, coloured by `clusters`."""
+    from . import qc
+    ev = adata.uns.get('topometry_representation_eval')
+    if ev is None:
+        return None
+    ev = pd.DataFrame(ev) if not isinstance(ev, pd.DataFrame) else ev
+    embeds = {k.removeprefix('X_'): np.asarray(v) for k, v in adata.obsm.items()
+              if np.asarray(v).ndim == 2 and np.asarray(v).shape[1] == 2}
+    ids = adata.uns.get('intrinsic_dim_estimator', {})
+    local = next((adata.obs[c] for c in ('id_fsa_k10', 'id_mle_k10') if c in adata.obs), None)
+    colour = qc._cat(adata.obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
+    out = qc.topometry(ev, ids.get('global_id') if isinstance(ids, dict) else None, local, embeds, take, colour)
+    out.update(basis=adata.uns.get('basis'), projection=adata.uns.get('projection'))
+    return out
 
 
 def pack(text: str) -> str:
@@ -340,7 +359,7 @@ def render_page(template: str, script: str, payload: dict, title: str, record: O
     read = lambda name: (TEMPLATES / name).read_text(encoding='utf-8')          # noqa: E731
     return env.get_template(template).render(
         title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
-        css=read('report.css'), base_js=read('base.js'), report_js=read(script), plotly_js=pack(get_plotlyjs()))
+        css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script), plotly_js=pack(get_plotlyjs()))
 
 
 def render(payload: dict, title: str, record: Optional[dict] = None) -> str:

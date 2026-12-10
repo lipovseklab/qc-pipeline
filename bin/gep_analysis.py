@@ -65,8 +65,8 @@ def parse_args():
                    help='obs column with the cluster labels to use, e.g. topo_clusters_ms_res0.6 as chosen from clustree.png')
     o.add_argument('--age', default='age_pretty', help='obs column with age labels')
     o.add_argument('--summary_cols', default=None,
-                   help='comma-separated obs columns for the projection summary; missing ones are skipped '
-                        '(default: --age, --clusters and ctype_detailed)')
+                   help='comma-separated obs columns for the projection summary (default: age, clusters, ctype_detailed, batch, '
+                        'sublibrary, sample); missing ones are skipped')
     o.add_argument('--replicate', default=None,
                    help='obs column naming the biological replicate (animal, pool, donor, ...) for the SuperPlots; no default')
     o.add_argument('--batch', default=None, help='obs column naming the processing batch (plate, run, ...); colours SuperPlots')
@@ -149,7 +149,9 @@ def main():
         if args.clusters not in adata.obs:
             candidates = [c for c in adata.obs.columns if 'cluster' in c or 'leiden' in c]
             raise SystemExit(f'--clusters {args.clusters!r} is not a column of adata.obs. Clustering columns: {candidates}')
-        summary_cols = args.summary_cols.split(',') if args.summary_cols else [args.age, args.clusters, 'ctype_detailed']
+        summary_cols = (args.summary_cols.split(',') if args.summary_cols else
+                        [args.age, args.clusters, 'ctype_detailed', args.batch, 'sublibrary', 'sample'])
+        summary_cols = [c for c in dict.fromkeys(summary_cols) if c and c in adata.obs]
 
         if args.celltype_group is not None:                         # an explicit choice may name an imported column
             group_col = gl.celltype_column(adata, args.celltype_group)
