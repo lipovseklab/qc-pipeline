@@ -105,6 +105,7 @@
     <div class="segmented subtabs" data-tab="programmes">
       <button type="button" data-value="summary" aria-pressed="true">Overview</button>
       <button type="button" data-value="explorer" aria-pressed="false">GEP explorer</button>
+      <button type="button" data-value="within" aria-pressed="false">Within a cluster</button>
       <button type="button" data-value="usage" aria-pressed="false">Usage by cluster × age</button>
       <button type="button" data-value="heatmaps" aria-pressed="false">Heatmaps</button>
     </div>
@@ -161,6 +162,24 @@
       <div class="plot" id="enrich-heatmap"></div>
       <div class="table-wrap tall" id="enrich-table" hidden></div>
     </div>
+  </div>
+
+  <div class="subpanel scroll" data-tab="programmes" data-sub="within" hidden>
+    <div class="controls">
+      <label>Cluster <span id="pick-wcluster"></span></label>
+      <label>GEP A <span id="pick-wa"></span></label>
+      <label>GEP B <span id="pick-wb"></span></label>
+    </div>
+    <p class="note" id="within-cluster-note"></p>
+    <div class="grid-2">
+      <div class="card"><h2>GEPs in this cluster</h2>
+        <p class="note">One row per GEP. Spread: the standard deviation of usage across the cluster's cells. A GEP that only
+          part of the cluster uses has a high spread. Default order: spread, highest first. Click a row to make it GEP A.</p>
+        <div class="table-wrap tall" id="within-cluster-table"></div></div>
+      <div class="card"><h2 id="wa-title">Usage</h2><p class="note" id="wa-note"></p><div class="plot h440" id="wa-hist"></div></div>
+    </div>
+    <div class="card"><h2 id="share-title">Share between two GEPs</h2><p class="note" id="share-note"></p>
+      <div class="plot h440" id="share-hist"></div></div>
   </div>
 
   <div class="subpanel fill" data-tab="programmes" data-sub="usage" hidden>

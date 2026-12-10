@@ -629,7 +629,79 @@
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
 
-  const progDrawers = {summary: () => { drawSummary(); drawKneeGrid(); }, explorer: drawGep, usage: drawUsage, heatmaps: drawHeatmaps};
+  // --- Programmes: within a cluster ------------------------------------------------------------------------------
+  // Which GEPs split a cluster: per GEP, the mean and spread (standard deviation) of usage over the cluster's cells in
+  // the report's sample; usage histograms of two GEPs; and the share A / (A + B), as used to split a cluster in two.
+  // No usage cut-off and no GEP left out (conventions: mean usage, every GEP).
+  const CL = C.columns[D.cluster_column];
+  const usageOf = g => (C.columns[`GEP_${g}`] || {}).values || [];
+  const W = {cluster: CL ? CL.categories[0] : null, a: null, b: null, stats: null};
+  const clusterCells = label => { const code = CL.categories.indexOf(label), idx = [];
+    CL.codes.forEach((c, i) => { if (c === code) idx.push(i); }); return idx; };
+  const finite = v => v !== null && v !== undefined && isFinite(v);
+  function withinStats(idx) {
+    return D.all.map(g => {
+      const u = usageOf(g), v = idx.map(i => u[i]).filter(finite), n = v.length;
+      const mean = n ? v.reduce((s, x) => s + x, 0) / n : null;
+      const sd = n > 1 ? Math.sqrt(v.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : null;
+      const K = P && P.curves[g];          // mean usage per cluster over every cell (the knee curves)
+      let other = null, otherName = '';
+      if (K) K.clusters.forEach((c, i) => { if (c !== W.cluster && (other === null || K.means[i] > other)) { other = K.means[i]; otherName = c; } });
+      return {g, mean, sd, other, otherName};
+    });
+  }
+  const wPickers = {};
+  function withinPickers() {
+    if (wPickers.cluster || !CL) return;
+    wPickers.cluster = Report.picker($('pick-wcluster'), CL.categories.map(c => ({value: c, label: name(c)})),
+      W.cluster, v => { W.cluster = v; W.a = W.b = null; W.table = null; drawWithin(); });
+    const opts = D.all.map(g => ({value: g, label: `GEP ${g}`}));
+    wPickers.a = Report.picker($('pick-wa'), opts, D.all[0], v => { W.a = v; drawWithin(); });
+    wPickers.b = Report.picker($('pick-wb'), opts, D.all[1] ?? D.all[0], v => { W.b = v; drawWithin(); });
+  }
+  function hist(values, colour, label) {
+    return {type: 'histogram', x: values, name: label, histnorm: 'percent', xbins: {start: 0, end: 1.0001, size: 0.02},
+      marker: {color: colour, line: {width: 0}}, opacity: 0.75, hovertemplate: `${label}<br>usage %{x}<br>%{y:.1f}% of cells<extra></extra>`};
+  }
+  function drawWithin() {
+    if (!CL) { $('within-cluster-note').textContent = 'No cluster column in this report.'; return; }
+    withinPickers();
+    const idx = clusterCells(W.cluster);
+    if (!W.stats || W.stats.cluster !== W.cluster) W.stats = {cluster: W.cluster, rows: withinStats(idx)};
+    const rows = W.stats.rows, bySpread = rows.filter(r => finite(r.sd)).sort((x, y) => y.sd - x.sd);
+    if (W.a === null) W.a = bySpread[0] ? bySpread[0].g : D.all[0];
+    if (W.b === null) W.b = (bySpread.find(r => r.g !== W.a) || {g: D.all[0]}).g;
+    wPickers.cluster.set(W.cluster); wPickers.a.set(W.a); wPickers.b.set(W.b);
+    $('within-cluster-note').textContent = `Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} cells in the report's sample. ` +
+      'Every GEP is listed. A GEP with a high spread and a low mean is used by only part of the cluster: it can mark a subtype or a state.';
+    if (!W.table) {
+      const cols = [{label: 'GEP', type: 'num'}, {label: 'mean usage', type: 'num', fmt}, {label: 'spread (SD)', type: 'num', fmt},
+        {label: 'highest mean, other cluster', type: 'num', fmt, title: 'mean usage of the other cluster that uses this GEP most (every cell)'},
+        {label: 'that cluster', type: 'text', clip: v => name(v)}, {label: 'using clusters', type: 'text', clip: (v, r) => usingNames(r[0])}];
+      W.table = table('within-cluster-table', cols, rows.map(r => [Number(r.g), r.mean, r.sd, r.other, r.otherName, (row(r.g).using || []).join(', ')]),
+        {sort: 2, desc: true, onClick: r => { W.a = D.all.find(g => Number(g) === r[0]) ?? W.a; drawWithin(); },
+         selected: r => Number(W.a) === r[0]});
+    } else W.table.refresh();
+    const A = usageOf(W.a), B = usageOf(W.b), a = idx.map(i => A[i]), b = idx.map(i => B[i]);
+    const sa = rows.find(r => r.g === W.a) || {}, sb = rows.find(r => r.g === W.b) || {};
+    $('wa-title').textContent = `Usage of GEP ${W.a} (A) and GEP ${W.b} (B)`;
+    $('wa-note').textContent = `One bar = the share of the cluster's cells in a usage bin of 0.02. GEP ${W.a}: mean ${fmt(sa.mean)}, spread ${fmt(sa.sd)}. ` +
+      `GEP ${W.b}: mean ${fmt(sb.mean)}, spread ${fmt(sb.sd)}. Two peaks mean that part of the cluster uses the GEP and part does not.`;
+    draw('wa-hist', [hist(a.filter(finite), css('--accent'), `GEP ${W.a}`), hist(b.filter(finite), D.missing[Report.theme()], `GEP ${W.b}`)],
+      {barmode: 'overlay', showlegend: true, legend: {orientation: 'h', y: 1.08}, margin: {l: 55, r: 10, t: 30, b: 45},
+       xaxis: axis({title: {text: 'usage'}, range: [0, 1]}), yaxis: axis({title: {text: '% of cells'}})});
+    const share = [], none = [];
+    a.forEach((x, i) => { const y = b[i]; if (!finite(x) || !finite(y)) return; if (x + y > 0) share.push(x / (x + y)); else none.push(i); });
+    $('share-title').textContent = `Share A / (A + B): GEP ${W.a} / (GEP ${W.a} + GEP ${W.b})`;
+    $('share-note').textContent = `One value per cell. 1: the cell uses only GEP ${W.a} of the two. 0: only GEP ${W.b}. ` +
+      `${share.length.toLocaleString()} cells; ${none.length.toLocaleString()} cells use neither and are not shown. ` +
+      'Two peaks with a gap suggest two subtypes; the gap is a place to cut. A single wide peak suggests a gradient.';
+    draw('share-hist', share.length ? [hist(share, css('--accent'), 'share')] : [],
+      {margin: {l: 55, r: 10, t: 10, b: 45}, xaxis: axis({title: {text: `share GEP ${W.a} / (GEP ${W.a} + GEP ${W.b})`}, range: [0, 1]}),
+       yaxis: axis({title: {text: '% of cells'}})});
+  }
+
+  const progDrawers = {summary: () => { drawSummary(); drawKneeGrid(); }, explorer: drawGep, within: drawWithin, usage: drawUsage, heatmaps: drawHeatmaps};
   const showPicker = () => document.querySelectorAll('.gep-only').forEach(e => { e.hidden = !['summary', 'usage'].includes(sub.programmes); });
   subtabs('programmes', Object.fromEntries(Object.entries(progDrawers).map(([k, f]) => [k, () => { showPicker(); f(); }])));
 
