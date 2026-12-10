@@ -104,3 +104,12 @@ def test_gene_ids_sharing_a_name_are_all_placed(tmp_path):
                            for i in range(3)))
     var = species.annotate(genes('R0', 'R1', 'R2'), species.read_gtf_genes(gtf))
     assert list(var['biotype']) == ['rRNA'] * 3
+
+
+def test_a_gene_id_beats_a_shared_symbol(tmp_path):
+    gtf = tmp_path / 'genes.gtf'
+    gtf.write_text('1\tx\tgene\t1\t9\t.\t+\t.\tgene_id "E1"; gene_name "Dup"; gene_biotype "protein_coding";\n'
+                   'MT\tx\tgene\t1\t9\t.\t+\t.\tgene_id "E2"; gene_name "Dup"; gene_biotype "Mt_rRNA";\n')
+    var = genes('E1', 'E2')
+    out = species.annotate(var, species.read_gtf_genes(gtf), names=pd.Series(['Dup', 'Dup'], index=var.index))
+    assert list(out['chromosome']) == ['1', 'MT']

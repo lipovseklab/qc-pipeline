@@ -76,3 +76,17 @@ def test_list_entries_and_object_members_reach_the_schema():
     assert props['programmes_k']['items'] == {'type': 'integer', 'minimum': 2}
     assert props['subsets']['items']['required'] == ['name']
     assert props['outliers_metrics']['additionalProperties'] is False
+
+
+@pytest.mark.parametrize('edit, message', [
+    (lambda t: t['qc']['settings']['leiden'].update(pattern='^[a-'), 'not a valid regular expression'),
+    (lambda t: t['qc']['settings']['resolutions'].update(items=[{'type': 'number'}]), 'items must be one schema'),
+    (lambda t: t['programmes']['settings']['k_rule_reproducibility'].update(default=[0.8, 1.5]), 'outside its limits'),
+    (lambda t: t['programmes']['settings']['k'].update(items={'type': 'integer', 'minimun': 2}), 'unknown keys'),
+    (lambda t: t['outliers']['settings']['metrics']['default'].update(reads=3), 'member reads is not a string'),
+])
+def test_nested_problems_are_listed_not_raised(edit, message):
+    t = copy.deepcopy(TABLE)
+    edit(t)
+    with pytest.raises(ValueError, match=message):
+        settings.check(t)

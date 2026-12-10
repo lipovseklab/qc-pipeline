@@ -114,18 +114,19 @@ def read_gtf_genes(path: Union[str, Path]) -> pd.DataFrame:
 
 
 def annotate(var: pd.DataFrame, gtf: pd.DataFrame, names: Optional[pd.Series] = None) -> pd.DataFrame:
-    """var with chromosome and biotype from the GTF, matched by gene name (`names`, e.g. a symbols column, else
-    var.index), then by gene id (var.index or a gene_ids column). Existing columns are kept where the GTF has no
-    value."""
+    """var with chromosome and biotype from the GTF. Matched by gene ID first (var.index, then a gene_ids column),
+    because IDs are unique and names are not; then by gene name (`names`, e.g. a symbols column, then var.index).
+    Existing columns are kept where the GTF has no value."""
     out = var.copy()
     by_name = gtf[~gtf.index.duplicated()]          # a shared name takes its first record
     by_id = gtf.reset_index().drop_duplicates('gene_id').set_index('gene_id')
     for col in ('chromosome', 'biotype'):
         index = pd.Series(out.index, index=out.index)
         by_symbol = pd.Series(np.asarray(names), index=out.index) if names is not None else index
-        val = by_symbol.map(by_name[col]).fillna(index.map(by_name[col])).fillna(index.map(by_id[col]))
+        val = index.map(by_id[col])
         if 'gene_ids' in out.columns:
             val = val.fillna(out['gene_ids'].map(by_id[col]))
+        val = val.fillna(by_symbol.map(by_name[col])).fillna(index.map(by_name[col]))
         if col in out.columns:
             val = val.fillna(out[col])
         out[col] = val.astype(object)

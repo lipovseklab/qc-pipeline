@@ -66,6 +66,8 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format='{asctime} {levelname} {message}', style='{')
     args = parse_args(argv)
     try:
+        if args.log_max <= 0 or not 0 < args.total_spread < 1:
+            raise ValueError('--log-max must be above 0 and --total-spread between 0 and 1')
         metrics = parse_metrics(args.metrics)
         spec = species.load(args.species) if args.species else None
     except ValueError as e:      # json.JSONDecodeError is a ValueError

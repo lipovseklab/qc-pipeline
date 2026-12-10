@@ -89,16 +89,55 @@ def check(table: Dict[str, Any]) -> None:
                 problems.append(f'{where}: default {d} is below the minimum {spec["minimum"]}')
             if 'maximum' in spec and kind in ('integer', 'number') and d > spec['maximum']:
                 problems.append(f'{where}: default {d} is above the maximum {spec["maximum"]}')
-            if 'pattern' in spec and kind == 'string' and not re.search(spec['pattern'], d):
-                problems.append(f'{where}: default {d!r} does not match its pattern {spec["pattern"]}')
-            item = spec.get('items', {}).get('type')
-            if kind == 'array' and item and not all(_type_ok(v, item) for v in d):
-                problems.append(f'{where}: default {d!r} has entries that are not {item}s')
-            members = spec.get('properties')
-            if kind == 'object' and members and spec.get('additionalProperties') is False and set(d) - set(members):
-                problems.append(f'{where}: default has unknown members {sorted(set(d) - set(members))}')
+            pattern = spec.get('pattern')
+            if pattern and kind == 'string' and _regex_ok(pattern) and not re.search(pattern, d):
+                problems.append(f'{where}: default {d!r} does not match its pattern {pattern}')
+        problems += _nested_problems(where, spec, d)
     if problems:
         raise ValueError('settings table: ' + '; '.join(problems))
+
+
+def _regex_ok(pattern: str) -> bool:
+    try:
+        re.compile(pattern)
+        return True
+    except re.error:
+        return False
+
+
+def _nested_problems(where: str, spec: Dict[str, Any], default: Any) -> list:
+    """Problems with `pattern`, `items` and `properties`, and with a default's entries and members against them."""
+    problems = []
+    if 'pattern' in spec and not _regex_ok(spec['pattern']):
+        problems.append(f'{where}: pattern {spec["pattern"]!r} is not a valid regular expression')
+    items, members = spec.get('items'), spec.get('properties')
+    if items is not None and not isinstance(items, dict):
+        problems.append(f'{where}: items must be one schema (a mapping)')
+        items = None
+    if members is not None and not (isinstance(members, dict) and all(isinstance(m, dict) for m in members.values())):
+        problems.append(f'{where}: properties must map each member to a schema')
+        members = None
+    known = CHECKS | NESTED | {'type', 'required', 'oneOf', 'anyOf'}
+    for name, sub in ([('items', items)] if items else []) + list((members or {}).items()):
+        if set(sub) - known:
+            problems.append(f'{where}.{name}: unknown keys {sorted(set(sub) - known)}')
+    entries = default if isinstance(default, list) and items else []
+    for v in entries:
+        if 'type' in items and not _type_ok(v, items['type']):
+            problems.append(f'{where}: default {default!r} has entries that are not {items["type"]}s')
+            break
+        if isinstance(v, (int, float)) and ('minimum' in items and v < items['minimum']
+                                            or 'maximum' in items and v > items['maximum']):
+            problems.append(f'{where}: default entry {v} is outside its limits')
+            break
+    if isinstance(default, dict) and members is not None:
+        if spec.get('additionalProperties') is False and set(default) - set(members):
+            problems.append(f'{where}: default has unknown members {sorted(set(default) - set(members))}')
+        for k, v in default.items():
+            kind = members.get(k, {}).get('type')
+            if kind and not _type_ok(v, kind):
+                problems.append(f'{where}: default member {k} is not a {kind}')
+    return problems
 
 
 def schema(table: Dict[str, Any]) -> Dict[str, Any]:

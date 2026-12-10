@@ -48,7 +48,8 @@ class Inputs:
     doublet_column: str = 'doublet'
     qc_clusters: str = 'cluster_qc'
     ambient_column: Optional[str] = 'background_fraction'
-    labels: Optional[str] = None       # obs column with the cell-type labels (communication)
+    labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
+                                       # joined into obs by the stage before this check)
     scope: Optional[str] = None        # subset name; None = the whole data
     species: Optional[dict] = None     # a loaded species file (core.species.load)
     gene_symbols: Optional[str] = None  # var column with gene names, if var_names are IDs
@@ -77,8 +78,9 @@ def needs(stage: str, inp: Inputs) -> dict:
     """What `stage` needs: obs columns (required, optional), obsm keys, where the counts are, and checks to run."""
     if stage not in STAGES:
         raise ValueError(f'unknown stage {stage!r}; stages: {", ".join(STAGES)}')
-    # required columns by their role, so a name that was not given is reported as such (not silently dropped)
-    obs = {'batch': inp.batch, 'sample': inp.sample}
+    # required columns by their role, so a name that was not given is reported as such (not silently dropped).
+    # Batch and sample are read by the QC and outlier stages only.
+    obs = {'batch': inp.batch, 'sample': inp.sample} if stage in ('cellbender', 'qc', 'outliers') else {}
     optional, obsm = [inp.replicate], []
     counts, log_norm = 'layer_or_raw', False
     if stage in ('cellbender', 'qc'):

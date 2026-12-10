@@ -222,7 +222,7 @@ def test_gtf_and_symbol_column_problems_are_listed_together(tmp_path):
 def test_required_names_that_were_not_given_are_problems(tmp_path):
     path = make(tmp_path, log_norm)
     assert 'no column name given for the labels' in check(path, 'communication').problems
-    assert 'no column name given for the batch' in check(path, 'clusters', batch=None).problems
+    assert 'no column name given for the batch' in check(path, 'outliers', batch=None).problems
     assert any('reads metric' in p for p in check(path, 'outliers', metrics={'genes': 'gene_count'}).problems)
 
 
@@ -262,3 +262,8 @@ def test_gtf_matches_through_the_symbols_column(tmp_path):
         a.var_names = ['G1.1'] + [f'ID{i}' for i in range(1, a.n_vars)]
     r = check(make(tmp_path, spoil), 'qc', species=MOUSE, genes_gtf=str(gtf), gene_symbols='symbol')
     assert any(line.startswith('mito genes (mouse): 1') for line in r.found), r.found
+
+
+def test_later_stages_need_no_batch_or_sample(tmp_path):
+    path = make(tmp_path, lambda a: (log_norm(a), a.obs.__setitem__('cell_type', 'A')))
+    assert check(path, 'communication', batch=None, sample=None, labels='cell_type').ok

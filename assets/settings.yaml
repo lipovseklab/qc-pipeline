@@ -20,9 +20,10 @@ run:
                    description: "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."}
     subsets:      {type: array, default: null,
                    items: {type: object, required: [name], additionalProperties: false,
+                           oneOf: [{required: [column, values]}, {required: [where]}],
                            properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
                                         values: {type: array}, where: {type: object}}},
-                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}."}
+                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. cluster_<name>."}
     species:      {type: string, default: mouse,
                    description: "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
