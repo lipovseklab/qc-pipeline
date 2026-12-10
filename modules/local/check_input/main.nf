@@ -6,6 +6,7 @@
  */
 
 process check_input {
+    label 'process_single'
     container "${params.container_dir}/utricle-qc.sif"
     publishDir "${params.outdir}/pipeline_info", mode: 'copy', pattern: 'input_check_*.txt'
 

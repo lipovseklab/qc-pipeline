@@ -10,10 +10,10 @@ run:
   description: What to run, on what, and where the results go.
   settings:
     input:        {type: string, format: file-path, default: null, required: true,
-                   description: "Samplesheet (CSV): one row per dataset, with its AnnData and the names of its batch, sample and replicate columns."}
+                   description: "Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now."}
     outdir:       {type: string, format: directory-path, default: results, description: "Folder for all results."}
-    start:        {type: string, default: qc, enum: [cellbender, qc, outliers, clusters, programmes, communication],
-                   description: "First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it."}
+    start:        {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
+                   description: "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract."}
     stop:         {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
                    description: "Last stage to run. Default: programmes, or communication when labels are given."}
     labels:       {type: string, default: null,

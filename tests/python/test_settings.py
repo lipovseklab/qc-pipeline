@@ -64,7 +64,7 @@ def test_schema_allows_none_where_the_default_is_none():
 
 
 def test_generated_files_are_up_to_date():
-    """assets/nextflow_schema_v2.json and docs/parameters.md match assets/settings.yaml."""
+    """nextflow_schema.json, conf/params.config and docs/parameters.md match assets/settings.yaml."""
     r = subprocess.run([sys.executable, str(ROOT / 'bin' / 'helpers' / 'build_schema.py'), '--check'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr + r.stdout

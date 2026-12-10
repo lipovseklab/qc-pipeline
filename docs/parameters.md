@@ -10,9 +10,9 @@ What to run, on what, and where the results go.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `input` (required) | – | Samplesheet (CSV): one row per dataset, with its AnnData and the names of its batch, sample and replicate columns. |
+| `input` (required) | – | Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now. |
 | `outdir` | `results` | Folder for all results. |
-| `start` | `qc` | First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
 | `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. cluster_<name>. |

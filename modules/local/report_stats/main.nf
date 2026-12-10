@@ -2,6 +2,7 @@
 
 process report_stats {
 
+    label 'process_single'
     container "${params.container_dir}/utricle-qc.sif"
 
     input:

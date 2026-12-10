@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Build the parameter schema and the parameters page from assets/settings.yaml.
 
-  python bin/helpers/build_schema.py           # write assets/nextflow_schema_v2.json and docs/parameters.md
-  python bin/helpers/build_schema.py --check   # exit 1 if either file is out of date (CI)
+  python bin/helpers/build_schema.py           # write the three files below
+  python bin/helpers/build_schema.py --check   # exit 1 if any of them is out of date (pytest runs this)
 
-The v2 schema is written next to the v1 one until the stage skeleton (build step 2) switches main.nf over; then it
-becomes nextflow_schema.json.
+Writes nextflow_schema.json (checked by nf-schema before a run), conf/params.config (the defaults, included by
+nextflow.config) and docs/parameters.md (the parameters page). All three come from assets/settings.yaml, so a default,
+its limits and its description are written in one place only.
 """
 import argparse
 import json
@@ -15,7 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core import settings  # noqa: E402
 
-OUT = {'schema': settings.ROOT / 'assets' / 'nextflow_schema_v2.json', 'docs': settings.ROOT / 'docs' / 'parameters.md'}
+OUT = {'schema': settings.ROOT / 'nextflow_schema.json', 'config': settings.ROOT / 'conf' / 'params.config',
+       'docs': settings.ROOT / 'docs' / 'parameters.md'}
 
 
 def main():
@@ -24,13 +26,13 @@ def main():
     args = p.parse_args()
     table = settings.load()
     text = {'schema': json.dumps(settings.schema(table), indent=2, ensure_ascii=False) + '\n',
-            'docs': settings.docs(table)}
+            'config': settings.config(table), 'docs': settings.docs(table)}
     stale = [str(OUT[k].relative_to(settings.ROOT)) for k in OUT
              if not OUT[k].exists() or OUT[k].read_text() != text[k]]
     if args.check:
         if stale:
             sys.exit(f'Out of date (run python bin/helpers/build_schema.py): {", ".join(stale)}')
-        print('schema and parameters page match assets/settings.yaml')
+        print('schema, params.config and parameters page match assets/settings.yaml')
         return
     for k, path in OUT.items():
         path.write_text(text[k])

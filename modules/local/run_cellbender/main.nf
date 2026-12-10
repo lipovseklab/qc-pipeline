@@ -5,6 +5,7 @@
  */
 process run_cellbender {
 
+    label 'process_gpu'
     container "${params.container_dir}/cellbender.sif"
 
     input :

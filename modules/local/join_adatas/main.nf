@@ -5,6 +5,7 @@
  */
 process join_adatas {
 
+    label 'process_low'
     container "${params.container_dir}/utricle-qc.sif"
 
     input :

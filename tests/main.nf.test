@@ -1,203 +1,193 @@
+/*
+* Stub runs of main.nf: the order of the stages, what each publishes, the provenance record, and the checks that stop
+* a run before it starts. Stub runs need no containers or data (tasks write empty files), so they test the wiring.
+* The test profile (conf/test.config) gives the samplesheet test/samplesheet.csv and stop = outliers.
+*/
+
 nextflow_pipeline {
 
-    name "Test Workflow main.nf"
+    name "main.nf: stages, outputs and checks"
     script "../main.nf"
 
-    test("step all: qc then outliers (stub)") {
+    // ---- stages that run ----
+
+    test("default test run: qc then outliers, with the contract check and provenance") {
         options "-stub-run"
         when {
-            params {
-                outdir = "$outputDir"
-                step   = 'all'
-            }
+            params { outdir = "$outputDir" }
         }
         then {
             assert workflow.success
+            assert path("$outputDir/pipeline_info/contract_check_qc.txt").exists()
             assert path("$outputDir/qc/anndatas/adata_doublets.h5ad").exists()
             assert path("$outputDir/outliers/anndatas/adata_final_filter_test.h5ad").exists()
+            assert path("$outputDir/outliers/anndatas/adata_clusters.h5ad").exists()
             def prov = path("$outputDir/pipeline_info/provenance.json").json
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
-            // this run's own copy, named like its trace files plus the step, identical to provenance.json
-            def own = new File("$outputDir/pipeline_info").listFiles().findAll { f -> f.name ==~ /provenance_.+_all\.json/ }
+            assert prov.dataset.stages == ['qc', 'outliers']
+            assert prov.params.seed == 444
+            // this run's own copy, named by its trace suffix and the stages it ran, identical to provenance.json
+            def own = new File("$outputDir/pipeline_info").listFiles().findAll { f -> f.name ==~ /provenance_.+_qc-outliers\.json/ }
             assert own.size() == 1
             assert own[0].name == prov.run.record
             assert own[0].text == path("$outputDir/pipeline_info/provenance.json").text
         }
     }
 
-    test("step qc with CellBender (stub)") {
+    test("cellbender auto starts at cellbender; both doublet methods") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'qc'
-                datasets = [[
-                    name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                    skip_cellbender: false,     // and no celltype_csv: it is optional
-                    doublets: 'both',
-                ]]
+                outdir      = "$outputDir"
+                cellbender  = 'auto'
+                qc_doublets = 'both'
+                stop        = 'qc'
             }
         }
         then {
             assert workflow.success
             assert path("$outputDir/qc/plots/cellcalling/plot_barcode_rank_plate.png").exists()
             assert path("$outputDir/qc/reports/cellbender/cellbender_stub_batch_1_report.html").exists()
-            assert path("$outputDir/qc/reports/cellbender/cellbender_stub_batch_2_report.html").exists()
-            assert path("$outputDir/qc/anndatas/adata_doublets.h5ad").exists()
-            assert path("$outputDir/qc/csv/doublets_vaeda.csv").exists()      // doublets: both
+            assert path("$outputDir/qc/csv/doublets_vaeda.csv").exists()
             assert path("$outputDir/qc/csv/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['cellbender', 'qc']
         }
     }
 
-    test("step qc only (stub)") {
+    test("stop qc: no outlier stage") {
         options "-stub-run"
         when {
             params {
                 outdir = "$outputDir"
-                step   = 'qc'
+                stop   = 'qc'
             }
         }
         then {
             assert workflow.success
             assert path("$outputDir/qc/anndatas/adata_doublets.h5ad").exists()
-            assert !path("$outputDir/qc/csv/doublets_vaeda.csv").exists()     // default: scDblFinder only
-            assert path("$outputDir/pipeline_info/input_check_qc.txt").exists()   // the input check ran first
             assert !path("$outputDir/outliers").exists()
         }
     }
 
-    test("step outliers only, with qc_stats (stub)") {
+    test("start outliers: the contract of the outlier stage is checked, QC does not run") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'outliers'
-                datasets = [[
-                    name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                    celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    clusters: 'topo_clusters_ms_res0.4', skip_scSHC: true,   // removed setting: warned and ignored
-                    qc_stats: "${projectDir}/test", mito_max: 1, mito_mad_floor: 0.5,
-                ]]
+                outdir = "$outputDir"
+                start  = 'outliers'
             }
         }
         then {
             assert workflow.success
-            assert path("$outputDir/outliers/anndatas/adata_final_filter_test.h5ad").exists()
+            assert path("$outputDir/pipeline_info/contract_check_outliers.txt").exists()
             assert !path("$outputDir/qc").exists()
+            assert path("$outputDir/outliers/anndatas/adata_final_filter_test.h5ad").exists()
         }
     }
 
-    test("an unknown doublet method is rejected") {
+    test("no stop and no labels: the run ends after programmes") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'qc'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad", doublets: 'scrublet' ]]
+                outdir = "$outputDir"
+                stop   = null
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/clusters/anndatas/adata_clusters.h5ad").exists()
+            assert path("$outputDir/programmes/anndatas/adata_programmes.h5ad").exists()
+            assert !path("$outputDir/communication").exists()
+        }
+    }
+
+    test("labels given as a column: the run goes on to communication") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                start  = 'clusters'
+                stop   = null
+                labels = 'cell_type'
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/communication/anndatas/adata_communication.h5ad").exists()
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['clusters', 'programmes', 'communication']
+        }
+    }
+
+    // ---- checks that stop a run before it starts ----
+
+    test("communication without labels is refused") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                stop   = 'communication'
             }
         }
         then {
             assert workflow.failed
-            assert workflow.stdout.any { it.contains('doublets must be one of') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('needs cell-type labels') }
         }
     }
 
-    test("mito_max given as text is rejected") {
+    test("stop before start is refused") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'outliers'
-                datasets = [[
-                    name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                    celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    clusters: 'topo_clusters_ms_res0.4', mito_max: '1%',
-                ]]
+                outdir = "$outputDir"
+                start  = 'outliers'
+                stop   = 'qc'
             }
         }
         then {
             assert workflow.failed
-            assert workflow.stdout.any { it.contains('mito_max must be a number') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('comes before start') }
         }
     }
 
-    test("blank mito_max is rejected") {
+    test("start cellbender without the cellbender setting is refused") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'outliers'
-                datasets = [[
-                    name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                    celltype_csv: "${projectDir}/test/celltype_test.csv",
-                    clusters: 'topo_clusters_ms_res0.4', mito_max: null,
-                ]]
+                outdir = "$outputDir"
+                start  = 'cellbender'
             }
         }
         then {
             assert workflow.failed
-            assert workflow.stdout.any { it.contains('mito_max must be a number') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('start: cellbender needs the cellbender setting') }
         }
     }
 
-    test("misspelt dataset setting is rejected") {
+    test("a samplesheet with two datasets is refused") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'qc'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              celltype_csv: "${projectDir}/test/celltype_test.csv", clusterz: 'x' ]]
+                outdir = "$outputDir"
+                input  = "$outputDir/two.csv"
             }
         }
         then {
             assert workflow.failed
-            assert workflow.stdout.any { it.contains('Unknown dataset setting') } || workflow.stderr.any { it.contains('Unknown dataset setting') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('exactly one dataset row') }
+        }
+        setup {
+            new File("$outputDir").mkdirs()
+            new File("$outputDir/two.csv").text = 'name,adata,batch,sample\na,a.h5ad,plate,sample\nb,b.h5ad,plate,sample\n'
         }
     }
 
-    test("blank required setting is rejected") {
+    test("a misspelt setting is refused") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'all'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              celltype_csv: "${projectDir}/test/celltype_test.csv", clusters: ' ' ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('is missing: clusters') }
-        }
-    }
-
-    test("dataset name with a path separator is rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'qc'
-                datasets = [[ name: 'donor/1', adata: "${projectDir}/test/adata_test.h5ad",
-                              celltype_csv: "${projectDir}/test/celltype_test.csv" ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains("Dataset name 'donor/1'") }
-        }
-    }
-
-    test("misspelt top-level setting is rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdri   = "$outputDir"
-                step     = 'qc'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              celltype_csv: "${projectDir}/test/celltype_test.csv" ]]
+                outdri = "$outputDir"
             }
         }
         then {
@@ -206,576 +196,59 @@ nextflow_pipeline {
         }
     }
 
-    test("multi-line setting is rejected") {
+    test("a setting of the wrong type is refused by the schema") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'all'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              celltype_csv: "${projectDir}/test/celltype_test.csv", clusters: "topo_clusters_ms_res0.4\njunk\n" ]]
+                outdir         = "$outputDir"
+                outliers_nmads = 'four'
             }
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('must not be blank or contain spaces: clusters') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_nmads') }
         }
     }
 
-    // ---- cNMF ----
-
-    test("step cnmf: two subsets and the whole dataset (stub)") {
+    test("a subset with neither column and values nor where is refused") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', k: [2, 3], n_iters: 5, stride: 4,
-                                      subsets: [[value: 'LN_A'], [value: 'LN B', k: [4]], [:]] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            // 'LN B' becomes the folder sample_LN_B; the whole dataset uses the dataset name
-            ['sample_LN_A', 'sample_LN_B', 'test'].each { tag ->
-                assert path("$outputDir/cnmf/${tag}/pipeline_info/run_name.txt").exists()
-                assert path("$outputDir/cnmf/${tag}/hvgs_${tag}.csv").exists()
-                assert path("$outputDir/cnmf/${tag}/anndatas/adata_topometry_${tag}.h5ad").exists()
-                assert path("$outputDir/cnmf/${tag}/clustering/clustree_topo_ms.png").exists()
-            }
-            assert path("$outputDir/cnmf/sample_LN_A/anndatas/adata_sample_LN_A.h5ad").exists()
-            assert path("$outputDir/cnmf/test/anndatas/adata_test.h5ad").exists()       // whole dataset: parent results set aside
-            // factorize chunks: (2 k x 5) / 4 -> 3, (1 x 5) / 4 -> 2, (2 x 5) / 4 -> 3
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_factorize') }.size() == 8
-            // k rule: only the subsets with two or more k (LN_A and the whole dataset; 'LN B' has k [4])
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_k_rule') }.size() == 2
-            assert path("$outputDir/cnmf/sample_LN_A/k_rule/k_rule.json").json['k requested'] == [2, 3]
-            assert !path("$outputDir/cnmf/sample_LN_B/k_rule").exists()
-            assert path("$outputDir/pipeline_info/provenance.json").json.status == 'completed'
-        }
-    }
-
-    test("step cnmf: k_rule false skips the k rule (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', k: [2, 3], n_iters: 5, stride: 5, k_rule: false,
-                                      subsets: [[value: 'LN_A']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_k_rule') }.size() == 0
-        }
-    }
-
-    test("k_rule_reproducibility outside 0-1 is rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', k: [2, 3], k_rule_reproducibility: [80],
-                                      subsets: [[value: 'LN_A']] ] ]]
+                outdir  = "$outputDir"
+                subsets = [[name: 'mature']]
             }
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('k_rule_reproducibility must be a list of numbers between 0 and 1') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('subsets') }
         }
     }
 
-    test("step cluster: where, value and whole dataset, no factorizing (stub)") {
+    test("text with spaces or shell characters is refused") {
         options "-stub-run"
         when {
             params {
-                outdir   = "$outputDir"
-                step     = 'cluster'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample',
-                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D'], plate: 'plate1']],
-                                                [value: 'LN_A'], [:]] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            ['late', 'sample_LN_A', 'test'].each { tag ->
-                assert path("$outputDir/cnmf/${tag}/anndatas/adata_${tag}.h5ad").exists()
-                assert path("$outputDir/cnmf/${tag}/anndatas/adata_topometry_${tag}.h5ad").exists()
-                assert path("$outputDir/cnmf/${tag}/anndatas/counts_${tag}.h5ad").exists()
-                assert path("$outputDir/cnmf/${tag}/anndatas/subset_${tag}.json").exists()
-                assert path("$outputDir/cnmf/${tag}/hvgs_${tag}.csv").exists()
-                assert path("$outputDir/cnmf/${tag}/clustering/clustree_topo_ms.png").exists()
-            }
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_subset') }.size() == 3
-            assert workflow.trace.tasks().findAll { it.name =~ /cnmf_(prep|factorize|combine)/ }.size() == 0
-        }
-    }
-
-    test("step cluster_checks: splits, test, combine and DGEs on what step cluster published (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                def dir = new File("$outputDir/cnmf/late/anndatas")
-                dir.mkdirs()
-                ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
-                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
-                def input = "${projectDir}/test/adata_test.h5ad"
-                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
-                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
-                    modified: new File(input).lastModified()], sha256: [counts: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', hvgs: '701e086a16e749fbcbc321d65b295460772a320a18149e7a8ba77e469872e7f1', adata: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']]) + '\n'
-                step     = 'cluster_checks'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', replicate: 'sample', countsplit_splits: 3, countsplit_min_found: 2,
-                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]]] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_reuse_check') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_split') }.size() == 3
-            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_test') }.size() == 3
-            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_combine') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cluster_checks_dge') }.size() == 1
-            assert new File("$outputDir/cnmf/late/cluster_checks/clusters_countsplit.csv").exists()
-            assert new File("$outputDir/cnmf/late/cluster_checks/pairwise_de.csv.gz").exists()
-        }
-    }
-
-    test("step cluster_checks needs step cluster first, and a replicate column") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cluster_checks'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A']] ] ]]
+                outdir            = "$outputDir"
+                outliers_clusters = 'cluster_qc; rm -rf x'
             }
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('run step cluster first') || it.contains('needs `replicate`') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('may not contain spaces, quotes or shell characters') }
         }
     }
 
-    test("step cnmf starts from what step cluster published (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                // as step cluster leaves them: the subset 'late' is published, 'LN_A' is not
-                def dir = new File("$outputDir/cnmf/late/anndatas")
-                dir.mkdirs()
-                ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
-                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
-                def input = "${projectDir}/test/adata_test.h5ad"
-                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
-                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
-                    modified: new File(input).lastModified()], sha256: [counts: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', hvgs: '701e086a16e749fbcbc321d65b295460772a320a18149e7a8ba77e469872e7f1', adata: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']]) + '\n'
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', k: [2], n_iters: 2, stride: 2,
-                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]], [value: 'LN_A']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            // only LN_A is subset and clustered again; both are factorized
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_subset') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_topometry') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_prep') }.size() == 2
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_reuse_check') }.size() == 1
-        }
-    }
-
-    test("step cnmf stops when the published clustering is of another subset") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                def dir = new File("$outputDir/cnmf/late/anndatas")
-                dir.mkdirs()
-                ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
-                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g1\n'
-                def input = "${projectDir}/test/adata_test.h5ad"
-                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
-                    where: [sample: ['LN_C']], adata: input, bytes: new File(input).length(),
-                    modified: new File(input).lastModified()], sha256: [counts: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', hvgs: '701e086a16e749fbcbc321d65b295460772a320a18149e7a8ba77e469872e7f1', adata: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']]) + '\n'
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: input,
-                              cnmf: [ k: [2], n_iters: 2, stride: 2,
-                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('holds a clustering of another subset or input') }
-        }
-    }
-
-    test("step cnmf stops when the published files don't match their record (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                // an interrupted copy: the record is new, the HVG file is from an earlier clustering (same size)
-                def dir = new File("$outputDir/cnmf/late/anndatas")
-                dir.mkdirs()
-                ['counts_late.h5ad', 'adata_topometry_late.h5ad'].each { f -> new File(dir, f).text = '' }
-                new File("$outputDir/cnmf/late/hvgs_late.csv").text = 'g2\n'
-                def input = "${projectDir}/test/adata_test.h5ad"
-                new File(dir, 'subset_late.json').text = groovy.json.JsonOutput.toJson([subset: [column: null, value: null,
-                    where: [sample: ['LN_C', 'LN_D']], adata: input, bytes: new File(input).length(),
-                    modified: new File(input).lastModified()], sha256: [counts: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', hvgs: '701e086a16e749fbcbc321d65b295460772a320a18149e7a8ba77e469872e7f1', adata: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']]) + '\n'
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: input,
-                              cnmf: [ k: [2], n_iters: 2, stride: 2,
-                                      subsets: [[name: 'late', where: [sample: ['LN_C', 'LN_D']]]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_reuse_check') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_prep') }.size() == 0
-        }
-    }
-
-    test("a where subset needs a name") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cluster'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ subsets: [[where: [sample: ['LN_C', 'LN_D']]]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('a `where` subset needs a `name`') }
-        }
-    }
-
-    test("a where name may not leave the cnmf folder") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cluster'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ subsets: [[name: '..', where: [sample: 'LN_A']]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains("may not start with '.'") }
-        }
-    }
-
-    test("step cnmf: a given HVG list skips topometry but not the subset step (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ k: [2], n_iters: 2, stride: 2, subsets: [[hvgs: "${projectDir}/test/celltype_test.csv"]] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_subset') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_topometry') }.size() == 0
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_prep') }.size() == 1
-            assert path("$outputDir/cnmf/test/anndatas/adata_test.h5ad").exists()
-        }
-    }
-
-    test("step cluster rejects an entry with hvgs") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cluster'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ subsets: [[hvgs: "${projectDir}/test/celltype_test.csv"]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('step cluster has nothing to do for it') }
-        }
-    }
-
-    test("where and value together are rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cluster'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[name: 'x', value: 'LN_A', where: [plate: 'plate1']]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('give either `value` or `where`, not both') }
-        }
-    }
-
-    test("blank where values are rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cluster'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ subsets: [[name: 'x', where: [sample: ['LN_A', ' LN_B']]]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('where.sample must be a value or a list of values') }
-        }
-    }
-
-    test("step consensus: only subsets with a selected_k (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'consensus'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', k: [2, 3],
-                                      subsets: [[value: 'LN_A', selected_k: 3, threshold: 0.5], [value: 'LN_C']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            // LN_C has no selected_k, so only LN_A runs
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_consensus') }.size() == 1
-            assert workflow.trace.tasks().findAll { it.name.contains('cnmf_gep_reliability') }.size() == 1
-            assert path("$outputDir/cnmf/sample_LN_A/gep_checks/reliability.csv").exists()
-        }
-    }
-
-    test("step analysis (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'topo_clusters_ms_res0.6']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == ''   // no --cluster_labels
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.trim() == ''     // no check folders
-        }
-    }
-
-    test("step analysis with cluster_labels (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                // any existing file: a stub run stages the labels file but does not read it
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged',
-                                                                   cluster_labels: "${projectDir}/test/celltype_test.csv"]] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            // the stub writes the labels argument it was given
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/analysis_call.txt").text.trim() == '--cluster_labels labels/celltype_test.csv'
-        }
-    }
-
-    test("step analysis with check folders for the report (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                // any existing folders: a stub run stages them but does not read them
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged',
-                                                                   cluster_checks: "${projectDir}/test",
-                                                                   gep_checks: "${projectDir}/examples"]] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.trim() ==
-                '--cluster_checks checks/clusters --gep_checks checks/geps'
-        }
-    }
-
-    test("step analysis uses a gep_checks folder whose reliability.json matches (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                // as step consensus writes it: the checksum of reliability.csv in reliability.json
-                def d = new File("$outputDir/cnmf/sample_LN_A/gep_checks")
-                d.mkdirs()
-                def csv = new File(d, 'reliability.csv')
-                csv.text = 'gep,reproducibility\n1,0.9\n'
-                def sha = java.security.MessageDigest.getInstance('SHA-256').digest(csv.bytes).encodeHex().toString()
-                new File(d, 'reliability.json').text = """{"selected_k": 3, "threshold": 2, "reliability.csv sha256": "${sha}"}"""
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.contains('--gep_checks')
-        }
-    }
-
-    test("step analysis leaves out a gep_checks folder with reliability.csv but no reliability.json (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                def d = new File("$outputDir/cnmf/sample_LN_A/gep_checks")
-                d.mkdirs()
-                new File(d, 'reliability.csv').text = 'gep,reproducibility\n1,0.9\n'
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            assert !path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.contains('--gep_checks')
-        }
-    }
-
-    test("step analysis leaves out a gep_checks folder whose reliability.csv changed (stub)") {
-        options "-stub-run"
-        when {
-            params {
-                // gep_checks as step consensus left it, then reliability.csv edited: the checksum no longer matches
-                def d = new File("$outputDir/cnmf/sample_LN_A/gep_checks")
-                d.mkdirs()
-                new File(d, 'reliability.csv').text = 'gep,reproducibility\n1,0.9\n'
-                new File(d, 'reliability.json').text = '{"selected_k": 3, "threshold": 2, "reliability.csv sha256": "0000"}'
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, clusters: 'merged']] ] ]]
-            }
-        }
-        then {
-            assert workflow.success
-            // (the warning goes to .nextflow.log) the folder is not passed to the analysis
-            assert !path("$outputDir/cnmf/sample_LN_A/analysis/checks_call.txt").text.contains('--gep_checks')
-        }
-    }
-
-    test("a relative gep_checks folder is rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'analysis'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', selected_k: 3, gep_checks: 'checks']] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert workflow.stdout.any { it.contains('gep_checks must be an absolute path') }
-        }
-    }
-
-    test("consensus without any selected_k is rejected") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'consensus'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A']] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('no subset has a selected_k yet') }
-        }
-    }
-
-    test("cnmf settings are checked") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ column: 'sample', subsets: [[value: 'LN_A', n_iter: 5]] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('Unknown setting(s) in cnmf.subsets[0] (value LN_A): n_iter') }
-        }
-    }
-
-    test("a trace_report_suffix that can't name a file is rejected") {
+    test("a trace_report_suffix that can't name a file is refused") {
         options "-stub-run"
         when {
             params {
                 outdir              = "$outputDir"
-                step                = 'qc'
                 trace_report_suffix = '2026-12-03_10:00:00'
             }
         }
         then {
             assert workflow.failed
             assert (workflow.stdout + workflow.stderr).any { it.contains('trace_report_suffix') }
-        }
-    }
-
-    test("a subset needs a column") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad",
-                              cnmf: [ subsets: [[value: 'LN_A']] ] ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('a subset needs `column`') }
-        }
-    }
-
-    test("cnmf steps need a cnmf block") {
-        options "-stub-run"
-        when {
-            params {
-                outdir   = "$outputDir"
-                step     = 'cnmf'
-                datasets = [[ name: 'test', adata: "${projectDir}/test/adata_test.h5ad" ]]
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('needs a `cnmf:` block') }
         }
     }
 }

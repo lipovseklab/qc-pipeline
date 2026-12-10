@@ -15,10 +15,8 @@
             },
             "adata": {
                 "type": "string",
-                "format": "file-path",
-                "exists": true,
                 "pattern": "^\\S+\\.h5ad$",
-                "errorMessage": "adata: an existing .h5ad file, without spaces in the path"
+                "errorMessage": "adata: an .h5ad file without spaces in the path; a relative path is taken from the samplesheet's folder"
             },
             "batch": {
                 "type": "string",

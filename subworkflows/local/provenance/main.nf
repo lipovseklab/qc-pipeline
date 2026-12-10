@@ -2,10 +2,11 @@
 * Provenance: refuse to run uncommitted code, and record exactly what ran.
 *
 *   checkCodeState()           call first in the entry workflow; stops on uncommitted changes unless --allow_dirty
+*   warnIfNotRelease(code)     warns when the code is not a release tag (results meant to be kept should be)
 *   writeProvenance(...)       writes <outdir>/pipeline_info/provenance.json (at the start, and again on completion),
-*                              plus a copy for this run, provenance_<trace_report_suffix>_<step>.json, so that several
-*                              runs into one outdir (e.g. steps cnmf, consensus, analysis) each keep their own record;
-*                              the suffix is the one on this run's execution trace/report/timeline files
+*                              plus a copy for this run, provenance_<trace_report_suffix>_<first>-<last stage>.json,
+*                              so that several runs into one outdir (e.g. up to programmes, then communication) each
+*                              keep their own record; the suffix is the one on this run's execution trace and report
 *
 * With `nextflow run lipovseklab/qc-pipeline -r <tag>` the code is a clean checkout of that tag, so the check passes and
 * provenance.json names the tag and commit. Running a local folder with edits needs --allow_dirty, and the edited
@@ -99,12 +100,12 @@ def plain(v) {
     return v.toString()
 }
 
-def writeProvenance(Map code, Map dataset, Map extra = [:]) {
+def writeProvenance(Map code, Map dataset, String range, Map extra = [:]) {
     def info = [
         pipeline   : [name: workflow.manifest.name, version: workflow.manifest.version] + code,
         run        : [
             name        : workflow.runName,
-            record      : runProvenanceFile().name,
+            record      : runProvenanceFile(range).name,
             session_id  : workflow.sessionId?.toString(),
             started     : workflow.start?.toString(),
             command_line: workflow.commandLine,
@@ -118,13 +119,13 @@ def writeProvenance(Map code, Map dataset, Map extra = [:]) {
         ],
         nextflow   : [version: nextflow.version.toString(), build: nextflow.build],
         dataset    : plain(dataset),
-        params     : plain(params.findAll { k, _v -> k != 'datasets' }),
+        params     : plain(params),
     ] + plain(extra)
     def text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)) + '\n'
     def out = file("${params.outdir}/pipeline_info/provenance.json")              // the latest run
     out.parent.mkdirs()
     replaceText(out, text)
-    replaceText(runProvenanceFile(), text)                                        // this run (a copy, not a link)
+    replaceText(runProvenanceFile(range), text)                                        // this run (a copy, not a link)
     return out
 }
 
@@ -136,10 +137,19 @@ def replaceText(target, String text) {
                              java.nio.file.StandardCopyOption.ATOMIC_MOVE)
 }
 
-// this run's own provenance file: same suffix as its execution trace/report/timeline (checked by the schema: letters,
-// digits, '_', '.', '-'), then the step (one of the schema's steps)
-def runProvenanceFile() {
-    return file("${params.outdir}/pipeline_info/provenance_${params.trace_report_suffix}_${params.step ?: 'run'}.json")
+// this run's own provenance file: same suffix as its execution trace/report/timeline, then the stages it ran
+def runProvenanceFile(String range) {
+    return file("${params.outdir}/pipeline_info/provenance_${params.trace_report_suffix}_${range}.json")
+}
+
+// Results meant to be kept should come from a release tag (vX.Y.Z), so they can be tied to a version
+def warnIfNotRelease(Map code) {
+    if( workflow.stubRun || params.allow_dirty ) return
+    // -r vX.Y.Z, or a checkout whose nearest tag is a release (a commit can carry other tags as well)
+    def release = ~/v\d+\.\d+\.\d+/
+    if( !(workflow.revision ==~ release) && !(code.describe ==~ release) )
+        log.warn "This run is not from a release tag (code: ${code.describe ?: code.commit}). For results you will keep, " +
+                 "run a release: nextflow run lipovseklab/qc-pipeline -r <version, e.g. v2.0.0>"
 }
 
 // container images in params.container_dir with their sha256 (skipped for stub runs)

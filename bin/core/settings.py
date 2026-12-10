@@ -146,6 +146,35 @@ def schema(table: Dict[str, Any]) -> Dict[str, Any]:
             'type': 'object', '$defs': defs, 'allOf': [{'$ref': f'#/$defs/{g}'} for g in defs]}
 
 
+def _groovy(value: Any) -> str:
+    """A default as a Nextflow config literal: null, true/false, numbers, quoted text, [lists] and [key: value] maps."""
+    if value is None:
+        return 'null'
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, list):
+        return '[' + ', '.join(_groovy(v) for v in value) + ']'
+    if isinstance(value, dict):
+        return '[' + ', '.join(f'{k}: {_groovy(v)}' for k, v in value.items()) + ']'
+    return "'" + str(value).replace('\\', '\\\\').replace("'", "\\'") + "'"
+
+
+def config(table: Dict[str, Any]) -> str:
+    """conf/params.config: every setting's default, so nextflow.config never repeats a default by hand."""
+    out = ['// Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one.', '',
+           'params {']
+    for group, block in table.items():
+        out.append(f'    // {block["title"]}')
+        width = max(len(param_name(group, n)) for n in block['settings'])
+        for name, spec in block['settings'].items():
+            out.append(f'    {param_name(group, name):<{width}} = {_groovy(spec.get("default"))}')
+        out.append('')
+    out[-1] = '}'
+    return '\n'.join(out) + '\n'
+
+
 def _show(value: Any) -> str:
     if value is None:
         return '–'
