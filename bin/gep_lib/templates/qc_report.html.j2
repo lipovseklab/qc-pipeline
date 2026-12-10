@@ -1,0 +1,125 @@
+{% extends "base.html.j2" %}
+{% import "_shared.html.j2" as shared %}
+{% set tabs = [('steps', 'Steps'), ('cellbender', 'CellBender'), ('doublets', 'Doublets'), ('outliers', 'Outliers'),
+               ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
+
+{% block sub %}
+<div class="note">{{ payload.subtitle | join(' · ') }}</div>
+<dl class="facts">
+{% for value, label in payload.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{% endblock %}
+
+{% block panels %}
+<section role="tabpanel" id="panel-steps" class="page">
+  <ul class="note" id="steps-note"></ul>
+  <div class="controls">
+    <div class="segmented" id="steps-by"><button type="button" data-value="n" aria-pressed="true">nuclei</button>
+      <button type="button" data-value="reads" aria-pressed="false">reads</button></div>
+    <label>Plate <select id="steps-plate"><option value="">all plates</option></select></label>
+  </div>
+  <div class="row">
+    <div class="card"><div id="steps-funnel" style="height:320px"></div></div>
+    <div class="card" style="flex:1.4"><div class="table-wrap" id="steps-table" data-name="qc_steps"></div></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-cellbender" class="page" hidden>
+  <ul class="note" id="cellbender-note"></ul>
+  <div class="grid-4" id="cb-knees"></div>
+  <ul class="note" id="cb-knee-note"></ul>
+  <div class="grid-3c">
+    <div class="card"><div id="cb-curves" style="height:300px"></div><ul class="note" id="cb-curves-note"></ul></div>
+    <div class="card"><div id="cb-fate" style="height:300px"></div><ul class="note" id="cb-fate-note"></ul></div>
+    <div class="card"><div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div><ul class="note" id="cb-metrics-note"></ul></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-doublets" class="page" hidden>
+  <div class="row">
+    <div class="card"><div class="maps-2x2" id="db-maps"></div><ul class="note" id="db-map-note"></ul></div>
+    <div class="card">
+      <div class="row">
+        <div class="card"><div class="controls"><div class="segmented" id="db-venn-plate"></div></div>
+          <div id="db-venn" style="height:220px"></div><ul class="note" id="db-agree"></ul></div>
+        <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div></div>
+      </div>
+      <div class="controls"><div class="segmented" id="db-plate"></div></div>
+      <div id="db-wells" style="height:280px"></div><ul class="note" id="db-wells-note"></ul>
+    </div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-outliers" class="page" hidden>
+  <ul class="note" id="ol-note"></ul>
+  <div class="controls">
+    <div class="segmented subtabs" data-tab="outliers">
+      <button type="button" data-value="plots" aria-pressed="true">Limits per cluster</button>
+      <button type="button" data-value="scatter" aria-pressed="false">Scatter</button>
+      <button type="button" data-value="map" aria-pressed="false">Map</button>
+      <button type="button" data-value="table" aria-pressed="false">Table</button>
+    </div>
+  </div>
+  <div class="legend" id="ol-legend"></div>
+  <div class="legend" id="ol-symkey"></div>
+  <div class="subpanel" data-tab="outliers" data-sub="plots">
+    <div class="controls"><div class="segmented" id="ol-metric"></div></div>
+    <div id="ol-plot" style="height:660px"></div>
+    <ul class="note" id="ol-read"></ul>
+  </div>
+  <div class="subpanel" data-tab="outliers" data-sub="scatter" hidden>
+    <div class="controls"><label>x <select id="ol-x"></select></label><label>y <select id="ol-y"></select></label>
+      <label>QC cluster <select id="ol-cluster"><option value="">all</option></select></label></div>
+    <div id="ol-scatter" style="height:600px; max-width:900px"></div>
+    <ul class="note" id="ol-scatter-note"></ul>
+  </div>
+  <div class="subpanel" data-tab="outliers" data-sub="map" hidden>
+    <div class="controls"><div class="segmented" id="ol-map-rule"></div></div>
+    <div id="ol-map" style="height:640px; max-width:900px"></div>
+    <ul class="note" id="ol-map-note"></ul>
+  </div>
+  <div class="subpanel" data-tab="outliers" data-sub="table" hidden>
+    <ul class="note" id="ol-table-note"></ul>
+    <div class="table-wrap" id="ol-table" data-name="outliers_by_cluster"></div>
+  </div>
+</section>
+
+{{ shared.topometry_panel() }}
+
+<section role="tabpanel" id="panel-clusters" class="page" hidden>
+  <div class="controls">
+    <div class="segmented subtabs" data-tab="clusters">
+      <button type="button" data-value="maps" aria-pressed="true">Clusters, plates, sublibraries</button>
+      <button type="button" data-value="tree" aria-pressed="false">Across resolutions</button>
+    </div>
+  </div>
+  <div class="subpanel" data-tab="clusters" data-sub="maps">
+    <ul class="note" id="cl-map-note"></ul>
+    <div class="grid-3" id="cl-maps"></div>
+  </div>
+  <div class="subpanel" data-tab="clusters" data-sub="tree" hidden>
+    <ul class="note" id="cl-tree-note"></ul>
+    <div id="cl-tree" style="height:720px"></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-methods" class="page" hidden>
+  <div class="prose">
+  {% for section in payload.methods %}
+  <h2>{{ section[0] }}</h2><ul>{% for item in section[1] %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% if section | length > 2 %}<div class="table-wrap"><table><thead><tr>{% for h in section[2][0] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in section[2][1] %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  <div style="height:18px"></div>{% endif %}
+  {% endfor %}
+  </div>
+</section>
+{{ shared.provenance(record, created, [] if ref_tab else references) }}
+{% if ref_tab %}{{ shared.references_tab(references) }}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script type="text/plain" id="report-data">{{ data }}</script>
+<script>
+{{ report_js | safe }}
+</script>
+{% endblock %}

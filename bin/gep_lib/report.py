@@ -13,6 +13,7 @@ import base64
 import gzip
 import json
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -319,8 +320,36 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         if clusters in adata.obs else {},
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
+        'topometry': _optional_tab('TopOMetry', topometry_payload, adata, clusters, take),
         'subsampled': bool(len(take) < adata.n_obs),
     }
+
+
+def _optional_tab(name: str, build, *args):
+    """An optional tab's payload, or None (tab left out) if building it fails: the rest of the report still renders."""
+    try:
+        return build(*args)
+    except Exception as e:                                          # noqa: BLE001 - any failure only drops the tab
+        print(f'WARNING: {name} tab left out of the report: {type(e).__name__}: {e}', file=sys.stderr)
+        return None
+
+
+def topometry_payload(adata, clusters: str, take: np.ndarray) -> Optional[dict]:
+    """The shared TopOMetry tab (gep_lib.qc.topometry) from what topometry.py stores in the AnnData; None (no tab)
+    when the scores are missing. Maps: every 2-D obsm, coloured by `clusters`."""
+    from . import qc
+    ev = adata.uns.get('topometry_representation_eval')
+    if ev is None:
+        return None
+    ev = pd.DataFrame(ev) if not isinstance(ev, pd.DataFrame) else ev
+    embeds = {k.removeprefix('X_'): np.asarray(v) for k, v in adata.obsm.items()
+              if np.asarray(v).ndim == 2 and np.asarray(v).shape[1] == 2}
+    ids = adata.uns.get('intrinsic_dim_estimator', {})
+    local = next((adata.obs[c] for c in ('id_fsa_k10', 'id_mle_k10') if c in adata.obs), None)
+    colour = qc._cat(adata.obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
+    out = qc.topometry(ev, ids.get('global_id') if isinstance(ids, dict) else None, local, embeds, take, colour)
+    out.update(basis=adata.uns.get('basis'), projection=adata.uns.get('projection'))
+    return out
 
 
 def pack(text: str) -> str:
@@ -328,8 +357,11 @@ def pack(text: str) -> str:
     return base64.b64encode(gzip.compress(text.encode('utf-8'), 9, mtime=0)).decode('ascii')
 
 
-def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
-    """The HTML page for a payload; `record` is the analysis call record (analysis_call.json) shown under Methods."""
+def render_page(template: str, script: str, payload: dict, title: str, record: Optional[dict] = None,
+                references: Optional[list] = None) -> str:
+    """Any report page: `template` (extends base.html.j2) filled with the packed payload, the shared style and scripts,
+    and the report's own script. `record` is the run record shown under Provenance; `references` the rows of
+    references.cite() (shown under Provenance, or on their own tab when there are more than REF_TAB_MIN)."""
     import jinja2
     from plotly.offline import get_plotlyjs
 
@@ -337,9 +369,43 @@ def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
                              lstrip_blocks=True)
     data = json.dumps(payload, separators=(',', ':'), allow_nan=False)
     read = lambda name: (TEMPLATES / name).read_text(encoding='utf-8')          # noqa: E731
-    return env.get_template('report.html.j2').render(
+    return env.get_template(template).render(
         title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
-        css=read('report.css'), base_js=read('base.js'), report_js=read('report.js'), plotly_js=pack(get_plotlyjs()))
+        references=references or [], ref_tab=len(references or []) > REF_TAB_MIN,
+        css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script),
+        plotly_js=pack(get_plotlyjs()))
+
+
+REF_TAB_MIN = 8      # more references than this: they get their own tab
+
+
+def _version(pkg: str):
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version(pkg)
+    except PackageNotFoundError:
+        return None
+
+
+def analysis_references(payload: dict, record: Optional[dict] = None) -> list:
+    """References for the cNMF analysis report: the tools that ran (versions from the run record, else the
+    installed package) and the methods the report re-implements."""
+    from .references import cite
+    v = (record or {}).get('versions', {})
+    tools = {'cNMF': (v.get('cnmf') or _version('cnmf'), 'used'),
+             'Scanpy': (v.get('scanpy') or _version('scanpy'), 'used'),
+             'anndata': (v.get('anndata') or _version('anndata'), 'used'),
+             'decoupler': (v.get('decoupler') or _version('decoupler'), 'used'),
+             'PROGENy': (None, 'used'), 'CollecTRI': (None, 'used'),
+             'GEP membership rule': (None, 'emulated')}
+    if payload.get('topometry'):
+        tools['TopOMetry'] = (v.get('topometry') or _version('topometry'), 'used')
+    return cite(tools)
+
+
+def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
+    """The cNMF analysis report page; `record` is the analysis call record (analysis_call.json)."""
+    return render_page('report.html.j2', 'report.js', payload, title, record, analysis_references(payload, record))
 
 
 def write_report(path, adata, *, title: str, record_file=None, **inputs) -> Path:
