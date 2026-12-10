@@ -236,8 +236,10 @@
         ...(A ? [A.flagged.length
           ? `Ambient flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} kept nuclei. They are labelled, not removed.`
           : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
-      $('ol-legend').innerHTML = O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
+      $('ol-legend').innerHTML = 'Removal step: ' + O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
+      $('ol-symkey').innerHTML = MED && cur === 'plots' ? 'Plate medians: ' +
+        MED.groups.map((g, j) => `<span>${SYM_TEXT[j % 6]} ${esc(g)}</span>`).join('') : '';
     },
     plots: () => {
       const m = curMetric(), [, label, log] = O.metrics.find(x => x[0] === m);
