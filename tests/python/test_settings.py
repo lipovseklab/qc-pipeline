@@ -34,15 +34,15 @@ def test_decided_defaults():
 
 
 @pytest.mark.parametrize('edit, message', [
-    (lambda t: t['outliers']['settings']['nmads'].update(default='four'), 'is not a number'),
-    (lambda t: t['outliers']['settings']['nmads'].update(default=-1), 'below the minimum'),
+    (lambda t: t['outliers']['settings']['nmads'].update(default='four'), "'four' is not of type 'number'"),
+    (lambda t: t['outliers']['settings']['nmads'].update(default=-1), 'less than the minimum'),
     (lambda t: t['qc']['settings']['leiden'].update(default='louvain'), 'is not one of'),
     (lambda t: t['qc']['settings']['leiden'].pop('description'), 'no description'),
     (lambda t: t['qc']['settings']['leiden'].pop('default'), 'no default'),
     (lambda t: t['qc']['settings']['leiden'].update(typo=1), 'unknown keys'),
-    (lambda t: t['qc']['settings']['leiden'].update(pattern='^good$'), 'does not match its pattern'),
-    (lambda t: t['qc']['settings']['resolutions'].update(default=['a']), 'not numbers'),
-    (lambda t: t['outliers']['settings']['metrics']['default'].update(umis='x'), 'unknown members'),
+    (lambda t: t['qc']['settings']['leiden'].update(pattern='^good$'), "does not match '\\^good\\$'"),
+    (lambda t: t['qc']['settings']['resolutions'].update(default=['a']), "'a' is not of type 'number'"),
+    (lambda t: t['outliers']['settings']['metrics']['default'].update(umis='x'), "'umis' was unexpected"),
     (lambda t: t['run']['settings'].update(qc_leiden={'type': 'string', 'default': None, 'description': 'x'}),
      'same parameter name'),
 ])
@@ -79,13 +79,15 @@ def test_list_entries_and_object_members_reach_the_schema():
 
 
 @pytest.mark.parametrize('edit, message', [
-    (lambda t: t['qc']['settings']['leiden'].update(pattern='^[a-'), 'not a valid regular expression'),
-    (lambda t: t['qc']['settings']['resolutions'].update(items=[{'type': 'number'}]), 'items must be one schema'),
-    (lambda t: t['programmes']['settings']['k_rule_reproducibility'].update(default=[0.8, 1.5]), 'outside its limits'),
-    (lambda t: t['programmes']['settings']['k'].update(items={'type': 'integer', 'minimun': 2}), 'unknown keys'),
-    (lambda t: t['outliers']['settings']['metrics']['default'].update(reads=3), 'member reads is not a string'),
+    (lambda t: t['qc']['settings']['leiden'].update(pattern='^[a-'), "is not a 'regex'"),
+    (lambda t: t['qc']['settings']['resolutions'].update(items=[{'type': 'number'}]), 'schema error at items'),
+    (lambda t: t['programmes']['settings']['k_rule_reproducibility'].update(default=[0.8, 1.5]),
+     'greater than the maximum'),
+    (lambda t: t['programmes']['settings']['k'].update(items={'type': 'integer', 'minimun': 2}),
+     'unknown schema keywords'),
+    (lambda t: t['outliers']['settings']['metrics']['default'].update(reads=3), "3 is not of type 'string'"),
 ])
-def test_nested_problems_are_listed_not_raised(edit, message):
+def test_nested_schema_problems_are_listed(edit, message):
     t = copy.deepcopy(TABLE)
     edit(t)
     with pytest.raises(ValueError, match=message):

@@ -7,10 +7,10 @@ name (`cellbender` in the cellbender group).
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any, Dict, Iterator, Tuple
 
+import jsonschema
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +18,10 @@ TABLE = ROOT / 'assets' / 'settings.yaml'
 TYPES = {'string', 'integer', 'number', 'boolean', 'array', 'object'}
 CHECKS = {'minimum', 'maximum', 'enum', 'pattern', 'format'}
 NESTED = {'items', 'properties', 'additionalProperties'}   # JSON Schema for list entries and object members
+# every JSON Schema keyword the table may use, at any depth (anything else is taken for a typo)
+KEYWORDS = CHECKS | NESTED | {'type', 'description', 'default', 'required', 'oneOf', 'anyOf', 'allOf', 'not',
+                              'minItems', 'maxItems', 'minProperties', 'maxProperties', 'exclusiveMinimum',
+                              'exclusiveMaximum'}
 FORMATS = {'file-path', 'directory-path'}
 SCHEMA_ID = 'https://raw.githubusercontent.com/lipovseklab/qc-pipeline/v2/nextflow_schema.json'
 
@@ -42,18 +46,13 @@ def params(table: Dict[str, Any]) -> Iterator[Tuple[str, str, Dict[str, Any]]]:
             yield group, param_name(group, name), spec
 
 
-def _type_ok(value: Any, kind: str) -> bool:
-    if value is None:
-        return True
-    return {'string': isinstance(value, str), 'boolean': isinstance(value, bool),
-            'integer': isinstance(value, int) and not isinstance(value, bool),
-            'number': isinstance(value, (int, float)) and not isinstance(value, bool),
-            'array': isinstance(value, list), 'object': isinstance(value, dict)}[kind]
-
-
 def check(table: Dict[str, Any]) -> None:
-    """Stop with every problem in the table at once: unknown types or checks, missing descriptions, defaults of the
-    wrong type or outside their limits, duplicate parameter names."""
+    """Stop with every problem in the table at once.
+
+    The table's own shape is checked here (groups, types, descriptions, defaults, duplicate names); each setting's
+    schema and default are then checked with jsonschema, the same rules nf-schema applies to a run's params, so a
+    default can never fail its own schema.
+    """
     problems, seen = [], {}
     for group, block in table.items():
         for key in ('title', 'description', 'settings'):
@@ -66,9 +65,8 @@ def check(table: Dict[str, Any]) -> None:
         if name in seen:
             problems.append(f'{where}: same parameter name as {seen[name]}')
         seen[name] = where
-        kind = spec.get('type')
-        if kind not in TYPES:
-            problems.append(f'{where}: type {kind!r} is not one of {sorted(TYPES)}')
+        if spec.get('type') not in TYPES:
+            problems.append(f'{where}: type {spec.get("type")!r} is not one of {sorted(TYPES)}')
             continue
         if not spec.get('description'):
             problems.append(f'{where}: no description')
@@ -79,85 +77,64 @@ def check(table: Dict[str, Any]) -> None:
             problems.append(f'{where}: unknown keys {sorted(extra)}')
         if spec.get('format') and spec['format'] not in FORMATS:
             problems.append(f'{where}: format {spec["format"]!r} is not one of {sorted(FORMATS)}')
-        d = spec.get('default')
-        if not _type_ok(d, kind):
-            problems.append(f'{where}: default {d!r} is not a {kind}')
-        elif d is not None:
-            if 'enum' in spec and d not in spec['enum']:
-                problems.append(f'{where}: default {d!r} is not one of {spec["enum"]}')
-            if 'minimum' in spec and kind in ('integer', 'number') and d < spec['minimum']:
-                problems.append(f'{where}: default {d} is below the minimum {spec["minimum"]}')
-            if 'maximum' in spec and kind in ('integer', 'number') and d > spec['maximum']:
-                problems.append(f'{where}: default {d} is above the maximum {spec["maximum"]}')
-            pattern = spec.get('pattern')
-            if pattern and kind == 'string' and _regex_ok(pattern) and not re.search(pattern, d):
-                problems.append(f'{where}: default {d!r} does not match its pattern {pattern}')
-        problems += _nested_problems(where, spec, d)
+        problems += _schema_problems(where, _property(spec))
     if problems:
         raise ValueError('settings table: ' + '; '.join(problems))
 
 
-def _regex_ok(pattern: str) -> bool:
+def _schema_problems(where: str, prop: Dict[str, Any]) -> list:
+    """Problems with one setting's schema (e.g. a bad pattern or nested type) and with its default against it."""
+    validator = jsonschema.Draft202012Validator
+    checker = validator.FORMAT_CHECKER          # also checks that every `pattern` is a valid regular expression
     try:
-        re.compile(pattern)
-        return True
-    except re.error:
-        return False
+        validator.check_schema(prop, format_checker=checker)
+    except jsonschema.SchemaError as e:
+        path = '.'.join(str(x) for x in e.path)
+        return [f'{where}: schema error{" at " + path if path else ""}: {e.message}']
+    typos = sorted(set(_keywords(prop)) - KEYWORDS)       # JSON Schema ignores unknown keywords, e.g. `minimun`
+    if typos:
+        return [f'{where}: unknown schema keywords {typos}']
+    if prop.get('default') is None:
+        return []
+    errors = sorted(validator(prop, format_checker=checker).iter_errors(prop['default']), key=str)
+    return [f'{where}: default {prop["default"]!r}: {e.message}' for e in errors]
 
 
-def _nested_problems(where: str, spec: Dict[str, Any], default: Any) -> list:
-    """Problems with `pattern`, `items` and `properties`, and with a default's entries and members against them."""
-    problems = []
-    if 'pattern' in spec and not _regex_ok(spec['pattern']):
-        problems.append(f'{where}: pattern {spec["pattern"]!r} is not a valid regular expression')
-    items, members = spec.get('items'), spec.get('properties')
-    if items is not None and not isinstance(items, dict):
-        problems.append(f'{where}: items must be one schema (a mapping)')
-        items = None
-    if members is not None and not (isinstance(members, dict) and all(isinstance(m, dict) for m in members.values())):
-        problems.append(f'{where}: properties must map each member to a schema')
-        members = None
-    known = CHECKS | NESTED | {'type', 'required', 'oneOf', 'anyOf'}
-    for name, sub in ([('items', items)] if items else []) + list((members or {}).items()):
-        if set(sub) - known:
-            problems.append(f'{where}.{name}: unknown keys {sorted(set(sub) - known)}')
-    entries = default if isinstance(default, list) and items else []
-    for v in entries:
-        if 'type' in items and not _type_ok(v, items['type']):
-            problems.append(f'{where}: default {default!r} has entries that are not {items["type"]}s')
-            break
-        if isinstance(v, (int, float)) and ('minimum' in items and v < items['minimum']
-                                            or 'maximum' in items and v > items['maximum']):
-            problems.append(f'{where}: default entry {v} is outside its limits')
-            break
-    if isinstance(default, dict) and members is not None:
-        if spec.get('additionalProperties') is False and set(default) - set(members):
-            problems.append(f'{where}: default has unknown members {sorted(set(default) - set(members))}')
-        for k, v in default.items():
-            kind = members.get(k, {}).get('type')
-            if kind and not _type_ok(v, kind):
-                problems.append(f'{where}: default member {k} is not a {kind}')
-    return problems
+def _keywords(node: Any) -> Iterator[str]:
+    """Every keyword used in a schema, nested ones included (member names under `properties` are not keywords)."""
+    if not isinstance(node, dict):
+        return
+    for k, v in node.items():
+        yield k
+        if k == 'properties' and isinstance(v, dict):
+            for member in v.values():
+                yield from _keywords(member)
+        elif k in ('items', 'not', 'additionalProperties'):
+            yield from _keywords(v)
+        elif k in ('oneOf', 'anyOf', 'allOf') and isinstance(v, list):
+            for branch in v:
+                yield from _keywords(branch)
+
+
+def _property(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """One setting as a JSON Schema property. A setting with no default and not required also accepts null."""
+    nullable = spec.get('default') is None and not spec.get('required')
+    prop = {'type': [spec['type'], 'null'] if nullable else spec['type'], 'description': spec.get('description', '')}
+    if spec.get('default') is not None:
+        prop['default'] = spec['default']
+    for k in sorted((CHECKS | NESTED) & set(spec)):
+        prop[k] = spec[k]
+    if 'enum' in prop and nullable:
+        prop['enum'] = list(prop['enum']) + [None]
+    return prop
 
 
 def schema(table: Dict[str, Any]) -> Dict[str, Any]:
     """nextflow_schema.json (JSON Schema draft 2020-12, as nf-schema 2 reads it): one $defs block per group."""
     defs = {}
     for group, block in table.items():
-        props, required = {}, []
-        for name, spec in block['settings'].items():
-            p = param_name(group, name)
-            nullable = spec.get('default') is None and not spec.get('required')   # "none" is a valid value
-            prop = {'type': [spec['type'], 'null'] if nullable else spec['type'], 'description': spec['description']}
-            if spec.get('default') is not None:
-                prop['default'] = spec['default']
-            for k in sorted((CHECKS | NESTED) & set(spec)):
-                prop[k] = spec[k]
-            if 'enum' in prop and isinstance(prop['type'], list):
-                prop['enum'] = list(prop['enum']) + [None]
-            props[p] = prop
-            if spec.get('required'):
-                required.append(p)
+        props = {param_name(group, name): _property(spec) for name, spec in block['settings'].items()}
+        required = [param_name(group, n) for n, spec in block['settings'].items() if spec.get('required')]
         defs[group] = {'title': block['title'], 'type': 'object', 'description': block['description'],
                        'properties': props}
         if required:

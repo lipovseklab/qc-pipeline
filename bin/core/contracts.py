@@ -82,6 +82,8 @@ def needs(stage: str, inp: Inputs) -> dict:
     # Batch and sample are read by the QC and outlier stages only.
     obs = {'batch': inp.batch, 'sample': inp.sample} if stage in ('cellbender', 'qc', 'outliers') else {}
     optional, obsm = [inp.replicate], []
+    if stage == 'programmes':
+        optional.append(inp.batch)    # the cNMF report colours replicates by batch when it has one
     counts, log_norm = 'layer_or_raw', False
     if stage in ('cellbender', 'qc'):
         counts = 'x'
@@ -288,6 +290,8 @@ def _optional_note(column: str, stage: str, inp: Inputs) -> str:
         return f'obs has no {column!r} column: no ambient label (run CellBender, or set outliers_ambient_column)'
     if column == inp.replicate:
         return f'obs has no replicate column {column!r}: no per-replicate tests'
+    if column == inp.batch:
+        return f'obs has no batch column {column!r}: the report does not colour replicates by batch'
     return f'obs has no {column!r} column'
 
 
