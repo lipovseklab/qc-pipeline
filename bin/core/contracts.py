@@ -6,7 +6,7 @@ must match it (tests/python/test_contracts.py checks this).
 
 | stage starts from | must have | optional (a warning if missing) |
 |---|---|---|
-| cellbender, qc | raw counts in X; obs: batch, sample; mito genes (and rRNA genes if rrna_max > 0) | replicate |
+| cellbender, qc | raw counts in X; obs: batch, sample, metrics; mito genes (rRNA genes if rrna_max > 0) | replicate |
 | outliers | + obs: reads, transcripts, genes, pct_mito, pct_rrna, doublet calls, QC clusters; obsm: QC map | ambient |
 | clusters | raw counts (layers['counts'], .raw or X) | qc_pass (else every nucleus is used), replicate |
 | programmes | + obs: clusters; obsm: basis and map | replicate |

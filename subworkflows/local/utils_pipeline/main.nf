@@ -144,9 +144,9 @@ def qcClusters() {
 }
 
 /*
-* Settings the v1 QC and outlier code inside the stages does not read yet (build step 3 wires them). Their values,
-* defaults included, are not applied: the run records them in provenance as not applied, and stops if one of them was
-* changed, so a record never lists a rule that did not run.
+* Settings the v1 QC and outlier code inside the stages does not read yet (build step 3 wires them). The run stops if
+* one of them was changed, so a record never lists a rule that did not run. Provenance lists the ones whose default
+* does not run either (settings_not_applied); the rest are defaults the v1 code has built in (v1Defaults).
 */
 def settingsNotApplied(List stages) {
     // the settings groups of the stages that run on v1 code (CellBender runs inside the qc stage)
@@ -154,8 +154,9 @@ def settingsNotApplied(List stages) {
     if( !groups ) return []
     groups += ['run']                                         // seed
     // settings the stages do read, and run settings that are not rules of a stage
+    // (outliers_rrna_max: the contract check reads it, so rrna_max 0 lets data without rRNA genes in)
     def read = ['cellbender', 'qc_doublets', 'qc_resolution', 'outliers_clusters', 'outliers_doublet_column',
-                'outliers_mito_max', 'outliers_ambient_column',
+                'outliers_mito_max', 'outliers_rrna_max',
                 'input', 'outdir', 'start', 'stop', 'labels', 'subsets', 'species', 'genes_gtf', 'container_dir',
                 'allow_dirty']
     def schema = new groovy.json.JsonSlurper().parse(file("${projectDir}/nextflow_schema.json").toFile())
@@ -165,7 +166,13 @@ def settingsNotApplied(List stages) {
     if( changed )
         error "These settings are not used yet by the qc and outliers stages (v2 build step 3): " +
               changed.collect { name, _d -> "${name} = ${params[name]}" }.join('; ') + ". Leave them at their defaults."
-    return defaults.keySet().sort()
+    return (defaults.keySet() - v1Defaults()).sort()
+}
+
+// v2 settings whose default the v1 code applies as a fixed value: the 75,000 reads cap and the Parse metric names in
+// bin/outlier_filter.py, the learning rate in modules/local/run_cellbender, and CellBender's own fpr and epochs
+def v1Defaults() {
+    ['outliers_reads_max', 'outliers_metrics', 'cellbender_learning_rate', 'cellbender_fpr', 'cellbender_epochs']
 }
 
 // equal settings values; numbers compare by value (444 == 444.0, 0.4 as Double == 0.4 from JSON)
@@ -187,7 +194,7 @@ def legacyDataset(Map meta, List stages) {
         skip_cellbender : !('cellbender' in stages),  // start: qc skips CellBender even when it is set
         cellbender_csv  : params.cellbender && params.cellbender != 'auto' ? file(params.cellbender) : null,
         doublets        : params.qc_doublets,
-        clusters        : qcClusters(),
+        clusters        : 'outliers' in stages ? qcClusters() : null,
         doublet_column  : doubletColumn(),
         mito_max        : params.outliers_mito_max,
         mito_mad_floor  : 1,                          // v1 rule; the mito MAD rule is removed in build step 3

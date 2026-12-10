@@ -24,7 +24,7 @@ nextflow_pipeline {
             assert path("$outputDir/outliers/anndatas/adata_clusters.h5ad").exists()
             def prov = path("$outputDir/pipeline_info/provenance.json").json
             // the settings the v1 code ignores are recorded as not applied
-            assert 'outliers_reads_max' in prov.dataset.settings_not_applied
+            assert 'outliers_nmads' in prov.dataset.settings_not_applied && !('outliers_reads_max' in prov.dataset.settings_not_applied)
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
