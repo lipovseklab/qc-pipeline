@@ -14,7 +14,7 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; legacyDataset } from './subworkflows/local/utils_pipeline/main.nf'
+include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; legacyDataset; settingsNotApplied } from './subworkflows/local/utils_pipeline/main.nf'
 include { checkCodeState; warnIfNotRelease; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_QC }       from './subworkflows/local/stage_qc/main.nf'
@@ -42,6 +42,8 @@ workflow {
     // ---- provenance: written now (status running) and again when the run ends ----
     def range = "${stages.first()}-${stages.last()}"
     def record = [name: meta.id, adata: adata_file.toString(), stages: stages] + meta
+    // settings the v1 code inside the qc and outliers stages ignores: recorded, and the run stops if one was changed
+    record.settings_not_applied = settingsNotApplied(stages)
     writeProvenance(code, record, range, [status: 'running'])
     def wf = workflow                       // `workflow` and `params` are not visible inside the handler closure
     def container_dir = params.container_dir
@@ -62,7 +64,7 @@ workflow {
     def adata = check_contract.out.adata
 
     // ---- the stages, in order; each takes the AnnData of the one before ----
-    def ds = legacyDataset(meta)            // settings for the v1 QC and outlier workflows (until build step 3)
+    def ds = legacyDataset(meta, stages)          // settings for the v1 QC and outlier workflows (until build step 3)
     def published = channel.empty()
     def qc_stats = channel.empty()
     def qc_batch_stats = channel.empty()

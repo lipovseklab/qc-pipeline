@@ -23,6 +23,8 @@ nextflow_pipeline {
             assert path("$outputDir/outliers/anndatas/adata_final_filter_test.h5ad").exists()
             assert path("$outputDir/outliers/anndatas/adata_clusters.h5ad").exists()
             def prov = path("$outputDir/pipeline_info/provenance.json").json
+            // the settings the v1 code ignores are recorded as not applied
+            assert 'outliers_reads_max' in prov.dataset.settings_not_applied
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
@@ -148,6 +150,49 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             assert (workflow.stdout + workflow.stderr).any { it.contains('comes before start') }
+        }
+    }
+
+    test("stop cellbender is refused (CellBender runs inside the qc stage)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                cellbender = 'auto'
+                stop       = 'cellbender'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('stop: cellbender is not possible') }
+        }
+    }
+
+    test("a changed setting the v1 code ignores is refused") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                outliers_reads_max = 50000
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_reads_max = 50000') }
+        }
+    }
+
+    test("a qc_resolution TopOMetry does not write is refused") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                qc_resolution = 0.5
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('is not one of the resolutions') }
         }
     }
 

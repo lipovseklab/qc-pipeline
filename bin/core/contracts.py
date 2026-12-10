@@ -87,6 +87,9 @@ def needs(stage: str, inp: Inputs) -> dict:
     counts, log_norm = 'layer_or_raw', False
     if stage in ('cellbender', 'qc'):
         counts = 'x'
+        # the v1 QC code in the qc stage plots all three metrics; build step 3 decides which the v2 qc stage needs
+        # (the reads metric only comes from the input: it cannot be computed from the counts)
+        obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})
     if stage == 'outliers':
         counts = 'raw'                 # .raw, else X: the order the outlier step reads
         obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})

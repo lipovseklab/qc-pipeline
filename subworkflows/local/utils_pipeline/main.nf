@@ -21,6 +21,9 @@ def stagesToRun() {
     def order = stageOrder()
     def start = params.start ?: (params.cellbender ? 'cellbender' : 'qc')
     def stop  = params.stop ?: (params.labels ? 'communication' : 'programmes')
+    // CellBender runs inside the QC stage until build step 3, so a run cannot stop after it
+    if( stop == 'cellbender' )
+        error "stop: cellbender is not possible in this version: CellBender runs inside the qc stage. Use stop: qc"
     if( order.indexOf(stop) < order.indexOf(start) )
         error "stop (${stop}) comes before start (${start}). Stages run in this order: ${order.join(' → ')}"
     def stages = order.subList(order.indexOf(start), order.indexOf(stop) + 1)
@@ -32,6 +35,10 @@ def stagesToRun() {
     if( 'communication' in stages && !params.labels )
         error "The communication stage needs cell-type labels: set labels to a CSV (barcode or cluster, label) or " +
               "to an obs column. Without labels the run stops after programmes."
+    // the outliers contract asks for v2 QC columns (pct_mito, pct_rrna, X_projection_qc) that the v1 QC code inside
+    // the qc stage does not write yet, so a real run cannot start here until build step 3
+    if( start == 'outliers' && !workflow.stubRun )
+        error "start: outliers needs the output of the v2 qc stage, built in step 3. Start at qc for now."
     def pending = stages.findAll { s -> s in pendingStages() }
     if( pending && !workflow.stubRun )
         error "Stage(s) ${pending.join(', ')} are not built yet in this version " +
@@ -80,9 +87,11 @@ def q(value) { "'" + value.toString().replace("'", "'\\''") + "'" }
 def contractArgs(String stage, Map meta) {
     def args = ['--stage', stage, '--batch', q(meta.batch), '--sample', q(meta.sample),
                 '--metrics', q(groovy.json.JsonOutput.toJson(metricColumns())),
-                '--doublet-column', q(params.outliers_doublet_column ?: 'doublet'),
-                '--ambient-column', q(params.outliers_ambient_column),
                 '--rrna-max', params.outliers_rrna_max]
+    // the outlier columns: the same names the outliers stage is given (legacyDataset)
+    if( stage == 'outliers' )
+        args += ['--doublet-column', q(doubletColumn()), '--qc-clusters', q(qcClusters())]
+    if( params.outliers_ambient_column ) args += ['--ambient-column', q(params.outliers_ambient_column)]
     if( meta.replicate )    args += ['--replicate', q(meta.replicate)]
     if( meta.gene_symbols ) args += ['--gene-symbols', q(meta.gene_symbols)]
     if( params.labels )     args += ['--labels', q(labelsColumn())]
@@ -117,22 +126,69 @@ def checkImages(List stages) {
               "Get them with: bin/helpers/setup-containers.sh --dest ${params.container_dir} ${missing.join(' ')}"
 }
 
+// the doublet calls the outliers stage reads: outliers_doublet_column, else the column qc_doublets writes
+def doubletColumn() {
+    def written = [scdblfinder: 'scDblFinder_calls', vaeda: 'vaeda_calls', both: 'scDblFinder_calls']
+    return params.outliers_doublet_column ?: written[params.qc_doublets]
+}
+
+// the QC clusters the outlier limits are computed in: outliers_clusters, else TopOMetry's clusters at qc_resolution
+def qcClusters() {
+    if( params.outliers_clusters ) return params.outliers_clusters
+    // the v1 TopOMetry step writes these resolutions only, named as Python prints them (1, not 1.0)
+    def written = ['0.2', '0.4', '0.6', '0.8', '1', '1.2']
+    def res = new BigDecimal(params.qc_resolution.toString()).stripTrailingZeros().toPlainString()
+    if( !(res in written) )
+        error "qc_resolution ${params.qc_resolution} is not one of the resolutions the QC stage writes: ${written.join(', ')}"
+    return "topo_clusters_ms_res${res}"
+}
+
+/*
+* Settings the v1 QC and outlier code inside the stages does not read yet (build step 3 wires them). Their values,
+* defaults included, are not applied: the run records them in provenance as not applied, and stops if one of them was
+* changed, so a record never lists a rule that did not run.
+*/
+def settingsNotApplied(List stages) {
+    // the settings groups of the stages that run on v1 code (CellBender runs inside the qc stage)
+    def groups = ['cellbender', 'qc', 'outliers'].findAll { g -> g in stages }
+    if( !groups ) return []
+    groups += ['run']                                         // seed
+    // settings the stages do read, and run settings that are not rules of a stage
+    def read = ['cellbender', 'qc_doublets', 'qc_resolution', 'outliers_clusters', 'outliers_doublet_column',
+                'outliers_mito_max', 'outliers_ambient_column',
+                'input', 'outdir', 'start', 'stop', 'labels', 'subsets', 'species', 'genes_gtf', 'container_dir',
+                'allow_dirty']
+    def schema = new groovy.json.JsonSlurper().parse(file("${projectDir}/nextflow_schema.json").toFile())
+    def defaults = groups.collectEntries { g -> schema['$defs'][g].properties.collectEntries { name, prop ->
+        [name, prop.default] } }.findAll { name, _d -> !(name in read) }
+    def changed = defaults.findAll { name, value -> !sameValue(params[name], value) }
+    if( changed )
+        error "These settings are not used yet by the qc and outliers stages (v2 build step 3): " +
+              changed.collect { name, _d -> "${name} = ${params[name]}" }.join('; ') + ". Leave them at their defaults."
+    return defaults.keySet().sort()
+}
+
+// equal settings values; numbers compare by value (444 == 444.0, 0.4 as Double == 0.4 from JSON)
+def sameValue(a, b) {
+    if( a instanceof Number && b instanceof Number ) return (a as BigDecimal) == (b as BigDecimal)
+    return a == b
+}
+
 /*
 * The settings map the v1 QC and outlier workflows (workflows/qc.nf, workflows/outliers.nf) read, built from the v2
 * settings. Build step 3 replaces both workflows and this bridge.
 */
-def legacyDataset(Map meta) {
-    def doublet_columns = [scdblfinder: 'scDblFinder_calls', vaeda: 'vaeda_calls', both: 'scDblFinder_calls']
+def legacyDataset(Map meta, List stages) {
     [
         name            : meta.id,
         batch           : meta.batch,
         sample          : meta.sample,
         celltype_csv    : null,                       // cell typing was dropped in v2
-        skip_cellbender : !params.cellbender,
+        skip_cellbender : !('cellbender' in stages),  // start: qc skips CellBender even when it is set
         cellbender_csv  : params.cellbender && params.cellbender != 'auto' ? file(params.cellbender) : null,
         doublets        : params.qc_doublets,
-        clusters        : params.outliers_clusters ?: "topo_clusters_ms_res${params.qc_resolution}",
-        doublet_column  : params.outliers_doublet_column ?: doublet_columns[params.qc_doublets],
+        clusters        : qcClusters(),
+        doublet_column  : doubletColumn(),
         mito_max        : params.outliers_mito_max,
         mito_mad_floor  : 1,                          // v1 rule; the mito MAD rule is removed in build step 3
     ]
