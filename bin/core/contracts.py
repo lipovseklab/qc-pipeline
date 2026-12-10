@@ -79,6 +79,7 @@ def needs(stage: str, inp: Inputs) -> dict:
     if stage in ('cellbender', 'qc'):
         counts = 'x'
     if stage == 'outliers':
+        counts = 'raw'                 # .raw, else X: the order the outlier step reads
         obs += list(inp.metrics.values()) + ['pct_mito', inp.doublet_column, inp.qc_clusters]
         if inp.rrna_max > 0:
             obs.append('pct_rrna')
@@ -132,7 +133,11 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X') -> tuple[list,
 
     def spread(totals):
         return float(np.std(totals) / np.mean(totals)) if len(totals) and np.mean(totals) > 0 else np.inf
-    natural = spread(np.expm1(rows).sum(axis=1))
+    counts = np.expm1(rows)
+    if np.allclose(counts, np.round(counts), rtol=1e-4, atol=1e-3):
+        return [f'{where} looks like log1p of raw counts, not normalised. Communication needs normalise_total, then '
+                f'natural log1p'], [], ''
+    natural = spread(counts.sum(axis=1))
     if natural < 0.01:
         total = float(np.median(np.expm1(rows).sum(axis=1)))
         return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
@@ -200,10 +205,12 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
             r.problems += counts_problems(X, len(obs), where)
             if where == 'X' and stage not in ('cellbender', 'qc'):
                 r.warnings.append("raw counts read from X; later stages write them to layers['counts']")
-        dup = genes[genes.duplicated()]
-        if len(dup):
-            r.problems.append(f'{len(dup):,} gene names in {where} occur more than once, '
-                              f'e.g. {list(dup.unique()[:3])}. Make them unique (adata.var_names_make_unique())')
+    else:
+        genes, where = var_names, 'var_names'
+    dup = genes[genes.duplicated()]
+    if len(dup):
+        r.problems.append(f'{len(dup):,} gene names in {where} occur more than once, '
+                          f'e.g. {list(dup.unique()[:3])}. Make them unique (adata.var_names_make_unique())')
     if need['log_normalised']:
         if f.get('X') is None:
             r.problems.append('X is empty: communication needs log-normalised counts in X')
@@ -218,25 +225,30 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
     if need['species_sets']:
         var = read_table(f, 'var')
         var.index = var.index.astype(str)
-        if inp.genes_gtf:
-            var = species_mod.annotate(var, species_mod.read_gtf_genes(inp.genes_gtf))
-            r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
-        if inp.gene_symbols and inp.gene_symbols not in var.columns:
-            r.problems.append(f"var has no column {inp.gene_symbols!r} (gene_symbols)")
-            symbols = None
-        else:
-            symbols = var[inp.gene_symbols].astype(str) if inp.gene_symbols else None
-        rep = species_mod.report(var, inp.species, names=symbols)
-        for name, info in rep.items():
-            r.found.append(f'{name} genes ({inp.species["name"]}): {info["n"]}'
-                           + (f', e.g. {", ".join(info["examples"])}' if info['n'] else ''))
-        for name in need['species_sets']:
-            if rep[name]['n'] == 0:
-                r.problems.append(_empty_set_note(name, inp))
-        for name in set(rep) - set(need['species_sets']):
-            if rep[name]['n'] == 0:
-                r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')
+        r.problems += _species_problems(r, var, need['species_sets'], inp)
     return r
+
+
+def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: Inputs) -> List[str]:
+    """Count the species gene sets in the data; a required set with no gene is a problem, another one a warning."""
+    if inp.genes_gtf:
+        try:
+            var = species_mod.annotate(var, species_mod.read_gtf_genes(inp.genes_gtf))
+        except (OSError, ValueError, EOFError) as e:
+            return [f'genes_gtf {inp.genes_gtf}: cannot read its gene records ({e})']
+        r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
+    if inp.gene_symbols and inp.gene_symbols not in var.columns:
+        return [f'var has no column {inp.gene_symbols!r} (gene_symbols). Columns present: {list(var.columns)[:20]}']
+    symbols = var[inp.gene_symbols].astype(str) if inp.gene_symbols else None
+    rep = species_mod.report(var, inp.species, names=symbols)
+    for name, info in rep.items():
+        r.found.append(f'{name} genes ({inp.species["name"]}): {info["n"]}'
+                       + (f', e.g. {", ".join(info["examples"])}' if info['n'] else ''))
+    problems = [_empty_set_note(name, inp) for name in required if rep.get(name, {'n': 0})['n'] == 0]
+    for name in sorted(set(rep) - set(required)):
+        if rep[name]['n'] == 0:
+            r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')
+    return problems
 
 
 def _optional_note(column: str, stage: str, inp: Inputs) -> str:
@@ -252,7 +264,8 @@ def _optional_note(column: str, stage: str, inp: Inputs) -> str:
 def _empty_set_note(name: str, inp: Inputs) -> str:
     what = {'mito': 'mitochondrial', 'rrna': 'nuclear rRNA'}[name]
     msg = (f'no {what} genes found with the {inp.species["name"]} species file, so pct_{name} would be 0 for every '
-           f'nucleus. Are the gene names symbols, not IDs (set gene_symbols to the var column with the symbols)? '
+           f'nucleus. Are the gene names symbols, not IDs (give the var column with the symbols in the samplesheet\'s '
+           f'gene_symbols column)? '
            f'Is the species right? A GTF (genes_gtf) finds them by chromosome and biotype')
     if name == 'rrna':
         msg += '. If the reference has no rRNA genes, set outliers_rrna_max to 0 to skip the rRNA rule'

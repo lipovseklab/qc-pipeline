@@ -163,3 +163,40 @@ def test_the_command_line_writes_the_report_and_fails(tmp_path):
     assert "'plate'" in r.stderr
     report = (tmp_path / 'contract_check.txt').read_text()
     assert 'check: FAILED' in report and re.search(r'mito genes \(mouse\): 2', report)
+
+
+def test_a_species_file_problem_or_a_bad_gtf_is_listed_not_raised(tmp_path):
+    path = make(tmp_path)
+    gtf = tmp_path / 'exons.gtf'
+    gtf.write_text('1\tx\texon\t1\t9\t.\t+\t.\tgene_id "G1";\n')
+    r = check(path, 'qc', species=MOUSE, genes_gtf=str(gtf), sample='missing')
+    text = ' '.join(r.problems)
+    assert 'cannot read its gene records' in text and "'missing'" in text
+
+
+def test_a_missing_symbols_column_is_one_problem(tmp_path):
+    r = check(make(tmp_path), 'qc', species=MOUSE, gene_symbols='symbol')
+    assert len(r.problems) == 1 and "'symbol'" in r.problems[0]
+
+
+def test_log1p_of_raw_counts_is_refused(tmp_path):
+    path = make(tmp_path, lambda a: (setattr(a, 'X', sp.csr_matrix(np.log1p(a.X.toarray()))),
+                                     a.obs.__setitem__('cell_type', 'A')))
+    assert any('not normalised' in p for p in check(path, 'communication', labels='cell_type').problems)
+
+
+def test_duplicate_gene_names_are_found_for_communication(tmp_path):
+    def spoil(a):
+        log_norm(a)
+        a.obs['cell_type'] = 'A'
+        a.var_names = ['Gm1', 'Gm1'] + list(a.var_names[2:])
+    r = check(make(tmp_path, spoil), 'communication', labels='cell_type')
+    assert any('more than once' in p for p in r.problems)
+
+
+def test_outliers_reads_raw_before_layers(tmp_path):
+    def spoil(a):
+        a.layers['counts'] = a.X.copy()
+        a.raw = ad.AnnData(X=a.X * 0.5, var=a.var)
+    r = check(make(tmp_path, spoil), 'outliers')
+    assert any('.raw.X has values that are not whole numbers' in p for p in r.problems)

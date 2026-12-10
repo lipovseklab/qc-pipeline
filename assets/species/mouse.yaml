@@ -5,7 +5,7 @@
 #   names: regex      gene name matches this regular expression (case-insensitive, whole name)
 #   chromosome: [..]  var['chromosome'] is one of these (needs genes_gtf or a chromosome column)
 #   biotype: [..]     var['biotype'] is one of these (needs genes_gtf or a biotype column)
-# With a GTF, the annotation rules are used first and the name rules fill in genes the GTF doesn't place.
+# Rules add up: with a GTF, a gene is in the set if its annotation OR its name matches.
 
 name: mouse
 taxon: 10090

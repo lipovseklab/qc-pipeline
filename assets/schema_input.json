@@ -37,6 +37,12 @@
                 "pattern": "^\\S*$",
                 "errorMessage": "replicate: the obs column with the biological replicate, or empty",
                 "meta": ["replicate"]
+            },
+            "gene_symbols": {
+                "type": "string",
+                "pattern": "^\\S*$",
+                "errorMessage": "gene_symbols: the var column with the gene names, if var_names are gene IDs; or empty",
+                "meta": ["gene_symbols"]
             }
         },
         "required": ["name", "adata", "batch", "sample"]

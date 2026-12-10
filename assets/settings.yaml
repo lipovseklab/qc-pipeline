@@ -23,7 +23,7 @@ run:
     species:      {type: string, default: mouse,
                    description: "Species file (assets/species/<name>.yaml): the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
-                   description: "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are found by annotation, not by name."}
+                   description: "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches)."}
     seed:         {type: integer, default: 444, minimum: 0, description: "One seed for every random step; each stage records it."}
     container_dir: {type: string, format: directory-path, default: null, description: "Folder holding the apptainer images."}
     allow_dirty:  {type: boolean, default: false, description: "Run even if the pipeline code has uncommitted changes (test runs only)."}

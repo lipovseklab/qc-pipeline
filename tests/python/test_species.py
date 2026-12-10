@@ -81,3 +81,25 @@ def test_report_and_damage_panel():
     assert species.report(var, spec)['rrna']['n'] == 0
     panel = species.damage_panel(var.index, spec)
     assert set(panel) == {'MALAT1', 'Cdk8'} and 'nuclear' in panel['MALAT1']
+
+
+@pytest.mark.parametrize('text, message', [
+    ('', 'expected a mapping'),
+    ('name: e\ngene_sets:\n  mito:\n', 'no rules'),
+    ('name: e\ngene_sets:\n  mito: {prefix: [x]}\n', 'no gene set rrna'),
+    ('name: e\ngene_sets: [1, 2]\n', 'must be a mapping'),
+    ('name: [e\n', 'not valid YAML'),
+])
+def test_malformed_species_files_name_the_problem(tmp_path, text, message):
+    f = tmp_path / 'e.yaml'
+    f.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        species.load(f)
+
+
+def test_gene_ids_sharing_a_name_are_all_placed(tmp_path):
+    gtf = tmp_path / 'genes.gtf'
+    gtf.write_text(''.join(f'17\tx\tgene\t1\t9\t.\t+\t.\tgene_id "R{i}"; gene_name "Rn5s"; gene_biotype "rRNA";\n'
+                           for i in range(3)))
+    var = species.annotate(genes('R0', 'R1', 'R2'), species.read_gtf_genes(gtf))
+    assert list(var['biotype']) == ['rRNA'] * 3
