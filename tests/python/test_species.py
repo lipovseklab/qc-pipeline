@@ -86,7 +86,8 @@ def test_report_and_damage_panel():
 @pytest.mark.parametrize('text, message', [
     ('', 'expected a mapping'),
     ('name: e\ngene_sets:\n  mito:\n', 'no rules'),
-    ('name: e\ngene_sets:\n  mito: {prefix: [x]}\n', 'no gene set rrna'),
+    ('name: e\ngene_sets:\n  rrna: {prefix: [x]}\n', 'no gene set mito'),
+    ("name: e\ngene_sets:\n  mito: {names: ['A', 'B']}\n", 'one regular expression'),
     ('name: e\ngene_sets: [1, 2]\n', 'must be a mapping'),
     ('name: [e\n', 'not valid YAML'),
 ])

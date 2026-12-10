@@ -27,7 +27,7 @@ from core.h5 import counts_matrix, counts_problems, names, read_table
 
 STAGES = ('cellbender', 'qc', 'outliers', 'clusters', 'programmes', 'communication')
 BLANK = ['', 'nan', 'NaN', 'None', '<NA>']   # empty text as plain-string writes store it
-N_ROWS = 2000                                 # nuclei read for the log-normalisation check
+N_ROWS = 500                                  # nuclei read for the log-normalisation check (dense: keep it small)
 SPECIES_STAGES = ('cellbender', 'qc')         # the gene sets are used where the QC metrics are computed
 
 
@@ -133,13 +133,13 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X') -> tuple[list,
 
     def spread(totals):
         return float(np.std(totals) / np.mean(totals)) if len(totals) and np.mean(totals) > 0 else np.inf
-    counts = np.expm1(rows)
-    if np.allclose(counts, np.round(counts), rtol=1e-4, atol=1e-3):
+    stored = np.expm1(rows[rows > 0])                 # non-zero values only: small, and enough to tell
+    if np.allclose(stored, np.round(stored), rtol=1e-4, atol=1e-3):
         return [f'{where} looks like log1p of raw counts, not normalised. Communication needs normalise_total, then '
                 f'natural log1p'], [], ''
-    natural = spread(counts.sum(axis=1))
-    if natural < 0.01:
-        total = float(np.median(np.expm1(rows).sum(axis=1)))
+    totals = np.expm1(rows).sum(axis=1)
+    if spread(totals) < 0.01:
+        total = float(np.median(totals))
         return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
     for base, name in ((2, 'log2'), (10, 'log10')):
         if spread((np.power(base, rows) - 1).sum(axis=1)) < 0.01:
@@ -231,20 +231,28 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
 
 def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: Inputs) -> List[str]:
     """Count the species gene sets in the data; a required set with no gene is a problem, another one a warning."""
+    problems = []
     if inp.genes_gtf:
         try:
             var = species_mod.annotate(var, species_mod.read_gtf_genes(inp.genes_gtf))
+            r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
         except (OSError, ValueError, EOFError) as e:
-            return [f'genes_gtf {inp.genes_gtf}: cannot read its gene records ({e})']
-        r.found.append(f'genes placed by the GTF: {int(var["chromosome"].notna().sum()):,}')
+            problems.append(f'genes_gtf {inp.genes_gtf}: cannot read its gene records ({e})')
+    symbols = None
     if inp.gene_symbols and inp.gene_symbols not in var.columns:
-        return [f'var has no column {inp.gene_symbols!r} (gene_symbols). Columns present: {list(var.columns)[:20]}']
-    symbols = var[inp.gene_symbols].astype(str) if inp.gene_symbols else None
+        problems.append(f'var has no column {inp.gene_symbols!r} (gene_symbols). '
+                        f'Columns present: {list(var.columns)[:20]}')
+    elif inp.gene_symbols:
+        symbols = var[inp.gene_symbols].astype(str)
+    if problems:          # the gene sets would be counted on the wrong names: report only what to fix
+        return problems
     rep = species_mod.report(var, inp.species, names=symbols)
     for name, info in rep.items():
         r.found.append(f'{name} genes ({inp.species["name"]}): {info["n"]}'
                        + (f', e.g. {", ".join(info["examples"])}' if info['n'] else ''))
-    problems = [_empty_set_note(name, inp) for name in required if rep.get(name, {'n': 0})['n'] == 0]
+    problems = [_empty_set_note(name, inp) for name in required if name in rep and rep[name]['n'] == 0]
+    problems += [f'the {inp.species["name"]} species file has no {name} gene set' for name in required
+                 if name not in rep]
     for name in sorted(set(rep) - set(required)):
         if rep[name]['n'] == 0:
             r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')

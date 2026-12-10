@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SPECIES_DIR = ROOT / 'assets' / 'species'
 RULES = {'prefix', 'names', 'chromosome', 'biotype'}
 SETS = ('mito', 'rrna', 'ribo', 'hemo')
-REQUIRED = ('mito', 'rrna')   # used by the outlier rules; ribo and hemo are shown only
+REQUIRED = ('mito',)          # every run needs it; rrna only with an rRNA cap (bin/core/contracts.py)
 
 
 def load(species: Union[str, Path]) -> dict:
@@ -47,7 +47,9 @@ def load(species: Union[str, Path]) -> dict:
         bad = set(rules) - RULES
         if bad:
             problems.append(f'gene set {name}: unknown rules {sorted(bad)} (use {sorted(RULES)})')
-        if 'names' in rules:
+        if 'names' in rules and not isinstance(rules['names'], str):
+            problems.append(f'gene set {name}: names must be one regular expression, e.g. \'^(A|B)$\'')
+        elif 'names' in rules:
             try:
                 re.compile(rules['names'])
             except re.error as e:

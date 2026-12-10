@@ -200,3 +200,19 @@ def test_outliers_reads_raw_before_layers(tmp_path):
         a.raw = ad.AnnData(X=a.X * 0.5, var=a.var)
     r = check(make(tmp_path, spoil), 'outliers')
     assert any('.raw.X has values that are not whole numbers' in p for p in r.problems)
+
+
+def test_a_species_file_without_rrna_needs_an_rrna_cap_of_zero(tmp_path):
+    f = tmp_path / 'fish.yaml'
+    f.write_text("name: fish\ngene_sets:\n  mito: {prefix: ['mt-']}\n")
+    fish = species.load(f)
+    path = make(tmp_path)
+    assert check(path, 'qc', species=fish, rrna_max=0).ok
+    assert check(path, 'qc', species=fish).problems == ['the fish species file has no rrna gene set']
+
+
+def test_gtf_and_symbol_column_problems_are_listed_together(tmp_path):
+    gtf = tmp_path / 'exons.gtf'
+    gtf.write_text('1\tx\texon\t1\t9\t.\t+\t.\tgene_id "G1";\n')
+    r = check(make(tmp_path), 'qc', species=MOUSE, genes_gtf=str(gtf), gene_symbols='symbol')
+    assert len(r.problems) == 2
