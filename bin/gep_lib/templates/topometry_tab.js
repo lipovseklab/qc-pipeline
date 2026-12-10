@@ -1,38 +1,9 @@
-// The TopOMetry tab, shared by the QC report and the analysis (cNMF) report. Self-contained: its own small helpers.
+// The TopOMetry tab, shared by the QC report and the analysis (cNMF) report. Helpers: Report.ui (base.js).
 // Usage, after Plotly is loaded: TopoTab.init(D.topometry). Needs the panel from _shared.html.j2 (topometry_panel).
 // Payload: gep_lib.qc.topometry().
 const TopoTab = (() => {
-  const $ = id => document.getElementById(id);
-  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const CONFIG = {responsive: false, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
-                  toImageButtonOptions: {format: 'svg'}};
-  const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
-  const layout = extra => Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
-    font: {color: css('--text'), size: 12, family: css('--font')}, margin: {l: 56, r: 10, t: 28, b: 44}, showlegend: false,
-    hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}}, extra);
-  const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--line'), linewidth: 1, ticks: 'outside',
-    tickcolor: css('--line'), ticklen: 4, automargin: true}, extra);
-  const draw = (el, traces, extra) => { el = typeof el === 'string' ? $(el) : el;
-    Plotly.react(el, traces, layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra)), CONFIG); };
-  const blank = {visible: false};
-  const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,
-    hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.35}, colour)}],
-    Object.assign({xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 28, b: 4}}, extra));
-  const catColour = c => ({color: c.codes.map(k => k < 0 ? css('--line') : c.colours[k])});
-  const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
+  const {$, css, esc, bullets, axis, draw, blank, map, catColour, catText, DIV, median, buttons} = Report.ui;
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
-  // UCL diverging: heritage blue low, purple high (the UCL diverging palette)
-  const DIV = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
-  const diverging = () => DIV.map((c, i) => [i / (DIV.length - 1), c]);
-  const median = v => { const s2 = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s2[Math.floor((s2.length - 1) / 2)]; };
-  function buttons(id, items, onChange) {
-    const host = $(id);
-    host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
-    let cur = items.length ? items[0][0] : null;
-    Report.segmented(host, v => { cur = v; onChange(v); });
-    return () => cur;
-  }
 
   function init(T) {
     if (!T) return;
@@ -53,15 +24,15 @@ const TopoTab = (() => {
     const cols = [[local, [0, 0.46], 'local'], [glob, [0.52, 0.71], 'global'], [['mean'], [0.79, 1], 'mean']];
     const traces = [], layoutAxes = {};
     // local and global colours: one range per column block over all rows (mean: 0-1 within each row block)
-    const span = cs => { const all = E.rows.flatMap(r => cs.map(c => r[ix(c)])).filter(v => v != null); return [Math.min(...all), Math.max(...all)]; };
+    const span = cs => { const all = E.rows.flatMap(r => cs.map(c => r[ix(c)])).filter(v => v != null); return all.length ? [Math.min(...all), Math.max(...all)] : [0, 1]; };
     const ranges = cols.map(([cs]) => cs[0] === 'mean' ? [0, 1] : span(cs));
     groups.forEach((g, gi) => {
       const ya = gi ? `y${gi + 1}` : 'y';
       layoutAxes[gi ? `yaxis${gi + 1}` : 'yaxis'] = axis({domain: ydom[gi], autorange: 'reversed', tickvals: g.map(([r]) => r[ix('representation')]),
         ticktext: g.map(([r]) => label(r[ix('representation')])), showline: false, ticks: ''});
-      const means = g.map(([r]) => r[ix('mean')]), lo = Math.min(...means), hi = Math.max(...means);
+      const means = g.map(([r]) => r[ix('mean')]).filter(v => v != null), lo = Math.min(...means), hi = Math.max(...means);
       cols.forEach(([cs], ci) => {
-        const z = cs[0] === 'mean' ? g.map(([r]) => [hi > lo ? (r[ix('mean')] - lo) / (hi - lo) : 1]) : g.map(([r]) => cs.map(c => r[ix(c)]));
+        const z = cs[0] === 'mean' ? g.map(([r]) => [r[ix('mean')] == null ? null : hi > lo ? (r[ix('mean')] - lo) / (hi - lo) : 1]) : g.map(([r]) => cs.map(c => r[ix(c)]));
         const zf = z.flat().filter(v => v != null), [zlo, zhi] = ranges[ci];
         const zp = Math.min(0.98, Math.max(0.02, (median(zf) - zlo) / Math.max(zhi - zlo, 1e-9))), hh = (DIV.length - 1) / 2;
         const zdiv = DIV.map((c, k) => [k <= hh ? zp * k / hh : zp + (1 - zp) * (k - hh) / hh, c]);

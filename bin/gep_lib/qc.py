@@ -184,10 +184,9 @@ METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp
 def ambient_flag(obs: pd.DataFrame, clusters: str, background: str, kept: pd.Series, max_median: float = 0.5):
     """Flag (not remove) whole clusters whose kept nuclei hold mostly ambient RNA: a cluster is flagged when the median
     of `background` (per nucleus, e.g. CellBender's background_fraction: the share of its counts estimated to be
-    ambient)
-    over its kept nuclei is above `max_median`. A cluster-level rule because the share of ambient RNA also depends
-    on cell type, so a per-nucleus cut would thin out some cell types. Returns the per-nucleus flag (kept nuclei in
-    a flagged cluster) and a summary for the report."""
+    ambient) over its kept nuclei is above `max_median`. A cluster-level rule because the share of ambient RNA also
+    depends on cell type, so a per-nucleus cut would thin out some cell types. Returns the per-nucleus flag (kept
+    nuclei in a flagged cluster) and a summary for the report."""
     lab = obs[clusters].astype(str)
     kept = kept.reindex(obs.index).fillna(False).astype(bool)
     med = obs.loc[kept, background].groupby(lab[kept]).median()
@@ -278,10 +277,13 @@ def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], loc
     """Geometry preservation per representation (with the mean of the scores, and whether it is a basis or a 2-D map),
     intrinsic dimension (global estimates, local histogram), and the 2-D embeddings side by side. Maps can be coloured
     by cluster, by `removed` (codes + categories + colours for the `take` nuclei) or by local eccentricity: per nucleus,
-    1 - (minor / major axis)² of its `k_ecc` nearest neighbours on that map (0 = round neighbourhood, 1 = a line)."""
+    sqrt(1 - λmin / λmax) (ellipse eccentricity) of its `k_ecc` nearest neighbours on that map (0 = round
+    neighbourhood, 1 = a line)."""
     if evaluation is not None:
         evaluation = evaluation.copy()
         if 'representation' not in evaluation:                       # names kept in the index
+            if not pd.api.types.is_string_dtype(evaluation.index) and evaluation.index.dtype != object:
+                raise ValueError('TopOMetry scores need representation names (a column or the index)')
             evaluation = evaluation.rename_axis('representation').reset_index()
         scores = [c for c in ('PF1', 'PJS', 'SP') if c in evaluation]
         evaluation['mean'] = evaluation[scores].mean(1)

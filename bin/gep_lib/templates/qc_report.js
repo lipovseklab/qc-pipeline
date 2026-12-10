@@ -1,31 +1,11 @@
 // The QC report (DRAFT). All numbers come from the JSON in #report-data (see gep_lib/qc.py).
-// TODO before merging: layout(), axis(), draw(), bullets() and the simple table() duplicate report.js; move them to base.js.
+// Shared helpers: Report.ui (base.js).
 (async () => {
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
-  const $ = id => document.getElementById(id);
-  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const CONFIG = {responsive: false, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
-                  toImageButtonOptions: {format: 'svg'}};
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
-  const n0 = v => v === null || v === undefined ? '' : Number(v).toLocaleString('en-GB', {maximumFractionDigits: 0});
+  const {$, css, esc, bullets, n0, axis, draw, blank, map, catColour, catText, DIV: DIVS, divAt, median, buttons, subtabs} = Report.ui;
   const pct = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : '';
   const OUT = css('--accent');     // doublets: UCL purple
-
-  function layout(extra) {
-    return Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
-      font: {color: css('--text'), size: 12, family: css('--font')}, margin: {l: 56, r: 10, t: 28, b: 44},
-      showlegend: false, hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}},
-      extra);
-  }
-  const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--line'), linewidth: 1, ticks: 'outside',
-    tickcolor: css('--line'), ticklen: 4, automargin: true}, extra);
-  const draw = (el, traces, extra) => {
-    el = typeof el === 'string' ? $(el) : el;
-    Plotly.react(el, traces, layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra)), CONFIG);
-  };
-  const blank = {visible: false};
 
   // a plain table with the shared tool row (downloads); rows already in their default order
   function table(id, head, rows, order, full) {
@@ -39,47 +19,13 @@
     t.append(th, tb); host.replaceChildren(t);
     Report.tableTools(host, {name: host.dataset.name, order, data: full || (() => [head, rows])});
   }
-  const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,
-    hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.35}, colour)}],
-    Object.assign({xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 28, b: 4}}, extra));
-  const catColour = c => ({color: c.codes.map(k => k < 0 ? css('--line') : c.colours[k])});
-  const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
 
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
   // continuous colour: purple ramp, or (payload 'diverging') the UCL diverging scale centred on the median of the values
-  const DIVS = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
-  const median = v => { const s2 = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s2[Math.floor((s2.length - 1) / 2)]; };
   const cscale = (vals, lo, hi, div) => { if (!div) return {colorscale: ramp(), lo, hi};
     return {colorscale: divAt((median(vals) - lo) / Math.max(hi - lo, 1e-9)), lo, hi}; };
-  // diverging colours with white at position p (0-1): the blue half spread over [0, p], the purple half over [p, 1]
-  const divAt = p => { p = Math.min(0.98, Math.max(0.02, p)); const h = (DIVS.length - 1) / 2;
-    return DIVS.map((c, i) => [i <= h ? p * i / h : p + (1 - p) * (i - h) / h, c]); };
   const plateColour = (plates) => Object.fromEntries(plates.map((p, i) => [p, ['#4b2e83', '#0097a9', '#ea7600', '#8f993e', '#d50032', '#6c1f80'][i % 6]]));
 
-  // sub-tabs (same as report.js; to move to base.js)
-  function subtabs(tab, drawers) {
-    const host = document.querySelector(`.subtabs[data-tab="${tab}"]`);
-    let cur = host.querySelector('button').dataset.value;
-    const show = () => {
-      document.querySelectorAll(`.subpanel[data-tab="${tab}"]`).forEach(p => {
-        const on = p.dataset.sub === cur;
-        if (!on && !p.hidden) p.querySelectorAll('.js-plotly-plot').forEach(x => Plotly.purge(x));
-        p.hidden = !on;
-      });
-      (drawers.common || (() => {}))(cur);
-      (drawers[cur] || (() => {}))();
-    };
-    Report.segmented(host, v => { cur = v; show(); });
-    Report.onShow(tab, show);
-  }
-  // a segmented control filled from [value, label] pairs
-  function buttons(id, items, onChange) {
-    const host = $(id);
-    host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
-    let cur = items.length ? items[0][0] : null;
-    Report.segmented(host, v => { cur = v; onChange(v); });
-    return () => cur;
-  }
 
   // --- Steps -------------------------------------------------------------------------------------------------------
   let stepsBy = 'n';

@@ -13,6 +13,7 @@ import base64
 import gzip
 import json
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -329,7 +330,7 @@ def _optional_tab(name: str, build, *args):
     try:
         return build(*args)
     except Exception as e:                                          # noqa: BLE001 - any failure only drops the tab
-        print(f'WARNING: {name} tab left out of the report: {type(e).__name__}: {e}')
+        print(f'WARNING: {name} tab left out of the report: {type(e).__name__}: {e}', file=sys.stderr)
         return None
 
 

@@ -220,5 +220,68 @@ const Report = (() => {
     return bar;
   }
 
-  return {theme, onShow, start, redraw, picker, segmented, unpack, library, fail, download, tableTools};
+  // --- shared drawing helpers for the report scripts (Report.ui) --------------------------------------------------
+  const ui = (() => {
+    const $ = id => document.getElementById(id);
+    const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // a note as bullet points: one item per point (text, escaped)
+    const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
+    const n0 = v => v === null || v === undefined ? '' : Number(v).toLocaleString('en-GB', {maximumFractionDigits: 0});
+    const CONFIG = {responsive: false, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
+                    toImageButtonOptions: {format: 'svg'}};
+    const layout = extra => Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+      font: {color: css('--text'), size: 12, family: css('--font')}, margin: {l: 56, r: 10, t: 28, b: 44}, showlegend: false,
+      hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}}, extra);
+    const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--line'), linewidth: 1, ticks: 'outside',
+      tickcolor: css('--line'), ticklen: 4, automargin: true}, extra);
+    // draw into an element (or its id), sized to the element; `page` adjusts the finished layout
+    const draw = (el, traces, extra, page = l => l) => { el = typeof el === 'string' ? $(el) : el;
+      Plotly.react(el, traces, page(layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra))), CONFIG); };
+    const blank = {visible: false};
+    // a 2-D map: one dot per nucleus, `colour` merged into the marker
+    const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,
+      hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.35}, colour)}],
+      Object.assign({xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 28, b: 4}}, extra));
+    const catColour = c => ({color: c.codes.map(k => k < 0 ? css('--line') : c.colours[k])});
+    const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
+    // UCL diverging: heritage blue low, white, purple high; divAt(p) puts white at position p (0-1)
+    const DIV = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
+    const divAt = p => { p = Math.min(0.98, Math.max(0.02, p)); const h = (DIV.length - 1) / 2;
+      return DIV.map((c, i) => [i <= h ? p * i / h : p + (1 - p) * (i - h) / h, c]); };
+    const median = v => { const s = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+    // a segmented control filled from [value, label] pairs; returns a getter for the chosen value
+    function buttons(id, items, onChange) {
+      const host = $(id);
+      host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
+      let cur = items.length ? items[0][0] : null;
+      segmented(host, v => { cur = v; onChange(v); });
+      return () => cur;
+    }
+    // sub-tabs of a tab: the address (#tab/sub) can choose one; drawers.common(cur) runs before the chosen drawer.
+    // `state[tab]` holds the current sub-tab, for scripts that need it elsewhere.
+    function subtabs(tab, drawers, state = {}) {
+      const host = document.querySelector(`.subtabs[data-tab="${tab}"]`);
+      if (!host) { onShow(tab, () => {}); return; }
+      const fromHash = location.hash.slice(1).split(',')[0].split('/');
+      const values = [...host.querySelectorAll('button')].map(b => b.dataset.value);
+      state[tab] = fromHash[0] === tab && values.includes(fromHash[1]) ? fromHash[1] : values[0];
+      host.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === state[tab])));
+      const show = () => {
+        document.querySelectorAll(`.subpanel[data-tab="${tab}"]`).forEach(p => {
+          const on = p.dataset.sub === state[tab];
+          if (!on && !p.hidden) p.querySelectorAll('.js-plotly-plot').forEach(x => Plotly.purge(x));
+          p.hidden = !on;
+        });
+        (drawers.common || (() => {}))(state[tab]);
+        (drawers[state[tab]] || (() => {}))();
+      };
+      segmented(host, v => { state[tab] = v; show(); });
+      onShow(tab, show);
+    }
+    return {$, css, esc, bullets, n0, CONFIG, layout, axis, draw, blank, map, catColour, catText, DIV, divAt, median,
+            buttons, subtabs};
+  })();
+
+  return {theme, onShow, start, redraw, picker, segmented, unpack, library, fail, download, tableTools, ui};
 })();

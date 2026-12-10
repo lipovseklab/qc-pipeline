@@ -3,38 +3,22 @@
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
   const C = D.cells, CC = D.cluster_checks, P = D.programmes;
-  const $ = id => document.getElementById(id);
-  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const {$, css, esc, bullets} = Report.ui;
   const ramp = kind => D.ramps[Report.theme()][kind].map((c, i, all) => [i / (all.length - 1), c]);
-  const CONFIG = {responsive: false, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
-                  toImageButtonOptions: {format: 'svg'}};
   const fmt = v => v === null || v === undefined ? 'missing' : Number(v).toPrecision(3);
   const fmtp = v => v === null || v === undefined ? '' : (v < 1e-3 ? Number(v).toExponential(1) : Number(v).toPrecision(2));
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const rawOf = Object.fromEntries(Object.entries(D.cluster_clean || {}).map(([raw, c]) => [c, raw]));   // cleaned -> raw
   const name = c => (D.cluster_names && (D.cluster_names[c] ?? D.cluster_names[rawOf[c]])) || c;
   const clean = c => (D.cluster_clean && D.cluster_clean[c]) ?? c;
-  // a note as bullet points: one item per point (text, escaped)
-  const bullets = (id, items) => { $(id).innerHTML = items.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join(''); };
   // empty a table host and drop its tool row (whose downloads would still hold the old rows)
   const clearTable = host => { const bar = host.previousElementSibling;
     if (bar && bar.classList.contains('table-tools')) bar.remove(); host.replaceChildren(); };
   const fileName = s => String(s).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
 
-  function layout(extra) {
-    return Object.assign({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
-      font: {color: css('--text'), size: 12, family: css('--font')}, margin: {l: 50, r: 10, t: 28, b: 40},
-      showlegend: false, hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}},
-      extra);
-  }
-  const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--line'), linewidth: 1, ticks: 'outside',
-    tickcolor: css('--line'), ticklen: 4, automargin: true}, extra);
-  const draw = (id, traces, extra) => {
-    const el = typeof id === 'string' ? $(id) : id;
-    const page = layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra));
-    page.legend = Object.assign({itemclick: false, itemdoubleclick: false}, page.legend);
-    Plotly.react(el, traces, page, CONFIG);
-  };
+  // this report: slightly smaller margins; legend entries do not hide traces on click
+  const axis = Report.ui.axis;
+  const draw = (id, traces, extra) => Report.ui.draw(id, traces, Object.assign({margin: {l: 50, r: 10, t: 28, b: 40}}, extra),
+    page => Object.assign(page, {legend: Object.assign({itemclick: false, itemdoubleclick: false}, page.legend)}));
   const empty = (id, text) => draw(id, [], {annotations: [{text, showarrow: false, xref: 'paper', yref: 'paper', x: 0.5, y: 0.5,
     font: {color: css('--muted')}}], xaxis: {visible: false}, yaxis: {visible: false}});
 
@@ -161,24 +145,7 @@
 
   // --- sub-tabs --------------------------------------------------------------------------------------------------
   const sub = {};
-  function subtabs(tab, drawers) {
-    const host = document.querySelector(`.subtabs[data-tab="${tab}"]`);
-    if (!host) { Report.onShow(tab, () => {}); return; }
-    const fromHash = location.hash.slice(1).split(',')[0].split('/');
-    const values = [...host.querySelectorAll('button')].map(b => b.dataset.value);
-    sub[tab] = fromHash[0] === tab && values.includes(fromHash[1]) ? fromHash[1] : values[0];
-    host.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === sub[tab])));
-    const show = () => {
-      document.querySelectorAll(`.subpanel[data-tab="${tab}"]`).forEach(p => {
-        const on = p.dataset.sub === sub[tab];
-        if (!on && !p.hidden) p.querySelectorAll('.js-plotly-plot').forEach(x => Plotly.purge(x));
-        p.hidden = !on;
-      });
-      (drawers[sub[tab]] || (() => {}))();
-    };
-    Report.segmented(host, v => { sub[tab] = v; show(); });
-    Report.onShow(tab, show);
-  }
+  const subtabs = (tab, drawers) => Report.ui.subtabs(tab, drawers, sub);
 
   // --- Projection ------------------------------------------------------------------------------------------------
   Report.onShow('projection', () => {
