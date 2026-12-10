@@ -653,8 +653,9 @@
   // No usage cut-off and no GEP left out (conventions: mean usage, every GEP).
   const CL = (C.columns[D.cluster_column] || {}).type === 'cat' ? C.columns[D.cluster_column] : null;   // categories only
   const usageOf = g => (C.columns[`GEP_${g}`] || {}).values || [];
-  const W = {cluster: CL ? (CL.categories.find((_, k) => CL.codes.includes(k)) ?? CL.categories[0]) : null, a: null, b: null, stats: null};
-  const clusterCells = label => { const code = CL.categories.indexOf(label), idx = [];
+  // W.code (category index) identifies the cluster: two raw labels can clean to the same text
+  const W = {code: CL ? Math.max(0, CL.categories.findIndex((_, k) => CL.codes.includes(k))) : -1, cluster: null, a: null, b: null, stats: null};
+  const clusterCells = code => { const idx = [];
     CL.codes.forEach((c, i) => { if (c === code) idx.push(i); }); return idx; };
   const finite = v => v !== null && v !== undefined && isFinite(v);
   function withinStats(idx) {
@@ -671,8 +672,8 @@
   const wPickers = {};
   function withinPickers() {
     if (wPickers.cluster || !CL) return;
-    wPickers.cluster = Report.picker($('pick-wcluster'), CL.categories.map(c => ({value: c, label: name(c)})),
-      W.cluster, v => { W.cluster = v; W.a = W.b = null; W.table = null; drawWithin(); });
+    wPickers.cluster = Report.picker($('pick-wcluster'), CL.categories.map((c, k) => ({value: String(k), label: name(c)})),
+      String(W.code), v => { W.code = Number(v); W.a = W.b = null; W.table = null; drawWithin(); });
     const opts = D.all.map(g => ({value: g, label: `GEP ${g}`}));
     wPickers.a = Report.picker($('pick-wa'), opts, D.all[0], v => { W.a = v; drawWithin(); });
     wPickers.b = Report.picker($('pick-wb'), opts, D.all[1] ?? D.all[0], v => { W.b = v; drawWithin(); });
@@ -684,12 +685,13 @@
   function drawWithin() {
     if (!CL) { bullets('within-cluster-note', ['No categorical cluster column in this report.']); return; }
     withinPickers();
-    const idx = clusterCells(W.cluster);
-    if (!W.stats || W.stats.cluster !== W.cluster) W.stats = {cluster: W.cluster, rows: withinStats(idx)};
+    W.cluster = CL.categories[W.code];
+    const idx = clusterCells(W.code);
+    if (!W.stats || W.stats.code !== W.code) W.stats = {code: W.code, rows: withinStats(idx)};
     const rows = W.stats.rows, bySpread = rows.filter(r => finite(r.sd)).sort((x, y) => y.sd - x.sd);
     if (W.a === null) W.a = bySpread[0] ? bySpread[0].g : D.all[0];
     if (W.b === null) W.b = (bySpread.find(r => r.g !== W.a) || {g: D.all.find(g => g !== W.a) ?? W.a}).g;
-    wPickers.cluster.set(W.cluster); wPickers.a.set(W.a); wPickers.b.set(W.b);
+    wPickers.cluster.set(String(W.code)); wPickers.a.set(W.a); wPickers.b.set(W.b);
     bullets('within-cluster-note', [`Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} cells in the sample of this report. Every GEP is listed.`,
       'A GEP with a high spread and a low mean is used by part of the cluster only. It can mark a subtype or a state.']);
     if (!W.table) {
@@ -729,7 +731,7 @@
     const head = [...src.querySelectorAll('thead th')].map(th => th.textContent);
     const body = [...src.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent));
     // numeric only when every cell is a plain number as written (no leading zeros, no exponents): labels stay text
-    const plainNum = v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v);
+    const plainNum = v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v) && String(Number(v)) === v;   // '1.0' stays text
     const isNum = head.map((h, j) => body.every(r => r[j] === '' || plainNum(r[j])));
     table(host, head.map((h, j) => ({label: h, type: isNum[j] ? 'num' : 'text'})),
       body.map(r => r.map((v, j) => isNum[j] && v !== '' ? Number(v) : v)), {name: host.dataset.name});

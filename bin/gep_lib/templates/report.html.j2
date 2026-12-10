@@ -233,7 +233,7 @@
     <li>Made {{ created }}. Provenance gives the command, settings and inputs.</li>
     <li>It holds values per cell{% if payload.subsampled %} for a sample of the cells (every cluster kept){% endif %}. It holds no cell barcodes.</li>
     <li>Treat it as data when you share it.</li>
-    <li>Heatmaps, usage deciles and tables use every cell.</li>
+    <li>Heatmaps, usage deciles and tables use every cell. Exception: Within a cluster uses the cells in this file{% if payload.subsampled %} (the sample){% endif %}.</li>
   </ul>
   <h2>Rules for every plot</h2>
   <ul>
