@@ -278,7 +278,7 @@ def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback,
         warnings.append(f'GEP {", ".join(map(str, fallback))}: no gene passes the membership rule (top {rule["genes"]} '
                         f'genes, R² > {rule["r2"]}, Spearman ρ > {rule["rho"]}), so their top genes by score are shown.')
     facts = [['Cells', f'{adata.n_obs:,}'], ['Cells in the interactive maps', f'{len(take):,}'],
-             ['GEPs', f'{len(geps)}'], ['Clusters', f'{adata.obs[clusters].nunique()} ({clusters})']]
+             ['GEPs', f'{len(geps)}'], [f'Clusters ({clusters})', f'{adata.obs[clusters].nunique()}']]
     return {'facts': facts, 'tables': tables, 'warnings': warnings}
 
 
@@ -314,6 +314,9 @@ def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallb
         'programmes': checks.programme_payload(gep_checks, adata, geps, clusters, age, replicate, results, membership,
                                                rule['pval'], min_cells, clean_label),
         'cluster_names': _cluster_names(adata, clusters, group_col),
+        # raw cluster label -> the cleaned label the cell columns use (the check tables keep raw labels)
+        'cluster_clean': {str(c): clean_label(c) for c in adata.obs[clusters].astype(str).unique()}
+        if clusters in adata.obs else {},
         'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
         'excluded': [[c, why] for c, why in excluded],
         'subsampled': bool(len(take) < adata.n_obs),

@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% set cc = payload.cluster_checks %}
 {% set tabs = [('overview', 'Overview'), ('projection', 'Projection'), ('explore', 'Explore obs')] +
-              ([('clusters', 'Clusters')] if cc else []) + [('programmes', 'Programmes'), ('methods', 'Methods')] %}
+              ([('clusters', 'Clusters')] if cc else []) + [('programmes', 'Programmes'), ('methods', 'Methods'), ('provenance', 'Provenance')] %}
 {% set pg = payload.programmes %}
 
 {% macro table(header, rows) %}
@@ -21,13 +21,13 @@
   {% endif %}
   <div class="columns">
   {% for t in payload.overview.tables %}
-    <div class="card"><h2>{{ t.title }}</h2>{{ table(t.header, t.rows) }}</div>
+    <div class="card"><h2>{{ t.title }}</h2><div class="table-wrap overview-table" data-name="{{ t.title }}">{{ table(t.header, t.rows) }}</div></div>
   {% endfor %}
   </div>
 </section>
 
 <section role="tabpanel" id="panel-projection" hidden>
-  <p class="note">Hover a cell for its {{ payload.projection_columns | join(', ') }}.</p>
+  <ul class="note"><li>One map per column. Hover a cell for its {{ payload.projection_columns | join(', ') }}.</li></ul>
   <div class="row fill" id="projection-maps"></div>
 </section>
 
@@ -54,44 +54,62 @@
   {% if cc %}
   <div class="controls">
     <div class="segmented subtabs" data-tab="clusters">
-      <button type="button" data-value="splits" aria-pressed="true">Splits</button>
-      <button type="button" data-value="dges" aria-pressed="false">Differential expression</button>
+      <button type="button" data-value="splits" aria-pressed="true">Final splits</button>
+      <button type="button" data-value="process" aria-pressed="false">Split process</button>
+      <button type="button" data-value="dot" aria-pressed="false">DE dot plot</button>
+      <button type="button" data-value="contrasts" aria-pressed="false">DE contrasts</button>
     </div>
     <span class="note" id="clusters-note"></span>
   </div>
-  <div class="subpanel scroll" data-tab="clusters" data-sub="splits">
-    <div class="grid-2">
+  <div class="subpanel fill" data-tab="clusters" data-sub="splits">
+    <div class="grid-2 fill">
       <div class="card"><h2>Agreement between count splits</h2>
-        <p class="note">Adjusted Rand index between the clusterings of the {{ cc.meta.get('splits', '') }} splits (after the merge rule).
-          Diagonal: each split's mean agreement with the others.
-          {% if cc.meta.get('medoid split') is not none %}Split {{ cc.meta['medoid split'] }} (outlined) has the highest mean and gives the clusters.{% endif %}</p>
-        <div class="plot h440" id="ari-plot"></div></div>
-      <div class="card"><h2>Resulting clusters</h2><div class="plot h440" id="clusters-map"></div></div>
-    </div>
-    <div class="card"><h2>From starting clusters to final clusters</h2>
-      <p class="note">Every cluster of the medoid split's clustering{% if cc.meta.get('start resolution') %} (TopOMetry multiscale, resolution {{ cc.meta['start resolution'] }}){% endif %}, and what happened to it.
-        <b>Step 1</b>: neighbouring clusters with 0 genes beyond {{ cc.fold }}-fold (edgeR glmTreat, FDR &lt; {{ cc.fdr }}) are merged; a merged group keeps its lowest number, so numbers have gaps.
-        <b>Step 2</b> (on the clusters after step 1): a cluster is kept if it is found in enough of the {{ cc.meta.get('splits', '') }} splits (rule in <code>meta.json</code>), itself included; otherwise it joins the kept cluster that gets most of its cells in the other splits.
-        Names are for reading only: the most common <code>ctype_detailed</code> label (an earlier hand annotation of other clusters) of the final cluster's cells and its share; they are not an annotation of these clusters.</p>
-      <div class="table-wrap" id="lineage-table"></div>
+        <ul class="note">
+          <li>One cell = one pair of the {{ cc.meta.get('splits', '') }} count splits. Colour: the adjusted Rand index (ARI) of their clusterings, after the merge rule. 1 = the same clusters.</li>
+          <li>Diagonal: the mean ARI of a split with the other splits.</li>
+          {% if cc.meta.get('medoid split') is not none %}<li>Outlined: split {{ cc.meta['medoid split'] }}, which has the highest mean. It gives the final clusters.</li>{% endif %}
+        </ul>
+        <div class="plot grow" id="ari-plot"></div></div>
+      <div class="card"><h2>Final clusters</h2>
+        <ul class="note"><li>Cells coloured by final cluster ({{ payload.cluster_column }}). Hover a cell for its values.</li></ul>
+        <div class="plot grow" id="clusters-map"></div></div>
     </div>
   </div>
-  <div class="subpanel scroll" data-tab="clusters" data-sub="dges" hidden>
-    <div class="card"><h2>Genes unique to each cluster</h2>
-      <p class="note">Genes higher in a cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}, positive log fold change against each),
-        the first 4 of each. Dot size: % of cells with the gene detected. Colour: edgeR log CPM (mean over {{ cc.meta.get('replicate', 'replicate') }}s), scaled to each gene's range across clusters. Scroll sideways if it is wider than the page.</p>
-      <div class="hscroll"><div class="plot" id="unique-dot"></div></div></div>
+  <div class="subpanel fill" data-tab="clusters" data-sub="process" hidden>
+    <h2>From starting clusters to final clusters</h2>
+    <ul class="note">
+      <li>One row = one cluster of the medoid split{% if cc.meta.get('start resolution') %} (TopOMetry multiscale, resolution {{ cc.meta['start resolution'] }}){% endif %}.</li>
+      <li>Step 1: neighbouring clusters with 0 genes beyond {{ cc.fold }}-fold are merged (edgeR glmTreat, FDR &lt; {{ cc.fdr }}). A merged group keeps its lowest number, so numbers have gaps.</li>
+      <li>Step 2: a cluster from step 1 stays if enough of the {{ cc.meta.get('splits', '') }} splits find it (rule in <code>meta.json</code>). If not, it joins the kept cluster that gets most of its cells in the other splits.</li>
+      <li>Names help reading only. A name is the most common <code>ctype_detailed</code> label of the cluster's cells (an earlier hand annotation), with its share.</li>
+    </ul>
+    <div class="table-wrap grow" id="lineage-table"></div>
+  </div>
+  <div class="subpanel scroll" data-tab="clusters" data-sub="dot" hidden>
+    <h2>Genes unique to each cluster</h2>
+    <ul class="note">
+      <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). The first 4 genes of each cluster.</li>
+      <li>Size: the % of cells that detect the gene.</li>
+      <li>Colour: edgeR log CPM (mean over {{ cc.meta.get('replicate', 'replicate') }}s), scaled to the range of the gene across clusters.</li>
+      <li>Scroll sideways if the plot is wider than the page.</li>
+    </ul>
+    <div class="hscroll"><div class="plot" id="unique-dot"></div></div>
+  </div>
+  <div class="subpanel scroll" data-tab="clusters" data-sub="contrasts" hidden>
     <div class="controls sticky">
       <label>Cluster <span id="pick-dge-cluster"></span></label>
       <label>Contrast <span id="pick-dge-contrast"></span></label>
-      <span class="note">Cluster: the closest-clusters plot and both tables below. Contrast: limits the tables to one pair (or all pairs of the cluster).</span>
+      <span class="note">Cluster sets the plot and both tables. Contrast limits the tables to one pair.</span>
     </div>
-    <div class="card"><h2 id="near-title">Closest clusters</h2>
-      <p class="note">The 3 clusters with the fewest genes beyond {{ cc.fold }}-fold against this one. For each, the genes most higher (left) and most lower (right) in this cluster.</p>
-      <div class="hscroll"><div class="plot" id="near-dot"></div></div></div>
+    <h2 id="near-title">Closest clusters</h2>
+    <ul class="note">
+      <li>Rows: this cluster and the 3 clusters with the fewest genes beyond {{ cc.fold }}-fold against it.</li>
+      <li>Columns: for each of the 3, the genes most higher and most lower in this cluster.</li>
+    </ul>
+    <div class="hscroll"><div class="plot" id="near-dot"></div></div>
     <div class="grid-2">
-      <div class="card"><h2 id="de-title">Genes</h2><p class="note" id="de-note"></p><div class="table-wrap tall" id="de-table"></div></div>
-      <div class="card"><h2 id="camera-title">GO biological process (camera)</h2><p class="note" id="camera-note"></p><div class="table-wrap tall" id="camera-table"></div></div>
+      <div class="card"><h2 id="de-title">Genes</h2><ul class="note" id="de-note"></ul><div class="table-wrap tall" id="de-table"></div></div>
+      <div class="card"><h2 id="camera-title">GO biological process (camera)</h2><ul class="note" id="camera-note"></ul><div class="table-wrap tall" id="camera-table"></div></div>
     </div>
   </div>
   {% else %}
@@ -105,6 +123,7 @@
     <div class="segmented subtabs" data-tab="programmes">
       <button type="button" data-value="summary" aria-pressed="true">Overview</button>
       <button type="button" data-value="explorer" aria-pressed="false">GEP explorer</button>
+      <button type="button" data-value="within" aria-pressed="false">Within a cluster</button>
       <button type="button" data-value="usage" aria-pressed="false">Usage by cluster × age</button>
       <button type="button" data-value="heatmaps" aria-pressed="false">Heatmaps</button>
     </div>
@@ -112,40 +131,46 @@
   </div>
 
   <div class="subpanel scroll" data-tab="programmes" data-sub="summary">
-    <div class="card"><h2>Every GEP</h2>
-      <p class="note">Click a row to see which clusters use it. Sort by any column; drag the bottom edge of the table to resize it.</p>
-      <div class="table-wrap resizable" id="summary-table"></div></div>
-    <div class="card"><h2 id="knee-title">Using clusters</h2>
-      <p class="note">Mean usage of each cluster, highest first. The dark clusters use the GEP: from <code>using.csv</code> when the GEP checks give one, else the clusters before the knee (Kneedle): the point furthest below the line from the first to the last cluster, or, for a curve that stays high and then falls, up to the point furthest above it.</p>
-      <div class="plot" id="knee-plot"></div></div>
-    <div class="card"><h2>Using clusters of every GEP</h2>
-      <p class="note">The same curve for each GEP (cluster means, highest first; dark: using clusters), each on its own y scale. Hover a point for its cluster; click a panel to select the GEP.</p>
-      <div class="plot" id="knee-grid"></div></div>
+    <h2>Using clusters of every GEP</h2>
+    <ul class="note">
+      <li>One panel = one GEP. One point = the mean usage of one cluster, highest first. Each panel has its own y scale.</li>
+      <li>Purple points: the clusters that use the GEP. Grey points: the other clusters.</li>
+      <li>Using clusters come from <code>using.csv</code> when the GEP checks give one. If not, they are the clusters before the knee of the curve (Kneedle).</li>
+      <li>Hover a point for its cluster. Click a panel to select its GEP in the table.</li>
+    </ul>
+    <div class="plot" id="knee-grid"></div>
+    <h2>Every GEP</h2>
+    <ul class="note"><li>One row = one GEP. Click a row to select it. Drag the bottom edge of the table to resize it.</li></ul>
+    <div class="table-wrap resizable" id="summary-table"></div>
   </div>
 
   <div class="subpanel scroll" data-tab="programmes" data-sub="explorer" hidden>
     <div class="controls">
       <span class="chips" id="gep-chips"></span>
     </div>
-    <p class="note" id="gep-note"></p>
-    <div class="maps-4">
-      <div class="plot card-plot" id="gep-map"></div>
-      <div class="plot card-plot" id="gep-gene-0"></div>
-      <div class="plot card-plot" id="gep-gene-1"></div>
-      <div class="plot card-plot" id="gep-gene-2"></div>
-    </div>
-    <div class="controls">
-      <span class="note">Map draw order</span>
-      <div class="segmented order-toggle" data-scope="gep">
-        <button type="button" data-value="value" aria-pressed="true">Highest on top</button>
-        <button type="button" data-value="random" aria-pressed="false">Random order</button>
+    <ul class="note" id="gep-note"></ul>
+    <div class="explorer">
+      <div>
+        <div class="maps-2x2">
+          <div class="plot" id="gep-map"></div>
+          <div class="plot" id="gep-gene-0"></div>
+          <div class="plot" id="gep-gene-1"></div>
+          <div class="plot" id="gep-gene-2"></div>
+        </div>
+        <div class="controls">
+          <span class="note">Map draw order</span>
+          <div class="segmented order-toggle" data-scope="gep">
+            <button type="button" data-value="value" aria-pressed="true">Highest on top</button>
+            <button type="button" data-value="random" aria-pressed="false">Random order</button>
+          </div>
+        </div>
       </div>
-    </div>
-    <div class="grid-2">
-      <div class="card"><h2>Programme genes: within the using clusters</h2>
-        <p class="note" id="within-note"></p><div class="table-wrap tall" id="within-table"></div></div>
-      <div class="card"><h2>Genes by cNMF score: across clusters</h2>
-        <p class="note" id="score-note"></p><div class="table-wrap tall" id="score-table"></div></div>
+      <div class="stack">
+        <div class="card"><h2>Programme genes: inside the using clusters</h2>
+          <ul class="note" id="within-note"></ul><div class="table-wrap half" id="within-table"></div></div>
+        <div class="card"><h2>Genes by cNMF score: across clusters</h2>
+          <ul class="note" id="score-note"></ul><div class="table-wrap half" id="score-table"></div></div>
+      </div>
     </div>
     <div class="card"><div class="controls"><h2>Enrichment</h2>
         <div class="segmented" id="enrich-db">
@@ -157,20 +182,34 @@
           <button type="button" data-value="heatmap" aria-pressed="true">Heatmap</button>
           <button type="button" data-value="table" aria-pressed="false">Table</button>
         </div></div>
-      <p class="note" id="enrich-note"></p>
+      <ul class="note" id="enrich-note"></ul>
       <div class="plot" id="enrich-heatmap"></div>
       <div class="table-wrap tall" id="enrich-table" hidden></div>
     </div>
   </div>
 
-  <div class="subpanel fill" data-tab="programmes" data-sub="usage" hidden>
+  <div class="subpanel fill" data-tab="programmes" data-sub="within" hidden>
     <div class="controls">
-      <div class="segmented" id="usage-scope">
-        <button type="button" data-value="using" aria-pressed="true">Using clusters</button>
-        <button type="button" data-value="all" aria-pressed="false">All clusters</button>
-      </div>
-      <span class="note" id="usage-note"></span>
+      <label>Cluster <span id="pick-wcluster"></span></label>
+      <label>GEP A <span id="pick-wa"></span></label>
+      <label>GEP B <span id="pick-wb"></span></label>
     </div>
+    <ul class="note" id="within-cluster-note"></ul>
+    <div class="within-row fill">
+      <div class="card"><h2 id="wa-title">Usage</h2><ul class="note" id="wa-note"></ul><div class="plot grow" id="wa-hist"></div></div>
+      <div class="card"><h2 id="share-title">Share between two GEPs</h2><ul class="note" id="share-note"></ul>
+        <div class="plot grow" id="share-hist"></div></div>
+      <div class="card"><h2>GEPs in this cluster</h2>
+        <ul class="note">
+          <li>One row = one GEP. Spread: the standard deviation of usage across the cells of the cluster.</li>
+          <li>High spread: only part of the cluster uses the GEP. Click a row to make it GEP A.</li>
+        </ul>
+        <div class="table-wrap grow" id="within-cluster-table"></div></div>
+    </div>
+  </div>
+
+  <div class="subpanel fill" data-tab="programmes" data-sub="usage" hidden>
+    <ul class="note" id="usage-note"></ul>
     <div class="fill scroll"><div class="plot" id="usage-plot"></div></div>
   </div>
 
@@ -181,67 +220,78 @@
         <button type="button" data-value="by_cluster" aria-pressed="false">By cluster</button>
         <button type="button" data-value="by_age" aria-pressed="false">By age</button>
       </div>
-      <span class="note" id="heatmap-note"></span>
     </div>
+    <ul class="note" id="heatmap-note"></ul>
     <div class="fill scroll" id="heatmap-area"></div>
   </div>
 </section>
 
 <section role="tabpanel" id="panel-methods" class="scroll" hidden>
   <div class="prose">
-  <h2>About this file</h2>
-  <p>Created {{ created }}. It holds per-cell values{% if payload.subsampled %} for a subsample of cells (every cluster kept){% endif %},
-     without cell barcodes. Treat it as data when sharing it. Heatmaps, usage deciles and tables use every cell.</p>
-  <h2>Conventions</h2>
+  <h2>This file</h2>
   <ul>
-    <li>GEP usage is summarised as the mean usage of each group, on the 0–1 scale of the usages; no cut-off, and every
-        GEP is shown. Groups with fewer than {{ payload.min_cells }} cells are not summarised.</li>
-    <li>Maps show each cell's own value; nothing is smoothed. By default the highest values are drawn on top, which can
-        hide low values underneath; "Random order" draws cells in random order instead.</li>
-    <li>Gene maps: the colour scale ends at the 99th percentile of the cells, or, for genes detected in fewer than 1% of
-        the cells, at the 99th percentile of the cells that express them.</li>
-    <li>Usage by cluster × age: boxen plots of deciles from every cell of a group, drawn as in seaborn's boxenplot: one band
-        between each pair of neighbouring deciles (10th to 90th percentile), wider and darker towards the median (width
-        proportional to the share of cells outside the band), with the median as a line; markers are the mean of each {{ payload.programmes.usage.replicate or 'replicate' }}.
-        No density smoothing, no tests.</li>
+    <li>Made {{ created }}. Provenance gives the command, settings and inputs.</li>
+    <li>It holds values per cell{% if payload.subsampled %} for a sample of the cells (every cluster kept){% endif %}. It holds no cell barcodes.</li>
+    <li>Treat it as data when you share it.</li>
+    <li>Heatmaps, usage deciles and tables use every cell. Exception: Within a cluster uses the cells in this file{% if payload.subsampled %} (the sample){% endif %}.</li>
+  </ul>
+  <h2>Rules for every plot</h2>
+  <ul>
+    <li>GEP usage: the mean usage of each group, on the 0–1 scale of the usages. No cut-off. Every GEP is shown.</li>
+    <li>Groups with fewer than {{ payload.min_cells }} cells are not summarised.</li>
+    <li>Maps show the value of each cell. Nothing is smoothed.</li>
+    <li>Map draw order: highest values on top by default. This can hide low values. "Random order" shows them.</li>
+    <li>Gene maps: the colour scale ends at the 99th percentile of the cells. For genes in fewer than 1% of the cells, it ends at the 99th percentile of the cells that detect the gene.</li>
+    <li>Usage by cluster × age: boxen plots of deciles from every cell of a group, as in seaborn's boxenplot.
+      <ul>
+        <li>One band between each pair of neighbouring deciles, from the 10th to the 90th percentile.</li>
+        <li>Bands get wider and darker towards the median. Width is proportional to the share of cells outside the band.</li>
+        <li>Line: the median. Markers: the mean of each {{ payload.programmes.usage.replicate or 'replicate' }}. No smoothing. No tests.</li>
+      </ul></li>
   </ul>
   {% if cc %}
   <h2>Clusters</h2>
   <ul>
-    {% for key in ['clustering', 'merge rule', 'dge'] %}{% if cc.meta.get(key) %}<li><b>{{ key | capitalize }}:</b> {{ cc.meta[key] }}.</li>{% endif %}{% endfor %}
-    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr if cc else 0.05 }}). Closest clusters: fewest
-        genes beyond {{ cc.fold if cc else 2 }}-fold. Tables in this file list the 60 strongest genes and 40 strongest GO sets per direction and
-        contrast; the cluster-check folder keeps every gene.</li>
-    <li>Pairs of clusters share every {{ cc.meta.get('replicate', 'replicate') }} here only if both are found in the same
-        {{ cc.meta.get('replicate', 'replicate') }}s; where they share fewer than 3, a difference between them is also a
-        difference between {{ cc.meta.get('replicate', 'replicate') }}s.</li>
+    {% for key in ['clustering', 'merge rule', 'dge'] %}{% if cc.meta.get(key) %}<li>{{ key | capitalize }}: {{ cc.meta[key] }}.</li>{% endif %}{% endfor %}
+    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
+    <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
+    <li>The tables in this file list the 60 strongest genes and the 40 strongest GO sets per direction and contrast. The cluster-check folder keeps every gene.</li>
+    <li>Two clusters share every {{ cc.meta.get('replicate', 'replicate') }} only if both occur in the same {{ cc.meta.get('replicate', 'replicate') }}s. If they share fewer than 3, a difference between them is also a difference between {{ cc.meta.get('replicate', 'replicate') }}s.</li>
   </ul>
   {% endif %}
   <h2>Programmes (GEPs)</h2>
   <ul>
     {% if pg.meta %}
-    {% for key, label in [('reliability', 'Reliability'), ('eta2', 'η²'), ('using', 'Using clusters'), ('within', 'Programme genes'), ('ulm within', 'Within-cluster enrichment')] %}
-      {% if pg.meta.get(key) %}<li><b>{{ label }}:</b> {{ pg.meta[key] }}{% if key == 'within' %}; programme genes have ρ &gt; {{ pg.cut }} (against: ρ &lt; −{{ pg.cut }}){% endif %}.</li>{% endif %}
+    {% for key, label in [('reliability', 'Reliability'), ('eta2', 'η²'), ('using', 'Using clusters'), ('within', 'Programme genes'), ('ulm within', 'Enrichment inside clusters')] %}
+      {% if pg.meta.get(key) %}<li>{{ label }}: {{ pg.meta[key] }}{% if key == 'within' %}. Programme genes have ρ &gt; {{ pg.cut }}; genes against the programme have ρ &lt; −{{ pg.cut }}{% endif %}.</li>{% endif %}
     {% endfor %}
     {% endif %}
-    <li>Genes by cNMF score (markers across clusters): of the top {{ payload.rule.genes }} genes by score, those whose
-        group-mean log-normalised expression follows the group-mean usage across cluster × age groups (R² &gt;
-        {{ payload.rule.r2 }} with a positive slope, Spearman ρ &gt; {{ payload.rule.rho }}).</li>
-    <li>Score-based enrichment: decoupler ULM on the cNMF gene scores, Benjamini-Hochberg adjusted p &lt;
-        {{ payload.rule.pval }} within each GEP. csvs/gsea_*.csv keep every gene set in both directions.</li>
+    <li>Genes by cNMF score (markers across clusters): of the top {{ payload.rule.genes }} genes by score, the genes whose group-mean expression follows the group-mean usage across cluster × age groups. Rule: R² &gt; {{ payload.rule.r2 }} with a positive slope, and Spearman ρ &gt; {{ payload.rule.rho }}.</li>
+    <li>Enrichment by score: decoupler ULM on the cNMF gene scores. Benjamini-Hochberg adjusted p &lt; {{ payload.rule.pval }}, within each GEP.</li>
+    <li><code>csvs/gsea_*.csv</code> keep every gene set, in both directions.</li>
   </ul>
-  {% if record %}
-  <h2>How the analysis was run</h2>
-  <p><code>{{ record.command }}</code></p>
-  <div class="columns">
-    <div><h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}</div>
-    <div><h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}</div>
-  </div>
-  <h3>Inputs</h3>
-  <table><tbody>{% for name, info in record.inputs.items() %}<tr><th>{{ name }}</th><td>{{ info.path }}</td><td>{{ info.modified }}</td></tr>{% endfor %}</tbody></table>
-  {% endif %}
-  <h2>obs columns left out of Explore obs</h2>
+  <h2>obs columns not in Explore obs</h2>
   {{ table(['column', 'why'], payload.excluded) }}
+  </div>
+</section>
+<section role="tabpanel" id="panel-provenance" class="scroll" hidden>
+  <div class="prose prov">
+  <h2>Report</h2>
+  <table><tbody><tr><th>created</th><td>{{ created }}</td></tr>
+    {% if record.date %}<tr><th>analysis run</th><td>{{ record.date }}</td></tr>{% endif %}</tbody></table>
+  {% if record %}
+  {% if record.nextflow %}<h3>Pipeline run</h3>{{ table(['field', 'value'], record.nextflow.items() | list) }}{% endif %}
+  <h3>Command (every option written out)</h3><code class="block">{{ record.command }}</code>
+  {% if record.command_as_typed and record.command_as_typed != record.command %}
+  <h3>Command as typed</h3><code class="block">{{ record.command_as_typed }}</code>{% endif %}
+  <h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}
+  <h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}
+  <h3>Inputs</h3>
+  <table><thead><tr><th>input</th><th>path</th><th>modified</th></tr></thead>
+    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or 'not found' }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}
+  <p class="note">No run record was found (analysis_call.json), so the command, settings and inputs are not shown.</p>
+  {% endif %}
   </div>
 </section>
 {% endblock %}

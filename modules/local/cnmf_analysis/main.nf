@@ -32,6 +32,9 @@ process cnmf_analysis {
 command: ${workflow.commandLine}
 run name: ${workflow.runName}
 session id: ${workflow.sessionId}
+pipeline version: ${workflow.manifest.version}
+git revision: ${workflow.revision ?: 'none (local copy)'}
+git commit: ${workflow.commitId ?: 'none (local copy)'}
 script revision: ${workflow.scriptId}
 launch directory: ${workflow.launchDir}
 project directory: ${workflow.projectDir}
