@@ -22,7 +22,7 @@ const TopoTab = (() => {
   const catColour = c => ({color: c.codes.map(k => k < 0 ? css('--line') : c.colours[k])});
   const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
-  // UCL diverging: heritage blue low, purple high (utricle palettes UCL_DIVERGING)
+  // UCL diverging: heritage blue low, purple high (the UCL diverging palette)
   const DIV = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
   const diverging = () => DIV.map((c, i) => [i / (DIV.length - 1), c]);
   const median = v => { const s2 = v.filter(x => x !== null && isFinite(x)).sort((x, y) => x - y); return s2[Math.floor((s2.length - 1) / 2)]; };

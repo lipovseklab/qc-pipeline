@@ -232,7 +232,7 @@
 
   subtabs('outliers', {
     common: cur => {
-      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets (paper run: ${n0(O.paper_kept)}). A singlet is removed if it fails any rule. See Methods for the rules.`,
+      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets ${O.compare ? ` (${esc(O.compare.label)}: ${n0(O.compare.kept)})` : ''}. A singlet is removed if it fails any rule. See Methods for the rules.`,
         ...(A ? [A.flagged.length
           ? `Ambient flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} kept nuclei. They are labelled, not removed.`
           : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
