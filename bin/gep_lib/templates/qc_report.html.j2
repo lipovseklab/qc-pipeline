@@ -40,17 +40,18 @@
     <div class="card"><div class="maps-2x2" id="db-maps"></div><ul class="note" id="db-map-note"></ul></div>
     <div class="card">
       <div class="row">
-        <div class="card"><div class="controls"><label>Plate <select id="db-venn-plate"><option value="">all plates</option></select></label></div>
+        <div class="card"><div class="controls"><div class="segmented" id="db-venn-plate"></div></div>
           <div id="db-venn" style="height:220px"></div><ul class="note" id="db-agree"></ul></div>
         <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div></div>
       </div>
-      <div class="controls"><label>Plate <select id="db-plate"></select></label></div>
+      <div class="controls"><div class="segmented" id="db-plate"></div></div>
       <div id="db-wells" style="height:280px"></div><ul class="note" id="db-wells-note"></ul>
     </div>
   </div>
 </section>
 
 <section role="tabpanel" id="panel-outliers" class="page" hidden>
+  <ul class="note" id="ol-note"></ul>
   <div class="controls">
     <div class="segmented subtabs" data-tab="outliers">
       <button type="button" data-value="plots" aria-pressed="true">Limits per cluster</button>
@@ -60,7 +61,6 @@
     </div>
   </div>
   <div class="legend" id="ol-legend"></div>
-  <ul class="note" id="ol-note"></ul>
   <div class="subpanel" data-tab="outliers" data-sub="plots">
     <div class="controls"><div class="segmented" id="ol-metric"></div></div>
     <div id="ol-plot" style="height:660px"></div>

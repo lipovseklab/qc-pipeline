@@ -17,11 +17,14 @@ const TopoTab = (() => {
     Plotly.react(el, traces, layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra)), CONFIG); };
   const blank = {visible: false};
   const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,
-    hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.8}, colour)}],
+    hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.35}, colour)}],
     Object.assign({xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 28, b: 4}}, extra));
   const catColour = c => ({color: c.codes.map(k => k < 0 ? css('--line') : c.colours[k])});
   const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
+  // UCL diverging: heritage blue low, purple high (utricle palettes UCL_DIVERGING)
+  const DIV = ['#166073', '#24a0bf', '#acefff', '#f7f7f7', '#ddbdff', '#993bff', '#361a54'];
+  const diverging = () => DIV.map((c, i) => [i / (DIV.length - 1), c]);
   function buttons(id, items, onChange) {
     const host = $(id);
     host.innerHTML = items.map(([v, l], i) => `<button type="button" data-value="${esc(v)}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('');
@@ -114,9 +117,12 @@ const TopoTab = (() => {
     }
     const host = $('tp-maps'), mode = tpColour();
       if (!host.childElementCount) T.maps.forEach(() => { const d = document.createElement('div'); d.style.height = '280px'; host.append(d); });
+      // eccentricity: one diverging scale for all maps, centred on the median over all maps; limits at the 1st/99th percentile
+      const all = T.maps.flatMap(mp => mp.ecc || []).sort((x, y) => x - y), qa = f => all[Math.floor(f * (all.length - 1))];
+      const ECC_MID = qa(0.5), ECC_HALF = Math.max(ECC_MID - qa(0.01), qa(0.99) - ECC_MID, 0.01);
       T.maps.forEach((mp, i) => {
         let colour, text;
-        if (mode === 'ecc') { colour = {color: mp.ecc, colorscale: ramp(), cmin: 0, cmax: 1, colorbar: i === T.maps.length - 1 ? {thickness: 8, len: 0.7} : undefined, showscale: i === T.maps.length - 1};
+        if (mode === 'ecc') { colour = {color: mp.ecc, colorscale: diverging(), cmin: ECC_MID - ECC_HALF, cmax: ECC_MID + ECC_HALF, colorbar: i === T.maps.length - 1 ? {thickness: 8, len: 0.7} : undefined, showscale: i === T.maps.length - 1};
           text = mp.ecc.map(v => `local eccentricity ${v}`); }
         else if (mode === 'removed') { colour = catColour(T.removed); text = catText(T.removed); }
         else { colour = catColour(T.colour); text = catText(T.colour); }
@@ -124,10 +130,10 @@ const TopoTab = (() => {
           font: {size: 12, color: isUsed(mp.name) ? css('--accent') : css('--text')}, x: 0.02}});
       });
       $('tp-legend').innerHTML = mode === 'removed' ? T.removed.categories.map((c, j) => `<span><i style="background:${T.removed.colours[j]}"></i>${esc(c)}</span>`).join('')
-        : mode === 'ecc' ? `Local eccentricity: <span style="color:${css('--rule')}">■</span> 0 = round neighbourhood · <span style="color:${css('--accent')}">■</span> 1 = a line` : '';
+        : mode === 'ecc' ? `Local eccentricity, centred on the median of all maps (${ECC_MID.toFixed(2)}): <span style="color:${DIV[1]}">■</span> rounder than the median · <span style="color:${DIV[3]}">■</span> median · <span style="color:${DIV[5]}">■</span> more stretched` : '';
       bullets('tp-maps-note', ['One map per 2-D embedding. The same sample of nuclei in every map. Choose the colouring with the buttons.',
         'Removed nuclei: doublets, or the first outlier rule that removes the nucleus. Kept: grey.',
-        `Local eccentricity: per nucleus, how stretched its ${T.k_ecc} nearest neighbours are on that map (0 = round, 1 = a line). Many nuclei near 1 mean the map draws cells as strings.`,
+        `Local eccentricity: per nucleus, how stretched its ${T.k_ecc} nearest neighbours are on that map (0 = round, 1 = a line). Colour: blue = rounder than the median over all maps, purple = more stretched. Many purple nuclei mean the map draws cells as strings.`,
         'Number in the title: eccentricity of the whole map (0 = round cloud, near 1 = long and thin).']);
     });
   }

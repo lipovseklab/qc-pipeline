@@ -40,7 +40,7 @@
     Report.tableTools(host, {name: host.dataset.name, order, data: full || (() => [head, rows])});
   }
   const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,
-    hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.8}, colour)}],
+    hoverinfo: 'text', marker: Object.assign({size: 2.5, opacity: 0.35}, colour)}],
     Object.assign({xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 28, b: 4}}, extra));
   const catColour = c => ({color: c.codes.map(k => k < 0 ? css('--line') : c.colours[k])});
   const catText = c => c.codes.map(k => c.categories[k] ?? 'missing');
@@ -138,10 +138,8 @@
 
   // --- Doublets -----------------------------------------------------------------------------------------------------
   const DB = D.doublets, short = c => c.replace(/_calls$/, '');
-  const plateSel = $('db-plate'), vennSel = $('db-venn-plate');
-  Object.keys(DB.by_well).forEach(p => plateSel.add(new Option(p, p)));
-  Object.keys(DB.agree_plate || {}).forEach(p => vennSel.add(new Option(p, p)));
-  [plateSel, vennSel].forEach(x => x.addEventListener('change', () => Report.redraw()));
+  const plateCur = buttons('db-plate', Object.keys(DB.by_well).map(p => [p, p]), () => Report.redraw());
+  const vennCur = buttons('db-venn-plate', [['', 'all plates'], ...Object.keys(DB.agree_plate || {}).map(p => [p, p])], () => Report.redraw());
   const dbMaps = $('db-maps');
   const FEAT = [['call', `Doublet calls: ${short(DB.well_caller)}`], ['gene_count', 'genes (log10)'], ['tscp_count', 'transcripts (log10)'], ['mread_count', 'reads (log10)']];
   FEAT.forEach(() => dbMaps.append(document.createElement('div')));
@@ -159,7 +157,7 @@
       'Colour limit: the 99th percentile of each value. Nuclei above it get the top colour.',
       'Doublets often have more genes, transcripts and reads than their neighbours. A red patch with high counts is a doublet cluster, not a cell type.']);
     // Venn of the two callers
-    const A = vennSel.value ? DB.agree_plate[vennSel.value] : DB.agree;
+    const A = vennCur() ? DB.agree_plate[vennCur()] : DB.agree;
     if (A) {
       const [a, b] = DB.callers.map(short);
       draw('db-venn', [{type: 'scatter', mode: 'markers', x: [0, 10], y: [0, 6.2], marker: {opacity: 0}, hoverinfo: 'skip'}],
@@ -169,12 +167,12 @@
         annotations: [[2.6, 3, n0(A.only_a)], [5, 3, n0(A.both)], [7.4, 3, n0(A.only_b)], [3.5, 5.7, a], [6.5, 5.7, b]]
           .map(([x, y, t]) => ({x, y, text: t, showarrow: false, font: {size: 14, color: css('--text')}})),
         margin: {l: 4, r: 4, t: 10, b: 4}});
-      bullets('db-agree', [`Nuclei called doublets by ${a} only, by both, and by ${b} only (${vennSel.value || 'all plates'}). Neither: ${n0(A.neither)}.`,
+      bullets('db-agree', [`Nuclei called doublets by ${a} only, by both, and by ${b} only (${vennCur() || 'all plates'}). Neither: ${n0(A.neither)}.`,
         `Jaccard index of the two doublet sets: ${(A.both / (A.both + A.only_a + A.only_b)).toFixed(2)}.`,
         `${short(DB.well_caller)} decides which nuclei are removed. ${DB.callers.length > 1 ? short(DB.callers[1]) : ''} is for comparison only.`]);
     }
     // wells as a plate grid
-    const W = DB.by_well[plateSel.value] || [];
+    const W = DB.by_well[plateCur()] || [];
     const rows = [...new Set(W.map(w => w[0].match(/^[A-Z]+/)[0]))].sort();
     const cols = [...new Set(W.map(w => +w[0].match(/\d+$/)[0]))].sort((x, y) => x - y);
     const at = Object.fromEntries(W.map(w => [w[0], w]));
@@ -215,7 +213,7 @@
 
   subtabs('outliers', {
     common: cur => {
-      bullets('ol-note', cur === 'plots' ? [] : [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets. See Methods for the filters.`]);
+      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets (paper run: ${n0(O.paper_kept)}). A singlet is removed if it fails any rule. See Methods for the rules.`]);
       $('ol-legend').innerHTML = O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
     },
@@ -233,10 +231,7 @@
         if (v !== null && (!log || v > 0)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: colour, width: 1.5}}); }));
       draw('ol-plot', traces, {shapes, xaxis: axis({title: 'QC cluster', range: [-0.6, O.clusters.length - 0.4],
         tickvals: O.clusters.map((_, i) => i), ticktext: O.clusters}), yaxis: axis({title: label, type: log ? 'log' : 'linear'}),
-        margin: {l: 64, r: 10, t: 128, b: 44},
-        title: {text: [`<b>A singlet is removed if it fails any rule. Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets ` +
-          `(paper run: ${n0(O.paper_kept)}).</b>`, ...O.rule_rows].join('<br>'), x: 0, xref: 'paper', xanchor: 'left',
-          y: 0.98, yref: 'container', yanchor: 'top', font: {size: 12}}});
+        margin: {l: 64, r: 10, t: 14, b: 44}});
       bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
         `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`,
         'Lines: the cluster\'s limits. Dark line: upper limit. Blue line: lower limit.',
@@ -267,7 +262,7 @@
       const traces = ORDER.map(k => { const on = r === 'all' || k === kOf(r);
         return {type: 'scattergl', mode: 'markers', x: IDX[k].map(i => M.x[i]), y: IDX[k].map(i => M.y[i]),
           customdata: IDX[k].map(i => O.clusters[M.cluster[i]]),
-          marker: on && k ? dotStyle(k) : {size: 2.5, color: k && r === 'all' ? dotStyle(k).color : css('--line'), opacity: k && !on ? 0.5 : 0.7},
+          marker: on && k ? Object.assign(dotStyle(k), {opacity: 0.45}) : {size: 2.5, color: k && r === 'all' ? dotStyle(k).color : css('--line'), opacity: 0.25},
           hovertemplate: `cluster %{customdata}<br>${reasonLabel(k)}<extra></extra>`}; });
       if (r !== 'all') { const k = kOf(r); traces.push(traces.splice(ORDER.indexOf(k), 1)[0]); }
       draw('ol-map', traces, {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
