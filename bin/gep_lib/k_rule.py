@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 KEEP_ALL = 2.0          # a density threshold that keeps every component (unit vectors are at most 2 apart)
 OUTLIER_SHARE = 0.5     # an Otsu split with at least this share above it is not an outlier mode
 HIST_BINS = 60          # bins of the density histograms in the report
+PER_GEP_COLUMNS = ['k', 'gep', 'reproducibility', 'cosine at previous k', 'cosine at next k']   # per_gep's table
 
 
 class TooFewComponents(Exception):
@@ -66,7 +67,8 @@ def local_density(l2: np.ndarray, k: int, neighbourhood: float = 0.30, chunk: in
 
 
 def otsu(values: np.ndarray, bins: int = 256) -> float:
-    """Otsu's threshold: the cut that maximises the between-class variance of the histogram."""
+    """Otsu's threshold: the cut that maximises the between-class variance of the histogram; NaN if no cut splits
+    the values (they are all the same)."""
     counts, edges = np.histogram(values, bins=bins)
     mids = (edges[:-1] + edges[1:]) / 2
     w0 = np.cumsum(counts)
@@ -74,6 +76,8 @@ def otsu(values: np.ndarray, bins: int = 256) -> float:
     m0 = np.cumsum(counts * mids)
     with np.errstate(invalid='ignore', divide='ignore'):
         between = (w0 * w1 * (m0 / w0 - (m0[-1] - m0) / w1) ** 2)[:-1]
+    if not np.isfinite(between).any() or np.nanmax(between) <= 0:
+        return float('nan')            # one value only (all components equally dense): no cut
     # across an empty gap every cut scores the same: take the middle of the first run of best cuts, not its first bin
     # (which sits at the edge of the main mode and would cut off its tail)
     best = np.flatnonzero(between >= np.nanmax(between) * (1 - 1e-9))
@@ -85,7 +89,7 @@ def density_threshold(density: np.ndarray, k: int) -> dict:
     """The threshold for one k (module docstring), how it was found, and the share of components it keeps."""
     cut = round(otsu(density), 3)
     method = 'otsu'
-    if (density >= cut).mean() >= OUTLIER_SHARE or (density < cut).sum() < k:
+    if np.isnan(cut) or (density >= cut).mean() >= OUTLIER_SHARE or (density < cut).sum() < k:
         cut, method = KEEP_ALL, 'keep all (no outlier mode)'
     return {'threshold': cut, 'method': method, 'kept': float((density < cut).mean())}
 
@@ -124,7 +128,7 @@ def per_gep(repro: Dict[int, np.ndarray], cons: Dict[int, pd.DataFrame]) -> pd.D
             rows.append({'k': k, 'gep': g + 1, 'reproducibility': repro[k][g],
                          'cosine at previous k': float((U[prev] @ U[k][g]).max()) if prev else np.nan,
                          'cosine at next k': float((U[nxt] @ U[k][g]).max()) if nxt else np.nan})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=PER_GEP_COLUMNS)
 
 
 def new_reliable(table: pd.DataFrame, r: float, cosine: float) -> pd.Series:
@@ -168,8 +172,9 @@ def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], rule_thresh
         del reps
     steps = pd.DataFrame(steps).set_index('k')
     if len(cons) < 2:
-        return {'per_gep': pd.DataFrame(), 'steps': steps.reset_index(), 'picks': {r: None for r in rs},
-                'histograms': hists, 'skipped': skipped}
+        # one usable k: no step to judge. The empty table keeps its columns, so the finish step can read it
+        return {'per_gep': pd.DataFrame(columns=PER_GEP_COLUMNS), 'steps': steps.reset_index(),
+                'picks': {r: None for r in rs}, 'histograms': hists, 'skipped': skipped}
     table = per_gep(repro, cons)
     for r in rs:
         steps[f'new reliable (r >= {r})'] = new_reliable(table, r, cosine)

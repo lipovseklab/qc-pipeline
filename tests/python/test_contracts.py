@@ -120,8 +120,15 @@ def test_clusters_without_qc_pass_uses_every_nucleus(tmp_path):
     assert any('qc_pass' in w for w in r.warnings)
 
 
+def as_stage_output(a):
+    """As the clusters stage writes it: counts in layers['counts'], X log-normalised."""
+    a.layers['counts'] = a.X.copy()
+    log_norm(a)
+
+
 def test_programmes_names_follow_the_scope(tmp_path):
     def spoil(a):
+        as_stage_output(a)
         a.obs['cluster_mature'] = ['a', 'b'] * 5 + [None, None]
         a.obsm['X_basis_mature'] = np.zeros((a.n_obs, 3))
         a.obsm['X_projection_mature'] = np.zeros((a.n_obs, 2))
@@ -137,6 +144,7 @@ def test_programmes_names_follow_the_scope(tmp_path):
 
 def test_a_programmes_start_checks_every_scope(tmp_path):
     def spoil(a):
+        as_stage_output(a)
         for s in ('', '_coastal'):
             a.obs[f'cluster{s}'] = ['a', 'b'] * (a.n_obs // 2)
             a.obsm[f'X_basis{s}'] = np.zeros((a.n_obs, 3))
@@ -148,6 +156,17 @@ def test_a_programmes_start_checks_every_scope(tmp_path):
     assert check(path, 'programmes', subsets=['coastal'], hvgs_given=True).ok       # a gene list needs no HVGs
     r = check(path, 'programmes', settings_obs={'order column': 'season'})
     assert "'season'" in ' '.join(r.problems)
+
+
+def test_a_programmes_start_needs_log_normalised_x(tmp_path):
+    # the marker and programme genes and the scores read X: raw counts there would give wrong lists, silently
+    def spoil(a):
+        a.obs['cluster'] = ['a', 'b'] * (a.n_obs // 2)
+        a.obsm['X_basis'] = np.zeros((a.n_obs, 3))
+        a.obsm['X_projection'] = np.zeros((a.n_obs, 2))
+        a.var['highly_variable'] = True
+    r = check(make(tmp_path, spoil), 'programmes')
+    assert 'raw counts' in ' '.join(r.problems)
 
 def log_norm(a, base=None):
     x = np.asarray(a.X.toarray())

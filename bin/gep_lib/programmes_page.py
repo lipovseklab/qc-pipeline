@@ -272,12 +272,15 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     """Everything the programmes report shows, as JSON-ready values."""
     tables = Path(tables)
     rec = plain(dict(adata.uns[key('programmes', scope)]))
+    replicate = replicate if replicate in adata.obs else ''      # optional in the contract (a warning only)
     cols, rule = rec['columns'], {**rec['rule'], 'replicate': replicate}
     clusters, order = cols['clusters'], cols.get('order') or ''
     group = group if group and group in adata.obs else None
     names = list(rec['gep_names'])
     view = _view(adata, names, clusters, order, replicate, group)
-    palette = su.group_palettes(view, 'order', 'cluster').get('order', {}) if order else {}
+    # the order colours from the AnnData (stored ones kept), so the maps and the heatmap rows agree
+    palettes = {order: su.group_palettes(adata, order, '')[order]} if order else {}   # order only
+    palette = palettes.get(order, {})
     geps = _read(tables, 'geps')
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (replicate, order))
@@ -292,7 +295,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
         'gep_prefix': key('GEP', scope), 'order': order, 'replicate': replicate,
         'projection_columns': [c for c in (clusters, order, replicate) if c and c in columns],
         'cluster_column': clusters,
-        'cells': _cells(adata, adata, list(dict.fromkeys(panel)), projection, columns, {}, take),
+        'cells': _cells(adata, adata, list(dict.fromkeys(panel)), projection, columns, palettes, take),
         'geps': gep_info,
         'databases': [[n, t] for n, t in DATABASES if n in rule.get('databases', [])],
         'heatmaps': heatmaps(view, group, palette),

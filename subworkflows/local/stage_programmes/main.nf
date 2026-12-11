@@ -47,7 +47,8 @@ workflow STAGE_PROGRAMMES {
     def finish_in = scoped.map { m, f -> [m.subset, m, f] }
         .join(programmes_consensus.out.consensus.map { m, dir -> [m.subset, dir] })
         .map { _subset, m, f, dir -> [m, f, dir] }
-    programmes_finish(finish_in, programmesResources(), programmesFinishArgs(), programmesSettings())
+    def resources = programmesResources()        // read once: it warns about each missing database
+    programmes_finish(finish_in, resources.values() as List, programmesFinishArgs(resources), programmesSettings())
 
     def report_in = programmes_finish.out.adata.map { m, f -> [m.subset, m, f] }
         .join(programmes_finish.out.tables.map { m, csvs, _xlsx -> [m.subset, csvs] })

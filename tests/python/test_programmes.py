@@ -246,10 +246,41 @@ def test_a_rerun_drops_only_its_own_scope():
     assert list(a.obs) == ['GEP_sub_1'] and list(a.obsm) == ['GEP_sub_usage'] and list(a.uns) == ['programmes_sub']
 
 
-def test_scope_nuclei_are_those_with_a_cluster_label():
+def test_scope_nuclei_are_those_with_a_cluster_label(tmp_path):
     from programmes import safe, scope_nuclei
     a = ad.AnnData(np.zeros((4, 1)), obs=pd.DataFrame({'cluster_x': ['1', '', 'nan', '2']}, index=list('abcd')))
-    assert list(scope_nuclei(a, 'x').obs_names) == ['a', 'd']
+    a.write_h5ad(tmp_path / 'x.h5ad')
+    assert list(scope_nuclei(tmp_path / 'x.h5ad', 'x').obs_names) == ['a', 'd']
+    ad.AnnData(np.zeros((1, 1)), obs=pd.DataFrame({'cluster_y': ['']}, index=['a'])).write_h5ad(tmp_path / 'y.h5ad')
     with pytest.raises(SystemExit, match="no nucleus has a 'cluster_y'"):
-        scope_nuclei(ad.AnnData(np.zeros((1, 1)), obs=pd.DataFrame({'cluster_y': ['']}, index=['a'])), 'y')
+        scope_nuclei(tmp_path / 'y.h5ad', 'y')
     assert safe('Tide pool 1') == 'Tide_pool_1' and safe('---') == 'x'
+
+
+def test_finish_copes_with_one_k_a_missing_replicate_and_slashes_in_labels(tmp_path):
+    # a run at one k has no k rule steps (header-only table); the samplesheet's replicate column may be missing at a
+    # start from programmes (the contract only warns); a '/' in a cluster label must not nest the stored gene lists
+    adata = made_up_adata()
+    made_up_consensus(tmp_path / 'consensus', adata, 'cluster')
+    adata.obs['cluster'] = adata.obs['cluster'].astype(str).replace({'0': 'a/b'})
+    adata.write_h5ad(tmp_path / 'in.h5ad')
+    pd.DataFrame(columns=['k', 'gep', 'reproducibility', 'cosine at previous k', 'cosine at next k']).to_csv(
+        tmp_path / 'consensus' / 'k_rule_geps.csv.gz', index=False)
+    run(ROOT / 'bin' / 'programmes.py', 'finish', '--adata', tmp_path / 'in.h5ad', '--consensus',
+        tmp_path / 'consensus', '--replicate', 'no_such_column', '--min-cells', 10, '--out', 'out.h5ad', cwd=tmp_path)
+    a = ad.read_h5ad(tmp_path / 'out.h5ad')
+    programme = a.uns['programmes']['gene_lists']['GEP_1']['programme']
+    assert set(programme) <= {'a_b', '1', '2', '3'}                       # flat keys, as in the score names
+    run(ROOT / 'bin' / 'programmes_report.py', '--adata', 'out.h5ad', '--tables', '.', '--replicate',
+        'no_such_column', cwd=tmp_path)
+
+
+def test_clashing_cluster_labels_are_refused(tmp_path):
+    adata = made_up_adata()
+    made_up_consensus(tmp_path / 'consensus', adata, 'cluster')
+    adata.obs['cluster'] = adata.obs['cluster'].astype(str).replace({'0': 'a b', '1': 'a-b'})
+    adata.write_h5ad(tmp_path / 'in.h5ad')
+    done = subprocess.run([sys.executable, ROOT / 'bin' / 'programmes.py', 'finish', '--adata', tmp_path / 'in.h5ad',
+                           '--consensus', tmp_path / 'consensus', '--out', 'out.h5ad'],
+                          cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode != 0 and 'same column name' in done.stderr

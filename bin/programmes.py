@@ -29,7 +29,7 @@ import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core.contracts import BLANK, key  # noqa: E402
-from plain_strings import write_plain  # noqa: E402
+from plain_strings import plain_strings, write_plain  # noqa: E402
 
 log = logging.getLogger('programmes')
 
@@ -45,9 +45,13 @@ def counts_of(adata: ad.AnnData) -> tuple:
     return adata.X, adata.var_names
 
 
-def scope_nuclei(adata: ad.AnnData, scope: str) -> ad.AnnData:
-    """The scope's nuclei: those with a cluster label. A clusters-stage AnnData of the scope has nothing else; an
-    AnnData a run starts from may hold the whole data, with empty labels outside the scope (as the contract allows)."""
+def scope_nuclei(path, scope: str) -> ad.AnnData:
+    """The scope's nuclei from the AnnData at `path`: those with a cluster label. A clusters-stage AnnData of the scope
+    has nothing else; an AnnData a run starts from may hold the whole data, with empty labels outside the scope (as the
+    contract allows). Text is made plain strings first: cNMF pairs genes wrongly with nullable string names
+    (plain_strings.py)."""
+    adata = ad.read_h5ad(path)
+    plain_strings(adata)
     labels = adata.obs[key('cluster', scope)]
     keep = ~(labels.isna() | labels.astype(str).str.strip().isin(BLANK)).to_numpy()
     if not keep.any():
@@ -64,10 +68,12 @@ def safe(label) -> str:
 def cmd_prepare(args):
     from cnmf import cNMF
     from gep_lib.k_rule import default_grid
-    adata = scope_nuclei(ad.read_h5ad(args.adata), args.scope)
+    adata = scope_nuclei(args.adata, args.scope)
     clusters = key('cluster', args.scope)
     n_clusters = int(adata.obs[clusters].nunique())
     ks = sorted(set(args.k)) if args.k else default_grid(n_clusters, args.k_step, args.k_steps)
+    if args.selected_k and args.selected_k not in ks:     # stop now, not after every factorisation has run
+        raise SystemExit(f'programmes_selected_k {args.selected_k} is not in the k grid {ks}: add it to programmes_k')
     if args.hvgs:
         hvgs = [g.strip() for g in Path(args.hvgs).read_text().splitlines() if g.strip()]
         source = f'gene list {Path(args.hvgs).name}'
@@ -79,13 +85,18 @@ def cmd_prepare(args):
         source = f'var[{col!r}]'
     X, genes = counts_of(adata)
     X = sp.csr_matrix(X, dtype=np.float32)
-    missing = sorted(set(hvgs) - set(genes))
+    # the counts file keeps the genes detected in the scope, and cNMF needs every one of its genes in that file:
+    # a gene list made for other data can name genes with no counts here
+    detected = np.asarray((X > 0).sum(0)).ravel() > 0
+    usable = set(pd.Index(genes)[detected])
+    missing = sorted(set(hvgs) - usable)
     if missing:
-        log.warning(f'{len(missing)} cNMF genes are not in the counts, left out: {missing[:5]}')
-    hvgs = [g for g in hvgs if g in set(genes)]
+        log.warning(f'{len(missing)} cNMF genes have no counts in this scope, left out: {missing[:5]}')
+    hvgs = [g for g in hvgs if g in usable]
+    if not hvgs:
+        raise SystemExit('none of the cNMF genes has counts in this scope')
     # cNMF stops on a nucleus with no counts on its genes; those nuclei get no usage (NaN) and are counted
     on_hvgs = np.asarray(X[:, pd.Index(genes).get_indexer(hvgs)].sum(1)).ravel() > 0
-    detected = np.asarray((X > 0).sum(0)).ravel() > 0
     counts = ad.AnnData(X=X[on_hvgs][:, detected], obs=pd.DataFrame(index=adata.obs_names[on_hvgs]),
                         var=pd.DataFrame(index=pd.Index(genes)[detected]))
     counts.write_h5ad('counts.h5ad')
@@ -230,10 +241,16 @@ def cmd_finish(args):
     k_ = lambda thing: key(thing, scope)          # noqa: E731
     cons = Path(args.consensus)
     meta = json.loads((cons / 'consensus.json').read_text())
-    adata = scope_nuclei(ad.read_h5ad(args.adata), scope)
+    adata = scope_nuclei(args.adata, scope)
     drop_old(adata, scope)
     clusters = k_('cluster')
     labels = adata.obs[clusters].astype(str)
+    replicate = args.replicate if args.replicate in adata.obs else ''
+    if args.replicate and not replicate:       # the contract lists it as optional and only warns
+        log.warning(f'no obs column {args.replicate!r} (replicate): usage summaries without replicates')
+    clash = [c for c in labels.unique() if [safe(x) for x in labels.unique()].count(safe(c)) > 1]
+    if clash:                                  # they would share a programme score column
+        raise SystemExit(f'cluster labels {sorted(clash)} give the same column name: rename them')
 
     # barcodes as text: numeric barcodes and ones such as 'NA' stay as written, so they match obs names
     first = pd.read_csv(cons / 'usages.txt', sep='\t', nrows=0).columns[0]
@@ -274,7 +291,7 @@ def cmd_finish(args):
     for (g, c), d in within[within['programme']].groupby(['gep', 'cluster'], sort=False):
         name = f'{k_("GEP")}_{g.split("_")[1]}_cluster_{safe(c)}_programme'
         genes = list(d.sort_values('rank')['gene'])
-        prog_genes.setdefault(g, {})[str(c)] = genes
+        prog_genes.setdefault(g, {})[safe(c)] = genes     # h5 keys: a '/' in a label would nest
         prog_cols.append(name)
         prog.append(gc.score(adata, genes, (labels == c).to_numpy(), seed=args.seed))
 
@@ -303,7 +320,7 @@ def cmd_finish(args):
     programme = within.assign(gep=within['gep'].str.split('_').str[1].astype(int))
     order_col = args.order if args.order else None
     # mean usage per GEP and group (cluster x order x replicate, whichever are given)
-    keys = list(dict.fromkeys([clusters] + [c for c in (order_col, args.replicate) if c]))
+    keys = list(dict.fromkeys([clusters] + [c for c in (order_col, replicate) if c]))
     long = u.set_axis(range(1, k + 1), axis=1).assign(**{c: sub.obs[c].astype(str).to_numpy() for c in keys}).melt(
         id_vars=keys, var_name='gep', value_name='usage')
     usage_summary = (long.groupby(['gep', *keys], observed=True)['usage'].agg(mean_usage='mean', n_nuclei='size')
@@ -378,6 +395,7 @@ def build_parser():
     pr.add_argument('--hvgs', default='', help='file with one gene per line; default: the clusters stage\'s HVGs')
     pr.add_argument('--n-iters', type=int, default=100)
     pr.add_argument('--seed', type=int, default=444)
+    pr.add_argument('--selected-k', type=int, default=0, help='checked against the grid; 0 = the k rule')
     c = sub.add_parser('consensus', help='cnmf combine, the k rule, cnmf consensus at the chosen k')
     c.add_argument('--run', required=True, help='folder holding cnmf/ (prepare plus every factorize result)')
     c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')

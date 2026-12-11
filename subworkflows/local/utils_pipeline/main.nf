@@ -306,7 +306,7 @@ def programmesWorkers() {
 // the programmes stage: the grid and the factorisations (bin/programmes.py prepare)
 def programmesPrepareArgs() {
     def named = ['k-step': params.programmes_k_step, 'k-steps': params.programmes_k_steps,
-                 'n-iters': params.programmes_n_iters]
+                 'n-iters': params.programmes_n_iters, 'selected-k': params.programmes_selected_k ?: 0]
     def args = opts(named)
     return params.programmes_k ? "${args} --k ${params.programmes_k.join(' ')}" : args
 }
@@ -319,12 +319,15 @@ def programmesConsensusArgs() {
     return "${opts(named)} --r ${params.programmes_k_rule_reproducibility.collect { r -> plain(r) }.join(' ')}"
 }
 
-// the programmes stage: the GEP analysis (bin/programmes.py finish)
-def programmesFinishArgs() {
-    opts(order: params.programmes_order ?: '', 'min-cells': params.programmes_min_cells_group,
-         'membership-genes': params.programmes_membership_genes, 'membership-r2': plain(params.programmes_membership_r2),
-         'membership-rho': plain(params.programmes_membership_rho),
-         'programme-rho': plain(params.programmes_programme_rho))
+// the programmes stage: the GEP analysis (bin/programmes.py finish). `resources`: programmesResources(); each file is
+// passed by its role, under the name it is staged as (modules/local/programmes_finish: resources/<file>)
+def programmesFinishArgs(Map resources) {
+    def flag = [go_gmt: 'gmt', progeny: 'progeny', collectri: 'collectri']
+    opts([order: params.programmes_order ?: '', 'min-cells': params.programmes_min_cells_group,
+          'membership-genes': params.programmes_membership_genes, 'membership-r2': plain(params.programmes_membership_r2),
+          'membership-rho': plain(params.programmes_membership_rho),
+          'programme-rho': plain(params.programmes_programme_rho)] +
+         resources.collectEntries { role, f -> [flag[role], "resources/${f.name}"] })
 }
 
 // the programmes report (bin/programmes_report.py)
@@ -332,10 +335,11 @@ def programmesReportArgs() {
     opts(group: params.programmes_group ?: '', describe: params.clusters_describe ?: '')
 }
 
-// the gene-set resources of the GEP analysis that are present (GO, PROGENy, CollecTRI)
+// the gene-set resources of the GEP analysis that are present, by role: [go_gmt: file, progeny: file, collectri: file]
 def programmesResources() {
     def without = 'the GEP analysis runs without this database'
-    ['go_gmt', 'progeny', 'collectri'].collect { k -> speciesResource(k, without) }.findAll { f -> f != null }
+    ['go_gmt', 'progeny', 'collectri'].collectEntries { k -> [k, speciesResource(k, without)] }
+        .findAll { _k, f -> f != null }
 }
 
 // every programmes setting and the seed, as JSON, for the stage record (uns) and the workbook's info tab

@@ -10,7 +10,7 @@ process programmes_finish {
     input:
     tuple val(meta), path(adata, stageAs: 'in/*'), path(consensus, stageAs: 'in/consensus')
     path resources, stageAs: 'resources/*'      // gene sets: GO GMT, PROGENy, CollecTRI (those the species file names)
-    val args            // analysis settings (utils_pipeline: programmesFinishArgs)
+    val args            // analysis settings and the resources by role (utils_pipeline: programmesFinishArgs)
     val settings        // the stage settings as JSON, for the record (utils_pipeline: programmesSettings)
 
     output:
@@ -18,14 +18,9 @@ process programmes_finish {
     tuple val(meta), path('*.csv.gz'), path("${meta.record}.xlsx"), emit: tables
 
     script:
-    def sets = resources instanceof List ? resources : [resources]
-    def gmt = sets.find { f -> f.name.endsWith('.gmt') } ?: ''
-    def progeny = sets.find { f -> f.name.contains('progeny') } ?: ''
-    def collectri = sets.find { f -> f.name.contains('collectri') } ?: ''
     """
     programmes.py finish --adata=${adata} --consensus in/consensus --scope='${meta.scope}' --subset-name=${meta.subset} \\
-        --replicate='${meta.replicate ?: ''}' --gmt='${gmt}' --progeny='${progeny}' \\
-        --collectri='${collectri}' ${args} --seed ${params.seed} --settings '${settings}' \\
+        --replicate='${meta.replicate ?: ''}' ${args} --seed ${params.seed} --settings '${settings}' \\
         --out adata_${meta.record}.h5ad
     """
 

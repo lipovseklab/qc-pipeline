@@ -163,3 +163,10 @@ def test_reliability_at_the_edge_of_the_grid(run):
     cons.to_csv(run / 'consensus.txt', sep='\t')
     rel = k_rule.reliability(run, 'run', 2, 2, run / 'consensus.txt', [2, 3], 2, 0.9)
     assert 'cosine at previous k' not in rel and rel['next k'].eq(3).all()
+
+
+def test_equal_densities_keep_every_component():
+    # every component equally dense (one value): Otsu has no cut, so nothing is an outlier
+    assert np.isnan(k_rule.otsu(np.full(50, 0.2)))
+    t = k_rule.density_threshold(np.full(50, 0.2), 3)
+    assert t['threshold'] == k_rule.KEEP_ALL and t['kept'] == 1.0
