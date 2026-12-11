@@ -70,18 +70,18 @@ def build_parser():
 
 
 def raw_counts(adata: ad.AnnData, scope: str) -> ad.AnnData:
-    """All genes with raw counts. QC scope: X, the matrix the contract check tested (a .raw there may be anything).
-    Other scopes: .raw if present, else the counts layer, else X. Stops if they are not counts."""
-    if scope == 'qc':
-        pass
-    elif adata.raw is not None:
-        adata = adata.raw.to_adata()
-    elif 'counts' in adata.layers:
-        adata.X = adata.layers['counts']
-    sample = adata.X.data[:1000] if sp.issparse(adata.X) else np.asarray(adata.X).ravel()[:1000]
+    """A new AnnData with all genes' raw counts and nothing else (TopOMetry scores every obsm key it finds, so earlier
+    embeddings stay out). Only the count matrix is copied. QC scope: X, the matrix the contract check tested (a .raw
+    there may be anything). Other scopes: .raw if present, else the counts layer, else X. Stops if not counts."""
+    if scope != 'qc' and adata.raw is not None:
+        X, genes = adata.raw.X, adata.raw.var_names
+    else:
+        X = adata.layers['counts'] if scope != 'qc' and 'counts' in adata.layers else adata.X
+        genes = adata.var_names
+    sample = X.data[:1000] if sp.issparse(X) else np.asarray(X).ravel()[:1000]
     if not np.allclose(sample, np.round(sample)):
         raise SystemExit('TopOMetry needs raw counts (it chooses its own highly variable genes); X holds non-integers')
-    return adata
+    return ad.AnnData(X=X.copy(), obs=pd.DataFrame(index=adata.obs_names), var=pd.DataFrame(index=genes))
 
 
 def pca_baseline(adata, comps, npcs, n_neighbors, seed):
@@ -125,9 +125,7 @@ def main():
     if args.resolution not in resolutions:
         raise SystemExit(f'--resolution {args.resolution:g} is not one of --resolutions {args.resolutions}')
     full = ad.read_h5ad(args.adata)
-    # a clean copy with the counts only: TopOMetry scores every obsm key it finds, so earlier embeddings stay out
-    counts = raw_counts(full.copy(), scope)
-    adata = ad.AnnData(X=counts.X, obs=pd.DataFrame(index=counts.obs_names), var=pd.DataFrame(index=counts.var_names))
+    adata = raw_counts(full, scope)
     adata.raw = adata.copy()                       # TopOMetry's preprocessing would replace .raw: keep the counts
     if args.cnmf_outputs:
         sc.pp.filter_genes(adata, min_cells=args.min_cells)   # the seurat_v3 HVG fit fails on very sparse subsets
@@ -194,7 +192,7 @@ def main():
 
     if args.cnmf_outputs:
         pd.DataFrame(list(adata.var_names)).to_csv(f'hvgs_{scope}.csv', header=False, index=False)
-        counts = raw_counts(full.copy(), scope)
+        counts = raw_counts(full, scope)
         sc.pp.filter_genes(counts, min_cells=args.min_cells)
         write_plain(counts, f'counts_{scope}.h5ad')
     write_plain(full, args.out or f'adata_topometry_{scope}.h5ad')
