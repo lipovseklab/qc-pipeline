@@ -113,3 +113,14 @@ def test_a_gene_id_beats_a_shared_symbol(tmp_path):
     var = genes('E1', 'E2')
     out = species.annotate(var, species.read_gtf_genes(gtf), names=pd.Series(['Dup', 'Dup'], index=var.index))
     assert list(out['chromosome']) == ['1', 'MT']
+
+
+def test_a_gene_found_by_id_never_takes_a_field_from_a_namesake(tmp_path):
+    # E1 is in the GTF without a biotype; E2 shares its name and has one. E1 keeps its own value.
+    gtf = tmp_path / 'genes.gtf'
+    gtf.write_text('MT\tx\tgene\t1\t9\t.\t+\t.\tgene_id "E2"; gene_name "Dup"; gene_biotype "Mt_rRNA";\n'
+                   '1\tx\tgene\t1\t9\t.\t+\t.\tgene_id "E1"; gene_name "Dup";\n')
+    var = genes('E1').assign(biotype='kept')
+    out = species.annotate(var, species.read_gtf_genes(gtf), names=pd.Series(['Dup'], index=var.index))
+    assert out.loc['E1', 'biotype'] == 'kept'
+    assert out.loc['E1', 'chromosome'] == '1'
