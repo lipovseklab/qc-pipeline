@@ -38,11 +38,11 @@ cellbender:
   description: Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.
   settings:
     cellbender:          {type: string, default: null,
-                          description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets)."}
+                          description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included)."}
     cellbender_h5:       {type: string, format: directory-path, default: null,
-                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only."}
-    learning_rate:       {type: number, default: 0.00005, minimum: 0, description: "CellBender learning rate."}
-    fpr:                 {type: number, default: 0.01, minimum: 0, maximum: 1, description: "CellBender target false positive rate."}
+                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops."}
+    learning_rate:       {type: number, default: 0.00005, exclusiveMinimum: 0, description: "CellBender learning rate."}
+    fpr:                 {type: number, default: 0.01, minimum: 0, exclusiveMaximum: 1, description: "CellBender target false positive rate."}
     epochs:              {type: integer, default: 150, minimum: 1, description: "CellBender training epochs."}
 
 qc:

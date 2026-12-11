@@ -227,6 +227,35 @@ nextflow_pipeline {
         }
     }
 
+    test("cellbender_h5 is refused until the CellBender stage can read it") {
+        options "-stub-run"
+        when {
+            params {
+                outdir        = "$outputDir"
+                cellbender_h5 = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('cellbender_h5 is not used yet') }
+        }
+    }
+
+    test("a renamed metric is refused when the v1 QC code runs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir           = "$outputDir"
+                stop             = 'qc'
+                outliers_metrics = [reads: 'n_reads']
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_metrics') }
+        }
+    }
+
     test("a samplesheet with two datasets is refused") {
         options "-stub-run"
         when {

@@ -170,27 +170,27 @@
             "string",
             "null"
           ],
-          "description": "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets)."
+          "description": "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included)."
         },
         "cellbender_h5": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only.",
+          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops.",
           "format": "directory-path"
         },
         "cellbender_learning_rate": {
           "type": "number",
           "description": "CellBender learning rate.",
           "default": 5e-05,
-          "minimum": 0
+          "exclusiveMinimum": 0
         },
         "cellbender_fpr": {
           "type": "number",
           "description": "CellBender target false positive rate.",
           "default": 0.01,
-          "maximum": 1,
+          "exclusiveMaximum": 1,
           "minimum": 0
         },
         "cellbender_epochs": {

@@ -16,7 +16,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'assets' / 'settings.yaml'
 TYPES = {'string', 'integer', 'number', 'boolean', 'array', 'object'}
-CHECKS = {'minimum', 'maximum', 'enum', 'pattern', 'format'}
+CHECKS = {'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'enum', 'pattern', 'format'}
 NESTED = {'items', 'properties', 'additionalProperties'}   # JSON Schema for list entries and object members
 # every JSON Schema keyword the table may use, at any depth (anything else is taken for a typo)
 KEYWORDS = CHECKS | NESTED | {'type', 'description', 'default', 'required', 'oneOf', 'anyOf', 'allOf', 'not',
@@ -195,8 +195,12 @@ def docs(table: Dict[str, Any]) -> str:
                 limits.append('one of ' + ', '.join(f'`{v}`' for v in spec['enum']))
             if 'minimum' in spec:
                 limits.append(f'≥ {spec["minimum"]}')
+            if 'exclusiveMinimum' in spec:
+                limits.append(f'> {spec["exclusiveMinimum"]}')
             if 'maximum' in spec:
                 limits.append(f'≤ {spec["maximum"]}')
+            if 'exclusiveMaximum' in spec:
+                limits.append(f'< {spec["exclusiveMaximum"]}')
             text = spec['description'] + (f' ({"; ".join(limits)})' if limits else '')
             req = ' (required)' if spec.get('required') else ''
             out.append(f'| `{param_name(group, name)}`{req} | {_show(spec.get("default"))} | {text} |')

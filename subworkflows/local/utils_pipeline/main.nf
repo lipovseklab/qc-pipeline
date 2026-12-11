@@ -32,6 +32,9 @@ def stagesToRun() {
         error "start: cellbender needs the cellbender setting (auto, or a CSV of settings per batch)"
     if( start == 'qc' && params.cellbender )
         log.warn "cellbender is set but the run starts at qc, so CellBender does not run. Leave out start to run it."
+    // reading saved CellBender outputs comes with the v2 CellBender stage (build step 3)
+    if( params.cellbender_h5 )
+        error "cellbender_h5 is not used yet in this version (build step 3). Leave it out, and set cellbender to run CellBender."
     if( 'communication' in stages && !params.labels )
         error "The communication stage needs cell-type labels: set labels to a CSV (barcode or cluster, label) or " +
               "to an obs column. Without labels the run stops after programmes."
@@ -84,10 +87,11 @@ def q(value) { "'" + value.toString().replace("'", "'\\''") + "'" }
 * Arguments of bin/check_contract.py for the stage a run starts at. Names come from the samplesheet (meta) and the
 * settings; the species file and the GTF are passed as staged files, not paths, so they also work in a container.
 */
-def contractArgs(String stage, Map meta) {
+def contractArgs(String stage, Map meta, List stages) {
     def args = ['--stage', stage, '--batch', q(meta.batch), '--sample', q(meta.sample),
                 '--metrics', q(groovy.json.JsonOutput.toJson(metricColumns())),
-                '--rrna-max', params.outliers_rrna_max]
+                // rRNA genes are needed only when the outliers stage applies the rRNA rule
+                '--rrna-max', 'outliers' in stages ? params.outliers_rrna_max : 0]
     // the outlier columns: the same names the outliers stage is given (legacyDataset)
     if( stage == 'outliers' )
         args += ['--doublet-column', q(doubletColumn()), '--qc-clusters', q(qcClusters())]
@@ -118,7 +122,14 @@ def requiredImages(List stages) {
 }
 
 def checkImages(List stages) {
-    if( workflow.stubRun || !params.container_dir ) return
+    if( workflow.stubRun ) return
+    // every task's image is <container_dir>/<name>.sif, so a container engine without the folder cannot start a task
+    if( !params.container_dir ) {
+        if( workflow.containerEngine )
+            error "container_dir is not set, but ${workflow.containerEngine} is on: set container_dir to the folder of " +
+                  "the .sif images (bin/helpers/setup-containers.sh downloads them)"
+        return
+    }
     def missing = requiredImages(stages).findAll { img -> !file("${params.container_dir}/${img}.sif").exists() }
     if( missing )
         error "This run needs these container images, not found in ${params.container_dir}: " +
@@ -132,15 +143,19 @@ def doubletColumn() {
     return params.outliers_doublet_column ?: written[params.qc_doublets]
 }
 
-// the QC clusters the outlier limits are computed in: outliers_clusters, else TopOMetry's clusters at qc_resolution
-def qcClusters() {
-    if( params.outliers_clusters ) return params.outliers_clusters
-    // the v1 TopOMetry step writes these resolutions only, named as Python prints them (1, not 1.0)
+// qc_resolution as TopOMetry names it, checked against the resolutions the v1 TopOMetry step writes
+def qcResolution() {
+    // named as Python prints them (1, not 1.0)
     def written = ['0.2', '0.4', '0.6', '0.8', '1', '1.2']
     def res = new BigDecimal(params.qc_resolution.toString()).stripTrailingZeros().toPlainString()
     if( !(res in written) )
         error "qc_resolution ${params.qc_resolution} is not one of the resolutions the QC stage writes: ${written.join(', ')}"
-    return "topo_clusters_ms_res${res}"
+    return res
+}
+
+// the QC clusters the outlier limits are computed in: outliers_clusters, else TopOMetry's clusters at qc_resolution
+def qcClusters() {
+    return params.outliers_clusters ?: "topo_clusters_ms_res${qcResolution()}"
 }
 
 /*
@@ -152,7 +167,7 @@ def settingsNotApplied(List stages) {
     // the settings groups of the stages that run on v1 code (CellBender runs inside the qc stage)
     def groups = ['cellbender', 'qc', 'outliers'].findAll { g -> g in stages }
     if( !groups ) return []
-    groups += ['run']                                         // seed
+    groups += ['run', 'report']                               // seed; the v1 QC plots have fixed formats
     // settings the stages do read, and run settings that are not rules of a stage
     def read = ['cellbender', 'cellbender_learning_rate', 'cellbender_fpr', 'cellbender_epochs',
                 'qc_doublets', 'qc_resolution', 'outliers_clusters', 'outliers_doublet_column', 'outliers_mito_max',
@@ -161,6 +176,8 @@ def settingsNotApplied(List stages) {
     def schema = new groovy.json.JsonSlurper().parse(file("${projectDir}/nextflow_schema.json").toFile())
     def defaults = groups.collectEntries { g -> schema['$defs'][g].properties.collectEntries { name, prop ->
         [name, prop.default] } }.findAll { name, _d -> !(name in read) }
+    // the v1 QC plots read the Parse metric names, so a renamed metric is refused whenever QC runs
+    if( 'qc' in stages ) defaults.outliers_metrics = schema['$defs'].outliers.properties.outliers_metrics.default
     def changed = defaults.findAll { name, value -> !sameValue(params[name], value) && !contractOnly(name) }
     if( changed )
         error "These settings are not used yet by the qc and outliers stages (v2 build step 3): " +
@@ -198,20 +215,31 @@ def sameValue(a, b) {
 * settings. Build step 3 replaces both workflows and this bridge.
 */
 def legacyDataset(Map meta, List stages) {
-    [
+    // qc_resolution checked whenever QC runs (also when outliers_clusters names the clusters), so a resolution
+    // TopOMetry does not write is refused before the QC stage
+    if( 'qc' in stages ) qcResolution()
+    return [
         name            : meta.id,
         batch           : meta.batch,
         sample          : meta.sample,
         celltype_csv    : null,                       // cell typing was dropped in v2
         skip_cellbender : !('cellbender' in stages),  // start: qc skips CellBender even when it is set
-        cellbender_csv  : params.cellbender && params.cellbender != 'auto' ? file(params.cellbender) : null,
+        cellbender_csv  : cellbenderCsv(stages),
         doublets        : params.qc_doublets,
-        // checked whenever QC runs, so a qc_resolution TopOMetry does not write is refused before the QC stage
         clusters        : ('qc' in stages || 'outliers' in stages) ? qcClusters() : null,
         doublet_column  : doubletColumn(),
         mito_max        : params.outliers_mito_max,
         mito_mad_floor  : 1,                          // v1 rule; the mito MAD rule is removed in build step 3
     ]
+}
+
+// cellbender: a CSV of settings per batch (checked here, so a missing file stops the run before any task), or auto
+def cellbenderCsv(List stages) {
+    if( !('cellbender' in stages) || params.cellbender == 'auto' ) return null
+    def csv = file(params.cellbender)
+    if( !workflow.stubRun && !csv.exists() )
+        error "The cellbender CSV ${params.cellbender} was not found (set cellbender to auto, or to a CSV of settings per batch)"
+    return csv
 }
 
 /*

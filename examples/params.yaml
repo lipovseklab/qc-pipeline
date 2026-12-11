@@ -7,8 +7,9 @@ outdir: results
 
 # Which stages to run. Default: from qc (or cellbender, when set) to programmes, or to communication when labels
 # are given. A later run can start at any stage from the AnnData an earlier run wrote.
+# This version runs real data only up to outliers (clusters, programmes and communication come in build steps 4-6).
 # start: qc
-# stop: outliers
+stop: outliers
 
 species: mouse                  # gene sets for the QC metrics (assets/species/)
 seed: 444

@@ -23,7 +23,7 @@ process check_contract {
 
     script:
     """
-    check_contract.py --adata ${adata} ${args} --species ${species} ${gtf ? "--genes-gtf ${gtf}" : ''} \\
+    check_contract.py --adata=${adata} ${args} --species=${species} ${gtf ? "--genes-gtf=${gtf}" : ''} \\
         --out contract_check_${stage}.txt
     """
 

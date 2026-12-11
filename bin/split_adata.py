@@ -18,9 +18,8 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    # the raw counts are in X: the matrix the contract check tested (bin/core/contracts.py, stages cellbender and qc)
     adata = ad.read_h5ad(args.adata)
-    if adata.raw:
-        adata = adata.raw.to_adata().copy()
     bdata = adata[adata.obs[args.batch_col] == args.batch].copy()
     write_plain(bdata, f'adata_split_{args.batch}.h5ad')
 
