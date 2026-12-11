@@ -55,6 +55,8 @@ const Report = (() => {
       applyTheme();
     });
     system.addEventListener('change', () => { if (!chosen) applyTheme(); });
+    const figs = document.getElementById('figures-download');
+    if (figs) figs.addEventListener('click', () => figures(figs).catch(e => fail(e)));
     let timer;
     window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(redraw, 150); });
     const [path, wanted] = location.hash.slice(1).split(',');
@@ -166,10 +168,11 @@ const Report = (() => {
   const toCsv = (head, rows) => [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   const crc32 = b => { let c = 0xFFFFFFFF; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
-  function zip(files) {   // [[name, text]] -> Blob (no compression)
+  function zip(files, type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+    // [[name, text or bytes]] -> Blob (stored, no compression)
     const enc = new TextEncoder(), out = [], cen = []; let off = 0;
     for (const [fname, text] of files) {
-      const nm = enc.encode(fname), data = enc.encode(text), crc = crc32(data), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+      const nm = enc.encode(fname), data = typeof text === 'string' ? enc.encode(text) : text, crc = crc32(data), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
       [[0, 0x04034b50, 4], [4, 20, 2], [6, 0, 2], [8, 0, 2], [10, 0, 2], [12, 33, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nm.length, 2], [28, 0, 2]]
         .forEach(([o, v, w]) => w === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
       [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0, 2], [10, 0, 2], [12, 0, 2], [14, 33, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
@@ -179,7 +182,7 @@ const Report = (() => {
     const size = cen.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
     [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, off, 4], [20, 0, 2]]
       .forEach(([o, v, w]) => w === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
-    return new Blob([...out, ...cen, e], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    return new Blob([...out, ...cen, e], {type});
   }
   function toXlsx(sheet, head, rows) {
     const x = v => String(v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
@@ -196,6 +199,38 @@ const Report = (() => {
   function download(base, kind, head, rows) {
     if (kind === 'csv') save(base + '.csv', new Blob([toCsv(head, rows)], {type: 'text/csv'}));   // no BOM: R and pandas read the header as is; Excel users get .xlsx
     else save(base + '.xlsx', toXlsx(base.slice(0, 31), head, rows));
+  }
+
+  // --- every figure of the report as one zip of SVG + PNG files ------------------------------------------------------
+  // Each tab, and each of its sub-tabs, is shown and drawn in turn; every plot on it is exported as drawn (current
+  // theme and choices). Names: <tab>[-<sub-tab>]-<plot id>.svg / .png. The tab that was open is shown again at the end.
+  const frames = n => new Promise(res => { const step = k => k ? requestAnimationFrame(() => step(k - 1)) : setTimeout(res, 60); step(n); });
+  const bytes = url => url.startsWith('data:image/svg+xml,') ? new TextEncoder().encode(decodeURIComponent(url.slice(19)))
+    : Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
+  async function figures(button) {
+    const was = current, files = [], label = button.textContent;
+    button.disabled = true;
+    try {
+      for (const tab of [...document.querySelectorAll('[role="tab"]')].map(b => b.dataset.tab)) {
+        show(tab); await frames(3);
+        const subs = [...document.querySelectorAll(`.subtabs[data-tab="${tab}"] button`)];
+        for (const sub of subs.length ? subs : [null]) {
+          if (sub) { sub.click(); await frames(3); }
+          button.textContent = `Saving ${tab}${sub ? ' / ' + sub.dataset.value : ''}…`;
+          const plots = [...document.querySelectorAll(`#panel-${tab} .js-plotly-plot`)].filter(el => el.offsetParent && el._fullLayout);
+          for (const [i, el] of plots.entries()) {
+            const name = `${tab}${sub ? '-' + sub.dataset.value : ''}-${el.id || 'plot' + (i + 1)}`;
+            const size = {width: el.clientWidth, height: el.clientHeight};
+            files.push([`${name}.svg`, bytes(await Plotly.toImage(el, {format: 'svg', ...size}))]);
+            files.push([`${name}.png`, bytes(await Plotly.toImage(el, {format: 'png', scale: 2, ...size}))]);
+          }
+        }
+      }
+      const title = (document.title || 'report').replace(/[^A-Za-z0-9_.-]+/g, '_');
+      await save(`${title}_figures.zip`, zip(files, 'application/zip'));
+    } finally {
+      show(was); button.textContent = label; button.disabled = false;
+    }
   }
 
   // A tool row above a table: the default order, a reset button, CSV and Excel downloads of the rows as shown.

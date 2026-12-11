@@ -1,4 +1,5 @@
-// The QC report (DRAFT). All numbers come from the JSON in #report-data (see gep_lib/qc.py).
+// The QC report. All numbers come from the JSON in #report-data (bin/qc_report.py, gep_lib/qc.py).
+// Words for the data come from D.labels: the batch column's name, the doublet unit and the QC map.
 // Shared helpers: Report.ui (base.js).
 (async () => {
   await Report.library('plotly-gz');
@@ -6,6 +7,7 @@
   const {$, css, esc, bullets, n0, axis, draw, blank, map, catColour, catText, DIV: DIVS, divAt, median, buttons, subtabs} = Report.ui;
   const pct = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : '';
   const OUT = css('--accent');     // doublets: UCL purple
+  const L = D.labels, BATCH = L.batch, ALL = 'all';
 
   // a plain table with the shared tool row (downloads); rows already in their default order
   function table(id, head, rows, order, full) {
@@ -30,11 +32,11 @@
   // --- Steps -------------------------------------------------------------------------------------------------------
   let stepsBy = 'n';
   Report.segmented($('steps-by'), v => { stepsBy = v; Report.redraw(); });
-  Object.keys(D.steps_all).filter(k => k !== 'all plates').forEach(p => $('steps-plate').add(new Option(p, p)));
+  Object.keys(D.steps_all).filter(k => k !== ALL).forEach(p => $('steps-plate').add(new Option(p, p)));
   $('steps-plate').addEventListener('change', () => Report.redraw());
   const STEP_HEAD = ['step', 'what it does', 'settings', 'nuclei in', 'nuclei out', 'removed', 'reads kept', 'median genes', 'median transcripts'];
   Report.onShow('steps', () => {
-    const scope = $('steps-plate').value || 'all plates', rows = D.steps_all[scope];
+    const scope = $('steps-plate').value || ALL, rows = D.steps_all[scope];
     const fr = rows.filter(r => !String(r[0]).endsWith('(label)'));        // label rows remove nothing: table only
     draw('steps-funnel', [{type: 'funnel', y: fr.map(r => r[0]), x: fr.map(r => stepsBy === 'n' ? r[4] : r[6]),
       texttemplate: '%{x:,} (%{percentInitial:.0%})', marker: {color: css('--accent')}, connector: {line: {color: css('--line')}},
@@ -44,20 +46,21 @@
     bullets('steps-note', ['One row per step, in pipeline order. The outlier step has one row per rule, in rule order.',
       'Outlier rows: a nucleus counts under the first rule it fails, so each row starts from the nuclei left by the row above.',
       'Rows marked "(label)" add a label and remove no nucleus. They are in the table, not the plot.',
-      'Use the buttons to count nuclei or reads. The plate list changes the plot and the table.',
-      'Downloads hold every scope (all plates and each plate), with a scope column.', D.steps_caveat]);
+      `Use the buttons to count nuclei or reads. The ${BATCH} list changes the plot and the table.`,
+      `Downloads hold every scope (all, and each ${BATCH}), with a scope column.`, D.steps_caveat]);
     table('steps-table', STEP_HEAD, rows.map(r => r.map(v => v ?? '')), 'pipeline order',
       () => [['scope', ...STEP_HEAD], Object.entries(D.steps_all).flatMap(([k, rs]) => rs.map(r => [k, ...r.map(v => v ?? '')]))]);
   });
 
   // --- CellBender ---------------------------------------------------------------------------------------------------
-  const B = D.cellbender, PC = plateColour(B.plates);
+  const B = D.cellbender;           // null when the cellbender stage did not run: no tab
+  if (B) { const PC = plateColour(B.plates);
   const knees = $('cb-knees');
-  B.plates.forEach(p => { const d = document.createElement('div'); d.style.height = '280px'; knees.append(d); });
+  B.plates.forEach(() => { const d = document.createElement('div'); d.style.height = '280px'; knees.append(d); });
   Report.onShow('cellbender', () => {
-    bullets('cellbender-note', ['CellBender runs once per plate. It gives each barcode a cell probability and estimates the share of ambient RNA in each nucleus.',
-      'The counts stay raw. The report uses the ambient estimate only (ambient flag, Outliers tab).',
-      'A barcode with probability above 0.5 is kept as a nucleus.']);
+    bullets('cellbender-note', [`CellBender runs once per ${BATCH}. It gives each barcode a cell probability and estimates the share of ambient RNA in each nucleus.`,
+      'The counts stay raw. The report uses the ambient estimate only (ambient label, Outliers tab).',
+      `A barcode with probability above ${B.min_probability} is kept as a nucleus.`]);
     B.plates.forEach((p, i) => {
       const K = B.knee[p], an = K.p.map((v, j) => v === null ? null : j).filter(j => j !== null);
       draw(knees.children[i], [
@@ -70,8 +73,8 @@
          yaxis2: axis({title: 'cell probability', overlaying: 'y', side: 'right', range: [-0.02, 1.02], showline: false}),
          margin: {l: 52, r: 40, t: 30, b: 44}});
     });
-    bullets('cb-knee-note', ['One plot per plate. Line: raw transcripts of every barcode, largest first (log scales).',
-      'Red dots: CellBender\'s cell probability (right axis) for the barcodes it analysed. A sample of up to 6,000 per plate.',
+    bullets('cb-knee-note', [`One plot per ${BATCH}. Line: raw transcripts of every barcode, largest first (log scales).`,
+      `Red dots: CellBender's cell probability (right axis) for the barcodes it analysed. A sample of up to 6,000 per ${BATCH}.`,
       'Expected shape: probability near 1 on the plateau, then a sharp drop near the knee of the line.']);
     const F = B.called, parts = [['kept', css('--accent')], ['outliers', '#9a94a3'], ['doublets', '#c9c4cf'], ['minimal filter', css('--line')]];
     draw('cb-fate', parts.map(([k, colour]) => ({type: 'bar', orientation: 'h', name: k, y: F.plate, x: F[k],
@@ -79,7 +82,7 @@
       {barmode: 'stack', annotations: F.plate.map((p, i) => ({x: F.called[i], y: p, xanchor: 'left', showarrow: false,
          text: ` ${pct(F.kept[i], F.called[i])} kept`, font: {size: 12, color: css('--text')}})), showlegend: true, legend: {orientation: 'h', y: 1.15}, xaxis: axis({title: 'nuclei called by CellBender'}),
        yaxis: axis({autorange: 'reversed'}), margin: {l: 40, r: 10, t: 40, b: 44}});
-    bullets('cb-fate-note', ['One bar = the nuclei CellBender called on one plate.',
+    bullets('cb-fate-note', [`One bar = the nuclei CellBender called in one ${BATCH}.`,
       'Purple: kept after all QC; the percentage kept is written after the bar. Greys: removed later, by the minimal filter, as doublets, or as outliers.']);
     draw('cb-curves', B.plates.flatMap(p => { const C = B.curves[p]; return C ? [
       {type: 'scatter', mode: 'lines', x: C.train_epoch, y: C.train_elbo, name: `${p} train`, line: {color: PC[p], width: 1.5}},
@@ -88,16 +91,18 @@
        margin: {l: 64, r: 10, t: 40, b: 44}});
     bullets('cb-curves-note', ['Training curves: line = training ELBO per epoch, dots = test ELBO.',
       'A curve that is flat at the end has converged. A test curve that falls while training rises means over-fitting.']);
-    table('cb-metrics', B.metrics.header.map(h => h.replace(/_/g, ' ')), B.metrics.rows, 'plate');
-    bullets('cb-metrics-note', ['CellBender\'s own summary, one row per plate. Found cells: barcodes above probability 0.5.',
+    table('cb-metrics', B.metrics.header.map(h => h.replace(/_/g, ' ')), B.metrics.rows, BATCH);
+    bullets('cb-metrics-note', [`CellBender's own summary, one row per ${BATCH}. Found cells: barcodes above probability ${B.min_probability}.`,
       'Convergence indicator: CellBender\'s check of the last epochs. Lower is better; above about 1 can mean a run should be longer.',
       ...(B.metrics.header.some(h => h.startsWith('median ambient')) ? ['Median ambient share: the median share of a nucleus\'s raw transcripts that CellBender estimates to be ambient RNA. "Nuclei": after the minimal filter. "Kept": after all QC.'] : [])]);
   });
+  }
 
   // --- Doublets -----------------------------------------------------------------------------------------------------
-  const DB = D.doublets, short = c => c ? c.replace(/_calls$/, '') : '';
-  const plateCur = buttons('db-plate', Object.keys(DB.by_well).map(p => [p, p]), () => Report.redraw());
-  const vennCur = buttons('db-venn-plate', [['', 'all plates'], ...Object.keys(DB.agree_plate || {}).map(p => [p, p])], () => Report.redraw());
+  const DB = D.doublets, short = c => c ? c.replace(/^doublet_/, '').replace(/_calls$/, '') : '';
+  const WELLS = Object.keys(DB.by_well).length > 0;     // doublet rates per unit: only when a unit was set
+  const plateCur = WELLS ? buttons('db-plate', Object.keys(DB.by_well).map(p => [p, p]), () => Report.redraw()) : () => null;
+  const vennCur = buttons('db-venn-plate', [['', ALL], ...Object.keys(DB.agree_plate || {}).map(p => [p, p])], () => Report.redraw());
   const dbMaps = $('db-maps');
   const FEAT = [['call', `Doublet calls: ${short(DB.well_caller)}`], ['gene_count', 'genes (log10)'], ['tscp_count', 'transcripts (log10)'], ['mread_count', 'reads (log10)']];
   FEAT.forEach(() => dbMaps.append(document.createElement('div')));
@@ -127,11 +132,12 @@
         annotations: [[2.6, 3, n0(A.only_a)], [5, 3, n0(A.both)], [7.4, 3, n0(A.only_b)], [3.5, 5.7, a], [6.5, 5.7, b]]
           .map(([x, y, t]) => ({x, y, text: t, showarrow: false, font: {size: 14, color: css('--text')}})),
         margin: {l: 4, r: 4, t: 10, b: 4}});
-      bullets('db-agree', [`Nuclei called doublets by ${a} only, by both, and by ${b} only (${vennCur() || 'all plates'}). Neither: ${n0(A.neither)}.`,
+      bullets('db-agree', [`Nuclei called doublets by ${a} only, by both, and by ${b} only (${vennCur() || ALL}). Neither: ${n0(A.neither)}.`,
         `Jaccard index of the two doublet sets: ${(A.both / (A.both + A.only_a + A.only_b)).toFixed(2)}.`,
-        `${short(DB.well_caller)} decides which nuclei are removed. ${DB.callers.length > 1 ? short(DB.callers[1]) : ''} is for comparison only.`]);
+        `A nucleus is a doublet if ${DB.rule === 'either' ? 'either method calls it' : `${short(DB.well_caller)} calls it; ${DB.callers.length > 1 ? short(DB.callers[1]) : ''} is for comparison only`}.`]);
     }
-    // wells as a plate grid
+    // units (e.g. wells) as a plate grid, when they have well-like names (letter row, number column)
+    if (WELLS) {
     const W = (DB.by_well[plateCur()] || []).filter(w => /^[A-Z]+\d+$/.test(w[0]));   // skip missing or odd labels
     const rows = [...new Set(W.map(w => w[0].match(/^[A-Z]+/)[0]))].sort();
     const cols = [...new Set(W.map(w => +w[0].match(/\d+$/)[0]))].sort((x, y) => x - y);
@@ -141,17 +147,19 @@
     draw('db-wells', [{type: 'heatmap', x: cols.map(String), y: rows, z, colorscale: ws.colorscale, zmin: ws.lo, zmax: ws.hi, xgap: 2, ygap: 2,
       text: rows.map(r => cols.map(c => at[`${r}${c}`] ? `${at[`${r}${c}`][2].toFixed(0)}` : '')), texttemplate: '%{text}',
       customdata: rows.map(r => cols.map(c => at[`${r}${c}`] ? at[`${r}${c}`][1] : 0)),
-      hovertemplate: 'well %{y}%{x}<br>%{z:.1f}% doublets of %{customdata:,} nuclei<extra></extra>', colorbar: {title: '%', thickness: 8}}],
+      hovertemplate: `${esc(L.unit)} %{y}%{x}<br>%{z:.1f}% doublets of %{customdata:,} nuclei<extra></extra>`, colorbar: {title: '%', thickness: 8}}],
       {xaxis: axis({side: 'top', type: 'category'}), yaxis: axis({autorange: 'reversed', type: 'category'}), margin: {l: 30, r: 10, t: 30, b: 10}});
-    bullets('db-wells-note', ['The first-round plate of one plate: letters = rows, numbers = columns. Each box: % of its nuclei called doublets.',
-      'Doublets form only inside a well, because each well holds one sample. Hover for the number of nuclei.']);
-    table('db-table', ['plate', 'nuclei', ...DB.callers.map(c => `% doublets: ${short(c)}`)],
+    bullets('db-wells-note', [`The ${L.unit} grid of one ${BATCH}: letters = rows, numbers = columns. Each box: % of its nuclei called doublets.`,
+      `Doublets were called within each ${L.unit}. Hover for the number of nuclei.`]);
+    }
+    table('db-table', [BATCH, 'nuclei', ...DB.callers.map(c => `% doublets: ${short(c)}`)],
       DB.by_plate.map(p => [p.plate, p.n, ...DB.callers.map(c => p[c])]), 'plate');
   });
 
   // --- Outliers ------------------------------------------------------------------------------------------------------
   // Dots coloured by the first rule that removes the nucleus. Sub-tabs: limits per cluster, scatter, map, table.
-  const O = D.outliers, P = O.points, T0 = O.totals, MED = O.medians;
+  const O = D.outliers;            // null when the run stopped after qc: no tab
+  if (O) { const P = O.points, T0 = O.totals, MED = O.medians;
   const RULE = {mread_count: ['reads', '#e2001a'], gene_count: ['genes', '#ea7600'], tscp_count: ['transcripts', '#8f993e'],
                 pct_counts_mito: ['mito %', '#0097a9'], pct_rrna: ['rRNA %', '#9d5cb8']};
   const LOW = '#1f6fd1';
@@ -184,7 +192,7 @@
           : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
       $('ol-legend').innerHTML = 'Removal step: ' + O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
-      $('ol-symkey').innerHTML = MED && cur === 'plots' ? 'Plate medians: ' +
+      $('ol-symkey').innerHTML = MED && cur === 'plots' ? `${esc(BATCH)} medians: ` +
         MED.groups.map((g, j) => `<span>${SYM_TEXT[j % 6]} ${esc(g)}</span>`).join('') : '';
     },
     plots: () => {
@@ -195,7 +203,7 @@
       if (MED) MED.groups.forEach((g, j) => traces.push({type: 'scattergl', mode: 'markers',
         x: O.clusters.map((_, i) => i + (j - (MED.groups.length - 1) / 2) * 0.16), y: MED.values[m].map(row => row[j]),
         customdata: O.clusters.map((c, i) => [c, MED.n[i][j]]), marker: {symbol: SYM[j % 6], size: 8, color: css('--text'), line: {width: 1.5}},
-        hovertemplate: `cluster %{customdata[0]}<br>plate ${g}: median ${label} %{y:,}<br>%{customdata[1]:,} singlets<extra></extra>`}));
+        hovertemplate: `cluster %{customdata[0]}<br>${esc(BATCH)} ${esc(g)}: median ${label} %{y:,}<br>%{customdata[1]:,} singlets<extra></extra>`}));
       const shapes = [];
       O.thresholds[m].forEach(([lo, hi], i) => [[lo, LOW], [hi, css('--text')]].forEach(([v, colour]) => {
         if (v !== null && (!log || v > 0)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: colour, width: 1.5}}); }));
@@ -213,12 +221,12 @@
         'Ambient share: the share of a nucleus\'s transcripts that CellBender estimates to be ambient RNA (0 = none, 1 = all).',
         `Thick line: the median of the cluster's kept nuclei. Dashed line: the flag limit, ${A.max_median}.`,
         'A cluster with its median above the limit is flagged: white line with a dark edge, and a purple cluster number. The flag is a label; it removes no nucleus.',
-        'Open symbols: the median of each plate in the cluster, from all of its singlets: ' + (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.',
-        'The share also rises with age and differs between cell types, so the flag works per cluster, not per nucleus.']);
+        `Open symbols: the median of each ${BATCH} in the cluster, from all of its singlets: ` + (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.',
+        'The share differs between cell types, so the label works per cluster, not per nucleus.']);
       bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
         `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`,
         'Lines: the cluster\'s limits. Dark line: upper limit. Blue line: lower limit.',
-        'Open symbols: the median of each plate in the cluster, from all of its singlets: ' +
+        `Open symbols: the median of each ${BATCH} in the cluster, from all of its singlets: ` +
         (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.']);
     },
     scatter: () => {
@@ -248,7 +256,7 @@
             customdata: idx.map(i => [O.clusters[M.cluster[i]], M[AMB][i]]),
             hovertemplate: `cluster %{customdata[0]}<br>ambient share %{customdata[1]:.2f}<br>${what}<extra></extra>`})),
           {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
-        return bullets('ol-map-note', ['The QC map (msTopoMAP). Purple: kept nuclei in a flagged QC cluster. Grey: all other singlets. Kept nuclei are a sample.',
+        return bullets('ol-map-note', [`The QC map (${L.map}). Purple: kept nuclei in a labelled QC cluster. Grey: all other singlets. Kept nuclei are a sample.`,
           'A flagged cluster that sits apart on the map is a group of its own. Flagged nuclei spread over the map sit near real cell types.']);
       }
       const kOf = rr => O.rules.indexOf(rr) + 1;
@@ -259,7 +267,7 @@
           hovertemplate: `cluster %{customdata}<br>${reasonLabel(k)}<extra></extra>`}; });
       if (r !== 'all') { const k = kOf(r); traces.push(traces.splice(ORDER.indexOf(k), 1)[0]); }
       draw('ol-map', traces, {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
-      bullets('ol-map-note', ['The QC map (msTopoMAP). One dot = one singlet: every removed nucleus and a sample of the kept ones.',
+      bullets('ol-map-note', [`The QC map (${L.map}). One dot = one singlet: every removed nucleus and a sample of the kept ones.`,
         'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).' + (A ? ' "ambient flag" shows the flagged kept nuclei.' : '')]);
     },
     table: () => {
@@ -274,6 +282,7 @@
       table('ol-table', head, O.table, 'cluster');
     },
   });
+  }
 
   // --- TopOMetry: shared tab (topometry_tab.js) -------------------------------------------------------------------
   TopoTab.init(D.topometry && Object.assign({diverging: D.diverging, cluster_label: 'QC cluster'}, D.topometry));
@@ -285,9 +294,9 @@
     maps: () => {
       Object.entries(K.colour_by).forEach(([name, c], i) => map(clMaps.children[i], K.map, catColour(c), catText(c),
         {title: {text: name, font: {size: 12}, x: 0.02}}));
-      bullets('cl-map-note', ['The QC map (msTopoMAP), one map per colouring. One dot = one nucleus (a sample).',
-        'Plate and sublibrary should mix inside every cluster. A cluster of one plate or sublibrary is a batch effect, not a cell type.',
-        'The outlier plots per cluster are on the Outliers tab.']);
+      bullets('cl-map-note', [`The QC map (${L.map}), one map per colouring. One dot = one nucleus (a sample).`,
+        `Every ${BATCH} should mix inside every cluster. A cluster of one ${BATCH} only is a batch effect, not a cell type.`,
+        O ? 'The outlier plots per cluster are on the Outliers tab.' : '']);
     },
     tree: () => {
       const TR = K.tree, R = K.resolutions, lab = r => r.replace(/^.*res/, 'res ');
