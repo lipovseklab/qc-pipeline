@@ -90,7 +90,7 @@ def main():
         called = rows & (obs['cell_probability'] > args.min_probability)
         batches[b] = {'barcodes': int(rows.sum()), 'analysed': int(found['cell_probability'].notna().sum()),
                       'called': int(called.sum()),
-                      'reads_called': int(obs.loc[called, metrics['reads']].sum()) if metrics.get('reads') else None}
+                      'reads_called': int(obs.loc[called, metrics['reads']].sum()) if metrics.get('reads') else np.nan}
         knees.append(knee(obs.loc[rows], metrics['transcripts'], rng).assign(plate=b))
         log.info(f"{b}: {batches[b]['called']:,} of {batches[b]['barcodes']:,} barcodes called")
 

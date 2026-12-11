@@ -128,7 +128,7 @@ def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, setting
         before = n
     sel = np.ones(len(obs), bool) if scope is None else (obs[batch].astype(str) == scope).to_numpy()
     d = adata.uns['qc'].get('doublets', {})
-    keep = sel & (obs['doublet'].astype(str) != 'doublet').to_numpy()
+    keep = sel & (obs['qc_doublet'] != 'fail').to_numpy()
     n, reads, mg, mt = stats(obs.loc[keep], metrics)
     rows.append(['Doublets', f'{methods_text(d)} within each {d.get("unit") or batch}; a nucleus '
                  'is a doublet if either method calls it', 'default settings', before, n,
@@ -179,14 +179,19 @@ def main():
     args = build_parser().parse_args()
     metrics = {k: v for k, v in json.loads(args.metrics).items() if v}
     adata = ad.read_h5ad(args.adata)
-    obs, U, batch, clusters = adata.obs, adata.uns['qc'], args.batch, 'cluster_qc'
+    if 'qc' not in adata.uns:
+        # an AnnData from elsewhere, started at outliers: no records of the QC steps to report
+        log.warning("no uns['qc'] (the qc stage did not make this AnnData): no QC report")
+        return
+    # the outlier rule's own record names the clusters it used; qc_doublet holds its doublet calls
+    record = adata.uns['outliers']
+    settings = dict(record['settings'])
+    obs, U, batch, clusters = adata.obs, adata.uns['qc'], args.batch, settings['clusters']
     emb = adata.obsm[f'X_{U["projection"]}_qc']
     take = qc._sample(obs[clusters], args.max_cells)
     cl_colour = qc._cat(obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
 
     # --- outliers
-    record = adata.uns['outliers']
-    settings = dict(record['settings'])
     limits = record['limits'] if isinstance(record['limits'], pd.DataFrame) else pd.DataFrame(record['limits'])
     rules = rules_run(obs)
     ambient = ambient_summary(obs, clusters, record)
@@ -206,7 +211,7 @@ def main():
         b = CB['batches'].set_index('batch')
         by_batch = obs.groupby(obs[batch].astype(str), observed=True)
         # what happens to the nuclei CellBender called, per batch; the parts add up to 'called'
-        is_doublet = (obs['doublet'].astype(str) == 'doublet').groupby(obs[batch].astype(str), observed=True)
+        is_doublet = (obs['qc_doublet'] == 'fail').groupby(obs[batch].astype(str), observed=True)
         fate_b = pd.DataFrame({'called': b['called'].set_axis(b.index.astype(str)), 'kept': by_batch['qc_pass'].sum(),
                                'doublets': is_doublet.sum(), 'nuclei': by_batch.size()}).fillna(0)
         fate_b['outliers'] = fate_b['nuclei'] - fate_b['kept'] - fate_b['doublets']
@@ -244,7 +249,7 @@ def main():
     clus['chosen'] = f'cluster_qc_res{resolution}'
 
     # --- header, methods, provenance
-    n_dbl = int((obs['doublet'].astype(str) == 'doublet').sum())
+    n_dbl = int((obs['qc_doublet'] == 'fail').sum())
     n_pass = int(obs['qc_pass'].sum())
     facts = [[f'{steps_all["all"][0][4]:,}', 'nuclei in' + (' (called by CellBender)' if CB is not None else '')],
              [f'{n_dbl:,}', 'doublets'], [f'{len(obs) - n_pass - n_dbl:,}', 'other outliers'],

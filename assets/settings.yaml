@@ -79,7 +79,7 @@ outliers:
   description: Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.
   settings:
     clusters:            {type: string, default: null, description: "obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution."}
-    doublet_column:      {type: string, default: null, description: "obs column with the doublet calls; default: from qc_doublets."}
+    doublet_column:      {type: string, default: null, description: "obs column with the doublet calls; default: doublet (the qc stage's combined call)."}
     nmads:               {type: number, default: 4, minimum: 0, description: "Median absolute deviations from the cluster median for the reads and genes limits."}
     transform:           {type: string, default: log1p, enum: [log1p, none], description: "Scale the reads and genes limits are computed on."}
     reads_max:           {type: integer, default: 75000, minimum: 0, description: "Hard cap on reads per nucleus (0 = none)."}

@@ -188,9 +188,9 @@ def cellbenderCsv() {
 def checkTextSettings() {
     // config_profile_* are descriptions set by institutional profiles, never used in a task
     def unsafe = params.findAll { k, v -> !k.startsWith('config_profile_') && v instanceof CharSequence &&
-                                          (v.toString() =~ /[\s'"`;$\\|&<>]/).find() }
+                                          (v.toString() =~ /[\s'"`;$\\|&<>()*?\[\]{}!#~]/).find() }
     if( unsafe )
-        error "These settings may not contain spaces, quotes or shell characters: " +
+        error "These settings may not contain spaces, quotes or shell characters (; \$ | & < > ( ) * ? [ ] { } ! # ~): " +
               unsafe.collect { k, v -> "${k} = '${v}'" }.join('; ')
     if( !(params.trace_report_suffix.toString() ==~ /[A-Za-z0-9_.-]+/) )
         error "trace_report_suffix may only contain letters, digits, '_', '.' and '-' (it names files): " +

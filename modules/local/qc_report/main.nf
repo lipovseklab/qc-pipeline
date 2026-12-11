@@ -10,7 +10,7 @@ process qc_report {
     val args            // names and display settings (utils_pipeline: reportArgs)
 
     output:
-    path 'qc_report.html', emit: html
+    path 'qc_report.html', emit: html, optional: true    // none for an AnnData the qc stage did not make
 
     script:
     """

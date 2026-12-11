@@ -95,3 +95,38 @@ def test_cellbender_join_stops_without_a_batch_file(tmp_path):
                         '--metrics', METRICS, '--h5', str(tmp_path / 'cellbender_B1.h5')],
                        capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode != 0 and "['B2']" in r.stderr
+
+
+def test_cellbender_join_without_a_reads_metric(tmp_path):
+    path, _ = make(tmp_path)
+    obs = ad.read_h5ad(path).obs
+    for b in ('B1', 'B2'):
+        bcs = list(obs.index[obs['plate'] == b])
+        fake_cellbender(tmp_path / f'cellbender_{b}.h5', bcs, np.full(len(bcs), 0.9), np.zeros(len(bcs)))
+    no_reads = json.dumps({'reads': '', 'transcripts': 'tscp_count', 'genes': 'gene_count'})
+    run('cellbender_join.py', '--adata', path, '--batch', 'plate', '--metrics', no_reads,
+        '--h5', tmp_path / 'cellbender_B1.h5', tmp_path / 'cellbender_B2.h5', cwd=tmp_path)
+    b = ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad').uns['cellbender']['batches']
+    assert b['reads_called'].isna().all()
+
+
+def test_get_batches_lists_text_values_and_refuses_unsafe_ones(tmp_path):
+    path, _ = make(tmp_path)
+    assert run('get_batches.py', '--adata', path, '--batch-col', 'plate', cwd=tmp_path).stdout.split() == ['B1', 'B2']
+    a = ad.read_h5ad(path)
+    a.obs['plate'] = np.where(a.obs['plate'] == 'B1', 'plate 1', 'plate2')
+    a.write_h5ad(tmp_path / 'bad.h5ad')
+    r = subprocess.run([sys.executable, str(BIN / 'get_batches.py'), '--adata', str(tmp_path / 'bad.h5ad'),
+                        '--batch-col', 'plate'], capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode != 0 and "'plate 1'" in r.stderr
+
+
+def test_split_adata_matches_a_number_column_as_text(tmp_path):
+    path, _ = make(tmp_path)
+    a = ad.read_h5ad(path)
+    a.obs['plate'] = np.where(a.obs['plate'] == 'B1', 1, 2)
+    a.layers['counts'] = a.X.copy()
+    a.write_h5ad(tmp_path / 'num.h5ad')
+    run('split_adata.py', '--adata', tmp_path / 'num.h5ad', '--batch', '1', '--batch-col', 'plate', cwd=tmp_path)
+    out = ad.read_h5ad(tmp_path / 'adata_split_1.h5ad')
+    assert out.n_obs == 20 and not out.layers

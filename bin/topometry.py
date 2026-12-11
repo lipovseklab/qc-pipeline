@@ -20,6 +20,7 @@ import argparse
 import json
 import logging
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import anndata as ad
@@ -68,9 +69,12 @@ def build_parser():
     return p
 
 
-def raw_counts(adata: ad.AnnData) -> ad.AnnData:
-    """All genes with raw counts: .raw if present, else the counts layer, else X. Stops if they are not counts."""
-    if adata.raw is not None:
+def raw_counts(adata: ad.AnnData, scope: str) -> ad.AnnData:
+    """All genes with raw counts. QC scope: X, the matrix the contract check tested (a .raw there may be anything).
+    Other scopes: .raw if present, else the counts layer, else X. Stops if they are not counts."""
+    if scope == 'qc':
+        pass
+    elif adata.raw is not None:
         adata = adata.raw.to_adata()
     elif 'counts' in adata.layers:
         adata.X = adata.layers['counts']
@@ -122,7 +126,7 @@ def main():
         raise SystemExit(f'--resolution {args.resolution:g} is not one of --resolutions {args.resolutions}')
     full = ad.read_h5ad(args.adata)
     # a clean copy with the counts only: TopOMetry scores every obsm key it finds, so earlier embeddings stay out
-    counts = raw_counts(full.copy())
+    counts = raw_counts(full.copy(), scope)
     adata = ad.AnnData(X=counts.X, obs=pd.DataFrame(index=counts.obs_names), var=pd.DataFrame(index=counts.var_names))
     adata.raw = adata.copy()                       # TopOMetry's preprocessing would replace .raw: keep the counts
     if args.cnmf_outputs:
@@ -185,12 +189,12 @@ def main():
         'eigen': json.dumps(eigenvalues(tg)),
         'resolutions': resolutions, 'resolution': args.resolution, 'leiden': args.leiden,
         'settings': {k: (v if v is not None else '') for k, v in vars(args).items() if k not in ('adata', 'out')},
-        'versions': {'topometry': tp.__version__, 'scanpy': sc.__version__},
+        'versions': {'topometry': version('topometry'), 'scanpy': version('scanpy')},
     }
 
     if args.cnmf_outputs:
         pd.DataFrame(list(adata.var_names)).to_csv(f'hvgs_{scope}.csv', header=False, index=False)
-        counts = raw_counts(full.copy())
+        counts = raw_counts(full.copy(), scope)
         sc.pp.filter_genes(counts, min_cells=args.min_cells)
         write_plain(counts, f'counts_{scope}.h5ad')
     write_plain(full, args.out or f'adata_topometry_{scope}.h5ad')

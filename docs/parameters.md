@@ -69,7 +69,7 @@ Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient labe
 | Parameter | Default | Description |
 |---|---|---|
 | `outliers_clusters` | – | obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution. |
-| `outliers_doublet_column` | – | obs column with the doublet calls; default: from qc_doublets. |
+| `outliers_doublet_column` | – | obs column with the doublet calls; default: doublet (the qc stage's combined call). |
 | `outliers_nmads` | `4` | Median absolute deviations from the cluster median for the reads and genes limits. (≥ 0) |
 | `outliers_transform` | `log1p` | Scale the reads and genes limits are computed on. (one of `log1p`, `none`) |
 | `outliers_reads_max` | `75000` | Hard cap on reads per nucleus (0 = none). (≥ 0) |

@@ -26,7 +26,9 @@ workflow STAGE_CELLBENDER {
     if( params.cellbender_h5 ) {
         // outputs of an earlier CellBender run: read, not rerun
         def dir = params.cellbender_h5.toString().replaceAll('/+$', '')
-        h5s     = channel.fromPath("${dir}/cellbender_*.h5", checkIfExists: true).collect()
+        // cellbender_<batch>.h5 only: CellBender also writes cellbender_<batch>_filtered.h5 and _posterior.h5
+        h5s     = channel.fromPath("${dir}/cellbender_*.h5", checkIfExists: true)
+                         .filter { f -> !(f.name ==~ /.*_(filtered|posterior)\.h5/) }.collect()
         metrics = channel.fromPath("${dir}/cellbender_*_metrics.csv").collect().ifEmpty([])
         version = channel.value('')
     } else {
