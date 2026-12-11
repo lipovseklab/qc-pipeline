@@ -86,7 +86,8 @@ def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb
            'agree_plate': agree_plate, 'map_metrics': [list(m) for m in metrics]}
     if emb is not None and first:
         out['map'] = {**_xy(emb, take), 'call': flag[first].to_numpy()[take].astype(int).tolist(),
-                      **{col: np.round(np.log10(obs[col].to_numpy(float)[take] + 1), 3).tolist() for col, _ in metrics}}
+                      'values': {col: np.round(np.log10(obs[col].to_numpy(float)[take] + 1), 3).tolist()
+                                 for col, _ in metrics}}
     return out
 
 
@@ -111,7 +112,7 @@ def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: 
     return {'plates': plates, 'knee': kn, 'curves': {p: curves.get(p) for p in plates},
             'metrics': {'header': ['plate'] + list(m.columns),
                         'rows': [[p] + [_num(v) for v in m.loc[p]] for p in plates]},
-            'called': called.reindex(plates).reset_index().to_dict('list')}
+            'called': called.reindex(plates).rename_axis('plate').reset_index().to_dict('list')}
 
 
 # --- Outliers --------------------------------------------------------------------------------------------------------
@@ -143,7 +144,7 @@ def outliers(obs: pd.DataFrame, clusters: str, rules: Sequence[str], metrics: Li
         metrics = metrics + [{'column': ambient['column'], 'label': 'ambient share', 'log': False, 'limits': None}]
     columns = [m['column'] for m in metrics]
     rng = np.random.default_rng(SEED)
-    pts = {'cluster': [], 'reason': [], 'x': [], 'y': [], **{c: [] for c in columns}}
+    pts = {'cluster': [], 'reason': [], 'x': [], 'y': [], 'values': {c: [] for c in dict.fromkeys(columns)}}
     xy = np.asarray(emb)[single, :2] if emb is not None else None
     for i, c in enumerate(cats):
         pos = np.flatnonzero(lab == c)
@@ -151,8 +152,9 @@ def outliers(obs: pd.DataFrame, clusters: str, rules: Sequence[str], metrics: Li
         take = np.sort(np.concatenate([gone, rng.choice(keep, min(len(keep), VIOLIN_MAX), replace=False)]))
         pts['cluster'] += [i] * len(take)
         pts['reason'] += first[take].tolist()
-        for col in columns:
-            pts[col] += [None if not np.isfinite(v) else v for v in np.round(o[col].to_numpy(float)[take], 3).tolist()]
+        for col in pts['values']:
+            vals = np.round(o[col].to_numpy(float)[take], 3).tolist()
+            pts['values'][col] += [v if np.isfinite(v) else None for v in vals]
         if xy is not None:
             pts['x'] += np.round(xy[take, 0], 3).tolist()
             pts['y'] += np.round(xy[take, 1], 3).tolist()

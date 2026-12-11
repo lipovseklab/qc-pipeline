@@ -16,6 +16,7 @@ From: mambaorg/micromamba:1.5.10-bookworm-slim
     apt-get update && apt-get install -y --no-install-recommends procps g++ && rm -rf /var/lib/apt/lists/*
     micromamba create -q -y -f /opt/env.yml -p /opt/env
     micromamba env export -p /opt/env --explicit > /opt/env.lock.txt
+    /opt/env/bin/pip list --format=freeze > /opt/env.pip.txt
     micromamba clean -aqy
     apt-get purge -y g++ && apt-get autoremove -y
 

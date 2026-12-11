@@ -107,11 +107,12 @@
   Report.onShow('doublets', () => {
     const M = DB.map;
     FEAT.forEach(([k, title], i) => {
-      if (!M || !M[k]) return;
+      const V = k === 'call' ? M?.call : M?.values[k];
+      if (!V) return;
       // doublet calls on the two sides of the diverging palette: singlets light heritage blue, doublets purple
       const colour = k === 'call' ? {color: M.call.map(c => c ? DIVS[5] : DIVS[2])}
-        : (s => ({color: M[k], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(M[k], Math.min(...M[k]), q99(M[k])));
-      map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : M[k].map(v => `${title} ${v}`),
+        : (s => ({color: V, colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(V, Math.min(...V), q99(V)));
+      map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : V.map(v => `${title} ${v}`),
         {title: {text: title, font: {size: 12}, x: 0.02}});
     });
     bullets('db-map-note', [`One dot = one nucleus (a sample). First map: purple = called a doublet, light blue = singlet. Other maps: ${DB.map_metrics.map(m => m[1]).join(', ')} per nucleus (log10).`,
@@ -194,7 +195,7 @@
     plots: () => {
       const m = curMetric(), {label, log} = metric(m);
       const traces = ORDER.map(k => ({type: 'scattergl', mode: 'markers', x: IDX[k].map(i => P.cluster[i] + jitter(i)),
-        y: IDX[k].map(i => P[m][i]), customdata: IDX[k].map(i => O.clusters[P.cluster[i]]), marker: dotStyle(k),
+        y: IDX[k].map(i => P.values[m][i]), customdata: IDX[k].map(i => O.clusters[P.cluster[i]]), marker: dotStyle(k),
         hovertemplate: `cluster %{customdata}<br>${label} %{y:,}<br>${reasonLabel(k)}<extra></extra>`}));
       if (MED) MED.groups.forEach((g, j) => traces.push({type: 'scattergl', mode: 'markers',
         x: O.clusters.map((_, i) => i + (j - (MED.groups.length - 1) / 2) * 0.16), y: MED.values[m].map(row => row[j]),
@@ -229,8 +230,8 @@
       const mx = $('ol-x').value, my = $('ol-y').value, cl = $('ol-cluster').value, ci = O.clusters.indexOf(cl);
       const lx = axisLabel(metric(mx)), ly = axisLabel(metric(my));
       const traces = ORDER.map(k => { const idx = IDX[k].filter(i => ci < 0 || P.cluster[i] === ci);
-        return {type: 'scattergl', mode: 'markers', x: idx.map(i => tv(mx, P[mx][i])), y: idx.map(i => tv(my, P[my][i])),
-          customdata: idx.map(i => [O.clusters[P.cluster[i]], P[mx][i], P[my][i]]), marker: dotStyle(k),
+        return {type: 'scattergl', mode: 'markers', x: idx.map(i => tv(mx, P.values[mx][i])), y: idx.map(i => tv(my, P.values[my][i])),
+          customdata: idx.map(i => [O.clusters[P.cluster[i]], P.values[mx][i], P.values[my][i]]), marker: dotStyle(k),
           hovertemplate: `cluster %{customdata[0]}<br>${lx.replace('log1p ', '')} %{customdata[1]:,}<br>${ly.replace('log1p ', '')} %{customdata[2]:,}<br>${reasonLabel(k)}<extra></extra>`}; });
       const shapes = [];
       if (ci >= 0) [[mx, 'x'], [my, 'y']].forEach(([m, ax]) => (O.thresholds[m] ? O.thresholds[m][ci] : []).forEach((v, j) => {
@@ -249,7 +250,7 @@
         const on = M.reason.flatMap((_, i) => flagged(i) ? [i] : []), off = M.reason.flatMap((_, i) => flagged(i) ? [] : [i]);
         draw('ol-map', [[off, {size: 2.5, color: css('--line'), opacity: 0.25}, 'not labelled'], [on, {size: 3, color: DIVS[5], opacity: 0.6}, 'passes, ambient label']]
           .map(([idx, marker, what]) => ({type: 'scattergl', mode: 'markers', x: idx.map(i => M.x[i]), y: idx.map(i => M.y[i]), marker,
-            customdata: idx.map(i => [O.clusters[M.cluster[i]], M[AMB][i]]),
+            customdata: idx.map(i => [O.clusters[M.cluster[i]], M.values[AMB][i]]),
             hovertemplate: `cluster %{customdata[0]}<br>ambient share %{customdata[1]:.2f}<br>${what}<extra></extra>`})),
           {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
         return bullets('ol-map-note', [`The QC map (${L.map}). Purple: kept nuclei in a labelled QC cluster. Grey: all other singlets. Kept nuclei are a sample.`,

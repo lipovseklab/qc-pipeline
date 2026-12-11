@@ -30,7 +30,7 @@ declare -A how=(
     [cnmf-analysis]="build containers/cnmf-analysis.def"                        # cNMF GEP analysis, cluster comparison
     [clustree]="build containers/clustree.def"                                  # cNMF clustree plots
 )
-all=(cellbender qc utricle-qc r-clustering cnmf_env cnmf-analysis clustree)    # vaeda: by name only
+all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree qc)    # vaeda: by name only; qc last: built
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0
 declare -A sha256=(                 # of the images in the registry

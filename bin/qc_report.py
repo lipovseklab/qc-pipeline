@@ -130,8 +130,10 @@ def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, setting
     d = adata.uns['qc'].get('doublets', {})
     keep = sel & (obs['qc_doublet'] != 'fail').to_numpy()
     n, reads, mg, mt = stats(obs.loc[keep], metrics)
-    rows.append(['Doublets', f'{methods_text(d)} within each {d.get("unit") or batch}; a nucleus '
-                 'is a doublet if either method calls it', 'default settings', before, n,
+    column = settings.get('doublet_column', 'doublet')
+    how = (f'{methods_text(d)} within each {d.get("unit") or batch}; a nucleus is a doublet if either method calls it'
+           if column == 'doublet' else f'The calls in {column}')
+    rows.append(['Doublets', how, 'default settings', before, n,
                  None if before is None else before - n, reads, mg, mt])
     before = n
     first = obs['qc_first_fail'].astype(str).to_numpy()
@@ -188,8 +190,8 @@ def main():
     settings = dict(record['settings'])
     obs, U, batch, clusters = adata.obs, adata.uns['qc'], args.batch, settings['clusters']
     emb = adata.obsm[f'X_{U["projection"]}_qc']
-    take = qc._sample(obs[clusters], args.max_cells)
-    cl_colour = qc._cat(obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
+    take = qc._sample(obs['cluster_qc'], args.max_cells)        # the QC clusters and map, from the qc stage
+    cl_colour = qc._cat(obs['cluster_qc'].iloc[take], adata.uns.get('cluster_qc_colors'))
 
     # --- outliers
     limits = record['limits'] if isinstance(record['limits'], pd.DataFrame) else pd.DataFrame(record['limits'])
@@ -256,7 +258,7 @@ def main():
              [f'{n_pass:,}', 'nuclei pass']]
     if ambient:
         facts.append([f'{ambient["n"]:,}', 'pass, ambient label'])
-    facts += [[str(obs[clusters].nunique()), 'QC clusters'], [str(len(batches)), f'{batch} groups']]
+    facts += [[str(obs['cluster_qc'].nunique()), 'QC clusters'], [str(len(batches)), f'{batch} groups']]
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} {batch} groups',
                      'Hover for values, drag to zoom, double-click to reset'],
