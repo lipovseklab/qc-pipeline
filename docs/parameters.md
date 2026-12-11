@@ -15,7 +15,7 @@ What to run, on what, and where the results go.
 | `start` | `qc` | First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
-| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. cluster_<name>. |
+| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
 | `species` | `mouse` | Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources. |
 | `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches). |
 | `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |

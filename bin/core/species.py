@@ -120,13 +120,16 @@ def annotate(var: pd.DataFrame, gtf: pd.DataFrame, names: Optional[pd.Series] = 
     out = var.copy()
     by_name = gtf[~gtf.index.duplicated()]          # a shared name takes its first record
     by_id = gtf.reset_index().drop_duplicates('gene_id').set_index('gene_id')
+    # one GTF record per gene, chosen before any field is read: by ID, else by name, so a gene whose ID is in the GTF
+    # never takes a field from another gene that shares its name
+    index = pd.Series(out.index, index=out.index)
+    by_symbol = pd.Series(np.asarray(names), index=out.index) if names is not None else index
+    record = index.where(index.isin(by_id.index))
+    if 'gene_ids' in out.columns:
+        record = record.fillna(out['gene_ids'].where(out['gene_ids'].isin(by_id.index)))
+    record = record.fillna(by_symbol.map(by_name['gene_id'])).fillna(index.map(by_name['gene_id']))
     for col in ('chromosome', 'biotype'):
-        index = pd.Series(out.index, index=out.index)
-        by_symbol = pd.Series(np.asarray(names), index=out.index) if names is not None else index
-        val = index.map(by_id[col])
-        if 'gene_ids' in out.columns:
-            val = val.fillna(out['gene_ids'].map(by_id[col]))
-        val = val.fillna(by_symbol.map(by_name[col])).fillna(index.map(by_name[col]))
+        val = record.map(by_id[col])
         if col in out.columns:
             val = val.fillna(out[col])
         out[col] = val.astype(object)

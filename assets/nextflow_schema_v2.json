@@ -62,7 +62,7 @@
             "array",
             "null"
           ],
-          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. cluster_<name>.",
+          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`.",
           "items": {
             "type": "object",
             "required": [

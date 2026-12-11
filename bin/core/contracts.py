@@ -153,7 +153,7 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X', log_max: float
     if fits == ['natural log']:
         total = float(np.median(totals['natural log']))
         return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
-    if len(fits) > 1:       # e.g. every nucleus has the same value in every gene: the base can't be told
+    if len(fits) > 1 and 'natural log' in fits:   # e.g. the same value in every gene: the base can't be told
         return [], [f'{where}: the totals per nucleus are the same with {", ".join(fits)}, so the log base cannot be '
                     f'confirmed. LIANA+ assumes the natural log'], f'{where}: base not confirmed'
     if fits:

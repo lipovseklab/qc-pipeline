@@ -24,7 +24,7 @@ run:
                                    {required: [where], not: {anyOf: [{required: [column]}, {required: [values]}]}}],
                            properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
                                         values: {type: array, minItems: 1}, where: {type: object, minProperties: 1}}},
-                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. cluster_<name>."}
+                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
     species:      {type: string, default: mouse,
                    description: "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
