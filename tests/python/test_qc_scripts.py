@@ -1,0 +1,96 @@
+"""QC stage scripts on small made-up data: qc_filter.py (shares, minimal filter, step records) and cellbender_join.py
+(cell calls and ambient estimates matched by barcode within each batch)."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import anndata as ad
+import h5py
+import numpy as np
+import pandas as pd
+import scipy.sparse as sp
+
+BIN = Path(__file__).resolve().parents[2] / 'bin'
+MOUSE = BIN.parent / 'assets' / 'species' / 'mouse.yaml'
+METRICS = json.dumps({'reads': 'mread_count', 'transcripts': 'tscp_count', 'genes': 'gene_count'})
+GENES = ['mt-Co1', 'mt-Nd1', 'Rn18s-rs5', 'Rpl3', 'Hba-a1', 'Malat1'] + [f'Gene{i}' for i in range(14)]
+
+
+def make(tmp_path, n=40):
+    rng = np.random.default_rng(0)
+    X = rng.poisson(3, (n, len(GENES))).astype(np.float32)
+    X[0] = 0
+    X[0, 6] = 5                                         # one nucleus with a single gene: removed by min_genes
+    X[:, -1] = 0
+    X[1, -1] = 1                                        # a gene in one nucleus only: removed by min_cells
+    obs = pd.DataFrame({'plate': ['B1', 'B2'] * (n // 2), 'mread_count': X.sum(1) * 2, 'tscp_count': X.sum(1),
+                        'gene_count': (X > 0).sum(1)}, index=[f'bc{i}__{"B1" if i % 2 == 0 else "B2"}' for i in range(n)])
+    a = ad.AnnData(X=sp.csr_matrix(X), obs=obs, var=pd.DataFrame(index=GENES))
+    path = tmp_path / 'in.h5ad'
+    a.write_h5ad(path)
+    return path, X
+
+
+def run(script, *args, cwd):
+    r = subprocess.run([sys.executable, str(BIN / script), *map(str, args)], capture_output=True, text=True, cwd=cwd)
+    assert r.returncode == 0, r.stderr
+    return r
+
+
+def test_qc_filter_shares_filter_and_steps(tmp_path):
+    path, X = make(tmp_path)
+    run('qc_filter.py', '--adata', path, '--batch', 'plate', '--species', MOUSE, '--metrics', METRICS,
+        '--min-genes', 3, '--min-cells', 2, cwd=tmp_path)
+    out = ad.read_h5ad(tmp_path / 'adata_qc_filter.h5ad')
+    assert out.n_obs == 39 and 'Gene13' not in out.var_names
+    i = 2                                                # a nucleus kept: shares from all genes, before the filter
+    total = X[i].sum()
+    assert np.isclose(out.obs.loc[f'bc{i}__B1', 'pct_mito'], 100 * X[i, :2].sum() / total)
+    assert np.isclose(out.obs.loc[f'bc{i}__B1', 'pct_rrna'], 100 * X[i, 2] / total)
+    assert list(out.obsm['qc_damage_panel'].columns) == ['Malat1']
+    steps = json.loads(out.uns['qc']['steps'])
+    assert [s['step'] for s in steps] == ['input', 'minimal filter']
+    assert steps[0]['all']['nuclei'] == 40 and steps[1]['all']['nuclei'] == 39
+    assert steps[1]['batches']['B1']['nuclei'] == 19
+    assert out.uns['qc']['gene_sets']['mito'] == 2
+
+
+def fake_cellbender(path, barcodes, prob, background):
+    with h5py.File(path, 'w') as f:
+        f['metadata/barcodes_analyzed'] = np.array(barcodes, dtype='S')
+        f['droplet_latents/cell_probability'] = np.asarray(prob, float)
+        f['droplet_latents/background_fraction'] = np.asarray(background, float)
+        f['metadata/learning_curve_train_epoch'] = np.arange(3)
+        f['metadata/learning_curve_train_elbo'] = np.array([-3.0, -2.0, -1.5])
+
+
+def test_cellbender_join_matches_within_batch_and_keeps_called(tmp_path):
+    path, _ = make(tmp_path)
+    obs = ad.read_h5ad(path).obs
+    for b in ('B1', 'B2'):
+        bcs = list(obs.index[obs['plate'] == b])
+        prob = np.where(np.arange(len(bcs)) < 15, 0.9, 0.1)          # 15 called per batch
+        fake_cellbender(tmp_path / f'cellbender_{b}.h5', bcs[::-1], prob[::-1], np.full(len(bcs), 0.2))
+    (tmp_path / 'cellbender_B1_metrics.csv').write_text('found_cells,15\nconvergence_indicator,0.5\n')
+    run('cellbender_join.py', '--adata', path, '--batch', 'plate', '--metrics', METRICS,
+        '--h5', tmp_path / 'cellbender_B1.h5', tmp_path / 'cellbender_B2.h5',
+        '--cellbender-metrics', tmp_path / 'cellbender_B1_metrics.csv', cwd=tmp_path)
+    out = ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad')
+    assert out.n_obs == 30 and (out.obs['cell_probability'] > 0.5).all()
+    assert np.allclose(out.obs['background_fraction'], 0.2)
+    b = out.uns['cellbender']['batches'].set_index('batch')
+    assert b.loc['B1', 'called'] == 15 and b.loc['B2', 'barcodes'] == 20
+    assert set(out.uns['cellbender']['knee']['plate']) == {'B1', 'B2'}
+    assert json.loads(out.uns['cellbender']['curves'])['B1']['train_elbo'] == [-3.0, -2.0, -1.5]
+
+
+def test_cellbender_join_stops_without_a_batch_file(tmp_path):
+    path, _ = make(tmp_path)
+    obs = ad.read_h5ad(path).obs
+    bcs = list(obs.index[obs['plate'] == 'B1'])
+    fake_cellbender(tmp_path / 'cellbender_B1.h5', bcs, np.full(len(bcs), 0.9), np.zeros(len(bcs)))
+    r = subprocess.run([sys.executable, str(BIN / 'cellbender_join.py'), '--adata', str(path), '--batch', 'plate',
+                        '--metrics', METRICS, '--h5', str(tmp_path / 'cellbender_B1.h5')],
+                       capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode != 0 and "['B2']" in r.stderr

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""The cellbender stage's last step: CellBender's cell calls and ambient estimates onto the raw AnnData.
+
+For each batch, cellbender_<batch>.h5 gives every analysed barcode a cell probability and a background fraction (the
+share of its counts CellBender estimates to be ambient RNA). Barcodes with a cell probability above --min-probability
+are kept; the counts stay raw (CellBender's corrected counts are not used). obs gains cell_probability and
+background_fraction.
+
+uns['cellbender'] holds what the QC report's CellBender tab draws: per batch the barcodes, analysed, called and their
+reads; the knee (barcodes ranked by transcripts with their probability; a display sample); the training curves; and
+CellBender's own metrics (cellbender_<batch>_metrics.csv).
+"""
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import anndata as ad
+import h5py
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from plain_strings import write_plain  # noqa: E402
+
+log = logging.getLogger('cellbender')
+KNEE_RANKS, KNEE_SAMPLE = 3000, 6000      # knee display: log-spaced ranks, plus a sample of the analysed barcodes
+
+
+def build_parser():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--adata', required=True, help='the raw AnnData (every barcode)')
+    p.add_argument('--batch', required=True, help='obs column with the processing batch')
+    p.add_argument('--metrics', required=True,
+                   help='JSON: obs columns of reads, transcripts and genes per nucleus (reads may be null)')
+    p.add_argument('--h5', nargs='+', required=True, help='cellbender_<batch>.h5 files')
+    p.add_argument('--cellbender-metrics', nargs='*', default=[], help='cellbender_<batch>_metrics.csv files')
+    p.add_argument('--min-probability', type=float, default=0.5)
+    p.add_argument('--version', default='', help='CellBender version')
+    p.add_argument('--seed', type=int, default=444)
+    return p
+
+
+def read_h5(path: Path) -> tuple[pd.DataFrame, dict]:
+    """Cell probability and background fraction per analysed barcode; the training curves."""
+    with h5py.File(path, 'r') as f:
+        barcodes = pd.Index(f['metadata/barcodes_analyzed'][:].astype(str))
+        latents = pd.DataFrame({'cell_probability': f['droplet_latents/cell_probability'][:],
+                                'background_fraction': f['droplet_latents/background_fraction'][:]}, index=barcodes)
+        curves = {k: np.round(f[f'metadata/learning_curve_{k}'][:], 2).tolist()
+                  for k in ('train_epoch', 'train_elbo', 'test_epoch', 'test_elbo') if f'metadata/learning_curve_{k}' in f}
+    return latents[~latents.index.duplicated()], curves
+
+
+def knee(obs: pd.DataFrame, transcripts: str, rng) -> pd.DataFrame:
+    """Barcodes of one batch ranked by transcripts, with their probability (NaN = not analysed); a display sample."""
+    o = obs.sort_values(transcripts, ascending=False)
+    n = len(o)
+    analysed = np.flatnonzero(o['cell_probability'].notna().to_numpy())
+    take = np.unique(np.concatenate([np.unique(np.round(np.logspace(0, np.log10(n), KNEE_RANKS)).astype(int) - 1),
+                                     rng.choice(analysed, min(KNEE_SAMPLE, len(analysed)), replace=False)]))
+    return pd.DataFrame({'rank': take + 1, 'umis': o[transcripts].to_numpy()[take],
+                         'p': o['cell_probability'].to_numpy()[take]})
+
+
+def main():
+    args = build_parser().parse_args()
+    metrics = json.loads(args.metrics)
+    adata = ad.read_h5ad(args.adata)
+    obs = adata.obs
+    batch = obs[args.batch].astype(str)
+    obs['cell_probability'] = np.nan
+    obs['background_fraction'] = np.nan
+    rng = np.random.default_rng(args.seed)
+    batches, knees, curves = {}, [], {}
+    files = {Path(h).name.removeprefix('cellbender_').removesuffix('.h5'): Path(h) for h in args.h5}
+    missing = sorted(set(batch) - set(files))
+    if missing:
+        raise SystemExit(f'no CellBender output for batch(es) {missing}; found {sorted(files)}')
+    for b, path in sorted(files.items()):
+        latents, curves[b] = read_h5(path)
+        rows = batch == b
+        found = latents.reindex(obs.index[rows])                 # matched by barcode, within the batch
+        if found['cell_probability'].isna().all():
+            raise SystemExit(f'{path.name}: no barcode matches batch {b} of the AnnData '
+                             f'(AnnData e.g. {list(obs.index[rows][:2])}, CellBender e.g. {list(latents.index[:2])})')
+        obs.loc[rows, ['cell_probability', 'background_fraction']] = found.to_numpy()
+        called = rows & (obs['cell_probability'] > args.min_probability)
+        batches[b] = {'barcodes': int(rows.sum()), 'analysed': int(found['cell_probability'].notna().sum()),
+                      'called': int(called.sum()),
+                      'reads_called': int(obs.loc[called, metrics['reads']].sum()) if metrics.get('reads') else None}
+        knees.append(knee(obs.loc[rows], metrics['transcripts'], rng).assign(plate=b))
+        log.info(f"{b}: {batches[b]['called']:,} of {batches[b]['barcodes']:,} barcodes called")
+
+    cb_metrics = {}
+    for m in args.cellbender_metrics:
+        b = Path(m).name.removeprefix('cellbender_').removesuffix('_metrics.csv')
+        cb_metrics[b] = pd.read_csv(m, header=None, index_col=0).iloc[:, 0]
+    keep = (obs['cell_probability'] > args.min_probability).to_numpy()
+    adata = adata[keep].copy()
+    adata.uns['cellbender'] = {
+        'min_probability': args.min_probability, 'version': args.version,
+        'batches': pd.DataFrame.from_dict(batches, orient='index').rename_axis('batch').reset_index(),
+        'knee': pd.concat(knees, ignore_index=True)[['plate', 'rank', 'umis', 'p']],
+        'curves': json.dumps(curves),
+        **({'metrics': pd.DataFrame(cb_metrics).T.rename_axis('batch').reset_index().astype(str)} if cb_metrics else {}),
+    }
+    log.info(f'{adata.n_obs:,} nuclei called in {len(files)} batches')
+    write_plain(adata, 'adata_cellbender.h5ad')
+
+
+if __name__ == '__main__':
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    main()
