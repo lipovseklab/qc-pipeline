@@ -20,9 +20,6 @@ from .references import cite
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _optional_tab, classify_obs, clean_label,
                      render_page, subsample)
 
-DESCRIBE_MIN = 0.1      # a name lists the values of the describe column with at least this share of the cluster
-
-
 def key(thing: str, scope: str) -> str:
     """<thing>_<scope>, or <thing> for the whole data (core.contracts.key; repeated so gep_lib has no core import)."""
     return f'{thing}_{scope}' if scope else thing
@@ -39,14 +36,11 @@ def plain(value):
     return value
 
 
-def cluster_names(obs: pd.DataFrame, clusters: str, describe: str) -> dict:
-    """Cluster -> 'cluster · its two commonest values of `describe` (share)', or the cluster alone."""
-    lab = obs[clusters].astype(str)
-    if not describe or describe not in obs:
-        return {c: c for c in lab.unique()}
-    share = pd.crosstab(lab, obs[describe].astype(str), normalize='index')
-    return {c: f'{c} · ' + '; '.join(f'{clean_label(k)} {v:.0%}' for k, v in share.loc[c].nlargest(2).items()
-                                      if v >= DESCRIBE_MIN) for c in share.index}
+def cluster_names(obs: pd.DataFrame, clusters: str, names: dict) -> dict:
+    """Cluster -> 'cluster · its describe values (share)', or the cluster alone. `names` is the record's `names`
+    (bin/clusters.py describe), so the report and the tables name the clusters the same way."""
+    names = names or {}
+    return {c: f'{c} · {clean_label(names[c])}' if names.get(c) else c for c in obs[clusters].astype(str).unique()}
 
 
 def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict], take) -> dict:
@@ -61,17 +55,17 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
              ['Medoid split (mean ARI)', f'{meta.get("medoid split", "")} ({meta.get("medoid mean ARI", "")})'],
              ['Tests', ', '.join(cc['tests']) if cc and cc.get('tests') else meta.get('test', '')]]
     warnings = []
-    if meta.get('test') == 'nucleus-level':
+    if meta.get('test') == checks.TESTS['nucleus']:
         warnings.append('No replicate column: the cluster tests use one sample per nucleus. p-values are smaller than '
                         'with replicates, because nuclei of one animal are not independent.')
     if meta.get('start resolution found') is False:
-        warnings.append(f'At no resolution tried ({meta.get("resolutions tried")}) did the median split merge a pair: '
+        warnings.append(f'At no resolution tried ({meta.get("resolutions tried")}) did half the splits merge a pair: '
                         'the last resolution is used. Try higher resolutions.')
     if cc and cc.get('de'):
-        across = sum(1 for p in cc['de']['pairs'] if p[4] == 'across replicates')
+        across = sum(1 for p in cc['de']['pairs'] if p[4] == checks.TESTS['across'])
         if across:
-            warnings.append(f'{across} cluster pairs share fewer than {meta.get("min replicates", 3)} replicates: '
-                            'their differences can also be replicate differences ("across replicates").')
+            warnings.append(f'{across} cluster pairs share fewer than {meta.get("min replicates")} replicates: '
+                            f'their differences can also be replicate differences ("{checks.TESTS["across"]}").')
     if cc is not None and 'camera' not in cc:
         warnings.append('No GO results: the run had no GO gene sets (camera did not run).')
     sizes = lab.value_counts()
@@ -131,7 +125,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', max_ce
         'projection_columns': summary, 'cluster_column': clusters,
         'cells': _cells(adata, adata, [], projection, columns, {}, take),
         'cluster_checks': cc,
-        'cluster_names': cluster_names(adata.obs, clusters, settings.get('clusters_describe', '')),
+        'cluster_names': cluster_names(adata.obs, clusters, rec.get('names')),
         'cluster_clean': {str(c): clean_label(c) for c in adata.obs[clusters].astype(str).unique()},
         'overview': overview(adata, clusters, replicate, meta, cc, take),
         'excluded': [[c, why] for c, why in excluded],
@@ -141,10 +135,11 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', max_ce
     }
 
 
-def references(payload: dict, versions: dict) -> list:
+def references(payload: dict, versions: dict, leiden: str = 'igraph') -> list:
     tools = {'count splitting': (None, 'used'), 'TopOMetry': (versions.get('topometry'), 'used'),
-             'Leiden': (None, 'used'), 'igraph': (None, 'used'), 'edgeR': (versions.get('edgeR'), 'used'),
-             'TREAT': (None, 'used')}
+             'Leiden': (None, 'used'), 'edgeR': (versions.get('edgeR'), 'used'), 'TREAT': (None, 'used')}
+    if leiden == 'igraph':                  # qc_leiden: igraph's Leiden, or the leidenalg package (cited as Leiden)
+        tools['igraph'] = (None, 'used')
     if (payload.get('cluster_checks') or {}).get('camera') is not None:
         tools['camera'] = (versions.get('limma'), 'used')
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used')})
@@ -158,4 +153,6 @@ def r_versions(fit_info: str) -> dict:
 
 
 def render(payload: dict, title: str, run: dict, versions: dict) -> str:
-    return render_page('clusters_report.html.j2', 'report.js', payload, title, run, references(payload, versions))
+    leiden = run.get('settings', {}).get('qc_leiden', 'igraph')
+    return render_page('clusters_report.html.j2', 'report.js', payload, title, run,
+                       references(payload, versions, leiden))

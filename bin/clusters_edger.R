@@ -31,8 +31,9 @@ args <- commandArgs(trailingOnly = TRUE)
 mode <- args[1]
 LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(args[4]); MIN_NUCLEI <- as.integer(args[5])
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
-SET_MIN <- 15; SET_MAX <- 500
-PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"   # as in bin/clusters.py
+SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
+# the test labels of the tables; gep_lib/checks.py TESTS holds the same strings for the report
+PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
 
 checked <- function(r) {
   bad <- vapply(r, function(x) is.null(x) || inherits(x, "try-error"), NA)
@@ -88,13 +89,17 @@ shared <- function(d, a, b) {
   s <- d$samples
   length(intersect(s$replicate[s$cluster == a], s$replicate[s$cluster == b]))
 }
-# the columns of a nucleus-level comparison: every sample of a and of b (b NULL: a seeded sample of the rest,
-# at most max_nuclei, so 'against the rest' has the same size limit as a cluster)
-nucleus_cols <- function(d, a, b, max_nuclei = Inf) {
+# the columns of a nucleus-level comparison: every sample of a and of b (b NULL: a sample of the rest, at most
+# max_nuclei, so 'against the rest' has the same size limit as a cluster). The sample is seeded per cluster (seed +
+# its position), not once for the script: the clusters run in forked workers, whose random streams differ per run.
+nucleus_cols <- function(d, a, b, max_nuclei = Inf, seed = 0L) {
   s <- d$samples
   if (!is.null(b)) return(list(cols = s$sample[s$cluster %in% c(a, b)], group = s$cluster[s$cluster %in% c(a, b)]))
   rest <- s$sample[s$cluster != a]
-  if (length(rest) > max_nuclei) rest <- sort(sample(rest, max_nuclei))
+  if (length(rest) > max_nuclei) {
+    set.seed(seed + match(a, cluster_order(s$cluster)))
+    rest <- sort(sample(rest, max_nuclei))
+  }
   list(cols = c(s$sample[s$cluster == a], rest), group = c(rep(a, sum(s$cluster == a)), rep("rest", length(rest))))
 }
 tables_of <- function(m, con) {
@@ -145,7 +150,7 @@ if (mode == "pairs") {
             sum(is.na(r$de_treat)), " not tested")
   }
 } else if (mode == "dge") {
-  MAX_NUCLEI <- as.integer(args[6]); set.seed(as.integer(args[7]))
+  MAX_NUCLEI <- as.integer(args[6]); SEED <- as.integer(args[7])
   gmt <- if (length(args) > 7) args[8] else ""
   d <- read_input("dge")
   levs <- cluster_order(d$samples$cluster)
@@ -166,7 +171,7 @@ if (mode == "pairs") {
   with_disp <- function(m) { if (!is.null(sets) && !is.null(m$fit)) m$ydisp <- estimateDisp(m$y, m$design); m }
   if (d$nucleus) {
     pair_fit <- function(a, b) { nc <- nucleus_cols(d, a, b, MAX_NUCLEI); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
-    rest_fit <- function(a) { nc <- nucleus_cols(d, a, NULL, MAX_NUCLEI); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
+    rest_fit <- function(a) { nc <- nucleus_cols(d, a, NULL, MAX_NUCLEI, SEED); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
     rest_con <- function(m, a) contrast(m, a, "rest")
   } else {
     global <- with_disp(fit_of(d, d$samples$sample, d$samples$cluster, TRUE))

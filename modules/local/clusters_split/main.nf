@@ -13,14 +13,15 @@ process clusters_split {
 
     output:
     tuple val(meta), val(seed), path("split_${seed}"), emit: split
-    tuple val(meta), val(seed), path("topograph_${meta.subset}_split${seed}.pkl"), emit: topograph
+    tuple val(meta), val(seed), path("topograph_${meta.subset}_split${seed}.pkl"), emit: topograph, optional: true
 
     script:
     """
     clusters.py split --adata=${adata} --scope='${meta.scope}' ${args} --split-seed ${seed} \\
         --seed ${params.seed} --cpus ${task.cpus}
     # out of the folder, so the tests and combine do not stage it, and with the scope and seed in its name
-    mv split_${seed}/topograph.pkl topograph_${meta.subset}_split${seed}.pkl
+    # (none for the PCA basis: it has no TopOGraph)
+    if [ -f split_${seed}/topograph.pkl ]; then mv split_${seed}/topograph.pkl topograph_${meta.subset}_split${seed}.pkl; fi
     """
 
     stub:

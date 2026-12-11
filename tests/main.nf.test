@@ -186,6 +186,37 @@ nextflow_pipeline {
         }
     }
 
+    test("a replicate column: the clusters stage runs with it (test/samplesheet_replicate.csv)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                input  = "${projectDir}/test/samplesheet_replicate.csv"
+                stop   = 'clusters'
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/clusters/anndatas/adata_clusters.h5ad").exists()
+        }
+    }
+
+    test("clusters_min_found above clusters_splits is refused before any split runs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir             = "$outputDir"
+                stop               = 'clusters'
+                clusters_splits    = 4
+                clusters_min_found = 6
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('clusters_min_found (6) is more than clusters_splits (4)') }
+        }
+    }
+
     test("a subset named all is refused") {
         options "-stub-run"
         when {

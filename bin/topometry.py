@@ -10,7 +10,7 @@ Order:
    map made from that basis. The graph: the basis's own graph (TopOMetry's refined diffusion operator; for PCA, a
    cosine kNN graph).
 6. Leiden at every --resolutions on that graph only (seed --seed); the clusters at --resolution are cluster_<scope>.
-   The clusters stage gives no resolutions: its clusters come from the count splits (bin/countsplit.py).
+   The clusters stage gives no resolutions: its clusters come from the count splits (bin/clusters.py split).
 
 Every name holds the scope: qc for the QC stage, the subset name in the clusters stage, nothing for the whole data
 there (names follow <thing>_<scope>, assets/columns.yaml). So a later run on the same AnnData adds its own set:
@@ -22,7 +22,7 @@ there (names follow <thing>_<scope>, assets/columns.yaml). So a later run on the
 --save-topograph keeps the fitted TopOGraph (pickle), so the graph and bases can be studied later without a re-run.
 The script makes no figures. The reports draw them.
 
-bin/countsplit.py calls fit_graph() and leiden() on each half A, so the splits use the same code.
+bin/clusters.py split calls fit_graph() and leiden() on each half A, so the splits use the same code.
 """
 import argparse
 import json
@@ -36,7 +36,6 @@ import numpy as np
 import pandas as pd
 import scanpy as sc
 import scipy.sparse as sp
-import topo as tp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core.contracts import key  # noqa: E402
@@ -50,6 +49,18 @@ BASES = {'ms_spectral_scaffold': {'maps': ('msTopoMAP', 'msTopoPaCMAP'), 'graph'
          'pca': {'maps': ('UMAP_on_PCA',), 'graph': None}}
 
 
+def add_graph_args(p):
+    """The graph settings: shared by this script and bin/clusters.py split (half A), so both read the same names."""
+    p.add_argument('--n-neighbors', type=int, default=30)
+    p.add_argument('--id-method', choices=('fsa', 'mle'), default='fsa')
+    p.add_argument('--id-ks', type=int, default=50)
+    p.add_argument('--id-quantile', type=float, default=0.99)
+    p.add_argument('--id-min-components', type=int, default=128)
+    p.add_argument('--id-max-components', type=int, default=1024)
+    p.add_argument('--pca-comps', type=int, default=100)
+    p.add_argument('--pca-npcs', type=int, default=40)
+
+
 def build_parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--adata', required=True)
@@ -60,16 +71,9 @@ def build_parser():
                    help="comma-separated Leiden resolutions; '' = no clusters")
     p.add_argument('--resolution', type=float, default=0.4, help='the resolution of cluster_<scope>')
     p.add_argument('--leiden', choices=('igraph', 'leidenalg'), default='igraph')
-    p.add_argument('--n-neighbors', type=int, default=30)
+    add_graph_args(p)
     p.add_argument('--projections', default='MAP,PaCMAP')
     p.add_argument('--n-hvgs', type=int, default=0, help="0 = TopOMetry's own number")
-    p.add_argument('--id-method', choices=('fsa', 'mle'), default='fsa')
-    p.add_argument('--id-ks', type=int, default=50)
-    p.add_argument('--id-quantile', type=float, default=0.99)
-    p.add_argument('--id-min-components', type=int, default=128)
-    p.add_argument('--id-max-components', type=int, default=1024)
-    p.add_argument('--pca-comps', type=int, default=100)
-    p.add_argument('--pca-npcs', type=int, default=40)
     p.add_argument('--n-jobs', type=int, default=-1, help='-1 = all cores')
     p.add_argument('--seed', type=int, default=444)
     p.add_argument('--cnmf-outputs', action='store_true',
@@ -84,12 +88,14 @@ def build_parser():
 def raw_counts(adata: ad.AnnData, scope: str) -> ad.AnnData:
     """A new AnnData with all genes' raw counts and nothing else (TopOMetry scores every obsm key it finds, so earlier
     embeddings stay out). Only the count matrix is copied. QC scope: X, the matrix the contract check tested (a .raw
-    there may be anything). Other scopes: .raw if present, else the counts layer, else X. Stops if not counts."""
-    if scope != 'qc' and adata.raw is not None:
+    there may be anything). Other scopes: the contract's order (layers['counts'], else .raw, else X, as
+    bin/clusters.py counts_of). Stops if not counts."""
+    if scope != 'qc' and 'counts' in adata.layers:
+        X, genes = adata.layers['counts'], adata.var_names
+    elif scope != 'qc' and adata.raw is not None:
         X, genes = adata.raw.X, adata.raw.var_names
     else:
-        X = adata.layers['counts'] if scope != 'qc' and 'counts' in adata.layers else adata.X
-        genes = adata.var_names
+        X, genes = adata.X, adata.var_names
     sample = X.data[:1000] if sp.issparse(X) else np.asarray(X).ravel()[:1000]   # a sample: X may be large
     if not np.allclose(sample, np.round(sample)):
         raise SystemExit('TopOMetry needs raw counts (it chooses its own highly variable genes); X holds non-integers')
@@ -166,10 +172,14 @@ def topometry_kwargs(args) -> dict:
 
 def fit_graph(counts: ad.AnnData, basis: str, args) -> tuple:
     """Preprocess raw counts and build the graph of one given basis, with no maps and no evaluation (the count
-    splits: the basis was chosen on the full counts). Returns (preprocessed AnnData, graph, TopOGraph or None)."""
+    splits: the basis was chosen on the full counts). Returns (preprocessed AnnData, graph, TopOGraph or None; None for
+    the PCA basis, which has no TopOGraph)."""
+    import topo as tp                              # here, so that importing this file does not load TopOMetry
     repeatable_neighbours()
-    adata = counts.copy()
-    adata.raw = adata.copy()
+    # genes in >= 3 nuclei of this half only, as the v1 count split did: thinning leaves many genes of the scope in 0-2
+    # nuclei of a half, and the seurat_v3 HVG fit fails on very sparse genes
+    adata = counts[:, np.asarray((counts.X > 0).sum(0)).ravel() >= 3].copy()
+    adata.raw = adata.copy()                       # TopOMetry's preprocessing would replace .raw: keep the counts
     adata = tp.sc.preprocess(adata, save_to_raw=False, **({'n_top_genes': args.n_hvgs} if args.n_hvgs else {}))
     if basis == 'pca':
         pca_baseline(adata, args.pca_comps, args.pca_npcs, args.n_neighbors, args.seed, umap=False)
@@ -198,6 +208,7 @@ def eigenvalues(tg) -> dict:
 
 
 def main():
+    import topo as tp
     args = build_parser().parse_args()
     scope, seed = args.scope, args.seed
     k = lambda thing: key(thing, scope)          # noqa: E731  (<thing>_<scope>, or <thing> for the whole data)

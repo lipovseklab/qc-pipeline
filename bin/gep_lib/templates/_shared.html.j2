@@ -134,7 +134,7 @@
     <h2>Start resolution</h2>
     <ul class="note">
       <li>One row = one Leiden resolution, over all {{ cc.meta.get('splits', '') }} splits.</li>
-      <li>The start resolution is the first at which the median split merges at least one pair (rule 1). If none does, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
+      <li>The start resolution is the first at which at least half the splits merge a pair (rule 1; median merged pairs above 0). If there is none, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
     </ul>
     <div class="table-wrap" id="resolution-table"></div>
     {% endif %}
@@ -151,7 +151,7 @@
   <div class="subpanel scroll" data-tab="clusters" data-sub="dot" hidden>
     <h2>Genes unique to each cluster</h2>
     <ul class="note">
-      <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). Up to 4 genes per cluster, largest smallest fold change first.</li>
+      <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). Up to {{ cc.limits.unique }} genes per cluster, largest smallest fold change first.</li>
       <li>Size: the % of nuclei that detect the gene.</li>
       <li>Colour: edgeR log CPM (mean over the cluster's test samples), scaled to the range of the gene across clusters.</li>
       <li>Scroll sideways if the plot is wider than the page.</li>
@@ -166,8 +166,8 @@
     </div>
     <h2 id="near-title">Closest clusters</h2>
     <ul class="note">
-      <li>Rows: this cluster and the 3 clusters with the fewest genes beyond {{ cc.fold }}-fold against it.</li>
-      <li>Columns: for each of the 3, the genes most higher and most lower in this cluster.</li>
+      <li>Rows: this cluster and the {{ cc.limits.closest }} clusters with the fewest genes beyond {{ cc.fold }}-fold against it.</li>
+      <li>Columns: for each of the {{ cc.limits.closest }}, the genes most higher and most lower in this cluster.</li>
     </ul>
     <div class="hscroll"><div class="plot" id="near-dot"></div></div>
     <div class="grid-2">
@@ -187,20 +187,21 @@
     <li>Clusters: TopOMetry graph of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
     <li>Tests: edgeR quasi-likelihood fit, glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}.
       <ul>
-        {% if 'paired' in cc.get('tests', []) or 'across replicates' in cc.get('tests', []) %}
-        <li>paired: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta.get('min replicates', 3) }} {{ rep }}s, and the model holds the {{ rep }}.</li>
-        <li>across replicates: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.</li>
+        {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
+        {% if lab.paired in tests or lab.across in tests %}
+        <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta.get('min replicates', '') }} {{ rep }}s, and the model holds the {{ rep }}.</li>
+        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.</li>
         {% endif %}
-        {% if 'nucleus-level' in cc.get('tests', []) %}
-        <li>nucleus-level: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta.get('max nuclei', 1000) }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>
+        {% if lab.nucleus in tests %}
+        <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta.get('max nuclei', '') }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>
         {% endif %}
-        {% if 'nucleus-level' in cc.get('tests', []) %}<li>A cluster with fewer than {{ cc.meta.get('min nuclei', 10) }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
-        {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta.get('min nuclei', 10) }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
+        {% if lab.nucleus in tests %}<li>A cluster with fewer than {{ cc.meta.get('min nuclei', '') }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
+        {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta.get('min nuclei', '') }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
       </ul></li>
     <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
     <li>Markers: each cluster against the mean of the other clusters.</li>
     <li>GO: camera on GO biological process, for each pair and for each cluster against the rest.</li>
     <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
-    <li>The tables in this file list the 60 strongest genes and the 40 strongest GO sets per direction and contrast. The tables folder and the Excel workbook keep every gene.</li>
+    <li>The tables in this file list the {{ cc.limits.de }} strongest genes and the {{ cc.limits.camera }} strongest GO sets per direction and contrast. The tables folder and the Excel workbook keep every gene.</li>
   </ul>
 {% endmacro %}

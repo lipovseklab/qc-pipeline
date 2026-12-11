@@ -29,6 +29,11 @@ CLOSEST_GENES = 6         # genes per direction in a closest-cluster dot plot
 WITHIN_SETS = 40          # within-cluster gene sets per GEP, cluster and database (padj < pval, by |score|)
 PROGRAMME_RHO = 0.2       # default programme cut-off if meta.json does not give one
 
+# the test labels bin/clusters_edger.R writes in the `test` column (it defines the same strings); the report reads
+# them from the payload, so the page has no copy of its own
+TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
+REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
+
 
 def _num(values, digits=3):
     return [None if v is None or not np.isfinite(v) else float(f'{v:.{digits}g}') for v in np.asarray(values, dtype=float)]
@@ -82,6 +87,10 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     text = {c: str for c in ('group1', 'group2', 'cluster', 'starting cluster', 'cluster after rule 1', 'final cluster',
                              'merged into')}
     lin = _read(folder, 'lineage.csv', dtype=text)
+    if lin is not None and not {'nuclei', 'cluster after rule 1', 'rule 3 (found in splits)'} <= set(lin.columns):
+        print(f'WARNING: {folder} is not a clusters-stage tables folder (v1 cluster_checks?): the report has no '
+              'cluster tab')
+        return None
     if lin is not None:
         sizes = lin.groupby('final cluster')['nuclei'].sum()
         found = logn.obs[clusters].astype(str).value_counts()
@@ -90,7 +99,9 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                   'the report has no cluster tab')
             return None
     fdr, lfc = float(meta.get('fdr', 0.05)), float(meta.get('lfc', 1))
-    out = {'meta': meta, 'fdr': fdr, 'fold': round(2 ** lfc, 3), 'clusters': labels}
+    out = {'meta': meta, 'fdr': fdr, 'fold': round(2 ** lfc, 3), 'clusters': labels, 'labels': TESTS,
+           'limits': {'de': DE_PER_SIDE, 'camera': CAMERA_PER_SIDE, 'unique': UNIQUE_GENES,
+                      'closest': CLOSEST}}
     ari = _read(folder, 'ari.csv', index_col=0)
     if ari is not None:
         out['ari'] = {'splits': [str(s) for s in ari.index], 'z': [_num(r) for r in ari.to_numpy(dtype=float)]}
@@ -173,7 +184,7 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
         cam = cam[cam['FDR'] < fdr].sort_values('p')
         cam = cam.groupby(['contrast', 'group1', 'group2', 'direction'], sort=False).head(CAMERA_PER_SIDE)
         pair = cam[cam['contrast'] == 'pair']
-        rest = cam[cam['contrast'] == 'vs rest']
+        rest = cam[cam['contrast'] == REST]
         out['camera'] = [[pi[(r.group1, r.group2)], clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]
                          for r in pair.itertuples(index=False) if (r.group1, r.group2) in pi]
         out['camera_rest'] = [[r.group1, clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]

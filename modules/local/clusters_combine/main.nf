@@ -20,7 +20,7 @@ process clusters_combine {
 
     script:
     """
-    clusters.py combine --adata=${adata} --scope='${meta.scope}' --subset-name=${meta.subset} ${args} \\
+    clusters.py combine --adata=${adata} --subset-name=${meta.subset} ${args} \\
         --splits ${splits} --tests ${tests} --seed ${params.seed}
     MEDOID=\$(python3 -c "import json; print(json.load(open('combine.json'))['medoid split'])")
     """

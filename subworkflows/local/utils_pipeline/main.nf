@@ -252,15 +252,21 @@ def clustersSplitArgs(Map meta) {
 
 // the clusters stage: the rules over all splits (bin/clusters.py combine)
 def clustersCombineArgs(Map meta) {
+    // checked here, before any split runs: combine would only fail after every split and test
+    if( params.clusters_min_found > params.clusters_splits )
+        error "clusters_min_found (${params.clusters_min_found}) is more than clusters_splits (${params.clusters_splits})"
     opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
           resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
           'min-jaccard': params.clusters_min_jaccard, 'min-found': params.clusters_min_found,
           describe: params.clusters_describe ?: ''])
 }
 
-// every clusters setting and the seed, as JSON, for the stage record (uns) and the workbook's info tab
+// every clusters setting, the qc_* settings the stage also uses (TopOMetry and Leiden, topometryGraphSettings), and the
+// seed, as JSON, for the stage record (uns) and the workbook's info tab
 def clustersSettings() {
-    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' }.sort())
+    def qc = ['qc_n_neighbors', 'qc_id_method', 'qc_id_ks', 'qc_id_quantile', 'qc_id_min_components',
+              'qc_id_max_components', 'qc_pca_comps', 'qc_pca_npcs', 'qc_n_hvgs', 'qc_projections', 'qc_leiden']
+    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' || k in qc }.sort())
 }
 
 // GO biological process gene sets for camera: the species file's go_gmt in assets/resources (bin/fetch_resources.py).
@@ -268,6 +274,9 @@ def clustersSettings() {
 def goGmt() {
     def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
     def name = spec?.resources?.go_gmt
+    // a plain file name: the name reaches a task command, and must not leave assets/resources
+    if( name && !(name ==~ /[A-Za-z0-9_.+-]+\.gmt/) )
+        error "species file: resources.go_gmt must be a .gmt file name (letters, digits, _ . + -), got '${name}'"
     def gmt = name ? file("${projectDir}/assets/resources/${name}") : null
     if( gmt?.exists() ) return gmt
     if( !workflow.stubRun )

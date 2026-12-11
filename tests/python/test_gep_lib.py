@@ -806,11 +806,15 @@ def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
 
 
 def test_clusters_report_helpers():
+    import clusters as cs
     from gep_lib.clusters_page import cluster_names, plain, r_versions
     # h5ad gives numpy values back; the payload must be plain JSON
-    rec = plain({'combine': {'split seeds': np.array([444, 445]), 'medoid split': np.int64(445), 'found': np.bool_(True)}})
+    rec = plain({'combine': {'split seeds': np.array([444, 445]), 'medoid split': np.int64(445),
+                             'found': np.bool_(True)}})
     assert json.dumps(rec) == '{"combine": {"split seeds": [444, 445], "medoid split": 445, "found": true}}'
     obs = pd.DataFrame({'cl': ['0'] * 9 + ['1'], 'kind': ['tide pool'] * 6 + ['reef'] * 3 + ['kelp']})
-    assert cluster_names(obs, 'cl', 'kind') == {'0': '0 · tide pool 67%; reef 33%', '1': '1 · kelp 100%'}
-    assert cluster_names(obs, 'cl', '') == {'0': '0', '1': '1'}
+    names = cs.describe(obs['cl'], obs, 'kind').to_dict()          # what clusters.py finish records
+    assert cluster_names(obs, 'cl', names) == {'0': '0 · tide pool 67%; reef 33%', '1': '1 · kelp 100%'}
+    assert cluster_names(obs, 'cl', None) == {'0': '0', '1': '1'}
+    assert cs.describe(obs['cl'], obs, 'no such column').empty      # a reading aid: a warning, not an error
     assert r_versions('edgeR 4.8.2 limma 3.66.0 R version 4.5.3\ntest: x') == {'edgeR': '4.8.2', 'limma': '3.66.0'}

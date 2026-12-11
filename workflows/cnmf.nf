@@ -1,8 +1,8 @@
 /*
 * cNMF on one dataset, one chain per entry under `cnmf.subsets` in run.yaml (see main.nf `cnmfRuns`).
 *
-*   step cluster    subset -> topometry, plus cluster comparison and clustree (choose clusters and the range of k)
-*   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot), plus clustree;
+*   step cluster    subset -> topometry (choose clusters and the range of k)
+*   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot);
 *                   subsets whose topometry step cluster published already start at prepare (main.nf `reuse`)
 *   step consensus  consensus, for the subsets with a `selected_k`
 *   step analysis   GEP analysis, for the subsets with a `selected_k`
@@ -24,8 +24,6 @@ include { cnmf_consensus       } from '../modules/local/cnmf_consensus/main.nf'
 include { cnmf_k_rule          } from '../modules/local/cnmf_k_rule/main.nf'
 include { cnmf_gep_reliability } from '../modules/local/cnmf_gep_reliability/main.nf'
 include { cnmf_analysis        } from '../modules/local/cnmf_analysis/main.nf'
-include { cnmf_cluster_compare } from '../modules/local/cnmf_cluster_compare/main.nf'
-include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
 
 // subset and topometry only get the fields they use: Nextflow hashes val inputs, so the whole run settings
 // (k, n_iters, stride, ...) would otherwise invalidate their cache whenever one of those changed
@@ -39,7 +37,7 @@ workflow CNMF {
     take:
     runs       // list of run settings (main.nf cnmfRuns)
     adata      // path: the dataset's AnnData (raw counts)
-    factorize  // boolean: false for step cluster (stop after topometry, cluster comparison and clustree)
+    factorize  // boolean: false for step cluster (stop after topometry)
 
     main:
     ch_runs = channel.fromList(runs)
@@ -81,14 +79,6 @@ workflow CNMF {
         .map { m -> tuple(groupKey(m.tag, m.n_chunks), m) }
         .groupTuple()
         .map { _key, ms -> ms[0] } )
-
-    // cluster comparison and clustree only need the topometry AnnData, so they start as soon as it exists
-    ch_topo = cnmf_topometry.out.adata
-        .map { sm, a -> tuple(sm.tag, a) }
-        .join(ch_by_tag)
-        .map { _tag, a, m -> tuple(m, a) }
-    cnmf_cluster_compare(ch_topo)
-    cnmf_clustree(cnmf_cluster_compare.out.table)
 
     // k rule over the run's k values, as soon as combine is done (needs two or more k)
     cnmf_k_rule( cnmf_combine.out.meta

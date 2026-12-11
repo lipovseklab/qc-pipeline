@@ -43,14 +43,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, where
 from core.contracts import key  # noqa: E402
 from obs_table import ObsTableError, read_obs_table  # noqa: E402
 from plain_strings import write_plain  # noqa: E402
+from topometry import add_graph_args  # noqa: E402  (loads TopOMetry itself only when it runs)
 
 log = logging.getLogger('clusters')
 
-# what one test sample is (combine.json). The label of each pair test (paired, across replicates, nucleus-level)
-# comes from clusters_edger.R, in the `test` column of the tables.
+# what one test sample is (combine.json). The label of each pair test comes from clusters_edger.R, in the `test`
+# column of the tables (gep_lib.checks.TESTS lists them for the report); NUCLEUS is the same string.
 PSEUDOBULK = 'pseudobulk'               # the nuclei of one cluster in one replicate
 NUCLEUS = 'nucleus-level'               # no replicate column: one sample per nucleus (p-values too small)
 SEP = '|'                               # separates cluster and replicate in a pseudobulk sample name
+DESCRIBE_MIN = 0.1                      # a cluster's name lists the describe values with at least this share
 
 
 def res_key(r: float) -> str:
@@ -228,11 +230,8 @@ def read_scope(path, replicate: str, theta_groups: str) -> tuple:
 
 
 def topometry_args(args, n_hvgs: int):
-    """The settings bin/topometry.py's fit_graph reads, from this script's arguments."""
-    return argparse.Namespace(n_hvgs=n_hvgs, n_neighbors=args.n_neighbors, n_jobs=args.cpus, seed=args.seed,
-                              pca_comps=args.pca_comps, pca_npcs=args.pca_npcs, id_method=args.id_method,
-                              id_ks=args.id_ks, id_quantile=args.id_quantile, id_min_components=args.id_min_components,
-                              id_max_components=args.id_max_components)
+    """The settings bin/topometry.py's fit_graph reads: this script's arguments, its cores and the full fit's HVGs."""
+    return argparse.Namespace(**vars(args), n_jobs=args.cpus, n_hvgs=n_hvgs)
 
 
 def cmd_split(args):
@@ -338,10 +337,16 @@ def reproducible(lab, medoid, min_jaccard, min_found):
     return js, found, target
 
 
-def describe(labels, names):
-    """The two most common values of `names` in each cluster, with their shares (>= 10%)."""
-    t = pd.crosstab(labels, names, normalize='index')
-    return t.apply(lambda r: '; '.join(f'{k} {v:.0%}' for k, v in r.nlargest(2).items() if v >= 0.1), axis=1)
+def describe(labels, obs: pd.DataFrame, column: str) -> pd.Series:
+    """The two most common values of obs[column] in each cluster, with their shares (>= DESCRIBE_MIN); empty without
+    the column (it is only a reading aid, so a missing column gives a warning, not an error)."""
+    if not column:
+        return pd.Series(dtype=str)
+    if column not in obs:
+        log.warning(f'clusters_describe: no obs column {column!r}; the clusters get no names')
+        return pd.Series(dtype=str)
+    t = pd.crosstab(labels, obs[column].astype(str).reindex(labels.index), normalize='index')
+    return t.apply(lambda r: '; '.join(f'{k} {v:.0%}' for k, v in r.nlargest(2).items() if v >= DESCRIBE_MIN), axis=1)
 
 
 def read_clusters(folder):
@@ -415,12 +420,12 @@ def cmd_combine(args):
                for s in seeds]).to_csv('splits.csv.gz', index=False)
 
     # one row per medoid cluster after rule 1, and the lineage of every starting cluster of the medoid split
-    obs = ad.read_h5ad(args.adata, backed='r').obs
-    desc = describe(med, obs[args.describe].astype(str).reindex(idx)) if args.describe else pd.Series(dtype=str)
+    X, obs_all, genes, _ = read_scope(args.adata, args.replicate, args.theta_groups)
+    desc = describe(med, obs_all, args.describe)
     summary = pd.DataFrame({'nuclei': med.value_counts(), 'median best Jaccard': js.median(1).round(2),
                             'found in': found, 'kept': pd.Series({c: c == target[c] for c in found.index}),
                             'merged into': pd.Series(target), 'final cluster': pd.Series(target).map(names)})
-    if args.describe:
+    if len(desc):
         summary[args.describe] = desc
     summary = summary.loc[sorted(summary.index, key=int)].rename_axis('cluster after rule 1').reset_index()
     summary.insert(0, 'subset', args.subset_name)
@@ -438,7 +443,6 @@ def cmd_combine(args):
         {names[c]: support[c] for c in set(target.values())})}).rename_axis('barcode').to_csv('clusters.csv')
 
     # the medoid split's half B again (same seed, same split), as test samples of the final clusters
-    X, obs_all, genes, _ = read_scope(args.adata, args.replicate, args.theta_groups)
     _, B = split_counts(X, theta_codes(obs_all, args.theta_groups, args.replicate), medoid)
     pos = obs_all.index.get_indexer(idx)
     if (pos < 0).any():
@@ -522,7 +526,7 @@ def cmd_finish(args):
     adata.obs[k('cluster_support')] = labels['support'].astype(float)
     for b in [o for o in adata.obsm if o.startswith(('X_basis', 'X_ms_spectral', 'X_spectral'))]:
         adata.obsm[b] = stable_signs(adata.obsm[b])
-    adata.layers['counts'] = sp.csr_matrix(adata.X).astype(np.float32)
+    adata.layers['counts'] = sp.csr_matrix(adata.X, dtype=np.float32)    # no copy: X is replaced below
     adata.X = log_normalise(adata.X)
     try:
         palette = projection_palette(adata, k('cluster'), k('X_projection').removeprefix('X_'))
@@ -535,7 +539,7 @@ def cmd_finish(args):
     detected = pd.read_csv(args.detected, index_col='gene')
     sizes = adata.obs[k('cluster')].value_counts().reindex(detected.columns).astype(float)
     markers = markers_with_detection(read(args.markers), detected, sizes)
-    pairs, camera = read(args.pairs), read(args.camera)
+    pairs, camera = read(args.pair_summary), read(args.camera)
     tables_with_subset(args.subset_name, {'dge_pairs': read(args.dge_pairs), 'dge_markers': markers,
                                           'camera_go': camera, 'pair_summary': pairs})
     # mean log CPM per cluster (gene x cluster), for dot plots
@@ -548,17 +552,20 @@ def cmd_finish(args):
         markers[markers['cluster'] == c].sort_values(['unique', 'logFC'], ascending=False).drop(columns='cluster'),
         camera[(camera['contrast'] == 'vs rest') & (camera['group1'] == c)].sort_values('p')
         .drop(columns=['contrast', 'group1', 'group2'])] for c in order}
+    settings = json.loads(args.settings)
+    names = describe(adata.obs[k('cluster')].astype(str), adata.obs, settings.get('clusters_describe') or '')
     info = {'subset': args.subset_name, 'nuclei': adata.n_obs, 'clusters': len(order), 'test': combine['test'],
             'markers': 'each cluster against the mean of the other clusters (edgeR, half B of the medoid split); '
                        'unique = up against every other cluster',
-            'GO': 'camera, GO biological process, the same contrast', **json.loads(args.settings)}
+            'GO': 'camera, GO biological process, the same contrast' if len(camera) else 'none (no GO gene sets)',
+            **settings}
     write_sheets(f'{k("clusters")}.xlsx', sheets, info)
 
     # the record topometry.py started: its settings move to topometry_settings, the versions are merged
     rec = dict(adata.uns.get(k('clusters'), {}))
     rec['topometry_settings'] = rec.pop('settings', {})
     rec.update({'combine': combine, 'fit_info': Path(args.fit_info).read_text(),
-                'settings': json.loads(args.settings), 'columns': {'cluster': k('cluster'),
+                'settings': settings, 'names': names.to_dict(), 'columns': {'cluster': k('cluster'),
                 'support': k('cluster_support'), 'projection': k('X_projection'), 'basis': k('X_basis'),
                 'connectivities': k('connectivities')},
                 'versions': {**dict(rec.get('versions', {})), 'scanpy': version('scanpy'),
@@ -581,22 +588,18 @@ def build_parser():
     for name in ('split', 'combine'):
         s = sub.add_parser(name)
         s.add_argument('--adata', required=True, help='the scope\'s AnnData (prepare + topometry.py)')
-        s.add_argument('--scope', default='')
         s.add_argument('--replicate', default='', help='obs column of the replicate; empty = nucleus-level tests')
         s.add_argument('--theta-groups', default='', help='obs column the overdispersion is estimated within')
         s.add_argument('--resolutions', required=True, help='start resolutions, comma-separated, in order')
         s.add_argument('--max-nuclei', type=int, default=1000)
         s.add_argument('--seed', type=int, default=444)
     sp_ = sub.choices['split']
+    sp_.add_argument('--scope', default='')
     sp_.add_argument('--split-seed', type=int, required=True)
     sp_.add_argument('--min-share', type=float, default=0.02)
     sp_.add_argument('--leiden', choices=('igraph', 'leidenalg'), default='igraph')
     sp_.add_argument('--cpus', type=int, default=1)
-    for name, default in (('n-neighbors', 30), ('pca-comps', 100), ('pca-npcs', 40), ('id-ks', 50),
-                          ('id-min-components', 128), ('id-max-components', 1024)):
-        sp_.add_argument(f'--{name}', type=int, default=default)
-    sp_.add_argument('--id-method', default='fsa')
-    sp_.add_argument('--id-quantile', type=float, default=0.99)
+    add_graph_args(sp_)                 # the TopOMetry graph settings: bin/topometry.py's own arguments
     c = sub.choices['combine']
     c.add_argument('--splits', type=Path, nargs='+', required=True, help='folders split_<seed> (clusters.py split)')
     c.add_argument('--tests', type=Path, nargs='+', required=True, help='folders tests_<seed> (clusters_edger.R)')
@@ -608,7 +611,8 @@ def build_parser():
     f.add_argument('--adata', required=True)
     f.add_argument('--scope', default='')
     f.add_argument('--subset-name', default='all')
-    for name in ('clusters', 'detected', 'markers', 'dge-pairs', 'pairs', 'camera', 'logcpm', 'combine', 'fit-info'):
+    for name in ('clusters', 'detected', 'markers', 'dge-pairs', 'pair-summary', 'camera', 'logcpm', 'combine',
+                 'fit-info'):
         f.add_argument(f'--{name}', required=True)
     f.add_argument('--settings', default='{}', help='JSON: the stage settings, for the record')
     f.add_argument('--out', required=True)
