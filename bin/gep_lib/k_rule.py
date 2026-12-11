@@ -10,8 +10,8 @@ local density >= the threshold, KMeans(k, random_state=1), median per cluster. T
 - A reliable GEP is new at k if no GEP at the previous k of the grid matches it at cosine >= `cosine`.
 - The rule picks the k before the first step of the grid that adds no new reliable GEP. The grid step matters (finer
   grids stop earlier), so the step is reported with the choice.
-- With several r, the smallest pick is used. If no r stops inside the grid, the last k is used and the run says to
-  extend the grid.
+- With several r, the smallest pick is used. If no r stops inside the grid, the last usable k is used and the run says
+  to extend the grid.
 
 Density threshold per k (the consensus that is kept): the valley between the two modes of the local density histogram
 (Otsu's method). If the upper side would hold half of the components or more, there is no outlier mode, so nothing is
@@ -191,10 +191,11 @@ def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k:
     if found:
         return {'k': int(min(found)), 'how': 'k rule (smallest pick over r)', 'extend': False}
     if not usable:
-        raise SystemExit('no k of the grid has enough replicate components below the k rule threshold')
+        raise SystemExit('no k of the grid has enough replicate components below the k rule threshold: raise '
+                         'programmes_k_rule_threshold or programmes_n_iters, or set programmes_selected_k')
     if len(usable) == 1:            # one k: no step for the rule to judge
         return {'k': int(usable[0]), 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
-    return {'k': int(max(usable)), 'how': 'last k of the grid: every step added a new reliable GEP', 'extend': True}
+    return {'k': int(max(usable)), 'how': 'last usable k: every step added a new reliable GEP', 'extend': True}
 
 
 def reliability(run_dir, name: str, k: int, threshold: float, consensus_file, ks: Sequence[int],

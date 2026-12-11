@@ -41,8 +41,12 @@ factorisations on one core.
 3. A reliable GEP is **new** at k when no GEP of the previous k of the grid matches it (cosine ≥
    `programmes_k_rule_cosine`).
 4. For each r, the rule picks the k before the first step that adds no new reliable GEP.
-5. The stage uses the smallest pick. If no step stops the rule, the stage uses the last k and says so: add steps to
-   the grid (`programmes_k_steps` or `programmes_k`).
+5. The stage uses the smallest pick. If no step stops the rule, the stage uses the last usable k and says so: add
+   steps to the grid (`programmes_k_steps` or `programmes_k`).
+
+A k is usable when enough replicate components lie below `programmes_k_rule_threshold` for a consensus; the others are
+listed as skipped and never chosen. With one usable k (for example one value in `programmes_k`), the stage uses it
+without the rule. With none, the stage stops.
 
 `programmes_selected_k` overrides the rule. It is one value for every scope, and must be in the grid of each scope
 (the stage stops at prepare if it is not): with subsets, set the grid with `programmes_k`. The rule depends on the
@@ -115,7 +119,7 @@ Columns added to the AnnData (`[_<subset>]` for a subset; `<n>` is the GEP numbe
 | obsm | `GEP[_<subset>]_programme_score` | programme scores; the column names are in `uns['<record>']['programme_score_names']` as `GEP[_<subset>]_<n>_cluster_<c>_programme` |
 | varm | `cnmf[_<subset>]_scores`, `cnmf[_<subset>]_tpm` | cNMF gene scores and TPM per GEP |
 | var | `cnmf[_<subset>]_used` | the cNMF genes |
-| uns | `programmes[_<subset>]` | the record: k, how it was chosen, the threshold, the gene lists, the settings and versions. The programme gene lists are keyed by the cluster as written in the score names (`<c>`: other characters than letters and digits become `_`) |
+| uns | `programmes[_<subset>]` | the record: k, how it was chosen, the threshold, the gene lists, the settings and versions. The programme gene lists are keyed by the cluster as written in the score names (`<c>`: each run of characters other than letters and digits becomes one `_`, with no `_` at either end) |
 
 ## Start at programmes
 

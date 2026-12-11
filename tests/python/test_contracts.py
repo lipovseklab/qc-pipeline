@@ -171,8 +171,9 @@ def test_a_programmes_start_needs_log_normalised_x(tmp_path):
     def logged_without_counts(a):          # log-normalised X, but no raw counts anywhere else
         spoil(a)
         log_norm(a)
-    text = ' '.join(check(make(tmp_path, logged_without_counts), 'programmes').problems)
-    assert "layers['counts']" in text
+    problems = check(make(tmp_path, logged_without_counts), 'programmes').problems
+    assert problems == ["the programmes stage reads raw counts from layers['counts'] or .raw, and "
+                        f"{contracts.LOG_NORM}: put the raw counts in layers['counts']"]
 
 
 def log_norm(a, base=None):

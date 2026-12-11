@@ -10,7 +10,7 @@ must match it (tests/python/test_contracts.py checks this).
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
-| programmes | + counts in a layer or .raw, log-normalised X; obs: clusters; obsm: basis, map; var: HVGs | replicate |
+| programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
 | communication | log-normalised (natural log) counts in X; obs: labels | replicate |
 """
 from __future__ import annotations
@@ -253,11 +253,12 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         if X is None:
             r.problems.append('the AnnData has no count matrix (X is empty, and there is no .raw or layer to read)')
         elif len(obs):
-            r.problems += counts_problems(X, len(obs), where)
-            if where == 'X' and need['log_normalised']:      # X holds the log-normalised values
+            if where == 'X' and need['log_normalised']:      # X holds the log-normalised values, not the counts
                 r.problems.append(f"the {stage} stage reads raw counts from layers['counts'] or .raw, and "
                                   f"{LOG_NORM}: put the raw counts in layers['counts']")
-            elif where == 'X' and stage not in ('cellbender', 'qc', 'doublets'):
+            else:
+                r.problems += counts_problems(X, len(obs), where)
+            if where == 'X' and not need['log_normalised'] and stage not in ('cellbender', 'qc', 'doublets'):
                 r.warnings.append("raw counts read from X; later stages write them to layers['counts']")
     else:
         genes, where = var_names, 'var_names'

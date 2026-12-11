@@ -238,8 +238,8 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
                     ['cNMF genes from', rec['genes']['from']]]}
     warnings = []
     if chosen.get('extend'):
-        warnings.append('The k rule did not stop in the grid: every step added a reliable GEP. The last k is used. '
-                        'Extend the grid (more k steps) and run the stage again.')
+        warnings.append('The k rule did not stop in the grid: every step added a reliable GEP. The last usable k is '
+                        'used. Extend the grid (more k steps) and run the stage again.')
     if not replicate:
         warnings.append('No replicate column: the usage plots show no replicate means.')
     if view.obs['order'].nunique() < 2:
@@ -288,6 +288,8 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     geps = _read(tables, 'geps')
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (replicate, order))
+    if order in columns:          # a condition, drawn in its colours as in the heatmap rows (even if stored as numbers)
+        columns[order] = (columns[order][0], 'cat')
     clusters_rec = plain(dict(adata.uns.get(key('clusters', scope), {})))
     projection = clusters_rec.get('columns', {}).get('projection', key('X_projection', scope))
     gep_info = _geps(adata, view, rec, _read(tables, 'gene_scores'), rule['min_cells'])

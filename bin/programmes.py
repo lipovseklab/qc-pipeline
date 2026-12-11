@@ -132,7 +132,7 @@ def cmd_consensus(args):
     threshold = args.threshold if args.threshold else float(steps.loc[k, 'threshold'])
     method = 'programmes_threshold setting' if args.threshold else steps.loc[k, 'method']
     if chosen['extend']:
-        log.warning(f'every step of the grid {ks} added a new reliable GEP: k = {k} (the last). Extend the grid '
+        log.warning(f'every step of the grid {ks} added a new reliable GEP: k = {k} (the last usable). Extend the grid '
                     f'(programmes_k, or programmes_k_steps) to let the rule stop')
     log.info(f'k = {k} ({chosen["how"]}); density threshold {threshold} ({method})')
     cnmf.consensus(k, density_threshold=threshold, show_clustering=False, close_clustergram_fig=True, build_ref=False)
