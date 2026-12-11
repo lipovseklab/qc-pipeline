@@ -47,3 +47,20 @@ def test_unexpected_calls_stop_the_step(tmp_path):
                                     'c1,singlet,0.1\nc2,NA,0.5\n')
     with pytest.raises(ObsTableError, match='singlet or doublet'):
         add_calls(a, tmp_path / 's.csv')
+
+
+def test_a_rerun_leaves_no_calls_from_the_earlier_run(tmp_path):
+    """start: doublets on an AnnData that already has vaeda calls, now with scDblFinder only."""
+    import subprocess
+    bin_dir = Path(__file__).resolve().parents[2] / 'bin'
+    obs = pd.DataFrame({'plate': ['B1'] * 3, 'doublet_vaeda': ['doublet'] * 3, 'doublet': ['doublet'] * 3},
+                       index=['c1', 'c2', 'c3'])
+    ad.AnnData(X=np.zeros((3, 1)), obs=obs).write_h5ad(tmp_path / 'in.h5ad')
+    csv = calls_csv(tmp_path / 's.csv', ['c1', 'c2', 'c3'], ['singlet', 'doublet', 'singlet'], 'doublet_scdblfinder')
+    r = subprocess.run([sys.executable, str(bin_dir / 'combine_doublets.py'), '--adata', str(tmp_path / 'in.h5ad'),
+                        '--scdblfinder-csv', str(csv), '--unit', 'plate'], capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    out = ad.read_h5ad(tmp_path / 'adata_doublets.h5ad')
+    assert 'doublet_vaeda' not in out.obs
+    assert list(out.obs['doublet']) == ['singlet', 'doublet', 'singlet']
+    assert out.uns['doublets']['methods'] == ['scdblfinder']

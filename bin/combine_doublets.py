@@ -2,8 +2,9 @@
 """Add the doublet calls to the AnnData: doublet_scdblfinder / doublet_vaeda (with their scores) and doublet, the call
 the outliers stage uses (the one method's call; with both methods, doublet if either calls it).
 
-The calls are matched to nuclei by barcode, not row order (vaeda writes its nuclei unit by unit). uns['qc']['doublets']
-records the method, the unit, the rate and the number of doublets per method.
+The calls are matched to nuclei by barcode, not row order (vaeda writes its nuclei unit by unit). uns['doublets']
+records the methods, the unit, the rate and the number of doublets per method. Doublet columns from an earlier run
+are removed first, so a re-run (start: doublets) leaves no old calls behind. Writes adata_doublets.h5ad.
 """
 import argparse
 import logging
@@ -19,6 +20,7 @@ from plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('doublets')
 CALLS = ['singlet', 'doublet']
+COLUMNS = ['doublet', 'doublet_scdblfinder', 'doublet_scdblfinder_score', 'doublet_vaeda', 'doublet_vaeda_score']
 
 
 def add_calls(adata: ad.AnnData, csv: str) -> str:
@@ -51,16 +53,19 @@ def main():
     if not csvs:
         raise SystemExit('no doublet calls given (--scdblfinder-csv and/or --vaeda-csv)')
     adata = ad.read_h5ad(args.adata)
+    old = [c for c in COLUMNS if c in adata.obs]
+    if old:
+        log.info(f'calls from an earlier run removed: {old}')
+        adata.obs = adata.obs.drop(columns=old)
     calls = [add_calls(adata, c) for c in csvs]
     is_doublet = (adata.obs[calls] == 'doublet').any(axis=1)
     adata.obs['doublet'] = pd.Categorical(is_doublet.map({True: 'doublet', False: 'singlet'}), categories=CALLS)
     counts = {c: int((adata.obs[c] == 'doublet').sum()) for c in calls + ['doublet']}
     versions = {Path(v).stem.removeprefix('version_'): Path(v).read_text().strip() for v in args.versions}
-    adata.uns['qc'] = {**dict(adata.uns.get('qc', {})),
-                       'doublets': {'methods': [c.removeprefix('doublet_') for c in calls], 'unit': args.unit,
-                                    'rate': args.rate, 'counts': counts, 'versions': versions}}
+    adata.uns['doublets'] = {'methods': [c.removeprefix('doublet_') for c in calls], 'unit': args.unit,
+                             'rate': args.rate, 'counts': counts, 'versions': versions}
     log.info('doublets: ' + ', '.join(f'{c} {n:,}' for c, n in counts.items()))
-    write_plain(adata, 'adata_qc.h5ad')
+    write_plain(adata, 'adata_doublets.h5ad')
 
 
 if __name__ == '__main__':

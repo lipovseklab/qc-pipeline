@@ -22,7 +22,7 @@ cd "$(dirname "$0")/../.."
 
 declare -A how=(
     [cellbender]="pull docker://us.gcr.io/broad-dsde-methods/cellbender:0.3.2"   # cell calling
-    [qc]="build containers/qc.def"                                              # cellbender join, qc, outliers, QC report
+    [qc]="build containers/qc.def"                                              # cellbender join, qc, doublet inputs, outliers, QC report
     [utricle-qc]="build containers/utricle-qc.def"                              # v1 image: cNMF TopOMetry, cluster checks
     [r-clustering]="build containers/r-clustering.def"                          # scDblFinder (doublets)
     [vaeda]="build containers/vaeda.def"                                        # vaeda (optional doublets)

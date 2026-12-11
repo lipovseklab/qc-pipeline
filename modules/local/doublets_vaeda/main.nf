@@ -1,7 +1,7 @@
 /*
 * vaeda, run within each doublet unit. On the CPU: a GPU test on the paper data ran out of GPU memory.
 */
-process qc_vaeda {
+process doublets_vaeda {
     label 'process_high'
     container "${params.container_dir}/vaeda.sif"
 

@@ -11,15 +11,15 @@ process qc_topometry {
     val args            // the TopOMetry settings (utils_pipeline: topometryArgs)
 
     output:
-    tuple val(meta), path('adata_topometry_qc.h5ad'), emit: adata
+    tuple val(meta), path('adata_qc.h5ad'), emit: adata
 
     script:
     """
-    topometry.py --adata=${adata} --scope qc ${args} --n-jobs ${task.cpus} --seed ${params.seed}
+    topometry.py --adata=${adata} --scope qc ${args} --n-jobs ${task.cpus} --seed ${params.seed} --out adata_qc.h5ad
     """
 
     stub:
     """
-    touch adata_topometry_qc.h5ad
+    touch adata_qc.h5ad
     """
 }

@@ -9,7 +9,7 @@ include { outlierArgs }   from '../utils_pipeline/main.nf'
 workflow STAGE_OUTLIERS {
 
     take:
-    adata       // channel: [meta, AnnData] from the qc stage, or from the contract check
+    adata       // channel: [meta, AnnData] from the doublets stage, or from the contract check
 
     main:
     outliers_flag(adata, outlierArgs())

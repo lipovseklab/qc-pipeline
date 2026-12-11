@@ -26,10 +26,11 @@
             "string",
             "null"
           ],
-          "description": "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract.",
+          "description": "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again).",
           "enum": [
             "cellbender",
             "qc",
+            "doublets",
             "outliers",
             "clusters",
             "programmes",
@@ -42,7 +43,7 @@
             "string",
             "null"
           ],
-          "description": "Last stage to run. Default: programmes, or communication when labels are given. Not qc: the outliers stage always follows qc.",
+          "description": "Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc.",
           "enum": [
             "cellbender",
             "outliers",
@@ -210,7 +211,7 @@
     "qc": {
       "title": "QC",
       "type": "object",
-      "description": "Minimal filter, doublets, TopOMetry and QC clusters.",
+      "description": "QC metrics, minimal filter, TopOMetry and QC clusters.",
       "properties": {
         "qc_min_genes": {
           "type": "integer",
@@ -222,32 +223,6 @@
           "type": "integer",
           "description": "Genes detected in fewer nuclei than this are removed.",
           "default": 3,
-          "minimum": 0
-        },
-        "qc_doublets": {
-          "type": "string",
-          "description": "Doublet method(s), run per batch.",
-          "default": "scdblfinder",
-          "enum": [
-            "scdblfinder",
-            "vaeda",
-            "both"
-          ]
-        },
-        "qc_doublet_unit": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs."
-        },
-        "qc_doublet_rate": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "description": "Expected doublet rate per unit; default: the tool's own estimate.",
-          "maximum": 1,
           "minimum": 0
         },
         "qc_n_hvgs": {
@@ -364,6 +339,39 @@
           ],
           "description": "TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset.",
           "minimum": 1
+        }
+      }
+    },
+    "doublets": {
+      "title": "Doublets",
+      "type": "object",
+      "description": "Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a doublet if either method calls it.",
+      "properties": {
+        "doublets_method": {
+          "type": "string",
+          "description": "Doublet method(s).",
+          "default": "scdblfinder",
+          "enum": [
+            "scdblfinder",
+            "vaeda",
+            "both"
+          ]
+        },
+        "doublets_unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "obs column to call doublets within, if smaller than a batch (e.g. a barcode well); default: the batch. Units with fewer than 500 nuclei give a warning."
+        },
+        "doublets_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Expected doublet rate per unit, for scDblFinder only; default: scDblFinder's own estimate.",
+          "maximum": 1,
+          "minimum": 0
         }
       }
     },
@@ -791,6 +799,9 @@
     },
     {
       "$ref": "#/$defs/qc"
+    },
+    {
+      "$ref": "#/$defs/doublets"
     },
     {
       "$ref": "#/$defs/outliers"

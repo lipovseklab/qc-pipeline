@@ -1,8 +1,8 @@
 /*
-* The doublet calls joined to the QC AnnData by barcode; `doublet` = either method calls it. Writes the qc stage's
+* The doublet calls joined to the AnnData by barcode; `doublet` = either method calls it. Writes the doublets stage's
 * AnnData.
 */
-process qc_doublets {
+process doublets_combine {
     label 'process_low'
     container "${params.container_dir}/qc.sif"
 
@@ -14,18 +14,18 @@ process qc_doublets {
     val unit
 
     output:
-    tuple val(meta), path('adata_qc.h5ad'), emit: adata
+    tuple val(meta), path('adata_doublets.h5ad'), emit: adata
 
     script:
     def scdbl = scdblfinder_csv ? "--scdblfinder-csv=${scdblfinder_csv}" : ''
     def vaeda = vaeda_csv ? "--vaeda-csv=${vaeda_csv}" : ''
-    def rate  = params.qc_doublet_rate == null ? '' : "--rate ${params.qc_doublet_rate}"
+    def rate  = params.doublets_rate == null ? '' : "--rate ${params.doublets_rate}"
     """
     combine_doublets.py --adata=${adata} ${scdbl} ${vaeda} --unit=${unit} ${rate} --versions ${versions.join(' ')}
     """
 
     stub:
     """
-    touch adata_qc.h5ad
+    touch adata_doublets.h5ad
     """
 }

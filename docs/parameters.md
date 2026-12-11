@@ -12,8 +12,8 @@ What to run, on what, and where the results go.
 |---|---|---|
 | `input` (required) | – | Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now. |
 | `outdir` | `results` | Folder for all results. |
-| `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
-| `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc: the outliers stage always follows qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again). (one of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
 | `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
 | `species` | `mouse` | Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources. |
@@ -37,15 +37,12 @@ Cell calling and the ambient estimate per batch. Leave out if the input is alrea
 
 ## QC
 
-Minimal filter, doublets, TopOMetry and QC clusters.
+QC metrics, minimal filter, TopOMetry and QC clusters.
 
 | Parameter | Default | Description |
 |---|---|---|
 | `qc_min_genes` | `200` | Nuclei with fewer genes than this are removed before anything else. (≥ 0) |
 | `qc_min_cells` | `3` | Genes detected in fewer nuclei than this are removed. (≥ 0) |
-| `qc_doublets` | `scdblfinder` | Doublet method(s), run per batch. (one of `scdblfinder`, `vaeda`, `both`) |
-| `qc_doublet_unit` | – | obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs. |
-| `qc_doublet_rate` | – | Expected doublet rate per unit; default: the tool's own estimate. (≥ 0; ≤ 1) |
 | `qc_n_hvgs` | – | Highly variable genes for TopOMetry; default: TopOMetry's own. (≥ 100) |
 | `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison. |
 | `qc_resolutions` | `[0.2, 0.4, 0.6, 0.8, 1.0, 1.2]` | Leiden resolutions for the QC cluster series. |
@@ -61,6 +58,16 @@ Minimal filter, doublets, TopOMetry and QC clusters.
 | `qc_pca_comps` | `100` | PCA baseline: components computed. (≥ 2) |
 | `qc_pca_npcs` | `40` | PCA baseline: components used for its graph and map. (≥ 2) |
 | `qc_n_jobs` | – | TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset. (≥ 1) |
+
+## Doublets
+
+Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a doublet if either method calls it.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `doublets_method` | `scdblfinder` | Doublet method(s). (one of `scdblfinder`, `vaeda`, `both`) |
+| `doublets_unit` | – | obs column to call doublets within, if smaller than a batch (e.g. a barcode well); default: the batch. Units with fewer than 500 nuclei give a warning. |
+| `doublets_rate` | – | Expected doublet rate per unit, for scDblFinder only; default: scDblFinder's own estimate. (≥ 0; ≤ 1) |
 
 ## Outliers
 

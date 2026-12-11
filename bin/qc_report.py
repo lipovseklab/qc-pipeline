@@ -53,11 +53,13 @@ def methods_text(doublets: dict) -> str:
 
 
 def doublet_rule(doublets: dict, batch: str, column: str) -> str:
-    """How the outlier rule's doublets were called, in words: the qc stage's combined call, or another obs column."""
+    """How the outlier rule's doublets were called, in words: the doublets stage's call, or another obs column."""
     if column != 'doublet':
         return f'The calls in the obs column {column} (outliers_doublet_column)'
-    return (f'{methods_text(doublets)} within each {doublets.get("unit") or batch}; a nucleus is a doublet if either '
-            'method calls it')
+    text = f'{methods_text(doublets)} within each {doublets.get("unit") or batch}'
+    if len(doublets.get('methods', [])) > 1:
+        text += '; a nucleus is a doublet if either method calls it'
+    return text
 
 
 def label(rule: str) -> str:
@@ -135,7 +137,7 @@ def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, setting
                      st['median_genes'], st['median_transcripts']])
         before = n
     sel = np.ones(len(obs), bool) if scope is None else (obs[batch].astype(str) == scope).to_numpy()
-    d = adata.uns['qc'].get('doublets', {})
+    d = adata.uns.get('doublets', {})
     keep = sel & (obs['qc_doublet'] != 'fail').to_numpy()
     n, reads, mg, mt = stats(obs.loc[keep], metrics)
     column = settings.get('doublet_column', 'doublet')
@@ -272,13 +274,13 @@ def main():
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} {batch} groups',
                      'Hover for values, drag to zoom, double-click to reset'],
-        'labels': {'batch': batch, 'unit': args.well or (U.get('doublets', {}).get('unit') or batch),
+        'labels': {'batch': batch, 'unit': args.well or (adata.uns.get('doublets', {}).get('unit') or batch),
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'steps_all': steps_all, 'cellbender': cellbender, 'doublets': dbl,
         'outliers': outl, 'topometry': topo, 'clusters': clus,
         'methods': methods(adata, batch, settings, rules, ambient),
     }
-    versions = {**dict(U.get('versions', {})), **dict(U.get('doublets', {}).get('versions', {}))}
+    versions = {**dict(U.get('versions', {})), **dict(adata.uns.get('doublets', {}).get('versions', {}))}
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
     run = {'command': args.command or ' '.join(sys.argv),
@@ -292,7 +294,7 @@ def main():
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),
                   'TopOMetry': (versions.get('topometry'), 'used'), 'Leiden': (None, 'used'),
                   'igraph': (None, 'used')})
-    for m in U.get('doublets', {}).get('methods', []):
+    for m in adata.uns.get('doublets', {}).get('methods', []):
         tools[METHOD_NAME.get(m, m)] = (versions.get(m), 'used')
     tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated')})
     html = render_page('qc_report.html.j2', 'qc_report.js', payload, 'QC report', run, cite(tools))
@@ -314,7 +316,7 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                                f'gene set of the species file: {listed}.',
                                f'Minimal filter: genes ≥ {mf.get("min_genes")} per nucleus, then genes in ≥ '
                                f'{mf.get("min_cells")} nuclei.']])
-    d = U.get('doublets', {})
+    d = adata.uns.get('doublets', {})
     out.append(['Doublets', [doublet_rule(d, batch, settings.get('doublet_column', 'doublet')) + '.']])
     out.append(['TopOMetry', [f'Basis: {U["basis"]}. Map: {U["projection"]}. Scores: PF1, PJS, SP (TopOMetry).',
                               f'QC clusters: Leiden ({U.get("leiden", "")}) on the basis graph, resolution '

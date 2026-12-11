@@ -1,7 +1,7 @@
 /*
-* scDblFinder, run within each doublet unit (samples = unit), with the expected rate when qc_doublet_rate is set.
+* scDblFinder, run within each doublet unit (samples = unit), with the expected rate when doublets_rate is set.
 */
-process qc_scdblfinder {
+process doublets_scdblfinder {
     label 'process_high_memory'
     container "${params.container_dir}/r-clustering.sif"
 
@@ -14,7 +14,7 @@ process qc_scdblfinder {
     path 'version_scdblfinder.txt',  emit: version
 
     script:
-    def rate = params.qc_doublet_rate == null ? 'NA' : params.qc_doublet_rate
+    def rate = params.doublets_rate == null ? 'NA' : params.doublets_rate
     """
     run_scDblFinder.R ${adata} ${unit} ${task.cpus} ${params.seed} ${rate}
     """

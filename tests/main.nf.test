@@ -11,7 +11,7 @@ nextflow_pipeline {
 
     // ---- stages that run ----
 
-    test("default test run: qc then outliers, with the contract check and provenance") {
+    test("default test run: qc, doublets and outliers, with the contract check and provenance") {
         options "-stub-run"
         when {
             params { outdir = "$outputDir" }
@@ -20,7 +20,8 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/pipeline_info/contract_check_qc.txt").exists()
             assert path("$outputDir/qc/anndatas/adata_qc.h5ad").exists()
-            assert path("$outputDir/qc/doublets/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/doublets/anndatas/adata_doublets.h5ad").exists()
+            assert path("$outputDir/doublets/tables/doublets_scdblfinder.csv").exists()
             assert path("$outputDir/outliers/anndatas/adata_outliers.h5ad").exists()
             assert path("$outputDir/outliers/tables/outliers_limits.csv").exists()
             assert path("$outputDir/qc/reports/qc_report.html").exists()
@@ -28,7 +29,7 @@ nextflow_pipeline {
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
-            assert prov.dataset.stages == ['qc', 'outliers']
+            assert prov.dataset.stages == ['qc', 'doublets', 'outliers']
             assert prov.params.seed == 444
             // this run's own copy, named by its trace suffix and the stages it ran, identical to provenance.json
             def own = new File("$outputDir/pipeline_info").listFiles().findAll { f -> f.name ==~ /provenance_.+_qc-outliers\.json/ }
@@ -42,10 +43,10 @@ nextflow_pipeline {
         options "-stub-run"
         when {
             params {
-                outdir      = "$outputDir"
-                cellbender  = 'auto'
-                qc_doublets = 'both'
-                stop        = 'outliers'
+                outdir          = "$outputDir"
+                cellbender      = 'auto'
+                doublets_method = 'both'
+                stop            = 'outliers'
             }
         }
         then {
@@ -53,10 +54,10 @@ nextflow_pipeline {
             assert path("$outputDir/pipeline_info/contract_check_cellbender.txt").exists()
             assert path("$outputDir/cellbender/reports/cellbender_stub_batch_1_report.html").exists()
             assert path("$outputDir/cellbender/anndatas/adata_cellbender.h5ad").exists()
-            assert path("$outputDir/qc/doublets/doublets_vaeda.csv").exists()
-            assert path("$outputDir/qc/doublets/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/doublets/tables/doublets_vaeda.csv").exists()
+            assert path("$outputDir/doublets/tables/doublets_scdblfinder.csv").exists()
             assert path("$outputDir/qc/reports/qc_report.html").exists()
-            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['cellbender', 'qc', 'outliers']
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['cellbender', 'qc', 'doublets', 'outliers']
         }
     }
 
@@ -74,7 +75,42 @@ nextflow_pipeline {
         }
     }
 
-    test("start outliers: the contract of the outlier stage is checked, QC does not run") {
+    test("stop doublets is refused: the outliers stage always follows doublets") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                stop   = 'doublets'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('--stop') && it.contains('doublets') }
+        }
+    }
+
+    test("start doublets: doublets are called again on a qc AnnData, QC does not run") {
+        options "-stub-run"
+        when {
+            params {
+                outdir          = "$outputDir"
+                start           = 'doublets'
+                doublets_method = 'vaeda'
+                doublets_unit   = 'sample'
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/pipeline_info/contract_check_doublets.txt").exists()
+            assert !path("$outputDir/qc/anndatas").exists()
+            assert path("$outputDir/doublets/tables/doublets_vaeda.csv").exists()
+            assert !path("$outputDir/doublets/tables/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/outliers/anndatas/adata_outliers.h5ad").exists()
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['doublets', 'outliers']
+        }
+    }
+
+    test("start outliers: the contract of the outlier stage is checked, QC and doublets do not run") {
         options "-stub-run"
         when {
             params {
@@ -86,6 +122,7 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/pipeline_info/contract_check_outliers.txt").exists()
             assert !path("$outputDir/qc/anndatas").exists()
+            assert !path("$outputDir/doublets").exists()
             assert path("$outputDir/outliers/anndatas/adata_outliers.h5ad").exists()
             assert path("$outputDir/qc/reports/qc_report.html").exists()
         }

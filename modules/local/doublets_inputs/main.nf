@@ -1,7 +1,7 @@
 /*
 * Slim inputs for the doublet callers: scDblFinder (all genes, HVGs marked, counts) and vaeda (HVGs only).
 */
-process qc_doublet_inputs {
+process doublets_inputs {
     label 'process_low'
     container "${params.container_dir}/qc.sif"
 

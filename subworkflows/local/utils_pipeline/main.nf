@@ -6,7 +6,7 @@
 include { samplesheetToList } from 'plugin/nf-schema'
 
 // The stages in run order. A run goes from `start` to `stop`; each stage reads the AnnData of the stage before it.
-def stageOrder() { ['cellbender', 'qc', 'outliers', 'clusters', 'programmes', 'communication'] }
+def stageOrder() { ['cellbender', 'qc', 'doublets', 'outliers', 'clusters', 'programmes', 'communication'] }
 
 // Stages whose v2 code is not built yet (build steps 4-6). A stub run passes through them so the wiring can be tested;
 // a real run stops before it starts.
@@ -30,8 +30,8 @@ def stagesToRun() {
         error "start: cellbender needs the cellbender setting (auto, or a CSV of settings per batch), or cellbender_h5"
     if( params.cellbender && params.cellbender_h5 )
         error "Set cellbender (run CellBender) or cellbender_h5 (read the outputs of an earlier run), not both"
-    if( start == 'qc' && cellbender )
-        log.warn "cellbender is set but the run starts at qc, so the CellBender stage does not run. Leave out start to run it."
+    if( start != 'cellbender' && cellbender )
+        log.warn "cellbender is set but the run starts at ${start}, so the CellBender stage does not run. Leave out start to run it."
     if( 'communication' in stages && !params.labels )
         error "The communication stage needs cell-type labels: set labels to a CSV (barcode or cluster, label) or " +
               "to an obs column. Without labels the run stops after programmes."
@@ -90,6 +90,7 @@ def contractArgs(String stage, Map meta, List stages) {
                  'rrna-max': 'outliers' in stages ? params.outliers_rrna_max : 0]
     // the outlier columns: the same names the outliers stage is given (outlierArgs)
     if( stage == 'outliers' ) named += ['doublet-column': doubletColumn(), 'qc-clusters': qcClusters()]
+    if( stage == 'doublets' && params.doublets_unit ) named['doublet-unit'] = params.doublets_unit
     if( params.outliers_ambient_column ) named['ambient-column'] = params.outliers_ambient_column
     if( meta.replicate )    named['replicate'] = meta.replicate
     if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
@@ -109,11 +110,11 @@ def speciesFile() {
 
 // The container images each stage uses (modules/local/*/main.nf), so a missing one stops the run at the start
 def requiredImages(List stages) {
-    def images = ['qc']                          // the contract check, qc, outliers and the QC report
+    def images = ['qc']                          // the contract check, qc, doublet inputs, outliers and the QC report
     if( 'cellbender' in stages && params.cellbender ) images += ['cellbender']
-    if( 'qc' in stages ) {
-        if( params.qc_doublets in ['scdblfinder', 'both'] ) images += ['r-clustering']
-        if( params.qc_doublets in ['vaeda', 'both'] )       images += ['vaeda']
+    if( 'doublets' in stages ) {
+        if( params.doublets_method in ['scdblfinder', 'both'] ) images += ['r-clustering']
+        if( params.doublets_method in ['vaeda', 'both'] )       images += ['vaeda']
     }
     return images.unique()
 }
@@ -140,8 +141,8 @@ def doubletColumn() { params.outliers_doublet_column ?: 'doublet' }
 // the clusters the outlier limits are computed in: outliers_clusters, else the QC clusters (at qc_resolution)
 def qcClusters() { params.outliers_clusters ?: 'cluster_qc' }
 
-// the doublet unit: qc_doublet_unit, else the batch
-def doubletUnit(Map meta) { params.qc_doublet_unit ?: meta.batch }
+// the doublet unit: doublets_unit, else the batch
+def doubletUnit(Map meta) { params.doublets_unit ?: meta.batch }
 
 // a number as Python prints it in a column name (1, not 1.0)
 def plain(value) { new BigDecimal(value.toString()).stripTrailingZeros().toPlainString() }
@@ -172,7 +173,7 @@ def outlierArgs() {
 // the QC report's names (bin/qc_report.py); a doublet unit other than the batch is drawn as a grid
 def reportArgs() {
     def named = [metrics: metricsJson()]
-    if( params.qc_doublet_unit ) named['well'] = params.qc_doublet_unit
+    if( params.doublets_unit ) named['well'] = params.doublets_unit
     return opts(named)
 }
 

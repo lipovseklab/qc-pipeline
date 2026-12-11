@@ -8,8 +8,8 @@ process cellbender_join {
 
     input:
     tuple val(meta), path(adata)
-    path h5s            // cellbender_<batch>.h5, every batch
-    path metrics        // cellbender_<batch>_metrics.csv ([] when not available)
+    path h5s, stageAs: 'h5/*'              // cellbender_<batch>.h5, every batch
+    path metrics, stageAs: 'metrics/*'     // cellbender_<batch>_metrics.csv ([] when not available)
     val version
     val args            // --metrics (utils_pipeline: q() quoted)
 
@@ -17,9 +17,10 @@ process cellbender_join {
     tuple val(meta), path('adata_cellbender.h5ad'), emit: adata
 
     script:
-    def cb_metrics = metrics ? "--cellbender-metrics ${metrics.join(' ')}" : ''
+    // the files are read through globs, so their names never become part of the command
+    def cb_metrics = metrics ? '--cellbender-metrics metrics/*' : ''
     """
-    cellbender_join.py --adata=${adata} --batch=${meta.batch} ${args} --h5 ${h5s.join(' ')} ${cb_metrics} \\
+    cellbender_join.py --adata=${adata} --batch=${meta.batch} ${args} --h5 h5/*.h5 ${cb_metrics} \\
         --min-probability ${params.cellbender_min_probability} --version '${version}' --seed ${params.seed}
     """
 

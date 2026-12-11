@@ -12,10 +12,10 @@ run:
     input:        {type: string, format: file-path, default: null, required: true,
                    description: "Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now."}
     outdir:       {type: string, format: directory-path, default: results, description: "Folder for all results."}
-    start:        {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
-                   description: "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract."}
+    start:        {type: string, default: null, enum: [cellbender, qc, doublets, outliers, clusters, programmes, communication],
+                   description: "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again)."}
     stop:         {type: string, default: null, enum: [cellbender, outliers, clusters, programmes, communication],
-                   description: "Last stage to run. Default: programmes, or communication when labels are given. Not qc: the outliers stage always follows qc."}
+                   description: "Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc."}
     labels:       {type: string, default: null,
                    description: "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."}
     subsets:      {type: array, default: null,
@@ -48,14 +48,10 @@ cellbender:
 
 qc:
   title: QC
-  description: Minimal filter, doublets, TopOMetry and QC clusters.
+  description: QC metrics, minimal filter, TopOMetry and QC clusters.
   settings:
     min_genes:           {type: integer, default: 200, minimum: 0, description: "Nuclei with fewer genes than this are removed before anything else."}
     min_cells:           {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer nuclei than this are removed."}
-    doublets:            {type: string, default: scdblfinder, enum: [scdblfinder, vaeda, both], description: "Doublet method(s), run per batch."}
-    doublet_unit:        {type: string, default: null,
-                          description: "obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs."}
-    doublet_rate:        {type: number, default: null, minimum: 0, maximum: 1, description: "Expected doublet rate per unit; default: the tool's own estimate."}
     n_hvgs:              {type: integer, default: null, minimum: 100, description: "Highly variable genes for TopOMetry; default: TopOMetry's own."}
     basis:               {type: string, default: auto,
                           description: "Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison."}
@@ -73,6 +69,15 @@ qc:
     pca_npcs:            {type: integer, default: 40, minimum: 2, description: "PCA baseline: components used for its graph and map."}
     n_jobs:              {type: integer, default: null, minimum: 1,
                           description: "TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset."}
+
+doublets:
+  title: Doublets
+  description: Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a doublet if either method calls it.
+  settings:
+    method:              {type: string, default: scdblfinder, enum: [scdblfinder, vaeda, both], description: "Doublet method(s)."}
+    unit:                {type: string, default: null,
+                          description: "obs column to call doublets within, if smaller than a batch (e.g. a barcode well); default: the batch. Units with fewer than 500 nuclei give a warning."}
+    rate:                {type: number, default: null, minimum: 0, maximum: 1, description: "Expected doublet rate per unit, for scDblFinder only; default: scDblFinder's own estimate."}
 
 outliers:
   title: Outliers

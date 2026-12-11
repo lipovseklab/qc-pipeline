@@ -27,8 +27,12 @@ workflow STAGE_CELLBENDER {
         // outputs of an earlier CellBender run: read, not rerun
         def dir = params.cellbender_h5.toString().replaceAll('/+$', '')
         // cellbender_join takes each batch's cellbender_<batch>.h5 and leaves out the rest (_filtered, _posterior)
-        h5s     = channel.fromPath("${dir}/cellbender_*.h5", checkIfExists: true).collect()
-        metrics = channel.fromPath("${dir}/cellbender_*_metrics.csv").collect().ifEmpty([])
+        // a file name may only hold the characters a batch value may hold (bin/get_batches.py)
+        def safe = { f -> if( !(f.name ==~ /cellbender_[A-Za-z0-9_.+-]+/) )
+                              error "cellbender_h5: the file name ${f.name} may only hold letters, digits, _ . + -"
+                          f }
+        h5s     = channel.fromPath("${dir}/cellbender_*.h5", checkIfExists: true).map(safe).collect()
+        metrics = channel.fromPath("${dir}/cellbender_*_metrics.csv").map(safe).collect().ifEmpty([])
         version = channel.value('')
     } else {
         // one run per batch, with the settings of that batch from the CSV (a batch without a row, or a blank

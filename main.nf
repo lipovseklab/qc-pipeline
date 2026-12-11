@@ -2,7 +2,7 @@
 /*
 * lipovseklab/qc-pipeline: single-nucleus RNA-seq in stages.
 *
-*   cellbender (optional) → qc → outliers → clusters → programmes ──(cell-type labels)──→ communication
+*   cellbender (optional) → qc → doublets → outliers → clusters → programmes ──(cell-type labels)──→ communication
 *
 * Each stage reads one AnnData and writes one, so a run can start at any stage from an AnnData written by an earlier
 * run or elsewhere: the first stage's input is checked against its contract (bin/core/contracts.py) before anything
@@ -19,6 +19,7 @@ include { checkCodeState; warnIfNotRelease; writeProvenance; containerHashes } f
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
 include { STAGE_QC }       from './subworkflows/local/stage_qc/main.nf'
+include { STAGE_DOUBLETS } from './subworkflows/local/stage_doublets/main.nf'
 include { STAGE_OUTLIERS } from './subworkflows/local/stage_outliers/main.nf'
 include { qc_report }      from './modules/local/qc_report/main.nf'
 include { stage_pending as stage_clusters; stage_pending as stage_programmes; stage_pending as stage_communication } from './modules/local/stage_pending/main.nf'
@@ -75,6 +76,11 @@ workflow {
         STAGE_QC(adata, meta)
         adata = STAGE_QC.out.adata
         published = published.mix(STAGE_QC.out.published)
+    }
+    if( 'doublets' in stages ) {
+        STAGE_DOUBLETS(adata, meta)
+        adata = STAGE_DOUBLETS.out.adata
+        published = published.mix(STAGE_DOUBLETS.out.published)
     }
     if( 'outliers' in stages ) {
         STAGE_OUTLIERS(adata)
