@@ -1,0 +1,28 @@
+# Human (Homo sapiens). Same format as mouse.yaml.
+
+name: human
+taxon: 9606
+gene_sets:
+  mito:
+    prefix: ['MT-']
+    chromosome: [MT, chrM]
+  rrna:                 # nuclear rRNA only
+    names: '^(RNA45SN\d+|RNA28SN\d+|RNA18SN\d+|RNA5-8SN\d+|RNA5S\d+)$'
+    biotype: [rRNA]
+  ribo:
+    names: '^(RP[LS]\d+[A-Z]?\d*|RPLP\d)$'
+  hemo:
+    names: '^HB[AB]\d?$'
+damage_panel:
+  MALAT1: nuclear lncRNA; low = cytoplasm carry-over or debris (Montserrat-Ayuso & Esteve-Codina 2024)
+  CDK8: stress and survival after ribosome stress (Friedson et al. 2025)
+  HSPA5: ER chaperone; high in nuclei that kept rough ER
+  HSP90B1: ER chaperone
+  CALR: ER chaperone
+  PDIA3: ER chaperone
+  CANX: ER chaperone
+resources:
+  go_gmt: HUMAN_GO_bp_no_GO_iea_symbol.gmt
+  progeny: progeny_human_top500.parquet
+  collectri: collectri_human.parquet
+  liana: cellchat_connectome_human.csv.gz

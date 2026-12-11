@@ -1,0 +1,155 @@
+# Every v2 setting, in one place. bin/helpers/build_schema.py turns this file into nextflow_schema.json and
+# docs/parameters.md, so the defaults, the checks and the docs can't drift apart.
+#
+# Each setting: type (string, integer, number, boolean, array, object), default (null = none), description (one
+# sentence, plain English), and optional checks: minimum, maximum, enum, pattern, format (file-path,
+# directory-path). Groups are the stages; top-level settings are in `run`.
+
+run:
+  title: Run
+  description: What to run, on what, and where the results go.
+  settings:
+    input:        {type: string, format: file-path, default: null, required: true,
+                   description: "Samplesheet (CSV): one row per dataset, with its AnnData and the names of its batch, sample and replicate columns."}
+    outdir:       {type: string, format: directory-path, default: results, description: "Folder for all results."}
+    start:        {type: string, default: qc, enum: [cellbender, qc, outliers, clusters, programmes, communication],
+                   description: "First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it."}
+    stop:         {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
+                   description: "Last stage to run. Default: programmes, or communication when labels are given."}
+    labels:       {type: string, default: null,
+                   description: "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."}
+    subsets:      {type: array, default: null,
+                   items: {type: object, required: [name], additionalProperties: false,
+                           oneOf: [{required: [column, values], not: {required: [where]}},
+                                   {required: [where], not: {anyOf: [{required: [column]}, {required: [values]}]}}],
+                           properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
+                                        values: {type: array, minItems: 1}, where: {type: object, minProperties: 1}}},
+                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
+    species:      {type: string, default: mouse,
+                   description: "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources."}
+    genes_gtf:    {type: string, format: file-path, default: null,
+                   description: "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches)."}
+    seed:         {type: integer, default: 444, minimum: 0, description: "One seed for every random step; each stage records it."}
+    container_dir: {type: string, format: directory-path, default: null, description: "Folder holding the apptainer images."}
+    allow_dirty:  {type: boolean, default: false, description: "Run even if the pipeline code has uncommitted changes (test runs only)."}
+
+cellbender:
+  title: CellBender (optional)
+  description: Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.
+  settings:
+    cellbender:          {type: string, default: null,
+                          description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets)."}
+    cellbender_h5:       {type: string, format: directory-path, default: null,
+                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only."}
+    learning_rate:       {type: number, default: 0.00005, minimum: 0, description: "CellBender learning rate."}
+    fpr:                 {type: number, default: 0.01, minimum: 0, maximum: 1, description: "CellBender target false positive rate."}
+    epochs:              {type: integer, default: 150, minimum: 1, description: "CellBender training epochs."}
+
+qc:
+  title: QC
+  description: Minimal filter, doublets, TopOMetry and QC clusters.
+  settings:
+    min_genes:           {type: integer, default: 200, minimum: 0, description: "Nuclei with fewer genes than this are removed before anything else."}
+    min_cells:           {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer nuclei than this are removed."}
+    doublets:            {type: string, default: scdblfinder, enum: [scdblfinder, vaeda, both], description: "Doublet method(s), run per batch."}
+    doublet_unit:        {type: string, default: null,
+                          description: "obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs."}
+    doublet_rate:        {type: number, default: null, minimum: 0, maximum: 1, description: "Expected doublet rate per unit; default: the tool's own estimate."}
+    n_hvgs:              {type: integer, default: null, minimum: 100, description: "Highly variable genes for TopOMetry; default: TopOMetry's own."}
+    basis:               {type: string, default: auto,
+                          description: "Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison."}
+    resolutions:         {type: array, items: {type: number, minimum: 0}, default: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], description: "Leiden resolutions for the QC cluster series."}
+    resolution:          {type: number, default: 0.4, minimum: 0, description: "The resolution whose clusters the outlier rule uses."}
+    leiden:              {type: string, default: igraph, enum: [igraph, leidenalg], description: "Leiden implementation."}
+    n_neighbors:         {type: integer, default: 30, minimum: 2, description: "Neighbours for TopOMetry's graphs."}
+    projections:         {type: array, items: {type: string}, default: [MAP, PaCMAP], description: "TopOMetry projections to compute."}
+    id_method:           {type: string, default: fsa, enum: [fsa, mle], description: "Intrinsic-dimension estimator; it sets how many components the basis keeps."}
+    id_ks:               {type: integer, default: 50, minimum: 2, description: "Neighbourhood size for the intrinsic-dimension estimate."}
+    id_quantile:         {type: number, default: 0.99, minimum: 0, maximum: 1, description: "Quantile of the local estimates used as the global intrinsic dimension."}
+    id_min_components:   {type: integer, default: 128, minimum: 2, description: "Fewest components the basis keeps."}
+    id_max_components:   {type: integer, default: 1024, minimum: 2, description: "Most components the basis keeps."}
+    pca_comps:           {type: integer, default: 100, minimum: 2, description: "PCA baseline: components computed."}
+    pca_npcs:            {type: integer, default: 40, minimum: 2, description: "PCA baseline: components used for its graph and map."}
+    n_jobs:              {type: integer, default: null, minimum: 1,
+                          description: "TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset."}
+
+outliers:
+  title: Outliers
+  description: Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.
+  settings:
+    clusters:            {type: string, default: null, description: "obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution."}
+    doublet_column:      {type: string, default: null, description: "obs column with the doublet calls; default: from qc_doublets."}
+    nmads:               {type: number, default: 4, minimum: 0, description: "Median absolute deviations from the cluster median for the reads and genes limits."}
+    transform:           {type: string, default: log1p, enum: [log1p, none], description: "Scale the reads and genes limits are computed on."}
+    reads_max:           {type: integer, default: 75000, minimum: 0, description: "Hard cap on reads per nucleus (0 = none)."}
+    mito_max:            {type: number, default: 1, minimum: 0, maximum: 100, description: "Hard cap on the mitochondrial share (%)."}
+    rrna_max:            {type: number, default: 3, minimum: 0, maximum: 100, description: "Hard cap on the nuclear rRNA share (%)."}
+    ambient_column:      {type: string, default: background_fraction, description: "obs column with the ambient estimate per nucleus (CellBender)."}
+    ambient_max:         {type: number, default: 0.5, minimum: 0, maximum: 1,
+                          description: "A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed)."}
+    metrics:             {type: object, additionalProperties: false,
+                          properties: {reads: {type: string}, transcripts: {type: string}, genes: {type: string}},
+                          default: {reads: mread_count, transcripts: tscp_count, genes: gene_count},
+                          description: "obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms)."}
+
+clusters:
+  title: Clusters
+  description: Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole dataset and on each subset.
+  settings:
+    min_cells:           {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer kept nuclei than this are removed."}
+    splits:              {type: integer, default: 10, minimum: 2, description: "Count splits."}
+    start_resolution:    {type: number, default: 0.6, minimum: 0, description: "Start resolution of the half-A clusters."}
+    max_start_resolution: {type: number, default: 1.0, minimum: 0, description: "Highest start resolution tried while no split merges any pair."}
+    theta_groups:        {type: string, default: null, description: "obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters."}
+    min_share:           {type: number, default: 0.02, minimum: 0, maximum: 1, description: "Neighbouring clusters: share of half-A graph weight to the other."}
+    lfc:                 {type: number, default: 1, minimum: 0, description: "Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ..."}
+    fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "... at this FDR; a pair with none is merged."}
+    min_replicates:      {type: integer, default: 3, minimum: 1, description: "Pairs in fewer shared replicates are tested as 'cell type + condition' and not merged."}
+    min_jaccard:         {type: number, default: 0.6, minimum: 0, maximum: 1, description: "A cluster is found in another split if its best Jaccard is at least this."}
+    min_found:           {type: integer, default: 6, minimum: 1, description: "A cluster is kept if found in at least this many splits."}
+    min_nuclei:          {type: integer, default: 10, minimum: 1, description: "Pseudobulk samples with fewer nuclei are dropped from the tests."}
+    describe:            {type: string, default: null, description: "Optional obs column shown next to the clusters in the comparison plots."}
+    save_topographs:     {type: string, default: selected, enum: [selected, all], description: "Keep the TopOGraph of the selected split only, or of every split (large)."}
+
+programmes:
+  title: Programmes (cNMF)
+  description: cNMF over a k grid, the k rule, consensus and the GEP analysis.
+  settings:
+    k:                   {type: array, items: {type: integer, minimum: 2}, default: null, description: "k values; default: a grid from the number of clusters in steps of k_step."}
+    k_step:              {type: integer, default: 10, minimum: 1, description: "Step of the k grid."}
+    n_iters:             {type: integer, default: 100, minimum: 1, description: "Factorisations per k."}
+    stride:              {type: integer, default: 10, minimum: 1, description: "Factorisations per task."}
+    hvgs:                {type: string, format: file-path, default: null, description: "Optional gene list for cNMF; default: the clusters stage's HVGs."}
+    selected_k:          {type: integer, default: null, minimum: 2, description: "Chosen k; default: the k rule."}
+    threshold:           {type: number, default: null, description: "Local density threshold; default: per k from the density histogram."}
+    k_rule_reproducibility: {type: array, items: {type: number, minimum: 0, maximum: 1}, default: [0.8, 0.9], description: "A GEP is reliable if found in at least this share of the runs."}
+    k_rule_threshold:    {type: number, default: 0.1, minimum: 0, description: "Density threshold of the consensus rebuilt at each k for the k rule."}
+    k_rule_cosine:       {type: number, default: 0.9, minimum: 0, maximum: 1, description: "Cosine at which two GEPs count as the same."}
+    k_rule_n_init:       {type: integer, default: 10, minimum: 1, description: "KMeans restarts in the k rule."}
+    group:               {type: string, default: null, description: "obs column the plots are split by; default: the clusters."}
+    order:               {type: string, default: null, description: "Optional obs column with an ordered condition (e.g. age)."}
+    summary_cols:        {type: array, default: null, description: "obs columns in the projection summary; default: order and clusters."}
+    min_cells_group:     {type: integer, default: 20, minimum: 1, description: "Smallest group of nuclei summarised (also used by communication)."}
+    n_top_genes:         {type: integer, default: 100, minimum: 1, description: "Top genes per GEP in the tables."}
+    membership_genes:    {type: integer, default: 200, minimum: 1, description: "Top genes per GEP tested with the membership rule."}
+    membership_r2:       {type: number, default: 0.5, minimum: 0, maximum: 1, description: "Membership rule: R² of group-mean expression on group-mean usage."}
+    membership_rho:      {type: number, default: 0.5, minimum: 0, maximum: 1, description: "Membership rule: Spearman correlation of the same values."}
+    programme_rho:       {type: number, default: 0.2, minimum: 0, maximum: 1, description: "Programme genes: within-cluster Spearman correlation with usage above this."}
+
+communication:
+  title: Communication (LIANA+)
+  description: Ligand-receptor analysis per labelled group, per replicate where possible. Needs log-normalised counts.
+  settings:
+    resource:            {type: string, format: file-path, default: null, description: "Ligand-receptor resource (CSV); default: the species file's."}
+    expr_prop:           {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Share of a group's nuclei that must express a gene."}
+    n_perms:             {type: integer, default: 1000, minimum: 0, description: "Permutations for the specificity p-values."}
+    edges:               {type: string, default: below_tie, enum: [below_tie, rank], description: "Edge rule: below the tied p = 0 value, or specificity_rank < 0.01."}
+    adjacency:           {type: string, format: file-path, default: null, description: "Optional CSV of which groups touch, for contact-type caveats (tissue-specific)."}
+
+report:
+  title: Reports
+  description: Settings shared by every report.
+  settings:
+    max_cells:           {type: integer, default: 30000, minimum: 0, description: "Nuclei shown in the report maps (0 = all)."}
+    geps_per_page:       {type: integer, default: 6, minimum: 0, description: "GEPs per page in multi-GEP figures (0 = one page)."}
+    formats:             {type: string, default: "png,pdf", description: "Figure formats."}
