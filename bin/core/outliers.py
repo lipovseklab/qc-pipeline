@@ -8,12 +8,13 @@ Every nucleus gets one result per rule, in this order:
   reads_max  more than reads_max reads (0 = rule off)
   mito       mitochondrial share above mito_max (%)
   rrna       nuclear rRNA share above rrna_max (%; 0 = rule off)
-A result is 'pass', 'fail' or 'not tested' (rule off, no reads column, or a cluster with too few singlets for a
-median and MAD). The per-cluster limits are computed on singlets and applied to every nucleus of the cluster, so a
-doublet also gets the results of the other rules. qc_pass is True when no rule failed; qc_first_fail names the first.
+A result is 'pass', 'fail' or 'not tested'. 'not tested' means the rule is off, the reads column is missing, or the
+cluster has too few singlets for a median and MAD.
+The limits of each cluster come from its singlets. They apply to every nucleus of the cluster, so a doublet also gets
+the results of the other rules. qc_pass is True when no rule failed. qc_first_fail names the first rule that failed.
 
-The ambient label is separate and removes nothing: a QC cluster whose passing nuclei have a median ambient estimate
-(CellBender's background fraction) above ambient_max is labelled, as a whole.
+The ambient label is separate and removes no nucleus. It labels a whole QC cluster when the median ambient estimate
+(CellBender's background fraction) of its passing nuclei is above ambient_max.
 """
 from __future__ import annotations
 
@@ -56,9 +57,11 @@ def _limits(values: np.ndarray, nmads: float, transform: str) -> tuple[float, fl
 def flag(obs: pd.DataFrame, rule: Rule) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Results of every rule for every nucleus, and the limits per cluster.
 
-    Returns (flags, limits). flags: one categorical column per rule (qc_<rule>: pass / fail / not tested), then
-    qc_pass (bool) and qc_first_fail (the first failing rule, NA if none). limits: one row per cluster with its
-    singlets and the low/high limits of the reads and genes rules (raw scale; NaN = not tested)."""
+    Returns (flags, limits).
+    - flags: one categorical column per rule (qc_<rule>: pass / fail / not tested), then qc_pass (bool) and
+      qc_first_fail (the first failing rule; NA if none).
+    - limits: one row per cluster. It holds the number of singlets and the low and high limits of the reads and
+      genes rules (raw scale; NaN = not tested)."""
     if rule.transform not in ('log1p', 'none'):
         raise ValueError(f"transform must be 'log1p' or 'none', not {rule.transform!r}")
     res = pd.DataFrame('not tested', index=obs.index, columns=list(RULES), dtype=object)

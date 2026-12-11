@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The outliers stage: label every nucleus with the outlier rule's results (bin/core/outliers.py). Nothing is removed.
 
-Writes adata_outliers.h5ad (obs: qc_<rule>, qc_pass, qc_first_fail, qc_ambient; uns['outliers']: the settings, the
-limits per cluster and the counts) and outliers_limits.csv (one row per cluster: singlets, limits, nuclei failing
-each rule, nuclei passing).
+Writes:
+- adata_outliers.h5ad: obs qc_<rule>, qc_pass, qc_first_fail and qc_ambient; uns['outliers'] with the settings, the
+  limits per cluster and the counts
+- outliers_limits.csv: one row per cluster with its singlets, limits, nuclei that fail each rule and nuclei that pass
 """
 import argparse
 import json

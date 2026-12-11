@@ -1,6 +1,6 @@
 /*
-* CellBender's cell calls and ambient estimates joined to the input AnnData by barcode within each batch; the nuclei
-* with a cell probability above cellbender_min_probability are kept. The counts stay raw.
+* Join CellBender's cell calls and ambient estimates to the input AnnData, by barcode within each batch.
+* Keep the nuclei with a cell probability above cellbender_min_probability. The counts stay raw.
 */
 process cellbender_join {
     label 'process_high'

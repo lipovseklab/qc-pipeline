@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Add the doublet calls to the AnnData: doublet_scdblfinder / doublet_vaeda (with their scores) and doublet, the call
-the outliers stage uses (the one method's call; with both methods, doublet if either calls it).
+"""Add the doublet calls to the AnnData and write adata_doublets.h5ad.
 
-The calls are matched to nuclei by barcode, not row order (vaeda writes its nuclei unit by unit). uns['doublets']
-records the methods, the unit, the rate and the number of doublets per method. Doublet columns from an earlier run
-are removed first, so a re-run (start: doublets) leaves no old calls behind. Writes adata_doublets.h5ad.
+obs columns:
+- doublet_scdblfinder, doublet_vaeda: each method's call, with its score
+- doublet: the call the outliers stage uses. With both methods, a nucleus is a doublet if either method calls it.
+
+The script matches calls to nuclei by barcode, not by row order: vaeda writes its nuclei unit by unit.
+uns['doublets'] records the methods, the unit, the rate and the number of doublets per method.
+The script removes doublet columns from an earlier run first, so a re-run (start: doublets) keeps no old calls.
 """
 import argparse
 import logging

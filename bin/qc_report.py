@@ -2,10 +2,14 @@
 """The QC report: one self-contained HTML page from the AnnData the outliers stage writes. Tabs: Steps, CellBender
 (when the cellbender stage ran), Doublets, Outliers, TopOMetry, Clusters, Methods, Provenance.
 
-Everything comes from the AnnData: the step records in uns['qc']['steps'], CellBender's tables in uns['cellbender'],
-the doublet calls, the outlier labels (obs qc_<rule>, qc_first_fail) and limits (uns['outliers']), and TopOMetry's
-choices and scores (uns['qc']). The run's own column names go into the page; gep_lib/qc.py builds the payload parts
-and holds the label and colour of each outlier rule.
+The script reads everything from the AnnData:
+- the step records: uns['qc']['steps']
+- CellBender's tables: uns['cellbender']
+- the doublet calls: obs doublet*, uns['doublets']
+- the outlier labels and limits: obs qc_<rule> and qc_first_fail, uns['outliers']
+- TopOMetry's choices and scores: uns['qc']
+The page shows the run's own column names. gep_lib/qc.py builds the payload parts and holds the label and colour of
+each outlier rule.
 
 Writes qc_report.html in the current directory.
 """
@@ -283,9 +287,11 @@ def main():
     versions = {**dict(U.get('versions', {})), **dict(adata.uns.get('doublets', {}).get('versions', {}))}
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
+    dbl_settings = {k: v for k, v in adata.uns.get('doublets', {}).items() if k in ('methods', 'unit', 'rate')}
     run = {'command': args.command or ' '.join(sys.argv),
-           'settings': {'outliers': settings, 'topometry': dict(U.get('settings', {})),
-                        'minimal filter': dict(U.get('minimal_filter', {})), 'nuclei on maps': len(take)},
+           'settings': flat({'minimal filter': dict(U.get('minimal_filter', {})),
+                             'topometry': dict(U.get('settings', {})), 'doublets': dbl_settings,
+                             'outliers': settings, 'report': {'nuclei on maps': len(take)}}),
            'versions': {'pipeline': args.version, 'anndata': version('anndata'), 'pandas': pd.__version__,
                         **{k: str(v) for k, v in versions.items()}},
            'inputs': {'AnnData': {'path': Path(args.adata).name, 'nuclei': len(obs), 'genes': adata.n_vars}},
@@ -302,6 +308,18 @@ def main():
     log.info(f'{args.out}: {len(html) / 1e6:.1f} MB')
 
 
+def flat(d: dict, prefix: str = '') -> dict:
+    """Nested settings as one level, 'group.name': value, so the Provenance tab lists each setting on its own row."""
+    out = {}
+    for k, v in d.items():
+        name = f'{prefix}.{k}' if prefix else str(k)
+        if isinstance(v, dict):
+            out.update(flat(v, name))
+        else:
+            out[name] = ', '.join(map(str, v)) if isinstance(v, (list, tuple, np.ndarray)) else v
+    return out
+
+
 def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient) -> list:
     """The Methods tab: one block per step, one fact per bullet."""
     U = adata.uns['qc']
@@ -311,7 +329,7 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
         out.append(['CellBender', [f'CellBender {CB.get("version", "")} remove-background, one run per {batch}.',
                                    f'Nuclei kept: cell probability > {CB["min_probability"]:g}. The counts stay raw.']])
     mf = U.get('minimal_filter', {})
-    listed = ', '.join(f'{k} ({v} genes)' for k, v in dict(U.get('gene_sets', {})).items())
+    listed = ', '.join(f'{k} ({v} gene{"" if v == 1 else "s"})' for k, v in dict(U.get('gene_sets', {})).items())
     out.append(['QC metrics', [f'Species: {U.get("species", "")}. Each metric is the % of a nucleus\'s counts in a '
                                f'gene set of the species file: {listed}.',
                                f'Minimal filter: genes ≥ {mf.get("min_genes")} per nucleus, then genes in ≥ '

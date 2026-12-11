@@ -11,10 +11,14 @@ Order:
    cosine kNN graph).
 6. Leiden at every --resolutions on that graph only (seed --seed); the clusters at --resolution are cluster_<scope>.
 
-Everything is named with the scope (qc for the QC stage, the subset name later), so a later run on the same AnnData
-adds its own set: var highly_variable_<scope>; obsm X_basis_<scope>, X_projection_<scope> and every map as
-X_<map>_<scope>; obsp connectivities_<scope>; obs cluster_<scope>_res<r> and cluster_<scope>; uns[<scope>] with the
-choices, the scores, the intrinsic dimension and the eigenvalues. No figures: the reports draw these.
+Every name holds the scope: qc for the QC stage, the subset name later. So a later run on the same AnnData adds its
+own set:
+- var: highly_variable_<scope>
+- obsm: X_basis_<scope>, X_projection_<scope>, and every map as X_<map>_<scope>
+- obsp: connectivities_<scope>
+- obs: cluster_<scope>_res<r> and cluster_<scope>
+- uns[<scope>]: the choices, the scores, the intrinsic dimension and the eigenvalues
+The script makes no figures. The reports draw them.
 """
 import argparse
 import json

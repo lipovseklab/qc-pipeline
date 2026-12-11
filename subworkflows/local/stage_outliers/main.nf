@@ -1,6 +1,7 @@
 /*
-* Outliers stage: the outlier rule as labels (reads first, log1p 4 MADs per QC cluster, hard caps; every rule's result
-* recorded) and the ambient label per QC cluster. No nucleus is removed: later stages use the nuclei with qc_pass.
+* Outliers stage: the outlier rule as labels, and the ambient label per QC cluster.
+* The rule applies reads first, then genes (log1p, 4 MADs per QC cluster), then hard caps. It records each result.
+* The stage removes no nucleus. Later stages use the nuclei with qc_pass.
 */
 
 include { outliers_flag } from '../../../modules/local/outliers_flag/main.nf'

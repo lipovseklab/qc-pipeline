@@ -54,8 +54,8 @@ def _xy(arr: np.ndarray, take: np.ndarray) -> dict:
 # --- Doublets --------------------------------------------------------------------------------------------------------
 def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb: Optional[np.ndarray],
              take: np.ndarray, metrics: Sequence[tuple] = ()) -> dict:
-    """Doublet rates per plate and per well (the unit doublets form in), agreement between callers, and the calls
-    on an embedding, next to maps of `metrics` ([(obs column, label)], log10 of 1 + value)."""
+    """The Doublets tab: doublet rates per plate and per well, agreement between the methods, and the calls on an
+    embedding. Next to the calls: maps of `metrics` ([(obs column, label)], log10 of 1 + value)."""
     flag = {c: (obs[c].astype(str) == 'doublet') for c in calls if c in obs}
     by_plate = []
     for p, idx in obs.groupby(plate, observed=True).groups.items():
@@ -94,8 +94,10 @@ def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb
 # --- CellBender ------------------------------------------------------------------------------------------------------
 def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: pd.DataFrame,
                extra: Optional[pd.DataFrame] = None) -> dict:
-    """CellBender per batch: the knee (barcodes ranked by raw UMIs, coloured by cell probability; a display sample),
-    the training curves, CellBender's metrics, and what happens to the called nuclei later (kept / removed).
+    """The CellBender tab, per batch:
+    - the knee: a sample of barcodes ranked by raw UMIs, coloured by cell probability
+    - the training curves and CellBender's metrics
+    - the called nuclei that later steps keep or remove
     `knee`: plate, rank, umis, p (blank = not analysed). `called`: per plate, called and kept (after all QC).
     `extra`: more columns per plate for the metrics table (e.g. the median ambient share), indexed by plate."""
     plates = sorted(knee['plate'].astype(str).unique())
@@ -127,13 +129,17 @@ def outliers(obs: pd.DataFrame, clusters: str, rules: Sequence[str], metrics: Li
              emb: Optional[np.ndarray] = None, ambient: Optional[dict] = None) -> dict:
     """The Outliers tab, from the outlier labels (obs qc_first_fail: the first rule a nucleus fails; blank: passes).
 
-    `rules`: the rules that ran, in order. `metrics`: what to plot, [{column, label, log, limits}], where `limits` is
-    {cluster: [low, high]} for a metric a rule reads (None for one shown only, e.g. transcripts). Returns, for the
-    singlets: strip-plot points (every removed nucleus and a sample of up to VIOLIN_MAX kept ones per cluster, with
-    the first rule that removes it), each cluster's limits, the median per `group` (e.g. plate) per cluster, and a table
-    per cluster (medians, limits, nuclei removed per rule, counted under the first rule only so the counts add up).
-    `ambient`: {column, max_median, medians, flagged, n}; its column is plotted with no limits and added to the
-    table."""
+    - `rules`: the rules that ran, in order.
+    - `metrics`: what to plot, [{column, label, log, limits}]. `limits` is {cluster: [low, high]} for a metric that a
+      rule reads, and None for a metric that is only shown (e.g. transcripts).
+    - `ambient`: {column, max_median, medians, flagged, n}. The plot shows its column with no limits; the table adds it.
+
+    Returns, for the singlets:
+    - strip-plot points: every removed nucleus, with the first rule that removes it, and up to VIOLIN_MAX kept nuclei
+      per cluster
+    - the limits of each cluster, and the median per `group` (e.g. plate) per cluster
+    - a table per cluster: medians, limits and nuclei removed per rule. Each nucleus counts under its first failed rule
+      only, so the counts add up."""
     first_fail = obs['qc_first_fail'].astype(object).where(obs['qc_first_fail'].notna(), '').astype(str).to_numpy()
     single = first_fail != 'doublet'
     o = obs.loc[single]
@@ -206,11 +212,13 @@ def _num(v):
 def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], local_id: Optional[pd.Series],
               embeddings: Dict[str, np.ndarray], take: np.ndarray, colour: dict, removed: Optional[dict] = None,
               k_ecc: int = 30) -> dict:
-    """Geometry preservation per representation (with the mean of the scores, and whether it is a basis or a 2-D map),
-    intrinsic dimension (global estimates, local histogram), and the 2-D embeddings side by side. Maps can be coloured
-    by cluster, by `removed` (codes + categories + colours for the `take` nuclei) or by local eccentricity: per nucleus,
-    sqrt(1 - λmin / λmax) (ellipse eccentricity) of its `k_ecc` nearest neighbours on that map (0 = round
-    neighbourhood, 1 = a line)."""
+    """The TopOMetry tab:
+    - geometry preservation per representation, with the mean of the scores and the kind (basis or 2-D map)
+    - intrinsic dimension: global estimates and a histogram of the local estimates
+    - the 2-D maps side by side
+    A map can show cluster, `removed` (codes, categories and colours for the `take` nuclei) or local eccentricity.
+    Local eccentricity of a nucleus is sqrt(1 - λmin / λmax) of its `k_ecc` nearest neighbours on that map
+    (0 = round neighbourhood, 1 = a line)."""
     if evaluation is not None:
         evaluation = evaluation.copy()
         if 'representation' not in evaluation:                       # names kept in the index
@@ -267,8 +275,8 @@ def _id_range(v) -> str:
 
 
 def _eccentricity(a: np.ndarray) -> float:
-    """How elongated the whole embedding is: sqrt(1 - λmin / λmax) of its 2-D covariance, i.e. the eccentricity of the
-    ellipse whose axes are sqrt(λ) (0 = round, near 1 = a line)."""
+    """How elongated the whole embedding is: sqrt(1 - λmin / λmax) of its 2-D covariance (0 = round, near 1 = a line).
+    This is the eccentricity of the ellipse whose axes are sqrt(λ)."""
     a = np.asarray(a, float)[:, :2]
     ev = np.sort(np.linalg.eigvalsh(np.cov(a[np.isfinite(a).all(1)].T)))
     return round(float(np.sqrt(1 - ev[0] / ev[1])) if ev[1] > 0 else 0.0, 3)
@@ -298,10 +306,12 @@ def clusters(obs: pd.DataFrame, resolutions: Sequence[str], emb: np.ndarray, tak
 
 def _clustree(labs: Dict[str, pd.Series], cats: Dict[str, list], resolutions: Sequence[str],
               min_prop: float = 0.1) -> dict:
-    """A clustree-style tree (Zappia & Oshlack 2018): one row per resolution, one node per cluster (size = nuclei),
-    an edge from a cluster to a cluster at the next resolution when that one takes at least `min_prop` of its nuclei
-    from it ('in-proportion'). Node stability = mean, over the other resolutions, of the best Jaccard index with any of
-    their clusters. x positions: each row ordered by the weighted mean position of its parents, then spread evenly."""
+    """A clustree-style tree (Zappia & Oshlack 2018).
+    - one row per resolution; one node per cluster (size = nuclei)
+    - an edge goes from a cluster to a cluster at the next resolution when that one takes at least `min_prop` of its
+      nuclei from it ('in-proportion')
+    - node stability: the best Jaccard index with any cluster of another resolution, as a mean over those resolutions
+    - x positions: each row in the order of the weighted mean position of its parents, then spread evenly"""
     R = list(resolutions)
     ct = {(a, b): pd.crosstab(labs[a], labs[b]).reindex(index=cats[a], columns=cats[b], fill_value=0).to_numpy()
           for a in R for b in R if a != b}

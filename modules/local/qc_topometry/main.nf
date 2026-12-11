@@ -1,6 +1,6 @@
 /*
-* TopOMetry on the QC data: the bases and maps, their geometry scores, the chosen basis and map, and the Leiden QC
-* clusters at each resolution on the basis graph (cluster_qc_res<r>, cluster_qc).
+* TopOMetry on the QC data: the bases and maps, their geometry scores, and the chosen basis and map.
+* Leiden QC clusters at each resolution, on the graph of the chosen basis (cluster_qc_res<r>, cluster_qc).
 */
 process qc_topometry {
     label 'process_high'

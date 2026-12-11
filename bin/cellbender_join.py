@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """The cellbender stage's last step: CellBender's cell calls and ambient estimates onto the raw AnnData.
 
-For each batch, cellbender_<batch>.h5 gives every analysed barcode a cell probability and a background fraction (the
-share of its counts CellBender estimates to be ambient RNA). Barcodes with a cell probability above --min-probability
-are kept; the counts stay raw (CellBender's corrected counts are not used). obs gains cell_probability and
-background_fraction.
+For each batch, cellbender_<batch>.h5 gives every analysed barcode two values:
+- cell_probability: the probability that the barcode holds a nucleus
+- background_fraction: the share of its counts that CellBender estimates to be ambient RNA
+The script keeps the barcodes with a cell probability above --min-probability. The counts stay raw: CellBender's
+corrected counts are not used.
 
-uns['cellbender'] holds what the QC report's CellBender tab draws: per batch the barcodes, analysed, called and their
-reads; the knee (barcodes ranked by transcripts with their probability; a display sample); the training curves; and
-CellBender's own metrics (cellbender_<batch>_metrics.csv).
+uns['cellbender'] holds the tables of the QC report's CellBender tab, per batch:
+- the number of barcodes, analysed barcodes and called nuclei, and their reads
+- the knee: a sample of barcodes ranked by transcripts, with their cell probability
+- the training curves
+- CellBender's own metrics (cellbender_<batch>_metrics.csv)
 """
 import argparse
 import json
