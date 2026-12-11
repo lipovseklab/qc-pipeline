@@ -124,7 +124,7 @@ def cmd_consensus(args):
     cnmf = cNMF(output_dir=args.run, name=NAME)
     cnmf.combine(components=ks)
     res = k_rule.grid(run_dir, NAME, ks, args.r, args.rule_threshold, args.cosine, args.n_init)
-    chosen = k_rule.choose(ks, res['picks'], args.selected_k)
+    chosen = k_rule.choose(res['usable'], res['picks'], args.selected_k)
     k = chosen['k']
     if k not in ks:
         raise SystemExit(f'programmes_selected_k {k} is not one of the k values run: {ks}')

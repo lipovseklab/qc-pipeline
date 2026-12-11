@@ -170,3 +170,10 @@ def test_equal_densities_keep_every_component():
     assert np.isnan(k_rule.otsu(np.full(50, 0.2)))
     t = k_rule.density_threshold(np.full(50, 0.2), 3)
     assert t['threshold'] == k_rule.KEEP_ALL and t['kept'] == 1.0
+
+
+def test_one_usable_k_is_used_without_the_rule():
+    # one k with a consensus (programmes_k with one value, or the others skipped): nothing to extend
+    chosen = k_rule.choose([30], {0.8: None, 0.9: None}, None)
+    assert chosen == {'k': 30, 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
+    assert k_rule.choose([20, 30], {0.8: None}, None)['k'] == 30         # a skipped k (40) is never chosen

@@ -153,7 +153,7 @@ def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], rule_thresh
          n_init: int = 10) -> dict:
     """The k rule over the grid and the density threshold of every k. Returns
     {'per_gep': table, 'steps': table (k, new reliable per r, threshold, method, kept), 'picks': {r: k or None},
-     'histograms': {k: {'edges', 'counts'}}, 'skipped': {k: why}}."""
+     'histograms': {k: {'edges', 'counts'}}, 'skipped': {k: why}, 'usable': the k values with a consensus}."""
     repro, cons, steps, hists, skipped = {}, {}, [], {}, {}
     for k in sorted(set(ks)):            # one k's replicate matrix in memory at a time
         reps = merged_spectra(run_dir, name, k)
@@ -174,23 +174,27 @@ def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], rule_thresh
     if len(cons) < 2:
         # one usable k: no step to judge. The empty table keeps its columns, so the finish step can read it
         return {'per_gep': pd.DataFrame(columns=PER_GEP_COLUMNS), 'steps': steps.reset_index(),
-                'picks': {r: None for r in rs}, 'histograms': hists, 'skipped': skipped}
+                'picks': {r: None for r in rs}, 'histograms': hists, 'skipped': skipped, 'usable': sorted(cons)}
     table = per_gep(repro, cons)
     for r in rs:
         steps[f'new reliable (r >= {r})'] = new_reliable(table, r, cosine)
     return {'per_gep': table, 'steps': steps.reset_index(), 'picks': {r: pick_k(table, r, cosine) for r in rs},
-            'histograms': hists, 'skipped': skipped}
+            'histograms': hists, 'skipped': skipped, 'usable': sorted(cons)}
 
 
-def choose(ks: Sequence[int], picks: Dict[float, Optional[int]], selected_k: Optional[int]) -> dict:
-    """The k the stage uses: `selected_k` if given, else the smallest pick of the rule, else the last k of the grid
-    (the grid should be extended)."""
+def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k: Optional[int]) -> dict:
+    """The k the stage uses: `selected_k` if given, else the smallest pick of the rule, else the last usable k (the
+    grid should be extended). `usable`: the k values with enough components for a consensus."""
     found = [k for k in picks.values() if k is not None]
     if selected_k:
         return {'k': int(selected_k), 'how': 'selected_k setting', 'extend': False}
     if found:
         return {'k': int(min(found)), 'how': 'k rule (smallest pick over r)', 'extend': False}
-    return {'k': int(max(ks)), 'how': 'last k of the grid: every step added a new reliable GEP', 'extend': True}
+    if not usable:
+        raise SystemExit('no k of the grid has enough replicate components below the k rule threshold')
+    if len(usable) == 1:            # one k: no step for the rule to judge
+        return {'k': int(usable[0]), 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
+    return {'k': int(max(usable)), 'how': 'last k of the grid: every step added a new reliable GEP', 'extend': True}
 
 
 def reliability(run_dir, name: str, k: int, threshold: float, consensus_file, ks: Sequence[int],

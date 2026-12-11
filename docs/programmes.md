@@ -44,8 +44,9 @@ factorisations on one core.
 5. The stage uses the smallest pick. If no step stops the rule, the stage uses the last k and says so: add steps to
    the grid (`programmes_k_steps` or `programmes_k`).
 
-`programmes_selected_k` overrides the rule. The rule depends on the step of the grid: a finer grid stops earlier.
-Report the step with k.
+`programmes_selected_k` overrides the rule. It is one value for every scope, and must be in the grid of each scope
+(the stage stops at prepare if it is not): with subsets, set the grid with `programmes_k`. The rule depends on the
+step of the grid: a finer grid stops earlier. Report the step with k.
 
 **Density threshold:** before the consensus, cNMF removes the components that are far from their neighbours. The stage
 finds the threshold for each k from the histogram of local densities of that k:
@@ -114,11 +115,16 @@ Columns added to the AnnData (`[_<subset>]` for a subset; `<n>` is the GEP numbe
 | obsm | `GEP[_<subset>]_programme_score` | programme scores; the column names are in `uns['<record>']['programme_score_names']` as `GEP[_<subset>]_<n>_cluster_<c>_programme` |
 | varm | `cnmf[_<subset>]_scores`, `cnmf[_<subset>]_tpm` | cNMF gene scores and TPM per GEP |
 | var | `cnmf[_<subset>]_used` | the cNMF genes |
-| uns | `programmes[_<subset>]` | the record: k, how it was chosen, the threshold, the gene lists, the settings and versions |
+| uns | `programmes[_<subset>]` | the record: k, how it was chosen, the threshold, the gene lists, the settings and versions. The programme gene lists are keyed by the cluster as written in the score names (`<c>`: other characters than letters and digits become `_`) |
 
 ## Start at programmes
 
-With `--start programmes`, the input AnnData must have, for each scope (the whole data and each subset):
+With `--start programmes`, the input AnnData must have:
+
+- raw counts in `layers['counts']` (or `.raw`), for cNMF;
+- log-normalised counts in X (normalise_total, then natural log1p), for the marker and programme genes and the scores.
+
+And for each scope (the whole data and each subset):
 
 - `cluster[_<subset>]`: the nuclei with a label are the nuclei of that scope;
 - the basis and 2-D map of the clusters stage (`X_basis[_<subset>]`, `X_projection[_<subset>]`);

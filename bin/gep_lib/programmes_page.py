@@ -278,8 +278,12 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     group = group if group and group in adata.obs else None
     names = list(rec['gep_names'])
     view = _view(adata, names, clusters, order, replicate, group)
-    # the order colours from the AnnData (stored ones kept), so the maps and the heatmap rows agree
-    palettes = {order: su.group_palettes(adata, order, '')[order]} if order else {}   # order only
+    # the order colours from the AnnData (stored ones kept), so the maps and the heatmap rows agree. On a copy:
+    # group_palettes rewrites the column it colours as text categories
+    palettes = {}
+    if order:
+        colours = {k: adata.uns[k] for k in (f'{order}_colors',) if k in adata.uns}
+        palettes[order] = su.group_palettes(ad.AnnData(obs=adata.obs[[order]].copy(), uns=colours), order, '')[order]
     palette = palettes.get(order, {})
     geps = _read(tables, 'geps')
     take = subsample(adata.obs[clusters], max_cells)

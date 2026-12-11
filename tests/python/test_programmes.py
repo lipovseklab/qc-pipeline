@@ -262,15 +262,15 @@ def test_finish_copes_with_one_k_a_missing_replicate_and_slashes_in_labels(tmp_p
     # start from programmes (the contract only warns); a '/' in a cluster label must not nest the stored gene lists
     adata = made_up_adata()
     made_up_consensus(tmp_path / 'consensus', adata, 'cluster')
-    adata.obs['cluster'] = adata.obs['cluster'].astype(str).replace({'0': 'a/b'})
+    adata.obs['cluster'] = adata.obs['cluster'].astype(str).replace({'1': 'a/b'})     # cluster 1 uses GEP 2
     adata.write_h5ad(tmp_path / 'in.h5ad')
     pd.DataFrame(columns=['k', 'gep', 'reproducibility', 'cosine at previous k', 'cosine at next k']).to_csv(
         tmp_path / 'consensus' / 'k_rule_geps.csv.gz', index=False)
     run(ROOT / 'bin' / 'programmes.py', 'finish', '--adata', tmp_path / 'in.h5ad', '--consensus',
         tmp_path / 'consensus', '--replicate', 'no_such_column', '--min-cells', 10, '--out', 'out.h5ad', cwd=tmp_path)
     a = ad.read_h5ad(tmp_path / 'out.h5ad')
-    programme = a.uns['programmes']['gene_lists']['GEP_1']['programme']
-    assert set(programme) <= {'a_b', '1', '2', '3'}                       # flat keys, as in the score names
+    programme = a.uns['programmes']['gene_lists']['GEP_2']['programme']
+    assert list(programme) == ['a_b'] and len(programme['a_b'])          # a flat key, as in the score names
     run(ROOT / 'bin' / 'programmes_report.py', '--adata', 'out.h5ad', '--tables', '.', '--replicate',
         'no_such_column', cwd=tmp_path)
 

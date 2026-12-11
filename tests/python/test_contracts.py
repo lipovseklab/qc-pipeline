@@ -168,6 +168,13 @@ def test_a_programmes_start_needs_log_normalised_x(tmp_path):
     r = check(make(tmp_path, spoil), 'programmes')
     assert 'raw counts' in ' '.join(r.problems)
 
+    def logged_without_counts(a):          # log-normalised X, but no raw counts anywhere else
+        spoil(a)
+        log_norm(a)
+    text = ' '.join(check(make(tmp_path, logged_without_counts), 'programmes').problems)
+    assert "layers['counts']" in text
+
+
 def log_norm(a, base=None):
     x = np.asarray(a.X.toarray())
     x = x / x.sum(axis=1, keepdims=True) * 1e4
