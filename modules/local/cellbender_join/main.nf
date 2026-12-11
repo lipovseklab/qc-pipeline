@@ -1,0 +1,30 @@
+/*
+* CellBender's cell calls and ambient estimates joined to the input AnnData by barcode within each batch; the nuclei
+* with a cell probability above cellbender_min_probability are kept. The counts stay raw.
+*/
+process cellbender_join {
+    label 'process_high'
+    container "${params.container_dir}/utricle-qc.sif"
+
+    input:
+    tuple val(meta), path(adata)
+    path h5s            // cellbender_<batch>.h5, every batch
+    path metrics        // cellbender_<batch>_metrics.csv ([] when not available)
+    val version
+    val args            // --metrics (utils_pipeline: q() quoted)
+
+    output:
+    tuple val(meta), path('adata_cellbender.h5ad'), emit: adata
+
+    script:
+    def cb_metrics = metrics ? "--cellbender-metrics ${metrics.join(' ')}" : ''
+    """
+    cellbender_join.py --adata=${adata} --batch=${meta.batch} ${args} --h5 ${h5s.join(' ')} ${cb_metrics} \\
+        --min-probability ${params.cellbender_min_probability} --version '${version}' --seed ${params.seed}
+    """
+
+    stub:
+    """
+    touch adata_cellbender.h5ad
+    """
+}

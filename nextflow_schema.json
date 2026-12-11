@@ -177,7 +177,7 @@
             "string",
             "null"
           ],
-          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops.",
+          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv.",
           "format": "directory-path"
         },
         "cellbender_learning_rate": {
@@ -198,6 +198,13 @@
           "description": "CellBender training epochs.",
           "default": 150,
           "minimum": 1
+        },
+        "cellbender_min_probability": {
+          "type": "number",
+          "description": "Barcodes with a CellBender cell probability above this are kept as nuclei.",
+          "default": 0.5,
+          "exclusiveMaximum": 1,
+          "minimum": 0
         }
       }
     },
@@ -426,6 +433,12 @@
           "default": 0.5,
           "maximum": 1,
           "minimum": 0
+        },
+        "outliers_min_nuclei": {
+          "type": "integer",
+          "description": "QC clusters with fewer singlets than this get no limits: their nuclei are 'not tested' for the reads and genes rules.",
+          "default": 10,
+          "minimum": 1
         },
         "outliers_metrics": {
           "type": "object",

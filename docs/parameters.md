@@ -29,10 +29,11 @@ Cell calling and the ambient estimate per batch. Leave out if the input is alrea
 | Parameter | Default | Description |
 |---|---|---|
 | `cellbender` | – | auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included). |
-| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops. |
+| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv. |
 | `cellbender_learning_rate` | `5e-05` | CellBender learning rate. (> 0) |
 | `cellbender_fpr` | `0.01` | CellBender target false positive rate. (≥ 0; < 1) |
 | `cellbender_epochs` | `150` | CellBender training epochs. (≥ 1) |
+| `cellbender_min_probability` | `0.5` | Barcodes with a CellBender cell probability above this are kept as nuclei. (≥ 0; < 1) |
 
 ## QC
 
@@ -76,6 +77,7 @@ Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient labe
 | `outliers_rrna_max` | `3` | Hard cap on the nuclear rRNA share (%). (≥ 0; ≤ 100) |
 | `outliers_ambient_column` | `background_fraction` | obs column with the ambient estimate per nucleus (CellBender). |
 | `outliers_ambient_max` | `0.5` | A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed). (≥ 0; ≤ 1) |
+| `outliers_min_nuclei` | `10` | QC clusters with fewer singlets than this get no limits: their nuclei are 'not tested' for the reads and genes rules. (≥ 1) |
 | `outliers_metrics` | `{"reads": "mread_count", "transcripts": "tscp_count", "genes": "gene_count"}` | obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms). |
 
 ## Clusters

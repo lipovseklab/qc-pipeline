@@ -40,10 +40,11 @@ cellbender:
     cellbender:          {type: string, default: null,
                           description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included)."}
     cellbender_h5:       {type: string, format: directory-path, default: null,
-                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops."}
+                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv."}
     learning_rate:       {type: number, default: 0.00005, exclusiveMinimum: 0, description: "CellBender learning rate."}
     fpr:                 {type: number, default: 0.01, minimum: 0, exclusiveMaximum: 1, description: "CellBender target false positive rate."}
     epochs:              {type: integer, default: 150, minimum: 1, description: "CellBender training epochs."}
+    min_probability:     {type: number, default: 0.5, minimum: 0, exclusiveMaximum: 1, description: "Barcodes with a CellBender cell probability above this are kept as nuclei."}
 
 qc:
   title: QC
@@ -87,6 +88,7 @@ outliers:
     ambient_column:      {type: string, default: background_fraction, description: "obs column with the ambient estimate per nucleus (CellBender)."}
     ambient_max:         {type: number, default: 0.5, minimum: 0, maximum: 1,
                           description: "A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed)."}
+    min_nuclei:          {type: integer, default: 10, minimum: 1, description: "QC clusters with fewer singlets than this get no limits: their nuclei are 'not tested' for the reads and genes rules."}
     metrics:             {type: object, additionalProperties: false,
                           properties: {reads: {type: string}, transcripts: {type: string}, genes: {type: string}},
                           default: {reads: mread_count, transcripts: tscp_count, genes: gene_count},

@@ -39,7 +39,8 @@ def build_parser():
                    help='JSON: obs columns of reads, transcripts and genes per nucleus (reads may be null)')
     p.add_argument('--min-genes', type=int, default=200)
     p.add_argument('--min-cells', type=int, default=3)
-    p.add_argument('--step', default='input', help="name of the input's step in the report (e.g. 'cell calling')")
+    p.add_argument('--step', default='', help="name of the input's step in the report; default 'cell calling' when "
+                   "CellBender called the nuclei (uns['cellbender']), else 'input'")
     p.add_argument('--out', default='adata_qc_filter.h5ad')
     return p
 
@@ -79,7 +80,8 @@ def main():
     metrics = json.loads(args.metrics)
     spec = species_mod.load(args.species)
     adata = ad.read_h5ad(args.adata)
-    steps = [step_stats(adata.obs, args.batch, metrics, args.step)]
+    step = args.step or ('cell calling' if 'cellbender' in adata.uns else 'input')
+    steps = [step_stats(adata.obs, args.batch, metrics, step)]
 
     # gene names for the gene sets: a symbols column when var_names are IDs; chromosome and biotype from a GTF
     names = pd.Index(adata.var[args.gene_symbols].astype(str) if args.gene_symbols else adata.var_names)
