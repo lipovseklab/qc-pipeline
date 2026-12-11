@@ -2,7 +2,7 @@
 /*
 * lipovseklab/qc-pipeline: single-nucleus RNA-seq in stages.
 *
-*   cellbender (optional) → qc → outliers → clusters → programmes ──(cell-type labels)──→ communication
+*   cellbender (optional) → qc → doublets → outliers → clusters → programmes ──(cell-type labels)──→ communication
 *
 * Each stage reads one AnnData and writes one, so a run can start at any stage from an AnnData written by an earlier
 * run or elsewhere: the first stage's input is checked against its contract (bin/core/contracts.py) before anything
@@ -14,11 +14,14 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; legacyDataset; settingsNotApplied } from './subworkflows/local/utils_pipeline/main.nf'
+include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
 include { checkCodeState; warnIfNotRelease; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
+include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
 include { STAGE_QC }       from './subworkflows/local/stage_qc/main.nf'
+include { STAGE_DOUBLETS } from './subworkflows/local/stage_doublets/main.nf'
 include { STAGE_OUTLIERS } from './subworkflows/local/stage_outliers/main.nf'
+include { qc_report }      from './modules/local/qc_report/main.nf'
 include { stage_pending as stage_clusters; stage_pending as stage_programmes; stage_pending as stage_communication } from './modules/local/stage_pending/main.nf'
 
 workflow {
@@ -42,8 +45,6 @@ workflow {
     // ---- provenance: written now (status running) and again when the run ends ----
     def range = "${stages.first()}-${stages.last()}"
     def record = [name: meta.id, adata: adata_file.toString(), stages: stages] + meta
-    // settings the v1 code inside the qc and outliers stages ignores: recorded, and the run stops if one was changed
-    record.settings_not_applied = settingsNotApplied(stages)
     writeProvenance(code, record, range, [status: 'running'])
     def wf = workflow                       // `workflow` and `params` are not visible inside the handler closure
     def container_dir = params.container_dir
@@ -58,28 +59,38 @@ workflow {
     }
 
     // ---- the contract check of the first stage: the stages wait for it ----
-    def first = stages.first() == 'cellbender' ? 'qc' : stages.first()      // CellBender runs inside the QC stage
+    def first = stages.first()
     def gtf = params.genes_gtf ? file(params.genes_gtf) : []
-    check_contract(channel.of([meta, adata_file]), first, contractArgs(first, meta), speciesFile(), gtf)
+    check_contract(channel.of([meta, adata_file]), first, contractArgs(first, meta, stages), speciesFile(), gtf)
     def adata = check_contract.out.adata
 
     // ---- the stages, in order; each takes the AnnData of the one before ----
-    def ds = legacyDataset(meta, stages)          // settings for the v1 QC and outlier workflows (until build step 3)
     def published = channel.empty()
-    def qc_stats = channel.empty()
-    def qc_batch_stats = channel.empty()
 
+    if( 'cellbender' in stages ) {
+        STAGE_CELLBENDER(adata)
+        adata = STAGE_CELLBENDER.out.adata
+        published = published.mix(STAGE_CELLBENDER.out.published)
+    }
     if( 'qc' in stages ) {
-        STAGE_QC(ds, adata)
+        STAGE_QC(adata, meta)
         adata = STAGE_QC.out.adata
-        qc_stats = STAGE_QC.out.stats
-        qc_batch_stats = STAGE_QC.out.batch_stats
         published = published.mix(STAGE_QC.out.published)
     }
+    if( 'doublets' in stages ) {
+        STAGE_DOUBLETS(adata, meta)
+        adata = STAGE_DOUBLETS.out.adata
+        published = published.mix(STAGE_DOUBLETS.out.published)
+    }
     if( 'outliers' in stages ) {
-        STAGE_OUTLIERS(ds, adata, qc_stats, qc_batch_stats)
+        STAGE_OUTLIERS(adata)
         adata = STAGE_OUTLIERS.out.adata
         published = published.mix(STAGE_OUTLIERS.out.published)
+    }
+    // the QC report, from the outliers stage's AnnData (every QC step's records are in it)
+    if( 'outliers' in stages ) {
+        qc_report(adata, reportArgs())
+        published = published.mix(qc_report.out.html.map { f -> ['qc/reports', f] })
     }
     // clusters, programmes and communication: stand-ins in stub runs until build steps 4-6
     if( 'clusters' in stages ) {

@@ -20,6 +20,7 @@
     <button role="tab" id="tab-{{ id }}" data-tab="{{ id }}" aria-controls="panel-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
   {% endfor %}
   </nav>
+  <button id="figures-download" type="button" title="Every plot of every tab, as SVG and PNG, in one zip file">Download all figures</button>
   <button id="theme-toggle" type="button" aria-label="Switch between light and dark">Light / dark</button>
   </div>
 </header>

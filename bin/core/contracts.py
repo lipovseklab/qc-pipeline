@@ -7,7 +7,8 @@ must match it (tests/python/test_contracts.py checks this).
 | stage starts from | must have | optional (a warning if missing) |
 |---|---|---|
 | cellbender, qc | raw counts in X; obs: batch, sample, metrics; mito genes (rRNA genes if rrna_max > 0) | replicate |
-| outliers | + obs: reads, transcripts, genes, pct_mito, pct_rrna, doublet calls, QC clusters; obsm: QC map | ambient |
+| doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
+| outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X) | qc_pass (else every nucleus is used), replicate |
 | programmes | + obs: clusters; obsm: basis and map | replicate |
 | communication | log-normalised (natural log) counts in X; obs: labels | replicate |
@@ -25,7 +26,7 @@ import pandas as pd
 from core import species as species_mod
 from core.h5 import counts_matrix, counts_problems, names, read_table
 
-STAGES = ('cellbender', 'qc', 'outliers', 'clusters', 'programmes', 'communication')
+STAGES = ('cellbender', 'qc', 'doublets', 'outliers', 'clusters', 'programmes', 'communication')
 BLANK = ['', 'nan', 'NaN', 'None', '<NA>']   # empty text as plain-string writes store it
 N_ROWS = 500                                  # nuclei read for the log-normalisation check (dense: keep it small)
 SPECIES_STAGES = ('cellbender', 'qc')         # the gene sets are used where the QC metrics are computed
@@ -46,6 +47,7 @@ class Inputs:
     metrics: Dict[str, str] = field(default_factory=lambda: {'reads': 'mread_count', 'transcripts': 'tscp_count',
                                                              'genes': 'gene_count'})
     doublet_column: str = 'doublet'
+    doublet_unit: Optional[str] = None  # obs column the doublets are called within; None = the batch
     qc_clusters: str = 'cluster_qc'
     ambient_column: Optional[str] = 'background_fraction'
     labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
@@ -80,20 +82,28 @@ def needs(stage: str, inp: Inputs) -> dict:
         raise ValueError(f'unknown stage {stage!r}; stages: {", ".join(STAGES)}')
     # required columns by their role, so a name that was not given is reported as such (not silently dropped).
     # Batch and sample are read by the QC and outlier stages only.
-    obs = {'batch': inp.batch, 'sample': inp.sample} if stage in ('cellbender', 'qc', 'outliers') else {}
-    optional, obsm = [inp.replicate], []
+    obs = {'batch': inp.batch, 'sample': inp.sample} if stage in ('cellbender', 'qc', 'doublets', 'outliers') else {}
+    optional, obsm, var = [inp.replicate], [], []
     if stage == 'programmes':
         optional.append(inp.batch)    # the cNMF report colours replicates by batch when it has one
     counts, log_norm = 'layer_or_raw', False
     if stage in ('cellbender', 'qc'):
         counts = 'x'
-        # the v1 QC code in the qc stage plots all three metrics; build step 3 decides which the v2 qc stage needs
-        # (the reads metric only comes from the input: it cannot be computed from the counts)
+        # the QC report plots all three metrics. The reads metric must come from the input: the counts can't give it.
         obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})
-    if stage == 'outliers':
-        counts = 'raw'                 # .raw, else X: the order the outlier step reads
+    if stage in ('doublets', 'outliers'):
+        # the outliers stage always follows the doublets stage, so the doublets check includes the outlier needs.
+        # It leaves out the doublet calls: the doublets stage writes them.
+        # X, as in the qc stage: the qc stage drops an input .raw, so a saved qc AnnData has its counts in X only
+        counts = 'x'
         obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})
-        obs.update({'mito share': 'pct_mito', 'doublet calls': inp.doublet_column, 'QC clusters': inp.qc_clusters})
+        obs.update({'mito share': 'pct_mito', 'QC clusters': inp.qc_clusters})
+        if stage == 'outliers':
+            obs['doublet calls'] = inp.doublet_column
+        else:
+            var.append('highly_variable_qc')               # the doublet callers use TopOMetry's HVGs
+            if inp.doublet_unit:
+                obs['doublet unit'] = inp.doublet_unit
         if inp.rrna_max > 0:
             obs['rRNA share'] = 'pct_rrna'
         optional.append(inp.ambient_column)
@@ -108,8 +118,8 @@ def needs(stage: str, inp: Inputs) -> dict:
         obs['labels'] = inp.labels
     sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
     return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
-            'optional': [c for c in optional if c], 'obsm': obsm, 'counts': counts, 'log_normalised': log_norm,
-            'species_sets': sets}
+            'optional': [c for c in optional if c], 'obsm': obsm, 'var': var, 'counts': counts,
+            'log_normalised': log_norm, 'species_sets': sets}
 
 
 def _blank(col: pd.Series) -> pd.Series:
@@ -219,6 +229,12 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
     if gone:
         r.problems.append(f'obsm has no {", ".join(repr(k) for k in gone)}. Keys present: {sorted(obsm)[:20]}')
 
+    # var columns
+    var_cols = set(read_table(f, 'var').columns) if need['var'] else set()
+    absent = [c for c in need['var'] if c not in var_cols]
+    if absent:
+        r.problems.append(f'var has no column {", ".join(repr(c) for c in absent)} (written by the qc stage)')
+
     # counts
     if need['counts']:
         X, genes, where = counts_matrix(f, need['counts'])
@@ -227,7 +243,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
             r.problems.append('the AnnData has no count matrix (X is empty, and there is no .raw or layer to read)')
         elif len(obs):
             r.problems += counts_problems(X, len(obs), where)
-            if where == 'X' and stage not in ('cellbender', 'qc'):
+            if where == 'X' and stage not in ('cellbender', 'qc', 'doublets'):
                 r.warnings.append("raw counts read from X; later stages write them to layers['counts']")
     else:
         genes, where = var_names, 'var_names'

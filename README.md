@@ -103,8 +103,8 @@ The pipeline checks the run file before it starts. These stop the run with a mes
 - An input file that does not exist
 - A container image that the step needs and that is not in `container_dir`
 
-Then the first task checks the input AnnData (`bin/check_input.py`), before any other task reads it. It lists every
-problem at once in the error message. When the check passes, what it found is in `pipeline_info/input_check_<step>.txt`.
+Then the first task checks the input AnnData (`bin/check_contract.py`), before any other task reads it. It lists every
+problem at once in the error message. When the check passes, what it found is in `pipeline_info/contract_check_<stage>.txt`.
 It checks:
 
 - Barcodes (`obs_names`) or gene names that occur more than once

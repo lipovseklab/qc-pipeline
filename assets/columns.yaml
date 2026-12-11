@@ -74,23 +74,6 @@ qc:
     written_by: qc
     type: number
     meaning: "Share of the nucleus's counts from haemoglobin genes (%). Shown, never used to remove nuclei."
-  doublet:
-    where: obs
-    written_by: qc
-    type: category (singlet, doublet)
-    meaning: "Doublet call used by the outliers stage: the single method's call, or doublet if either method calls it when qc_doublets is both."
-  doublet_scdblfinder:
-    where: obs
-    written_by: qc
-    type: category (singlet, doublet)
-    meaning: "scDblFinder's call, per batch."
-    na: "scDblFinder was not run (qc_doublets is vaeda)."
-  doublet_vaeda:
-    where: obs
-    written_by: qc
-    type: category (singlet, doublet)
-    meaning: "vaeda's call, per batch."
-    na: "vaeda was not run (qc_doublets is scdblfinder)."
   cluster_qc:
     where: obs
     written_by: qc
@@ -111,6 +94,30 @@ qc:
     written_by: qc
     type: sparse matrix
     meaning: "The QC graph the QC clusters come from (uns['neighbors_qc'] points at it)."
+  highly_variable_qc:
+    where: var
+    written_by: qc
+    type: bool
+    meaning: "Highly variable genes TopOMetry chose in the qc stage. The doublet callers use them."
+
+doublets:
+  doublet:
+    where: obs
+    written_by: doublets
+    type: category (singlet, doublet)
+    meaning: "Doublet call used by the outliers stage: the single method's call, or doublet if either method calls it when doublets_method is both."
+  doublet_scdblfinder:
+    where: obs
+    written_by: doublets
+    type: category (singlet, doublet)
+    meaning: "scDblFinder's call, within each doublet unit (default: the batch)."
+    na: "scDblFinder was not run (doublets_method is vaeda)."
+  doublet_vaeda:
+    where: obs
+    written_by: doublets
+    type: category (singlet, doublet)
+    meaning: "vaeda's call, within each doublet unit (default: the batch)."
+    na: "vaeda was not run (doublets_method is scdblfinder)."
 
 outliers:
   qc_pass:

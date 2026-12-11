@@ -145,11 +145,14 @@ def runProvenanceFile(String range) {
 // Results meant to be kept should come from a release tag (vX.Y.Z), so they can be tied to a version
 def warnIfNotRelease(Map code) {
     if( workflow.stubRun || params.allow_dirty ) return
-    // a clean checkout of a commit that carries a release tag (it can carry other tags as well). The revision name
-    // alone is not enough: a branch can be named like a release
+    // a clean checkout of a commit that carries a release tag (it can carry other tags as well), or -r with a release
+    // tag that points at this commit. A name alone is not enough: a branch can be named like a release
     def release = ~/v\d+\.\d+\.\d+/
-    def tags = code.commit && !code.changed ? (git(['tag', '--points-at', 'HEAD']) ?: '').readLines()*.trim() : []
-    if( !tags.any { t -> t ==~ release } )
+    def clean = code.commit && !code.changed
+    def tags = clean ? (git(['tag', '--points-at', 'HEAD']) ?: '').readLines()*.trim() : []
+    def revisionIsTag = clean && workflow.revision ==~ release &&
+                        git(['rev-parse', '-q', '--verify', "refs/tags/${workflow.revision}^{commit}"]) == code.commit
+    if( !revisionIsTag && !tags.any { t -> t ==~ release } )
         log.warn "This run is not from a release tag (code: ${code.describe ?: code.commit}). For results you will keep, " +
                  "run a release: nextflow run lipovseklab/qc-pipeline -r <version, e.g. v2.0.0>"
 }

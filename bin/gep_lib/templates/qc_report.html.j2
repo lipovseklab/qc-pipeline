@@ -1,6 +1,8 @@
 {% extends "base.html.j2" %}
 {% import "_shared.html.j2" as shared %}
-{% set tabs = [('steps', 'Steps'), ('cellbender', 'CellBender'), ('doublets', 'Doublets'), ('outliers', 'Outliers'),
+{# the CellBender tab only when the cellbender stage ran #}
+{% set tabs = [('steps', 'Steps')] + ([('cellbender', 'CellBender')] if payload.cellbender else []) + [('doublets', 'Doublets'),
+               ('outliers', 'Outliers'),
                ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
 
 {% block sub %}
@@ -16,7 +18,7 @@
   <div class="controls">
     <div class="segmented" id="steps-by"><button type="button" data-value="n" aria-pressed="true">nuclei</button>
       <button type="button" data-value="reads" aria-pressed="false">reads</button></div>
-    <label>Plate <select id="steps-plate"><option value="">all plates</option></select></label>
+    <label>{{ payload.labels.batch }} <select id="steps-plate"><option value="">all</option></select></label>
   </div>
   <div class="row">
     <div class="card"><div id="steps-funnel" style="height:320px"></div></div>
@@ -24,6 +26,7 @@
   </div>
 </section>
 
+{% if payload.cellbender %}
 <section role="tabpanel" id="panel-cellbender" class="page" hidden>
   <ul class="note" id="cellbender-note"></ul>
   <div class="grid-4" id="cb-knees"></div>
@@ -34,6 +37,7 @@
     <div class="card"><div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div><ul class="note" id="cb-metrics-note"></ul></div>
   </div>
 </section>
+{% endif %}
 
 <section role="tabpanel" id="panel-doublets" class="page" hidden>
   <div class="row">
@@ -42,10 +46,12 @@
       <div class="row">
         <div class="card"><div class="controls"><div class="segmented" id="db-venn-plate"></div></div>
           <div id="db-venn" style="height:220px"></div><ul class="note" id="db-agree"></ul></div>
-        <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_plate"></div></div>
+        <div class="card"><div class="table-wrap" id="db-table" data-name="doublets_by_batch"></div></div>
       </div>
+      {% if payload.doublets.by_well %}
       <div class="controls"><div class="segmented" id="db-plate"></div></div>
       <div id="db-wells" style="height:280px"></div><ul class="note" id="db-wells-note"></ul>
+      {% endif %}
     </div>
   </div>
 </section>
@@ -89,7 +95,7 @@
 <section role="tabpanel" id="panel-clusters" class="page" hidden>
   <div class="controls">
     <div class="segmented subtabs" data-tab="clusters">
-      <button type="button" data-value="maps" aria-pressed="true">Clusters, plates, sublibraries</button>
+      <button type="button" data-value="maps" aria-pressed="true">Clusters and groups</button>
       <button type="button" data-value="tree" aria-pressed="false">Across resolutions</button>
     </div>
   </div>

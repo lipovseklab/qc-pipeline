@@ -3,7 +3,7 @@
 #   setup-containers.sh [--build] [--force] [--dest DIR] [image ...]
 # --dest: where the .sif images go (default: the clone's containers/). Use the folder the profile's container_dir
 #   points to, e.g. on Myriad: setup-containers.sh --dest ~/Scratch/containers
-#   images: cellbender utricle-qc r-clustering vaeda cnmf_env cnmf-analysis clustree (default: all but vaeda, which
+#   images: cellbender qc utricle-qc r-clustering vaeda cnmf_env cnmf-analysis clustree (default: all but vaeda, which
 #   only `doublets: vaeda` or `both` needs: add it by name, e.g. setup-containers.sh --dest ~/Scratch/containers vaeda)
 # By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
 # against its sha256 below, the others from their public registries. --build builds ours from containers/*.def instead
@@ -15,24 +15,29 @@
 #
 # Maintainers: after changing a .def (or its env file), build the image, push it with
 #   apptainer push <name>.sif oras://ghcr.io/lipovseklab/qc-pipeline/<name>:<new version>
-# and update REGISTRY_TAG and the sha256 below (sha256sum <name>.sif).
+# and update the image's tag and sha256 below (sha256sum <name>.sif).
 set -euo pipefail
 start=$PWD                          # a relative --dest is taken from where the script was started
 cd "$(dirname "$0")/../.."
 
 declare -A how=(
     [cellbender]="pull docker://us.gcr.io/broad-dsde-methods/cellbender:0.3.2"   # cell calling
-    [utricle-qc]="build containers/utricle-qc.def"                              # QC, outliers, TopOMetry
+    [qc]="build containers/qc.def"                                              # cellbender join, qc, doublet inputs, outliers, QC report
+    [utricle-qc]="build containers/utricle-qc.def"                              # v1 image: cNMF TopOMetry, cluster checks
     [r-clustering]="build containers/r-clustering.def"                          # scDblFinder (doublets)
     [vaeda]="build containers/vaeda.def"                                        # vaeda (optional doublets)
     [cnmf_env]="pull docker://quay.io/biocontainers/cnmf:1.7.1--pyhdfd78af_0"     # cNMF subset/prepare/factorize/consensus
     [cnmf-analysis]="build containers/cnmf-analysis.def"                        # cNMF GEP analysis, cluster comparison
     [clustree]="build containers/clustree.def"                                  # cNMF clustree plots
 )
-all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree)    # vaeda: by name only
+all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree qc)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
-REGISTRY_TAG=v1.1.0
+REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
+declare -A tag=(
+    [qc]=v2.0.0-dev.1
+)
 declare -A sha256=(                 # of the images in the registry
+    [qc]=4c416a1867ff4cb8ebdb7c01236afb8bbfae162f6b8a4222d183403e392c9dda
     [utricle-qc]=cfb85af7a4d595ced8b26ebd58fca58f55b49155c022780bb7d94c81911d22a0
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
     [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
@@ -65,10 +70,12 @@ for name in "${images[@]}"; do
         continue
     fi
     read -r verb source <<< "${how[$name]}"
-    if [[ $verb == build && $build == false ]]; then
+    # an image not yet in the registry (no sha256 below) is built
+    [[ $verb == build && $build == false && -z "${sha256[$name]:-}" ]] && echo "$name is not in the registry yet: building it"
+    if [[ $verb == build && $build == false && -n "${sha256[$name]:-}" ]]; then
         echo "downloading $name from ${REGISTRY#oras://}"
         # download to a temporary name, so an interrupted download never looks like a finished image on a rerun
-        apptainer pull --force "$image.partial" "$REGISTRY/$name:$REGISTRY_TAG"
+        apptainer pull --force "$image.partial" "$REGISTRY/$name:${tag[$name]:-$REGISTRY_TAG}"
         got=$(sha256sum "$image.partial" | cut -d' ' -f1)
         if [[ $got != "${sha256[$name]}" ]]; then
             rm -f "$image.partial"
@@ -85,6 +92,6 @@ for name in "${images[@]}"; do
     opts=()
     # APPTAINER_BUILD_OPTS may hold several options; `apptainer pull` rejects build-only ones such as --ignore-subuid
     [[ $verb == build ]] && read -r -a opts <<< "${APPTAINER_BUILD_OPTS:-}"
-    apptainer "$verb" --force "${opts[@]}" "$image.partial" "$source"     # a failed build stops the script (set -e)
+    apptainer "$verb" --force ${opts[@]+"${opts[@]}"} "$image.partial" "$source"     # a failed build stops the script (set -e)
     mv "$image.partial" "$image"
 done

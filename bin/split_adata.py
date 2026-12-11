@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
+"""One batch of an AnnData, for its CellBender run: writes adata_split_<batch>.h5ad (X only)."""
 import argparse
-import anndata as ad
-
 import sys
 from pathlib import Path
+
+import anndata as ad
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from plain_strings import write_plain
 
 
 def build_parser():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--adata', required=True)
     p.add_argument('--batch', required=True)
     p.add_argument('--batch-col', required=True)
@@ -25,7 +27,7 @@ def main():
     adata.raw = None
     for layer in list(adata.layers):
         del adata.layers[layer]
-    bdata = adata[adata.obs[args.batch_col] == args.batch].copy()
+    bdata = adata[adata.obs[args.batch_col].astype(str) == args.batch].copy()
     write_plain(bdata, f'adata_split_{args.batch}.h5ad')
 
 

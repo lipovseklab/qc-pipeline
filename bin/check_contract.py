@@ -31,6 +31,7 @@ def parse_args(argv=None):
                    help='JSON: obs columns holding reads, transcripts and genes per nucleus; members left out keep '
                         'their defaults (mread_count, tscp_count, gene_count)')
     p.add_argument('--doublet-column', default='doublet')
+    p.add_argument('--doublet-unit', help='obs column the doublets are called within (doublets); default: the batch')
     p.add_argument('--qc-clusters', default='cluster_qc')
     p.add_argument('--ambient-column', default='background_fraction')
     p.add_argument('--labels', help='obs column with the cell-type labels (communication)')
@@ -74,7 +75,8 @@ def main(argv=None):
         log.error(str(e))
         sys.exit(1)
     inp = contracts.Inputs(batch=args.batch, sample=args.sample, replicate=args.replicate, metrics=metrics,
-                           doublet_column=args.doublet_column, qc_clusters=args.qc_clusters,
+                           doublet_column=args.doublet_column, doublet_unit=args.doublet_unit,
+                           qc_clusters=args.qc_clusters,
                            ambient_column=args.ambient_column, labels=args.labels, scope=args.scope, species=spec,
                            gene_symbols=args.gene_symbols, genes_gtf=args.genes_gtf, rrna_max=args.rrna_max,
                            log_max=args.log_max, total_spread=args.total_spread)

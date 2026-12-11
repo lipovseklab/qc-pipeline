@@ -1,93 +1,78 @@
 #!/usr/bin/env python3
-import argparse
-import anndata as ad
-import pandas as pd
-import scanpy as sc
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
+"""Add the doublet calls to the AnnData and write adata_doublets.h5ad.
 
+obs columns:
+- doublet_scdblfinder, doublet_vaeda: each method's call, with its score
+- doublet: the call the outliers stage uses. With both methods, a nucleus is a doublet if either method calls it.
+
+The script matches calls to nuclei by barcode, not by row order: vaeda writes its nuclei unit by unit.
+uns['doublets'] records the methods, the unit, the rate and the number of doublets per method.
+The script removes doublet columns from an earlier run first, so a re-run (start: doublets) keeps no old calls.
+"""
+import argparse
+import logging
 import sys
 from pathlib import Path
+
+import anndata as ad
+import pandas as pd
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from obs_table import ObsTableError, match_to_obs, read_obs_table
-from plain_strings import write_plain
+from obs_table import ObsTableError, match_to_obs, read_obs_table  # noqa: E402
+from plain_strings import write_plain  # noqa: E402
+
+log = logging.getLogger('doublets')
+CALLS = ['singlet', 'doublet']
+COLUMNS = ['doublet', 'doublet_scdblfinder', 'doublet_scdblfinder_score', 'doublet_vaeda', 'doublet_vaeda_score']
 
 
-def add_doublet_results(adata, results_csv):
-    # matched by barcode: a method may write its cells in another order (vaeda writes them batch by batch)
-    table = read_obs_table(results_csv)
-    colname = table.columns[0]
-    calls = match_to_obs(table[colname], adata.obs_names, results_csv)
-    odd = sorted(set(calls) - {'singlet', 'doublet'})
-    if odd:   # would otherwise become NaN and count as singlets in doublet_union
-        raise ObsTableError(f'{results_csv}: calls must be singlet or doublet; found {odd[:5]}')
-    adata.obs[colname] = pd.Categorical(calls, ordered=True, categories=['singlet', 'doublet'])
-    return colname
-
-
-def _to_bool(series):
-    if series.dtype.name == 'category' or series.dtype == object:
-        return series == 'doublet'
-    return series.astype(bool)
-
-
-def find_doublet_union(adata, doublet_columns):
-    bool_df = adata.obs[doublet_columns].apply(_to_bool)
-    adata.obs['doublet_union'] = pd.Categorical((bool_df.sum(axis=1) >= 1).map({True: 'doublet', False: 'singlet'}),
-                                                categories=['singlet', 'doublet'])
-
-
-def plot_doublets(adata, doublet_columns, basis='projection'):
-    sc.pl.embedding(
-        adata,
-        basis=basis,
-        color=doublet_columns,
-        palette={'singlet': 'gray', 'doublet': 'red'},
-        alpha=0.6,
-        frameon=False,
-        show=False,
-    )
-    plt.savefig('doublets_comparison.png')
-    plt.close()
-
-
-def report_doublets(adata, doublet_columns, batch=None):
-    for column in doublet_columns:
-        is_doublet = _to_bool(adata.obs[column])
-        print(f'Total doublets - {column} : {is_doublet.sum():,}')
-        if batch:
-            print(f'Doublets per {batch} - {column} :')
-            for group in adata.obs[batch].unique():
-                print(f'  {group} : {is_doublet[adata.obs[batch] == group].sum():,}')
+def add_calls(adata: ad.AnnData, csv: str) -> str:
+    """Add one method's call and score columns; returns the call column."""
+    table = read_obs_table(csv)
+    call, score = table.columns[:2]
+    calls = match_to_obs(table[call].astype(str), adata.obs_names, csv)
+    odd = sorted(set(calls) - set(CALLS))
+    if odd:                         # would otherwise count as singlets
+        raise ObsTableError(f'{csv}: calls must be singlet or doublet; found {odd[:5]}')
+    adata.obs[call] = pd.Categorical(calls, categories=CALLS)
+    adata.obs[score] = match_to_obs(table[score], adata.obs_names, csv).astype(float)
+    return call
 
 
 def build_parser():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--adata', required=True)
-    p.add_argument('--scdblfinder-csv', required=False)
-    p.add_argument('--vaeda-csv', required=False)
-    p.add_argument('--batch', required=True)
+    p.add_argument('--scdblfinder-csv')
+    p.add_argument('--vaeda-csv')
+    p.add_argument('--unit', required=True, help='obs column the calls were made within')
+    p.add_argument('--rate', default='', help='expected doublet rate given to scDblFinder (empty: its own)')
+    p.add_argument('--versions', nargs='*', default=[], help='version_<tool>.txt files of the callers')
     return p
 
 
 def main():
     args = build_parser().parse_args()
-
-    adata = ad.read_h5ad(args.adata)
-    arg_csvs = [csv for csv in [args.vaeda_csv, args.scdblfinder_csv] if csv is not None]
-    if not arg_csvs:
+    csvs = [c for c in (args.scdblfinder_csv, args.vaeda_csv) if c]
+    if not csvs:
         raise SystemExit('no doublet calls given (--scdblfinder-csv and/or --vaeda-csv)')
-
-    # the union uses only the calls of this run, not doublet columns an earlier run left in obs
-    doublet_columns = [add_doublet_results(adata, csv) for csv in arg_csvs]
-    find_doublet_union(adata, doublet_columns)
-    doublet_columns = doublet_columns + ['doublet_union']
-
-    plot_doublets(adata, doublet_columns=doublet_columns)
-    report_doublets(adata, doublet_columns, batch=args.batch)
+    adata = ad.read_h5ad(args.adata)
+    old = [c for c in COLUMNS if c in adata.obs]
+    if old:
+        log.info(f'calls from an earlier run removed: {old}')
+        adata.obs = adata.obs.drop(columns=old)
+    calls = [add_calls(adata, c) for c in csvs]
+    is_doublet = (adata.obs[calls] == 'doublet').any(axis=1)
+    adata.obs['doublet'] = pd.Categorical(is_doublet.map({True: 'doublet', False: 'singlet'}), categories=CALLS)
+    counts = {c: int((adata.obs[c] == 'doublet').sum()) for c in calls + ['doublet']}
+    versions = {Path(v).stem.removeprefix('version_'): Path(v).read_text().strip() for v in args.versions}
+    adata.uns['doublets'] = {'methods': [c.removeprefix('doublet_') for c in calls], 'unit': args.unit,
+                             'rate': args.rate, 'counts': counts, 'versions': versions}
+    log.info('doublets: ' + ', '.join(f'{c} {n:,}' for c, n in counts.items()))
     write_plain(adata, 'adata_doublets.h5ad')
 
 
 if __name__ == '__main__':
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
     main()

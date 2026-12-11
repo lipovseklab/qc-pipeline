@@ -27,7 +27,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 nav button { color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; }
 nav button:hover { color: var(--text); }
 nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
-#theme-toggle { border-color: var(--rule); color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+#theme-toggle, #figures-download { border-color: var(--rule); color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+#figures-download { margin-left: auto; margin-right: 8px; }
+#figures-download:disabled { opacity: 0.6; cursor: progress; }
 main { flex: 1; min-height: 0; padding: 16px 28px 20px; }
 section[role="tabpanel"] { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: 10px; }
 section[role="tabpanel"][hidden], .subpanel[hidden] { display: none !important; }

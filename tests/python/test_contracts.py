@@ -93,6 +93,20 @@ def test_outliers_needs_the_qc_columns_and_map(tmp_path):
     assert any('ambient' in w for w in r.warnings)
 
 
+def test_doublets_needs_the_hvgs_and_the_unit_but_not_the_calls(tmp_path):
+    def no_calls(a):
+        a.obs = a.obs.drop(columns=['doublet'])
+    path = make(tmp_path, no_calls)
+    r = check(path, 'doublets', doublet_unit='well')
+    text = ' '.join(r.problems)
+    assert "'highly_variable_qc'" in text and "'well'" in text and "'doublet'" not in text
+
+    def with_hvgs(a):
+        no_calls(a)
+        a.var['highly_variable_qc'] = True
+    assert check(make(tmp_path, with_hvgs), 'doublets').ok
+
+
 def test_outliers_uses_the_metric_names_given(tmp_path):
     path = make(tmp_path, lambda a: setattr(a, 'obs', a.obs.rename(columns={'mread_count': 'n_reads'})))
     assert not check(path, 'outliers').ok
@@ -157,7 +171,7 @@ def test_contract_names_are_in_the_column_glossary():
                            ambient_column='background_fraction')
     for stage in contracts.STAGES:
         need = contracts.needs(stage, inp)
-        for name in need['obs'] + need['optional'] + need['obsm']:
+        for name in need['obs'] + need['optional'] + need['obsm'] + need['var']:
             assert name in known, f'{stage}: {name} is not in assets/columns.yaml'
 
 
@@ -200,12 +214,12 @@ def test_duplicate_gene_names_are_found_for_communication(tmp_path):
     assert any('more than once' in p for p in r.problems)
 
 
-def test_outliers_reads_raw_before_layers(tmp_path):
+def test_outliers_reads_counts_from_x_not_raw(tmp_path):
+    # a saved qc AnnData has its counts in X; a non-count .raw (e.g. from the input) must not stop a restart
     def spoil(a):
-        a.layers['counts'] = a.X.copy()
         a.raw = ad.AnnData(X=a.X * 0.5, var=a.var)
-    r = check(make(tmp_path, spoil), 'outliers')
-    assert any('.raw.X has values that are not whole numbers' in p for p in r.problems)
+    r = check(make(tmp_path, spoil), 'outliers', doublet_column='doublet', qc_clusters='cluster_qc')
+    assert not any('.raw' in p for p in r.problems) and 'counts read from: X' in r.found
 
 
 def test_a_species_file_without_rrna_needs_an_rrna_cap_of_zero(tmp_path):

@@ -1,6 +1,8 @@
 /*
  * cNMF: topometry on one subset (bin/topometry.py --cnmf_outputs). Selects the HVGs that cNMF uses and writes the
  * raw counts (genes in >= 3 cells) that cnmf prepare reads, plus the topometry AnnData for the analysis step.
+ * Out of date: bin/topometry.py changed its options in v2 step 3 (--scope, --cnmf-outputs). Not run by main.nf;
+ * build step 5 rewrites this module for the programmes stage.
  */
 
 process cnmf_topometry {

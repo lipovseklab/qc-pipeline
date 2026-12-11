@@ -12,8 +12,8 @@ What to run, on what, and where the results go.
 |---|---|---|
 | `input` (required) | – | Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now. |
 | `outdir` | `results` | Folder for all results. |
-| `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
-| `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. (one of `cellbender`, `qc`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again). (one of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, `communication`) |
+| `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
 | `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
 | `species` | `mouse` | Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources. |
@@ -29,22 +29,20 @@ Cell calling and the ambient estimate per batch. Leave out if the input is alrea
 | Parameter | Default | Description |
 |---|---|---|
 | `cellbender` | – | auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included). |
-| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops. |
+| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv. |
 | `cellbender_learning_rate` | `5e-05` | CellBender learning rate. (> 0) |
 | `cellbender_fpr` | `0.01` | CellBender target false positive rate. (≥ 0; < 1) |
 | `cellbender_epochs` | `150` | CellBender training epochs. (≥ 1) |
+| `cellbender_min_probability` | `0.5` | Barcodes with a CellBender cell probability above this are kept as nuclei. (≥ 0; < 1) |
 
 ## QC
 
-Minimal filter, doublets, TopOMetry and QC clusters.
+QC metrics, minimal filter, TopOMetry and QC clusters.
 
 | Parameter | Default | Description |
 |---|---|---|
 | `qc_min_genes` | `200` | Nuclei with fewer genes than this are removed before anything else. (≥ 0) |
 | `qc_min_cells` | `3` | Genes detected in fewer nuclei than this are removed. (≥ 0) |
-| `qc_doublets` | `scdblfinder` | Doublet method(s), run per batch. (one of `scdblfinder`, `vaeda`, `both`) |
-| `qc_doublet_unit` | – | obs column to run doublet detection within, if smaller than a batch (e.g. a barcode well). A warning is given when units hold fewer than ~half the nuclei a doublet model needs. |
-| `qc_doublet_rate` | – | Expected doublet rate per unit; default: the tool's own estimate. (≥ 0; ≤ 1) |
 | `qc_n_hvgs` | – | Highly variable genes for TopOMetry; default: TopOMetry's own. (≥ 100) |
 | `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison. |
 | `qc_resolutions` | `[0.2, 0.4, 0.6, 0.8, 1.0, 1.2]` | Leiden resolutions for the QC cluster series. |
@@ -61,6 +59,16 @@ Minimal filter, doublets, TopOMetry and QC clusters.
 | `qc_pca_npcs` | `40` | PCA baseline: components used for its graph and map. (≥ 2) |
 | `qc_n_jobs` | – | TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset. (≥ 1) |
 
+## Doublets
+
+Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a doublet if either method calls it.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `doublets_method` | `scdblfinder` | Doublet method(s). (one of `scdblfinder`, `vaeda`, `both`) |
+| `doublets_unit` | – | obs column to call doublets within, if smaller than a batch (e.g. a barcode well); default: the batch. Units with fewer than 500 nuclei give a warning. |
+| `doublets_rate` | – | Expected doublet rate per unit, for scDblFinder only; default: scDblFinder's own estimate. (≥ 0; ≤ 1) |
+
 ## Outliers
 
 Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.
@@ -68,7 +76,7 @@ Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient labe
 | Parameter | Default | Description |
 |---|---|---|
 | `outliers_clusters` | – | obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution. |
-| `outliers_doublet_column` | – | obs column with the doublet calls; default: from qc_doublets. |
+| `outliers_doublet_column` | – | obs column with the doublet calls; default: doublet (the qc stage's combined call). |
 | `outliers_nmads` | `4` | Median absolute deviations from the cluster median for the reads and genes limits. (≥ 0) |
 | `outliers_transform` | `log1p` | Scale the reads and genes limits are computed on. (one of `log1p`, `none`) |
 | `outliers_reads_max` | `75000` | Hard cap on reads per nucleus (0 = none). (≥ 0) |
@@ -76,6 +84,7 @@ Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient labe
 | `outliers_rrna_max` | `3` | Hard cap on the nuclear rRNA share (%). (≥ 0; ≤ 100) |
 | `outliers_ambient_column` | `background_fraction` | obs column with the ambient estimate per nucleus (CellBender). |
 | `outliers_ambient_max` | `0.5` | A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed). (≥ 0; ≤ 1) |
+| `outliers_min_nuclei` | `10` | QC clusters with fewer singlets than this get no limits: their nuclei are 'not tested' for the reads and genes rules. (≥ 1) |
 | `outliers_metrics` | `{"reads": "mread_count", "transcripts": "tscp_count", "genes": "gene_count"}` | obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms). |
 
 ## Clusters
