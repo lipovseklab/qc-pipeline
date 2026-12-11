@@ -757,17 +757,64 @@ def test_knee_takes_the_clusters_that_use_a_gep():
     assert knee_index([0.3, 0.3]) == 1 and knee_index([0.2, 0.2, 0.2]) == 1
 
 
-def test_cluster_tab_needs_the_count_split_clusters(tmp_path):
+def _cluster_tables(folder, final=('0', '0', '1', '1')):
+    """Minimal clusters-stage tables for clusters 0 and 1 (4 nuclei), as clusters.py and clusters_edger.R write them."""
+    sizes = pd.Series(final).value_counts()
+    pd.DataFrame({'subset': 'all', 'starting cluster': ['0', '1', '2'], 'nuclei': [sizes['0'], sizes['1'] - 1, 1],
+                  'rule 1 (neighbours, 0 genes)': ['kept', 'kept', 'merged into 1'],
+                  'cluster after rule 1': ['0', '1', '1'], 'found in': [5, 4, 4],
+                  'rule 3 (found in splits)': ['kept', 'kept', 'kept'], 'final cluster': ['0', '1', '1']}
+                 ).to_csv(folder / 'lineage.csv', index=False)
+    pd.DataFrame({'subset': 'all', 'cluster after rule 1': ['0', '1'], 'nuclei': [2, 2],
+                  'median best Jaccard': [0.9, 0.8], 'found in': [5, 4], 'kept': [True, True],
+                  'merged into': ['0', '1'], 'final cluster': ['0', '1']}
+                 ).to_csv(folder / 'clusters_summary.csv', index=False)
+    pd.DataFrame({'subset': 'all', 'group1': ['0'], 'group2': ['1'], 'replicates_shared': [2],
+                  'test': ['across replicates'], 'up_in_group1': [1], 'up_in_group2': [1], 'total': [2]}
+                 ).to_csv(folder / 'pair_summary.csv.gz', index=False)
+    pd.DataFrame({'subset': 'all', 'group1': '0', 'group2': '1', 'test': 'across replicates', 'gene': ['g1', 'g2'],
+                  'logFC': [2.0, -3.0], 'logCPM': [5.0, 6.0], 'F': 10.0, 'p': 1e-5, 'FDR': 1e-4, 'p_treat': 1e-4,
+                  'FDR_treat': [0.01, 0.2]}).to_csv(folder / 'dge_pairs.csv.gz', index=False)
+    pd.DataFrame({'subset': 'all', 'cluster': ['0', '1'], 'test': 'across replicates', 'gene': ['g1', 'g2'],
+                  'logFC': [2.0, 3.0], 'logCPM': 5.0, 'F': 10.0, 'p': 1e-5, 'FDR': 1e-4, 'p_treat': 1e-4,
+                  'FDR_treat': 0.01, 'unique': [True, False], 'min_logFC_vs_others': [2.0, None]}
+                 ).to_csv(folder / 'dge_markers.csv.gz', index=False)
+    pd.DataFrame({'0': [5.0, 1.0], '1': [1.0, 6.0]}, index=pd.Index(['g1', 'g2'], name='gene')
+                 ).to_csv(folder / 'cluster_logcpm.csv.gz')
+    pd.DataFrame({'subset': 'all', 'contrast': ['pair', 'vs rest'], 'group1': ['0', '0'], 'group2': ['1', 'rest'],
+                  'set': ['SET A%GOBP%GO:0000001', 'SET B'], 'n_genes': [12, 15], 'direction': ['Up', 'Down'],
+                  'p': [1e-4, 1e-3], 'FDR': [0.01, 0.02]}).to_csv(folder / 'camera_go.csv.gz', index=False)
+
+
+def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
     from gep_lib.checks import cluster_payload
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
-    logn = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
-    lin = pd.DataFrame({'starting cluster': ['0', '1'], 'cells': [2, 2], 'cluster after step 1': ['0', '1'],
-                        'found in (of 5)': [5, 4], 'median best Jaccard': [0.9, 0.8], 'step 2: kept': ['kept', 'kept'],
-                        'final cluster': ['0', '1']})
-    lin.to_csv(tmp_path / 'lineage.csv', index=False)
-    same = pd.DataFrame({'clusters_countsplit': ['0', '0', '1', '1']}, index=pd.Index(['a', 'b', 'c', 'd'], name='barcode'))
-    same.to_csv(tmp_path / 'clusters_countsplit.csv')
-    out = cluster_payload(tmp_path, logn, 'cl', str)
-    assert out['meta']['splits'] == 5 and out['lineage'][1][3] == 4        # any number of splits
-    same.assign(clusters_countsplit=['0', '1', '1', '1']).to_csv(tmp_path / 'clusters_countsplit.csv')
-    assert cluster_payload(tmp_path, logn, 'cl', str) is None            # other clusters: no cluster tab
+    logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
+                      var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    out = cluster_payload(tmp_path, logn, 'cl', str, {'splits': 5, 'fdr': 0.05, 'lfc': 1})
+    assert out['lineage'][2][2] == '1' and out['lineage'][0][4] == 0.9        # merged by rule 1; Jaccard of its cluster
+    assert out['de']['pairs'] == [['0', '1', 2, 1, 'across replicates', 2]]
+    assert [out['de']['genes'][r[1]] for r in out['de']['rows']] == ['g1']    # FDR_treat < 0.05 only
+    assert out['unique'] == {'0': ['g1'], '1': []} and out['closest']['1'] == [['0', 2]]
+    assert out['dot']['genes'] == ['g1'] and out['dot']['pct'] == {'0': [100.0], '1': [0.0]}
+    assert out['camera'][0][1] == 'Set A (0000001)' and out['camera_rest'][0][:2] == ['0', 'SET B']
+    # tables of other clusters: no cluster tab
+    other = logn.copy()
+    other.obs['cl'] = ['0', '1', '1', '1']
+    assert cluster_payload(tmp_path, other, 'cl', str) is None
+
+
+def test_clusters_report_helpers():
+    import clusters as cs
+    from gep_lib.clusters_page import cluster_names, plain, r_versions
+    # h5ad gives numpy values back; the payload must be plain JSON
+    rec = plain({'combine': {'split seeds': np.array([444, 445]), 'medoid split': np.int64(445),
+                             'found': np.bool_(True)}})
+    assert json.dumps(rec) == '{"combine": {"split seeds": [444, 445], "medoid split": 445, "found": true}}'
+    obs = pd.DataFrame({'cl': ['0'] * 9 + ['1'], 'kind': ['tide pool'] * 6 + ['reef'] * 3 + ['kelp']})
+    names = cs.describe(obs['cl'], obs, 'kind').to_dict()          # what clusters.py finish records
+    assert cluster_names(obs, 'cl', names) == {'0': '0 · tide pool 67%; reef 33%', '1': '1 · kelp 100%'}
+    assert cluster_names(obs, 'cl', None) == {'0': '0', '1': '1'}
+    assert cs.describe(obs['cl'], obs, 'no such column').empty      # a reading aid: a warning, not an error
+    assert r_versions('edgeR 4.8.2 limma 3.66.0 R version 4.5.3\ntest: x') == {'edgeR': '4.8.2', 'limma': '3.66.0'}

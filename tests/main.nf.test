@@ -20,6 +20,7 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/pipeline_info/contract_check_qc.txt").exists()
             assert path("$outputDir/qc/anndatas/adata_qc.h5ad").exists()
+            assert path("$outputDir/qc/topographs/topograph_qc.pkl").exists()
             assert path("$outputDir/doublets/anndatas/adata_doublets.h5ad").exists()
             assert path("$outputDir/doublets/tables/doublets_scdblfinder.csv").exists()
             assert path("$outputDir/outliers/anndatas/adata_outliers.h5ad").exists()
@@ -158,6 +159,76 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/communication/anndatas/adata_communication.h5ad").exists()
             assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['clusters', 'programmes', 'communication']
+        }
+    }
+
+    test("stop clusters with a subset: the whole data and the subset each write their own folder") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'clusters'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1']]]
+            }
+        }
+        then {
+            assert workflow.success
+            ['clusters': 'all', 'clusters_plate1': 'plate1'].each { folder, subset ->
+                assert path("$outputDir/${folder}/anndatas/adata_${folder}.h5ad").exists()
+                assert path("$outputDir/${folder}/tables/${folder}.xlsx").exists()
+                assert path("$outputDir/${folder}/tables/lineage.csv").exists()
+                assert path("$outputDir/${folder}/reports/${folder.replaceFirst('clusters', 'clusters_report')}.html").exists()
+                // the scope's TopOGraph and the medoid split's only (clusters_save_topographs: selected)
+                assert path("$outputDir/${folder}/topographs/topograph_${subset}.pkl").exists()
+                assert path("$outputDir/${folder}/topographs").list().size() == 2
+            }
+            assert !path("$outputDir/programmes").exists()
+        }
+    }
+
+    test("a replicate column: the clusters stage runs with it (test/samplesheet_replicate.csv)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                input  = "${projectDir}/test/samplesheet_replicate.csv"
+                stop   = 'clusters'
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/clusters/anndatas/adata_clusters.h5ad").exists()
+        }
+    }
+
+    test("clusters_min_found above clusters_splits is refused before any split runs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir             = "$outputDir"
+                stop               = 'clusters'
+                clusters_splits    = 4
+                clusters_min_found = 6
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('clusters_min_found (6) is more than clusters_splits (4)') }
+        }
+    }
+
+    test("a subset named all is refused") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'clusters'
+                subsets = [[name: 'all', column: 'plate', values: ['plate1']]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("may not be called 'all'") }
         }
     }
 

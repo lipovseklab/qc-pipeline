@@ -1,9 +1,10 @@
-"""Report data from cluster checks (count-split clusters and their differential expression) and GEP checks (reliability,
+"""Report data from the clusters stage (count-split clusters, their DGEs and GO) and from GEP checks (reliability,
 eta², using clusters, within-cluster gene correlations and enrichment).
 
 Both are optional folders of tables (see docs/clusters.md and docs/cnmf-reference.md, "GEP checks"):
 
-cluster_checks/  ari.csv, clusters.csv, pairwise_de.csv.gz, camera.csv.gz, unique_markers.csv, logcpm.csv, meta.json
+clusters tables  ari.csv, lineage.csv, clusters_summary.csv, splits_summary.csv, pair_summary.csv.gz,
+                 dge_pairs.csv.gz, dge_markers.csv.gz, camera_go.csv.gz, cluster_logcpm.csv.gz
 gep_checks/      reliability.csv, eta2.csv, using.csv, within.csv.gz, ulm_within.csv.gz, meta.json
 
 Every file is optional: the report shows what is there. Values are trimmed for the report (top genes and gene sets per
@@ -27,6 +28,12 @@ CLOSEST = 3               # closest clusters: fewest genes beyond 2-fold
 CLOSEST_GENES = 6         # genes per direction in a closest-cluster dot plot
 WITHIN_SETS = 40          # within-cluster gene sets per GEP, cluster and database (padj < pval, by |score|)
 PROGRAMME_RHO = 0.2       # default programme cut-off if meta.json does not give one
+
+# the test labels bin/clusters_edger.R writes in the `test` column (it defines the same strings); the report reads
+# them from the payload, so the page has no copy of its own
+TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
+REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
+TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
 
 def _num(values, digits=3):
@@ -61,94 +68,132 @@ def _order(labels) -> List[str]:
 
 
 # --- clusters ---------------------------------------------------------------------------------------------------
-def cluster_payload(folder, logn, clusters: str, clean) -> Optional[dict]:
-    """ARI between splits, cluster reproducibility, and the pairwise differential expression (edgeR) for the report."""
+def _pair_rows(table: pd.DataFrame, fdr: float, per_side: int) -> pd.DataFrame:
+    """The strongest results beyond the fold change (FDR_treat < fdr) per group and direction, by |logFC|."""
+    sig = table[table['FDR_treat'] < fdr]
+    sig = sig.assign(_side=np.sign(sig['logFC']), _size=sig['logFC'].abs())
+    keys = [c for c in ('group1', 'group2', 'cluster') if c in sig]
+    return sig.sort_values('_size', ascending=False).groupby([*keys, '_side'], sort=False).head(per_side)
+
+
+def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = None) -> Optional[dict]:
+    """The clusters stage's tables for the report: agreement between splits, the lineage of each cluster, and the
+    cluster DGEs and GO (edgeR, camera). `folder` holds the stage's tables (docs/clusters.md); `meta` is the stage
+    record (`uns['clusters…']['combine']` and settings). None when the tables are for other clusters."""
     if folder is None:
         return None
     folder = Path(folder)
-    # the tables are keyed by the count-split clusters: the analysis clusters must be the same clustering
-    final = _read(folder, 'clusters_countsplit.csv', index_col=0, dtype=str)
-    if final is not None:
-        lab = logn.obs[clusters].astype(str)
-        assigned = final.iloc[:, 0].reindex(lab.index)          # extra labels outside the analysis are fine
-        if assigned.isna().any() or (lab != assigned).any():
-            print(f'WARNING: the clusters of this analysis ({clusters}) are not the count-split clusters in {folder}: '
-                  f'the report has no cluster tab. Use cluster_labels: <that folder>/clusters_countsplit.csv and '
-                  f'clusters: clusters_countsplit, or cluster_checks: none')
+    meta = dict(meta or {})
+    for name in TEXT_SETTINGS:              # a caller without the stage settings (the GEP report): name the setting
+        meta.setdefault(name, f'clusters_{name.replace(" ", "_")}')
+    labels = _order(logn.obs[clusters].astype(str).unique())
+    text = {c: str for c in ('group1', 'group2', 'cluster', 'starting cluster', 'cluster after rule 1', 'final cluster',
+                             'merged into')}
+    lin = _read(folder, 'lineage.csv', dtype=text)
+    if lin is not None and not {'nuclei', 'cluster after rule 1', 'rule 3 (found in splits)'} <= set(lin.columns):
+        print(f'WARNING: {folder} is not a clusters-stage tables folder (v1 cluster_checks?): the report has no '
+              'cluster tab')
+        return None
+    if lin is not None:
+        sizes = lin.groupby('final cluster')['nuclei'].sum()
+        found = logn.obs[clusters].astype(str).value_counts()
+        # sizes only: the tables hold no barcodes, so two labellings with the same sizes pass (the clusters report
+        # reads the stage's own AnnData; a cNMF report must name the clusters column the tables came from)
+        if set(sizes.index) != set(labels) or (sizes.reindex(found.index) != found).any():
+            print(f'WARNING: the clusters in {folder} are not the clusters of this analysis ({clusters}): '
+                  'the report has no cluster tab')
             return None
-    out = {'meta': _meta(folder)}
-    # the thresholds the check run used (meta.json), so counts and labels match it
-    fdr, lfc = float(out['meta'].get('fdr', 0.05)), float(out['meta'].get('lfc', 1))
-    out['fdr'], out['fold'] = fdr, round(2 ** lfc, 3)
+    fdr, lfc = float(meta.get('fdr', 0.05)), float(meta.get('lfc', 1))
+    out = {'meta': meta, 'fdr': fdr, 'fold': round(2 ** lfc, 3), 'clusters': labels, 'labels': TESTS,
+           'limits': {'de': DE_PER_SIDE, 'camera': CAMERA_PER_SIDE, 'unique': UNIQUE_GENES,
+                      'closest': CLOSEST}}
     ari = _read(folder, 'ari.csv', index_col=0)
     if ari is not None:
         out['ari'] = {'splits': [str(s) for s in ari.index], 'z': [_num(r) for r in ari.to_numpy(dtype=float)]}
-    lin = _read(folder, 'lineage.csv', dtype={'starting cluster': str, 'cluster after step 1': str, 'final cluster': str})
+    summ = _read(folder, 'clusters_summary.csv', dtype=text)
     if lin is not None:
-        found_col = next(c for c in lin.columns if c.startswith('found in (of'))
-        out['meta'].setdefault('splits', int(found_col.split('of ')[1].rstrip(')')))
-        out['lineage'] = [[r['starting cluster'], int(r['cells']), r['cluster after step 1'], int(r[found_col]),
-                           _num([r['median best Jaccard']])[0], r['step 2: kept'], r['final cluster']] for _, r in lin.iterrows()]
-    labels = _order(logn.obs[clusters].astype(str).unique())
-    out['clusters'] = labels
-    pw = _read(folder, 'pairwise_de.csv.gz', dtype={'a': str, 'b': str})
-    if pw is None:
+        jac = (summ.set_index('cluster after rule 1')['median best Jaccard'] if summ is not None
+               else pd.Series(dtype=float))
+        out['lineage'] = [[r['starting cluster'], int(r['nuclei']), r['cluster after rule 1'], int(r['found in']),
+                           _num([jac.get(r['cluster after rule 1'], np.nan)])[0], r['rule 3 (found in splits)'],
+                           r['final cluster']] for _, r in lin.iterrows()]
+    res = _read(folder, 'splits_summary.csv')
+    if res is not None:
+        by = res.groupby('resolution')
+        out['resolutions'] = [[_num([r])[0], _num([g['clusters'].median()])[0], int(g['pairs tested'].sum()),
+                               int(g['pairs merged'].sum()), int(g['pairs not tested'].sum())] for r, g in by]
+    pairs = _read(folder, 'pair_summary.csv.gz', dtype=text)
+    dge = _read(folder, 'dge_pairs.csv.gz', dtype=text)
+    if pairs is None or dge is None:
         return out
-    sig = pw[pw['FDR_treat'] < fdr]
-    counts = sig.assign(up_a=sig['logFC'] > 0).groupby(['a', 'b'])['up_a'].agg(['sum', 'size'])
-    pairs = [(a, b) for a, b in pw[['a', 'b']].drop_duplicates().itertuples(index=False)]
-    total = {(a, b): int(counts.loc[(a, b), 'size']) if (a, b) in counts.index else 0 for a, b in pairs}
-    up_a = {(a, b): int(counts.loc[(a, b), 'sum']) if (a, b) in counts.index else 0 for a, b in pairs}
-    # top genes per direction and pair
-    sig = sig.assign(side=np.sign(sig['logFC']), size=sig['logFC'].abs())
-    top = sig.sort_values('size', ascending=False).groupby(['a', 'b', 'side'], sort=False).head(DE_PER_SIDE)
-    genes = sorted(set(top['gene']))
+    pairs = pairs[pairs['group1'].isin(labels) & pairs['group2'].isin(labels)].reset_index(drop=True)
+    pi = {(a, b): i for i, (a, b) in enumerate(zip(pairs['group1'], pairs['group2'], strict=True))}
+    shared = pairs['replicates_shared'] if 'replicates_shared' in pairs else pd.Series(np.nan, index=pairs.index)
+    out['tests'] = sorted(pairs['test'].dropna().unique())
+    top = _pair_rows(dge, fdr, DE_PER_SIDE)
+    markers = _read(folder, 'dge_markers.csv.gz', dtype=text)
+    mtop = _pair_rows(markers, fdr, DE_PER_SIDE) if markers is not None else None
+    genes = sorted(set(top['gene']) | (set(mtop['gene']) if mtop is not None else set()))
     gi = {g: i for i, g in enumerate(genes)}
-    pi = {p: i for i, p in enumerate(pairs)}
-    out['de'] = {'pairs': [[a, b, total[(a, b)], up_a[(a, b)]] for a, b in pairs], 'genes': genes,
-                 'rows': [[pi[(r.a, r.b)], gi[r.gene], *_num([r.logFC, r.logCPM, r.FDR_treat])]
-                          for r in top.itertuples(index=False)]}
-    # closest clusters: fewest genes beyond 2-fold
+    columns = zip(pairs['group1'], pairs['group2'], pairs['total'], pairs['up_in_group1'], pairs['test'], shared,
+                  strict=True)
+    out['de'] = {'pairs': [[a, b, int(t), int(u), test, None if pd.isna(s) else int(s)]
+                           for a, b, t, u, test, s in columns],
+                 'genes': genes,
+                 'rows': [[pi[(r.group1, r.group2)], gi[r.gene], *_num([r.logFC, r.logCPM, r.FDR_treat])]
+                          for r in top.itertuples(index=False) if (r.group1, r.group2) in pi]}
+    if mtop is not None:
+        out['de']['rest'] = [[r.cluster, gi[r.gene], *_num([r.logFC, r.logCPM, r.FDR_treat])]
+                             for r in mtop.itertuples(index=False)]
+        out['de']['rest_total'] = {c: int(n) for c, n in markers[markers['FDR_treat'] < fdr]
+                                   .groupby('cluster').size().items()}
+    total = {p: pairs.loc[i, 'total'] for p, i in pi.items()}
+    # closest clusters: the fewest genes beyond the fold change
     closest = {}
     for c in labels:
-        near = sorted(((total[p], p[1] if p[0] == c else p[0]) for p in pairs
-                       if c in p and (p[1] if p[0] == c else p[0]) in labels))[:CLOSEST]
+        near = sorted((int(total[p]), p[1] if p[0] == c else p[0]) for p in pi if c in p)[:CLOSEST]
         closest[c] = [[o, n] for n, o in near]
     out['closest'] = closest
-    # dot plot genes: unique markers per cluster, and the top genes of each cluster against its closest clusters
-    uniq = _read(folder, 'unique_markers.csv', dtype={'cluster': str})
-    unique = {}
-    if uniq is not None:
+    # dot plot genes: unique markers per cluster (largest smallest log FC first), and the top genes against the
+    # closest clusters
+    unique = {c: [] for c in labels}
+    if markers is not None and 'unique' in markers:
+        u = markers[markers['unique'].astype(str).str.lower() == 'true']
         for c in labels:
-            unique[c] = list(uniq[uniq['cluster'] == c].sort_values('rank')['gene'].head(UNIQUE_GENES))
+            unique[c] = list(u[u['cluster'] == c].sort_values('min_logFC_vs_others', ascending=False)['gene']
+                             .head(UNIQUE_GENES))
     out['unique'] = unique
     near_genes = {}
     for c in labels:
         for o, _ in closest[c]:
             a, b = (c, o) if (c, o) in pi else (o, c)
-            d = top[(top['a'] == a) & (top['b'] == b)]
+            d = top[(top['group1'] == a) & (top['group2'] == b)]
             sign = 1 if a == c else -1                      # genes higher in c first
-            up = d[np.sign(d['logFC']) == sign].head(CLOSEST_GENES)['gene']
-            down = d[np.sign(d['logFC']) == -sign].head(CLOSEST_GENES)['gene']
-            near_genes[f'{c}|{o}'] = [list(up), list(down)]
+            near_genes[f'{c}|{o}'] = [list(d[np.sign(d['logFC']) == sign].head(CLOSEST_GENES)['gene']),
+                                      list(d[np.sign(d['logFC']) == -sign].head(CLOSEST_GENES)['gene'])]
     out['near_genes'] = near_genes
     dot = sorted({g for v in unique.values() for g in v} | {g for v in near_genes.values() for s in v for g in s})
-    lc = _read(folder, 'logcpm.csv', index_col=0)
+    lc = _read(folder, 'cluster_logcpm.csv.gz', index_col=0)
     if lc is not None and dot:
         lc.columns = [str(c) for c in lc.columns]
         dot = [g for g in dot if g in lc.index and g in logn.var_names]
-        sub = logn[:, dot]
+        x = logn[:, dot].X
         lab = logn.obs[clusters].astype(str).to_numpy()
-        x = sub.X
         pct = {c: np.asarray((x[lab == c] > 0).mean(axis=0)).ravel() * 100 for c in labels}
         out['dot'] = {'genes': dot,
-                      'logcpm': {c: _num(lc.loc[dot, c].to_numpy()) if c in lc.columns else [None] * len(dot) for c in labels},
+                      'logcpm': {c: _num(lc.loc[dot, c].to_numpy()) if c in lc.columns else [None] * len(dot)
+                                 for c in labels},
                       'pct': {c: _num(pct[c]) for c in labels}}
-    cam = _read(folder, 'camera.csv.gz', dtype={'a': str, 'b': str})
-    if cam is not None:
-        cam = cam[cam['FDR'] < fdr].sort_values('PValue').groupby(['a', 'b', 'Direction'], sort=False).head(CAMERA_PER_SIDE)
-        out['camera'] = [[pi[(r.a, r.b)], clean(_go_name(r.set)), int(r.NGenes), r.Direction, *_num([r.FDR])]
-                         for r in cam.itertuples(index=False) if (r.a, r.b) in pi]
+    cam = _read(folder, 'camera_go.csv.gz', dtype=text)
+    if cam is not None and len(cam):
+        cam = cam[cam['FDR'] < fdr].sort_values('p')
+        cam = cam.groupby(['contrast', 'group1', 'group2', 'direction'], sort=False).head(CAMERA_PER_SIDE)
+        pair = cam[cam['contrast'] == 'pair']
+        rest = cam[cam['contrast'] == REST]
+        out['camera'] = [[pi[(r.group1, r.group2)], clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]
+                         for r in pair.itertuples(index=False) if (r.group1, r.group2) in pi]
+        out['camera_rest'] = [[r.group1, clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]
+                              for r in rest.itertuples(index=False)]
     return out
 
 

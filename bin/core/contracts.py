@@ -9,7 +9,7 @@ must match it (tests/python/test_contracts.py checks this).
 | cellbender, qc | raw counts in X; obs: batch, sample, metrics; mito genes (rRNA genes if rrna_max > 0) | replicate |
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
-| clusters | raw counts (layers['counts'], .raw or X) | qc_pass (else every nucleus is used), replicate |
+| clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
 | programmes | + obs: clusters; obsm: basis and map | replicate |
 | communication | log-normalised (natural log) counts in X; obs: labels | replicate |
 """
@@ -38,6 +38,16 @@ def key(thing: str, scope: Optional[str]) -> str:
     return f'{thing}_{scope}' if scope else thing
 
 
+def counts_of(adata) -> tuple:
+    """Raw counts and their genes, in the order the `layer_or_raw` contract accepts them: layers['counts'], else
+    .raw, else X. Used by bin/clusters.py and bin/topometry.py, so both read the matrix the contract checked."""
+    if 'counts' in adata.layers:
+        return adata.layers['counts'], adata.var_names
+    if adata.raw is not None:
+        return adata.raw.X, adata.raw.var_names
+    return adata.X, adata.var_names
+
+
 @dataclass
 class Inputs:
     """The names a contract needs, resolved from the settings and the samplesheet."""
@@ -53,6 +63,7 @@ class Inputs:
     labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
                                        # joined into obs by the stage before this check)
     scope: Optional[str] = None        # subset name; None = the whole data
+    clusters_obs: Dict[str, str] = field(default_factory=dict)   # clusters: {role: column} the settings name
     species: Optional[dict] = None     # a loaded species file (core.species.load)
     gene_symbols: Optional[str] = None  # var column with gene names, if var_names are IDs
     genes_gtf: Optional[str] = None     # GTF adding chromosome and biotype to the genes
@@ -110,6 +121,9 @@ def needs(stage: str, inp: Inputs) -> dict:
         obsm.append('X_projection_qc')
     if stage == 'clusters':
         optional.append('qc_pass')
+        if 'theta groups' not in inp.clusters_obs:
+            optional.append('cluster_qc')            # the default theta groups (clusters_theta_groups not set)
+        obs.update(inp.clusters_obs)
     if stage == 'programmes':
         obs['clusters'] = key('cluster', inp.scope)
         obsm += [key('X_basis', inp.scope), key('X_projection', inp.scope)]
@@ -305,6 +319,9 @@ def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: In
 def _optional_note(column: str, stage: str, inp: Inputs) -> str:
     if column == 'qc_pass':
         return 'obs has no qc_pass column: every nucleus is used'
+    if column == 'cluster_qc' and stage == 'clusters':
+        return ('obs has no cluster_qc column: the count split estimates overdispersion within each replicate only '
+                '(set clusters_theta_groups to use another grouping)')
     if column == inp.ambient_column:
         return f'obs has no {column!r} column: no ambient label (run CellBender, or set outliers_ambient_column)'
     if column == inp.replicate:

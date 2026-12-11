@@ -94,18 +94,19 @@ Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole d
 | Parameter | Default | Description |
 |---|---|---|
 | `clusters_min_cells` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
+| `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. auto = the winner of TopOMetry's geometry-preservation comparison on the full counts. (one of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, `pca`) |
 | `clusters_splits` | `10` | Count splits. (≥ 2) |
-| `clusters_start_resolution` | `0.6` | Start resolution of the half-A clusters. (≥ 0) |
-| `clusters_max_start_resolution` | `1.0` | Highest start resolution tried while no split merges any pair. (≥ 0) |
-| `clusters_theta_groups` | – | obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters. |
+| `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is). |
+| `clusters_theta_groups` | – | obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters (cluster_qc) if present. |
 | `clusters_min_share` | `0.02` | Neighbouring clusters: share of half-A graph weight to the other. (≥ 0; ≤ 1) |
 | `clusters_lfc` | `1` | Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ... (≥ 0) |
 | `clusters_fdr` | `0.05` | ... at this FDR; a pair with none is merged. (≥ 0; ≤ 1) |
-| `clusters_min_replicates` | `3` | Pairs in fewer shared replicates are tested as 'cell type + condition' and not merged. (≥ 1) |
+| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). (≥ 1) |
 | `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (≥ 0; ≤ 1) |
-| `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits. (≥ 1) |
-| `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests. (≥ 1) |
-| `clusters_describe` | – | Optional obs column shown next to the clusters in the comparison plots. |
+| `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits (at most clusters_splits). (≥ 1) |
+| `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged. (≥ 1) |
+| `clusters_max_nuclei` | `1000` | No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei. (≥ 10) |
+| `clusters_describe` | – | Optional obs column shown next to the clusters (its two most common values per cluster). |
 | `clusters_save_topographs` | `selected` | Keep the TopOGraph of the selected split only, or of every split (large). (one of `selected`, `all`) |
 
 ## Programmes (cNMF)

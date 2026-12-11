@@ -9,113 +9,11 @@
 {% import "_shared.html.j2" as shared %}
 
 {% block panels %}
-<section role="tabpanel" id="panel-overview" class="scroll">
-  <dl class="facts">
-  {% for key, value in payload.overview.facts %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}
-  </dl>
-  {% if payload.overview.warnings %}
-  <ul class="warnings">{% for w in payload.overview.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-  {% endif %}
-  <div class="columns">
-  {% for t in payload.overview.tables %}
-    <div class="card"><h2>{{ t.title }}</h2><div class="table-wrap overview-table" data-name="{{ t.title }}">{{ table(t.header, t.rows) }}</div></div>
-  {% endfor %}
-  </div>
-</section>
-
-<section role="tabpanel" id="panel-projection" hidden>
-  <ul class="note"><li>One map per column. Hover a cell for its {{ payload.projection_columns | join(', ') }}.</li></ul>
-  <div class="row fill" id="projection-maps"></div>
-</section>
-
+{{ shared.overview_panel(payload) }}
+{{ shared.projection_panel(payload) }}
 {% if payload.topometry %}{{ shared.topometry_panel() }}{% endif %}
-
-<section role="tabpanel" id="panel-explore" hidden>
-  <div class="controls">
-    <label>Colour by <span id="pick-colour"></span></label>
-    <div class="segmented" id="explore-view">
-      <button type="button" data-value="embedding" aria-pressed="true">Embedding</button>
-      <button type="button" data-value="scatter" aria-pressed="false">Scatter</button>
-    </div>
-    <label class="scatter-only" hidden>X <span id="pick-x"></span></label>
-    <label class="scatter-only" hidden>Y <span id="pick-y"></span></label>
-    <div class="segmented order-toggle" data-scope="explore">
-      <button type="button" data-value="value" aria-pressed="true" title="highest values drawn on top">Highest on top</button>
-      <button type="button" data-value="random" aria-pressed="false" title="cells drawn in random order">Random order</button>
-    </div>
-    <span class="note" id="explore-note"></span>
-  </div>
-  <div class="fill plot card-plot" id="explore-plot"></div>
-</section>
-
-{% if cc %}
-<section role="tabpanel" id="panel-clusters" hidden>
-  {% if cc %}
-  <div class="controls">
-    <div class="segmented subtabs" data-tab="clusters">
-      <button type="button" data-value="splits" aria-pressed="true">Final splits</button>
-      <button type="button" data-value="process" aria-pressed="false">Split process</button>
-      <button type="button" data-value="dot" aria-pressed="false">DE dot plot</button>
-      <button type="button" data-value="contrasts" aria-pressed="false">DE contrasts</button>
-    </div>
-    <span class="note" id="clusters-note"></span>
-  </div>
-  <div class="subpanel fill" data-tab="clusters" data-sub="splits">
-    <div class="grid-2 fill">
-      <div class="card"><h2>Agreement between count splits</h2>
-        <ul class="note">
-          <li>One cell = one pair of the {{ cc.meta.get('splits', '') }} count splits. Colour: the adjusted Rand index (ARI) of their clusterings, after the merge rule. 1 = the same clusters.</li>
-          <li>Diagonal: the mean ARI of a split with the other splits.</li>
-          {% if cc.meta.get('medoid split') is not none %}<li>Outlined: split {{ cc.meta['medoid split'] }}, which has the highest mean. It gives the final clusters.</li>{% endif %}
-        </ul>
-        <div class="plot grow" id="ari-plot"></div></div>
-      <div class="card"><h2>Final clusters</h2>
-        <ul class="note"><li>Cells coloured by final cluster ({{ payload.cluster_column }}). Hover a cell for its values.</li></ul>
-        <div class="plot grow" id="clusters-map"></div></div>
-    </div>
-  </div>
-  <div class="subpanel fill" data-tab="clusters" data-sub="process" hidden>
-    <h2>From starting clusters to final clusters</h2>
-    <ul class="note">
-      <li>One row = one cluster of the medoid split{% if cc.meta.get('start resolution') %} (TopOMetry multiscale, resolution {{ cc.meta['start resolution'] }}){% endif %}.</li>
-      <li>Step 1: neighbouring clusters with 0 genes beyond {{ cc.fold }}-fold are merged (edgeR glmTreat, FDR &lt; {{ cc.fdr }}). A merged group keeps its lowest number, so numbers have gaps.</li>
-      <li>Step 2: a cluster from step 1 stays if enough of the {{ cc.meta.get('splits', '') }} splits find it (rule in <code>meta.json</code>). If not, it joins the kept cluster that gets most of its cells in the other splits.</li>
-      <li>Names help reading only. A name is the most common <code>ctype_detailed</code> label of the cluster's cells (an earlier hand annotation), with its share.</li>
-    </ul>
-    <div class="table-wrap grow" id="lineage-table"></div>
-  </div>
-  <div class="subpanel scroll" data-tab="clusters" data-sub="dot" hidden>
-    <h2>Genes unique to each cluster</h2>
-    <ul class="note">
-      <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). The first 4 genes of each cluster.</li>
-      <li>Size: the % of cells that detect the gene.</li>
-      <li>Colour: edgeR log CPM (mean over {{ cc.meta.get('replicate', 'replicate') }}s), scaled to the range of the gene across clusters.</li>
-      <li>Scroll sideways if the plot is wider than the page.</li>
-    </ul>
-    <div class="hscroll"><div class="plot" id="unique-dot"></div></div>
-  </div>
-  <div class="subpanel scroll" data-tab="clusters" data-sub="contrasts" hidden>
-    <div class="controls sticky">
-      <label>Cluster <span id="pick-dge-cluster"></span></label>
-      <label>Contrast <span id="pick-dge-contrast"></span></label>
-      <span class="note">Cluster sets the plot and both tables. Contrast limits the tables to one pair.</span>
-    </div>
-    <h2 id="near-title">Closest clusters</h2>
-    <ul class="note">
-      <li>Rows: this cluster and the 3 clusters with the fewest genes beyond {{ cc.fold }}-fold against it.</li>
-      <li>Columns: for each of the 3, the genes most higher and most lower in this cluster.</li>
-    </ul>
-    <div class="hscroll"><div class="plot" id="near-dot"></div></div>
-    <div class="grid-2">
-      <div class="card"><h2 id="de-title">Genes</h2><ul class="note" id="de-note"></ul><div class="table-wrap tall" id="de-table"></div></div>
-      <div class="card"><h2 id="camera-title">GO biological process (camera)</h2><ul class="note" id="camera-note"></ul><div class="table-wrap tall" id="camera-table"></div></div>
-    </div>
-  </div>
-  {% else %}
-  <p class="note">No cluster checks were given (--cluster_checks).</p>
-  {% endif %}
-</section>
-{% endif %}
+{{ shared.explore_panel() }}
+{% if cc %}{{ shared.clusters_panel(cc, payload) }}{% endif %}
 
 <section role="tabpanel" id="panel-programmes" hidden>
   <div class="controls">
@@ -248,16 +146,7 @@
         <li>Line: the median. Markers: the mean of each {{ payload.programmes.usage.replicate or 'replicate' }}. No smoothing. No tests.</li>
       </ul></li>
   </ul>
-  {% if cc %}
-  <h2>Clusters</h2>
-  <ul>
-    {% for key in ['clustering', 'merge rule', 'dge'] %}{% if cc.meta.get(key) %}<li>{{ key | capitalize }}: {{ cc.meta[key] }}.</li>{% endif %}{% endfor %}
-    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
-    <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
-    <li>The tables in this file list the 60 strongest genes and the 40 strongest GO sets per direction and contrast. The cluster-check folder keeps every gene.</li>
-    <li>Two clusters share every {{ cc.meta.get('replicate', 'replicate') }} only if both occur in the same {{ cc.meta.get('replicate', 'replicate') }}s. If they share fewer than 3, a difference between them is also a difference between {{ cc.meta.get('replicate', 'replicate') }}s.</li>
-  </ul>
-  {% endif %}
+  {% if cc %}{{ shared.clusters_methods(cc) }}{% endif %}
   <h2>Programmes (GEPs)</h2>
   <ul>
     {% if pg.meta %}

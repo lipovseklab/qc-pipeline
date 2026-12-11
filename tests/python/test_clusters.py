@@ -1,0 +1,171 @@
+"""Tests of bin/clusters.py (the clusters stage: the split, the rules, the test samples and the AnnData it writes):
+`pytest tests/python`. Data are made up here."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import scipy.sparse as sp
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
+
+import anndata as ad   # noqa: E402
+
+import clusters as cs   # noqa: E402
+
+
+def test_res_key_names_a_start_resolution():
+    assert cs.res_key(0.6) == 'res0.6'
+    assert cs.res_key(1.0) == cs.res_key(1) == 'res1'
+
+
+@pytest.mark.parametrize('theta', [0.5, 5.0, np.inf])
+def test_nb_split_keeps_every_count_and_has_the_beta_binomial_variance(theta):
+    rng = np.random.default_rng(0)
+    x, n = 20, 40_000
+    X = sp.csr_matrix(np.full((n, 1), x))
+    A, B = cs.nb_split(X, np.array([theta]), rng)
+    a = A.toarray().ravel()
+    assert np.array_equal(a + B.toarray().ravel(), np.full(n, x))
+    expected_var = x / 4 * (1 + (x - 1) / (theta + 1)) if np.isfinite(theta) else x / 4
+    assert abs(a.mean() - x / 2) < 0.05 * x / 2
+    assert abs(a.var() / expected_var - 1) < 0.05
+
+
+def test_theta_within_is_inf_for_poisson_and_finite_for_overdispersed_genes():
+    rng = np.random.default_rng(1)
+    n = 4000
+    codes = np.repeat([0, 1], n // 2)
+    size = np.ones(n)
+    poisson = rng.poisson(np.where(codes == 0, 2.0, 6.0))
+    nb = rng.negative_binomial(2, 2 / (2 + np.where(codes == 0, 2.0, 6.0)))     # theta = 2
+    theta = cs.theta_within(sp.csr_matrix(np.c_[poisson, nb]), codes, size)
+    assert theta[0] > 20                       # no excess variance: Poisson-like (inf or very large)
+    assert 1.5 < theta[1] < 2.7
+
+
+def test_union_find_keeps_the_lowest_number_and_chains():
+    m = cs.union_find(['0', '1', '2', '3', '10'], [('3', '10'), ('1', '3'), ('2', '2')])
+    assert m == {'0': '0', '1': '1', '2': '2', '3': '1', '10': '1'}
+
+
+def test_merge_split_merges_only_tested_pairs_with_no_genes():
+    labels = pd.Series(['0', '1', '2', '3'] * 3)
+    tested = pd.DataFrame({'a': ['0', '1', '2'], 'b': ['1', '2', '3'], 'de_treat': [0, 5, np.nan]})
+    merged, weak = cs.merge_split(labels, tested)
+    assert set(merged.unique()) == {'0', '2', '3'}        # 0-1 merged; 1-2 differ; 2-3 untested, never merged
+    assert len(weak) == 1
+
+
+def test_choose_start_moves_up_only_while_nothing_merges():
+    assert cs.choose_start({0.6: [3, 0, 2], 0.8: [5, 5, 5]}) == (0.6, True)
+    assert cs.choose_start({0.6: [0, 0, 1], 0.8: [0, 2, 3], 1: [4, 4, 4]}) == (0.8, True)
+    assert cs.choose_start({0.6: [0, 0], 0.8: [0, 0]}) == (0.8, False)
+
+
+def test_reproducible_keeps_found_clusters_and_merges_the_rest_by_votes():
+    # medoid: 0 (10 cells), 1 (10 cells), 2 (a 3-cell fragment of 1); the other splits don't separate 2 from 1
+    idx = [f'n{i}' for i in range(23)]
+    med = pd.Series(['0'] * 10 + ['1'] * 10 + ['2'] * 3, index=idx)
+    other = pd.Series(['0'] * 10 + ['1'] * 13, index=idx)
+    lab = {0: med, 1: other, 2: other.copy()}
+    js, found, target = cs.reproducible(lab, 0, min_jaccard=0.6, min_found=2)
+    assert found.to_dict() == {'0': 3, '1': 3, '2': 1}       # 1: Jaccard 10/13; 2: 3/13
+    assert target == {'0': '0', '1': '1', '2': '1'}
+
+
+def test_reproducible_stops_when_no_cluster_is_found_enough():
+    idx = [f'n{i}' for i in range(20)]
+    lab = {0: pd.Series(['0'] * 10 + ['1'] * 10, index=idx), 1: pd.Series(['0'] * 20, index=idx)}
+    with pytest.raises(SystemExit):
+        cs.reproducible(lab, 0, min_jaccard=0.9, min_found=2)
+
+
+def test_neighbour_pairs_by_graph_share():
+    labels = np.array(['0'] * 3 + ['1'] * 3 + ['2'] * 3)
+    G = sp.lil_matrix((9, 9))
+    for i in range(9):                         # strong within-cluster edges
+        for j in range(9):
+            if labels[i] == labels[j] and i != j:
+                G[i, j] = 1
+    G[0, 3] = G[3, 0] = 1                      # one edge between 0 and 1, none to 2
+    pairs = cs.neighbour_pairs(labels, sp.csr_matrix(G), min_share=0.02)
+    assert list(map(tuple, pairs[['a', 'b']].to_numpy())) == [('0', '1')]
+
+
+def test_test_samples_pseudobulk_sums_cluster_by_replicate():
+    B = sp.csr_matrix(np.array([[1, 0], [2, 1], [0, 3], [4, 4]]))
+    counts, table = cs.test_samples(B, ['0', '0', '1', '1'], np.array(['r1', 'r2', 'r1', 'r1']), 1000, 0)
+    assert list(table['sample']) == ['0|r1', '0|r2', '1|r1']
+    assert list(table['nuclei']) == [1, 1, 2]
+    assert counts.shape == (2, 3)                                   # genes x samples
+    assert counts.toarray()[:, 2].tolist() == [4, 7]
+
+
+def test_test_samples_per_nucleus_caps_each_cluster_and_repeats():
+    B = sp.csr_matrix(np.ones((30, 2)))
+    labels = ['0'] * 25 + ['1'] * 5
+    c1, t1 = cs.test_samples(B, labels, None, 10, seed=7)
+    c2, t2 = cs.test_samples(B, labels, None, 10, seed=7)
+    assert t1['cluster'].value_counts().to_dict() == {'0': 10, '1': 5}   # capped at 10; a small cluster keeps all
+    assert t1['sample'].tolist() == t2['sample'].tolist()               # the same nuclei with the same seed
+    assert (t1['replicate'] == '').all() and c1.shape == (2, 15)
+
+
+def test_theta_codes_use_what_exists():
+    obs = pd.DataFrame({'g': ['a', 'a', 'b'], 'r': ['x', 'y', 'x']})
+    assert len(set(cs.theta_codes(obs, 'g', 'r'))) == 3
+    assert len(set(cs.theta_codes(obs, 'missing', 'r'))) == 2
+    assert len(set(cs.theta_codes(obs, '', ''))) == 1
+
+
+def test_renumber_by_size():
+    final = pd.Series(['7', '7', '7', '2', '9', '9'])
+    assert cs.renumber(final) == {'7': '0', '9': '1', '2': '2'}
+
+
+def test_stable_signs_keep_distances_and_fix_signs():
+    M = np.array([[1.0, -3.0], [-2.0, 1.0]])
+    S = cs.stable_signs(M)
+    assert np.allclose(np.abs(S), np.abs(M))
+    assert np.allclose(cs.stable_signs(-M), S)                     # a flipped basis gives the same result
+
+
+def test_log_normalise_is_natural_log_of_equal_totals():
+    X = cs.log_normalise(sp.csr_matrix(np.array([[1, 3], [10, 0]])))
+    assert np.allclose(np.expm1(X.toarray()).sum(1), 1e4)
+
+
+def test_markers_with_detection_shares():
+    detected = pd.DataFrame({'0': [5, 0], '1': [1, 4]}, index=['g1', 'g2'])
+    sizes = pd.Series({'0': 10.0, '1': 5.0})
+    markers = pd.DataFrame({'cluster': ['0', '1'], 'gene': ['g1', 'g2']})
+    out = cs.markers_with_detection(markers, detected, sizes)
+    assert out['pct_in'].tolist() == [0.5, 0.8]
+    assert out['pct_out'].tolist() == [0.2, 0.0]
+
+
+def test_prepare_keeps_qc_pass_and_the_subset_and_refilters_genes(tmp_path):
+    X = sp.csr_matrix(np.array([[1, 0, 2], [3, 0, 0], [0, 0, 5], [2, 1, 1]], dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'qc_pass': [True, True, True, False], 'age': ['a', 'a', 'b', 'a']},
+                                         index=[f'n{i}' for i in range(4)]),
+                   var=pd.DataFrame(index=['g0', 'g1', 'g2']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    cs.main(['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--scope', 'young', '--where', '{"age": ["a"]}',
+             '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')])
+    out = ad.read_h5ad(tmp_path / 'out.h5ad')
+    assert list(out.obs_names) == ['n0', 'n1']             # n2 outside the subset, n3 not qc_pass
+    assert list(out.var_names) == ['g0', 'g2']             # g1 is seen only in n3
+    assert out.uns['clusters_young']['nuclei'] == {'input': 4, 'qc_pass': 3, 'scope': 2}
+
+
+def test_test_labels_match_the_r_script():
+    """The report reads the test labels from gep_lib.checks.TESTS; clusters_edger.R writes them: the same strings."""
+    from gep_lib.checks import REST, TESTS
+    r = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').read_text()
+    for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS'), (TESTS['paired'], TESTS['across'], TESTS['nucleus']),
+                           strict=True):
+        assert f'{name} <- "{label}"' in r
+    assert f'"{REST}"' in r and cs.NUCLEUS == TESTS['nucleus']
+    assert 'paste("GO BP sets in the GMT", if (is.null(sets)) 0' in r and cs.NO_GMT == 'GO BP sets in the GMT 0'

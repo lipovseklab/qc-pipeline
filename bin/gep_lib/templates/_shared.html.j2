@@ -56,3 +56,152 @@
   <div class="prose prov">{{ ref_table(references) }}</div>
 </section>
 {% endmacro %}
+
+{# --- panels shared by the cNMF report and the clusters report (drawn by report.js) --- #}
+{% macro overview_panel(payload) %}
+<section role="tabpanel" id="panel-overview" class="scroll">
+  <dl class="facts">
+  {% for key, value in payload.overview.facts %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+  {% if payload.overview.warnings %}
+  <ul class="warnings">{% for w in payload.overview.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% endif %}
+  <div class="columns">
+  {% for t in payload.overview.tables %}
+    <div class="card"><h2>{{ t.title }}</h2>{% if t.note %}<ul class="note">{% for n in t.note %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}<div class="table-wrap overview-table" data-name="{{ t.title }}">{{ table(t.header, t.rows) }}</div></div>
+  {% endfor %}
+  </div>
+</section>
+{% endmacro %}
+
+{% macro projection_panel(payload) %}
+<section role="tabpanel" id="panel-projection" hidden>
+  <ul class="note"><li>One map per column. Hover a cell for its {{ payload.projection_columns | join(', ') }}.</li></ul>
+  <div class="row fill" id="projection-maps"></div>
+</section>
+{% endmacro %}
+
+{% macro explore_panel() %}
+<section role="tabpanel" id="panel-explore" hidden>
+  <div class="controls">
+    <label>Colour by <span id="pick-colour"></span></label>
+    <div class="segmented" id="explore-view">
+      <button type="button" data-value="embedding" aria-pressed="true">Embedding</button>
+      <button type="button" data-value="scatter" aria-pressed="false">Scatter</button>
+    </div>
+    <label class="scatter-only" hidden>X <span id="pick-x"></span></label>
+    <label class="scatter-only" hidden>Y <span id="pick-y"></span></label>
+    <div class="segmented order-toggle" data-scope="explore">
+      <button type="button" data-value="value" aria-pressed="true" title="highest values drawn on top">Highest on top</button>
+      <button type="button" data-value="random" aria-pressed="false" title="cells drawn in random order">Random order</button>
+    </div>
+    <span class="note" id="explore-note"></span>
+  </div>
+  <div class="fill plot card-plot" id="explore-plot"></div>
+</section>
+{% endmacro %}
+
+{# The Clusters tab: agreement between count splits, the lineage of each cluster, and the cluster DGEs and GO.
+   `cc` is gep_lib.checks.cluster_payload. #}
+{% macro clusters_panel(cc, payload) %}
+{% set rep = cc.meta.get('replicate') or 'replicate' %}
+<section role="tabpanel" id="panel-clusters" hidden>
+  <div class="controls">
+    <div class="segmented subtabs" data-tab="clusters">
+      <button type="button" data-value="splits" aria-pressed="true">Final splits</button>
+      <button type="button" data-value="process" aria-pressed="false">Split process</button>
+      <button type="button" data-value="dot" aria-pressed="false">DE dot plot</button>
+      <button type="button" data-value="contrasts" aria-pressed="false">DE contrasts</button>
+    </div>
+    <span class="note" id="clusters-note"></span>
+  </div>
+  <div class="subpanel fill" data-tab="clusters" data-sub="splits">
+    <div class="grid-2 fill">
+      <div class="card"><h2>Agreement between count splits</h2>
+        <ul class="note">
+          <li>One cell = one pair of the {{ cc.meta.get('splits', '') }} count splits. Colour: the adjusted Rand index (ARI) of their clusterings, after rule 1. 1 = the same clusters.</li>
+          <li>Diagonal: the mean ARI of a split with the other splits.</li>
+          {% if cc.meta.get('medoid split') is not none %}<li>Outlined: split {{ cc.meta['medoid split'] }}, which has the highest mean. It gives the final clusters.</li>{% endif %}
+        </ul>
+        <div class="plot grow" id="ari-plot"></div></div>
+      <div class="card"><h2>Final clusters</h2>
+        <ul class="note"><li>Nuclei coloured by final cluster ({{ payload.cluster_column }}). Hover a nucleus for its values.</li></ul>
+        <div class="plot grow" id="clusters-map"></div></div>
+    </div>
+  </div>
+  <div class="subpanel scroll" data-tab="clusters" data-sub="process" hidden>
+    {% if cc.resolutions %}
+    <h2>Start resolution</h2>
+    <ul class="note">
+      <li>One row = one Leiden resolution, over all {{ cc.meta.get('splits', '') }} splits.</li>
+      <li>The start resolution is the first at which at least half the splits merge a pair (rule 1; median merged pairs above 0). If there is none, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
+    </ul>
+    <div class="table-wrap" id="resolution-table"></div>
+    {% endif %}
+    <h2>From starting clusters to final clusters</h2>
+    <ul class="note">
+      <li>One row = one cluster of the medoid split at the start resolution.</li>
+      <li>Rule 1: neighbouring clusters with 0 genes beyond {{ cc.fold }}-fold are merged (edgeR glmTreat on half B, FDR &lt; {{ cc.fdr }}).</li>
+      <li>Rule 3: a cluster after rule 1 stays if at least {{ cc.meta.get('min found', '') }} of the {{ cc.meta.get('splits', '') }} splits find it (best Jaccard ≥ {{ cc.meta.get('min jaccard', '') }}). If not, it joins the kept cluster that gets most of its nuclei in the other splits.</li>
+      <li>Final clusters are numbered by size: 0 is the largest.</li>
+      {% if cc.meta.get('describe') %}<li>Names help reading only. A name gives the two commonest <code>{{ cc.meta['describe'] }}</code> values of the cluster's nuclei, with their shares.</li>{% endif %}
+    </ul>
+    <div class="table-wrap" id="lineage-table"></div>
+  </div>
+  <div class="subpanel scroll" data-tab="clusters" data-sub="dot" hidden>
+    <h2>Genes unique to each cluster</h2>
+    <ul class="note">
+      <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). Up to {{ cc.limits.unique }} genes per cluster, largest smallest fold change first.</li>
+      <li>Size: the % of nuclei that detect the gene.</li>
+      <li>Colour: edgeR log CPM (mean over the cluster's test samples), scaled to the range of the gene across clusters.</li>
+      <li>Scroll sideways if the plot is wider than the page.</li>
+    </ul>
+    <div class="hscroll"><div class="plot" id="unique-dot"></div></div>
+  </div>
+  <div class="subpanel scroll" data-tab="clusters" data-sub="contrasts" hidden>
+    <div class="controls sticky">
+      <label>Cluster <span id="pick-dge-cluster"></span></label>
+      <label>Contrast <span id="pick-dge-contrast"></span></label>
+      <span class="note">Cluster sets the plot and both tables. Contrast limits the tables to one comparison.</span>
+    </div>
+    <h2 id="near-title">Closest clusters</h2>
+    <ul class="note">
+      <li>Rows: this cluster and the {{ cc.limits.closest }} clusters with the fewest genes beyond {{ cc.fold }}-fold against it.</li>
+      <li>Columns: for each of the {{ cc.limits.closest }}, the genes most higher and most lower in this cluster.</li>
+    </ul>
+    <div class="hscroll"><div class="plot" id="near-dot"></div></div>
+    <div class="grid-2">
+      <div class="card"><h2 id="de-title">Genes</h2><ul class="note" id="de-note"></ul><div class="table-wrap tall" id="de-table"></div></div>
+      <div class="card"><h2 id="camera-title">GO biological process (camera)</h2><ul class="note" id="camera-note"></ul><div class="table-wrap tall" id="camera-table"></div></div>
+    </div>
+  </div>
+</section>
+{% endmacro %}
+
+{# The clusters part of a Methods tab. #}
+{% macro clusters_methods(cc) %}
+{% set rep = cc.meta.get('replicate') or 'replicate' %}
+  <h2>Clusters</h2>
+  <ul>
+    <li>Count splitting: the counts of each nucleus are split into two halves, A and B, by negative binomial thinning. The clusters come from half A. The tests use half B, so a test does not reuse the data that made the clusters.</li>
+    <li>Clusters: {{ 'PCA cosine kNN graph' if cc.meta.get('graph basis') == 'pca' else 'TopOMetry graph' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
+    <li>Tests: edgeR quasi-likelihood fit, glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}.
+      <ul>
+        {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
+        {% if lab.paired in tests or lab.across in tests %}
+        <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta['min replicates'] }} {{ rep }}s, and the model holds the {{ rep }}.</li>
+        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.</li>
+        {% endif %}
+        {% if lab.nucleus in tests %}
+        <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta['max nuclei'] }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>
+        {% endif %}
+        {% if lab.nucleus in tests %}<li>A cluster with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
+        {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
+      </ul></li>
+    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
+    <li>Markers: each cluster against {{ "the pooled nuclei of the other clusters (one group, so large clusters weigh more)" if cc.meta.get('test') == cc.labels.nucleus else 'the mean of the other clusters' }}.</li>
+    <li>GO: camera on GO biological process, for each pair and for each cluster against the rest.</li>
+    <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
+    <li>The tables in this file list the {{ cc.limits.de }} strongest genes and the {{ cc.limits.camera }} strongest GO sets per direction and contrast. The tables folder and the Excel workbook keep every gene.</li>
+  </ul>
+{% endmacro %}
