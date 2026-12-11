@@ -67,7 +67,7 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
             warnings.append(f'{across} cluster pairs share fewer than {cc["meta"]["min replicates"]} replicates: '
                             f'their differences can also be replicate differences ("{checks.TESTS["across"]}").')
     if cc is not None and 'camera' not in cc:
-        warnings.append('No GO results: the run had no GO gene sets (camera did not run).')
+        warnings.append('No GO results: the run had no GO gene sets, or none of 15-500 tested genes.')
     sizes = lab.value_counts()
     rows = [[c, int(sizes.get(c, 0)), round(100 * sizes.get(c, 0) / max(adata.n_obs, 1), 1)] for c in order]
     header = [clusters, 'nuclei', '% of nuclei']

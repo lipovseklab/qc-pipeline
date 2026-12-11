@@ -168,3 +168,4 @@ def test_test_labels_match_the_r_script():
                            strict=True):
         assert f'{name} <- "{label}"' in r
     assert f'"{REST}"' in r and cs.NUCLEUS == TESTS['nucleus']
+    assert 'paste("GO BP sets in the GMT", if (is.null(sets)) 0' in r and cs.NO_GMT == 'GO BP sets in the GMT 0'

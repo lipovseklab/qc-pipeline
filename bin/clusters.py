@@ -44,7 +44,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, where
 from core.contracts import key  # noqa: E402
 from obs_table import ObsTableError, read_obs_table  # noqa: E402
 from plain_strings import write_plain  # noqa: E402
-from core.graph_args import add_graph_args, counts_of  # noqa: E402
+from core.contracts import counts_of  # noqa: E402
+from core.graph_args import add_graph_args  # noqa: E402
 
 log = logging.getLogger('clusters')
 
@@ -53,6 +54,7 @@ log = logging.getLogger('clusters')
 PSEUDOBULK = 'pseudobulk'               # the nuclei of one cluster in one replicate
 NUCLEUS = 'nucleus-level'               # no replicate column: one sample per nucleus (p-values too small)
 SEP = '|'                               # separates cluster and replicate in a pseudobulk sample name
+NO_GMT = 'GO BP sets in the GMT 0'      # clusters_edger.R's fit_info line when no GMT was given
 DESCRIBE_MIN = 0.1                      # a cluster's name lists the describe values with at least this share
 
 
@@ -547,12 +549,14 @@ def cmd_finish(args):
         .drop(columns=['contrast', 'group1', 'group2'])] for c in order}
     settings = json.loads(args.settings)
     fit_info = Path(args.fit_info).read_text()
-    go_sets = not re.search(r'^GO BP sets in the GMT 0$', fit_info, re.M)   # clusters_edger.R: 0 = no GMT given
+    gmt = not re.search(f'^{NO_GMT}$', fit_info, re.M)                  # clusters_edger.R's fit_info line
+    go = ('camera, GO biological process, the same contrast' if len(camera) else
+          'none (no GO set of 15-500 tested genes)' if gmt else 'none (no GO gene sets)')
     names = describe(adata.obs[k('cluster')].astype(str), adata.obs, settings.get('clusters_describe') or '')
     info = {'subset': args.subset_name, 'nuclei': adata.n_obs, 'clusters': len(order), 'test': combine['test'],
             'markers': 'each cluster against the mean of the other clusters (edgeR, half B of the medoid split); '
                        'unique = up against every other cluster',
-            'GO': 'camera, GO biological process, the same contrast' if go_sets else 'none (no GO gene sets)',
+            'GO': go,
             **settings}
     write_sheets(f'{k("clusters")}.xlsx', sheets, info)
 
