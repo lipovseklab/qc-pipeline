@@ -7,7 +7,7 @@
 
 process clustree {
 
-    label 'clustree'
+    label 'process_single'
     container "${params.container_dir}/clustree.sif"
 
     input:

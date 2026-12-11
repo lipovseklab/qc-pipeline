@@ -6,6 +6,7 @@
 
  process run_topometry {
 
+    label 'process_high'
     container "${params.container_dir}/utricle-qc.sif"
 
     input :

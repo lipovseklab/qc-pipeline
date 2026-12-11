@@ -16,7 +16,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'assets' / 'settings.yaml'
 TYPES = {'string', 'integer', 'number', 'boolean', 'array', 'object'}
-CHECKS = {'minimum', 'maximum', 'enum', 'pattern', 'format'}
+CHECKS = {'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'enum', 'pattern', 'format'}
 NESTED = {'items', 'properties', 'additionalProperties'}   # JSON Schema for list entries and object members
 # every JSON Schema keyword the table may use, at any depth (anything else is taken for a typo)
 KEYWORDS = CHECKS | NESTED | {'type', 'description', 'default', 'required', 'oneOf', 'anyOf', 'allOf', 'not',
@@ -146,6 +146,35 @@ def schema(table: Dict[str, Any]) -> Dict[str, Any]:
             'type': 'object', '$defs': defs, 'allOf': [{'$ref': f'#/$defs/{g}'} for g in defs]}
 
 
+def _groovy(value: Any) -> str:
+    """A default as a Nextflow config literal: null, true/false, numbers, quoted text, [lists] and [key: value] maps."""
+    if value is None:
+        return 'null'
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, list):
+        return '[' + ', '.join(_groovy(v) for v in value) + ']'
+    if isinstance(value, dict):
+        return '[' + ', '.join(f'{k}: {_groovy(v)}' for k, v in value.items()) + ']'
+    return "'" + str(value).replace('\\', '\\\\').replace("'", "\\'") + "'"
+
+
+def config(table: Dict[str, Any]) -> str:
+    """conf/params.config: every setting's default, so nextflow.config never repeats a default by hand."""
+    out = ['// Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one.', '',
+           'params {']
+    for group, block in table.items():
+        out.append(f'    // {block["title"]}')
+        width = max(len(param_name(group, n)) for n in block['settings'])
+        for name, spec in block['settings'].items():
+            out.append(f'    {param_name(group, name):<{width}} = {_groovy(spec.get("default"))}')
+        out.append('')
+    out[-1] = '}'
+    return '\n'.join(out) + '\n'
+
+
 def _show(value: Any) -> str:
     if value is None:
         return '–'
@@ -166,8 +195,12 @@ def docs(table: Dict[str, Any]) -> str:
                 limits.append('one of ' + ', '.join(f'`{v}`' for v in spec['enum']))
             if 'minimum' in spec:
                 limits.append(f'≥ {spec["minimum"]}')
+            if 'exclusiveMinimum' in spec:
+                limits.append(f'> {spec["exclusiveMinimum"]}')
             if 'maximum' in spec:
                 limits.append(f'≤ {spec["maximum"]}')
+            if 'exclusiveMaximum' in spec:
+                limits.append(f'< {spec["exclusiveMaximum"]}')
             text = spec['description'] + (f' ({"; ".join(limits)})' if limits else '')
             req = ' (required)' if spec.get('required') else ''
             out.append(f'| `{param_name(group, name)}`{req} | {_show(spec.get("default"))} | {text} |')

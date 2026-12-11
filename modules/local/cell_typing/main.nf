@@ -6,6 +6,7 @@
 
  process cell_typing {
 
+    label 'process_single'
     container "${params.container_dir}/utricle-qc.sif"
 
     input :

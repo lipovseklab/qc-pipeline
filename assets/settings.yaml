@@ -10,10 +10,10 @@ run:
   description: What to run, on what, and where the results go.
   settings:
     input:        {type: string, format: file-path, default: null, required: true,
-                   description: "Samplesheet (CSV): one row per dataset, with its AnnData and the names of its batch, sample and replicate columns."}
+                   description: "Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now."}
     outdir:       {type: string, format: directory-path, default: results, description: "Folder for all results."}
-    start:        {type: string, default: qc, enum: [cellbender, qc, outliers, clusters, programmes, communication],
-                   description: "First stage to run. A later stage reads the AnnData a previous run wrote for the stage before it."}
+    start:        {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
+                   description: "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract."}
     stop:         {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
                    description: "Last stage to run. Default: programmes, or communication when labels are given."}
     labels:       {type: string, default: null,
@@ -38,11 +38,11 @@ cellbender:
   description: Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.
   settings:
     cellbender:          {type: string, default: null,
-                          description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets)."}
+                          description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included)."}
     cellbender_h5:       {type: string, format: directory-path, default: null,
-                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only."}
-    learning_rate:       {type: number, default: 0.00005, minimum: 0, description: "CellBender learning rate."}
-    fpr:                 {type: number, default: 0.01, minimum: 0, maximum: 1, description: "CellBender target false positive rate."}
+                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Not used before build step 3: a run with it set stops."}
+    learning_rate:       {type: number, default: 0.00005, exclusiveMinimum: 0, description: "CellBender learning rate."}
+    fpr:                 {type: number, default: 0.01, minimum: 0, exclusiveMaximum: 1, description: "CellBender target false positive rate."}
     epochs:              {type: integer, default: 150, minimum: 1, description: "CellBender training epochs."}
 
 qc:

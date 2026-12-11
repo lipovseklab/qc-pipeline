@@ -1,0 +1,24 @@
+# A params file for one run: copy it, change what you need, and run
+#   nextflow run lipovseklab/qc-pipeline -r <version> -profile <local|slurm|ucl_myriad> -params-file params.yaml
+# Only settings that differ from the defaults need to be here; every setting is in docs/parameters.md.
+
+input: samplesheet.csv          # the dataset: its AnnData and the names of its obs columns
+outdir: results
+
+# Which stages to run. Default: from qc (or cellbender, when set) to programmes, or to communication when labels
+# are given. A later run can start at any stage from the AnnData an earlier run wrote.
+# This version runs real data only up to outliers (clusters, programmes and communication come in build steps 4-6).
+# start: qc
+stop: outliers
+
+species: mouse                  # gene sets for the QC metrics (assets/species/)
+seed: 444
+
+# CellBender: leave out if the input is already cell-called; auto, or a CSV of settings per batch
+# cellbender: auto              # or cellbender.csv (batch, total_droplets_included, expected_cells)
+
+# QC and outliers: the names of the platform's metric columns, if they differ from Parse's
+# outliers_metrics: {reads: mread_count, transcripts: tscp_count, genes: gene_count}
+
+# Communication needs cell-type labels: a CSV (barcode or cluster, label) or an obs column
+# labels: cell_type

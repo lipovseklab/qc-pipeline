@@ -2,6 +2,7 @@
 
 process run_vaeda {
 
+    label 'process_high'
     container "${params.container_dir}/vaeda.sif"
 
     input:

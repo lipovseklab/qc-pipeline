@@ -18,9 +18,13 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    # the raw counts are in X: the matrix the contract check tested (bin/core/contracts.py, stages cellbender and qc)
     adata = ad.read_h5ad(args.adata)
-    if adata.raw:
-        adata = adata.raw.to_adata().copy()
+    # the split file keeps X only: CellBender reads layers['counts'] before X, and has no use for .raw. Dropped before
+    # the batch is copied, so they are never copied
+    adata.raw = None
+    for layer in list(adata.layers):
+        del adata.layers[layer]
     bdata = adata[adata.obs[args.batch_col] == args.batch].copy()
     write_plain(bdata, f'adata_split_{args.batch}.h5ad')
 

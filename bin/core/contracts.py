@@ -6,7 +6,7 @@ must match it (tests/python/test_contracts.py checks this).
 
 | stage starts from | must have | optional (a warning if missing) |
 |---|---|---|
-| cellbender, qc | raw counts in X; obs: batch, sample; mito genes (and rRNA genes if rrna_max > 0) | replicate |
+| cellbender, qc | raw counts in X; obs: batch, sample, metrics; mito genes (rRNA genes if rrna_max > 0) | replicate |
 | outliers | + obs: reads, transcripts, genes, pct_mito, pct_rrna, doublet calls, QC clusters; obsm: QC map | ambient |
 | clusters | raw counts (layers['counts'], .raw or X) | qc_pass (else every nucleus is used), replicate |
 | programmes | + obs: clusters; obsm: basis and map | replicate |
@@ -87,6 +87,9 @@ def needs(stage: str, inp: Inputs) -> dict:
     counts, log_norm = 'layer_or_raw', False
     if stage in ('cellbender', 'qc'):
         counts = 'x'
+        # the v1 QC code in the qc stage plots all three metrics; build step 3 decides which the v2 qc stage needs
+        # (the reads metric only comes from the input: it cannot be computed from the counts)
+        obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})
     if stage == 'outliers':
         counts = 'raw'                 # .raw, else X: the order the outlier step reads
         obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})

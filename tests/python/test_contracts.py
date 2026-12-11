@@ -77,6 +77,12 @@ def test_gene_ids_with_a_symbols_column(tmp_path):
     assert check(path, 'qc', species=MOUSE, gene_symbols='symbol').ok
 
 
+def test_qc_needs_the_metric_columns(tmp_path):
+    # the v1 QC code in the qc stage plots reads, transcripts and genes per nucleus
+    path = make(tmp_path, lambda a: setattr(a, 'obs', a.obs.drop(columns='tscp_count')))
+    assert any("'tscp_count'" in p for p in check(path, 'qc', species=MOUSE).problems)
+
+
 def test_outliers_needs_the_qc_columns_and_map(tmp_path):
     def spoil(a):
         a.obs = a.obs.drop(columns=['doublet', 'pct_rrna'])

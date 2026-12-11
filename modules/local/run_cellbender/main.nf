@@ -5,6 +5,7 @@
  */
 process run_cellbender {
 
+    label 'process_gpu'
     container "${params.container_dir}/cellbender.sif"
 
     input :
@@ -25,7 +26,9 @@ process run_cellbender {
             --input '${split_path}' \
             --output 'cellbender_${batch}.h5' \
             --cuda \
-            --learning-rate 0.00005 \
+            --learning-rate ${params.cellbender_learning_rate} \
+            --fpr ${params.cellbender_fpr} \
+            --epochs ${params.cellbender_epochs} \
             ${droplets_arg} \
             ${cells_arg}
     """

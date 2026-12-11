@@ -5,6 +5,7 @@
  */
 process get_batches {
 
+    label 'process_high'    // loads the whole count matrix
     container "${params.container_dir}/utricle-qc.sif"
 
     input :
