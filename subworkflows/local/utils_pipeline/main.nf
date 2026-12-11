@@ -10,7 +10,7 @@ def stageOrder() { ['cellbender', 'qc', 'doublets', 'outliers', 'clusters', 'pro
 
 // Stages whose v2 code is not built yet (build steps 4-6). A stub run passes through them so the wiring can be tested;
 // a real run stops before it starts.
-def pendingStages() { [programmes: 5, communication: 6] }
+def pendingStages() { [communication: 6] }
 
 /*
 * The stages this run goes through, from params.start to params.stop.
@@ -97,8 +97,14 @@ def contractArgs(String stage, Map meta, List stages) {
     if( meta.replicate )    named['replicate'] = meta.replicate
     if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
     if( params.labels )     named['labels'] = labelsColumn()
-    if( stage == 'clusters' ) named['clusters-obs'] = groovy.json.JsonOutput.toJson(clustersObs())
-    return opts(named)
+    if( stage == 'clusters' ) named['settings-obs'] = groovy.json.JsonOutput.toJson(clustersObs())
+    if( stage == 'programmes' ) {
+        def subsets = (params.subsets ?: []).collect { sub -> sub.name }
+        if( subsets ) named['subsets'] = subsets.join(',')
+        named['settings-obs'] = groovy.json.JsonOutput.toJson(programmesObs())
+    }
+    def args = opts(named)
+    return stage == 'programmes' && params.programmes_hvgs ? "${args} --hvgs-given" : args
 }
 
 // --metrics for the scripts: the obs columns of reads, transcripts and genes, as JSON
@@ -116,6 +122,7 @@ def requiredImages(List stages) {
     def images = ['qc']                          // the contract check, qc, doublet inputs, outliers and the QC report
     if( 'cellbender' in stages && params.cellbender ) images += ['cellbender']
     if( 'clusters' in stages ) images += ['clusters']   // edgeR; the Python steps use qc
+    if( 'programmes' in stages ) images += ['programmes']
     if( 'doublets' in stages ) {
         if( params.doublets_method in ['scdblfinder', 'both'] ) images += ['r-clustering']
         if( params.doublets_method in ['vaeda', 'both'] )       images += ['vaeda']
@@ -263,17 +270,85 @@ def clustersSettings() {
     groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' }.sort())
 }
 
-// GO biological process gene sets for camera: the species file's go_gmt in assets/resources (bin/fetch_resources.py).
-// Without it the clusters stage runs without camera, and says so.
-def goGmt() {
+// A gene-set resource the species file names (resources: <key>), from assets/resources (bin/fetch_resources.py); null
+// when it is not named or not there, with a warning that says what runs without it.
+def speciesResource(String key, String without) {
     def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
-    def name = spec?.resources?.go_gmt
-    def gmt = name ? file("${projectDir}/assets/resources/${name}") : null
-    if( gmt?.exists() ) return gmt
+    def name = spec?.resources?.get(key)
+    def f = name ? file("${projectDir}/assets/resources/${name}") : null
+    if( f?.exists() ) return f
     if( !workflow.stubRun )
-        log.warn "No GO gene sets (${name ?: 'no go_gmt in the species file'} not in assets/resources): the clusters " +
-                 "stage runs without camera. Fetch them with bin/fetch_resources.py"
-    return []
+        log.warn "No ${key} (${name ?: "no ${key} in the species file"} not in assets/resources): ${without}. " +
+                 "Fetch it with bin/fetch_resources.py"
+    return null
+}
+
+// GO biological process gene sets for camera; without them the clusters stage runs without camera
+def goGmt() { speciesResource('go_gmt', 'the clusters stage runs without camera') ?: [] }
+
+/*
+* The scopes of the programmes stage: those of the clusters stage (clusterScopes), with programmes record and folder
+* names: uns programmes / programmes_<name>, folder programmes/ / programmes_<name>/.
+*/
+def programmesScopes() {
+    clusterScopes().collect { s -> s + [record: s.scope ? "programmes_${s.scope}" : 'programmes',
+                                        folder: s.scope ? "programmes_${s.scope}" : 'programmes'] }
+}
+
+// the number of k values in the grid: the k setting, else k_steps (bin/gep_lib/k_rule.py default_grid)
+def programmesKCount() { params.programmes_k ? params.programmes_k.unique().size() : params.programmes_k_steps }
+
+// cNMF workers per scope: every factorisation of every k, stride factorisations per worker
+def programmesWorkers() {
+    Math.max(1, Math.ceil(params.programmes_n_iters * programmesKCount() / params.programmes_stride) as int)
+}
+
+// the programmes stage: the grid and the factorisations (bin/programmes.py prepare)
+def programmesPrepareArgs() {
+    def named = ['k-step': params.programmes_k_step, 'k-steps': params.programmes_k_steps,
+                 'n-iters': params.programmes_n_iters]
+    def args = opts(named)
+    return params.programmes_k ? "${args} --k ${params.programmes_k.join(' ')}" : args
+}
+
+// the programmes stage: the k rule and the consensus (bin/programmes.py consensus)
+def programmesConsensusArgs() {
+    def named = ['rule-threshold': plain(params.programmes_k_rule_threshold),
+                 cosine: plain(params.programmes_k_rule_cosine), 'n-init': params.programmes_k_rule_n_init,
+                 'selected-k': params.programmes_selected_k ?: 0, threshold: plain(params.programmes_threshold ?: 0)]
+    return "${opts(named)} --r ${params.programmes_k_rule_reproducibility.collect { r -> plain(r) }.join(' ')}"
+}
+
+// the programmes stage: the GEP analysis (bin/programmes.py finish)
+def programmesFinishArgs() {
+    opts(order: params.programmes_order ?: '', 'min-cells': params.programmes_min_cells_group,
+         'membership-genes': params.programmes_membership_genes, 'membership-r2': plain(params.programmes_membership_r2),
+         'membership-rho': plain(params.programmes_membership_rho),
+         'programme-rho': plain(params.programmes_programme_rho))
+}
+
+// the programmes report (bin/programmes_report.py)
+def programmesReportArgs() {
+    opts(group: params.programmes_group ?: '', describe: params.clusters_describe ?: '')
+}
+
+// the gene-set resources of the GEP analysis that are present (GO, PROGENy, CollecTRI)
+def programmesResources() {
+    def without = 'the GEP analysis runs without this database'
+    ['go_gmt', 'progeny', 'collectri'].collect { k -> speciesResource(k, without) }.findAll { f -> f != null }
+}
+
+// every programmes setting and the seed, as JSON, for the stage record (uns) and the workbook's info tab
+def programmesSettings() {
+    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('programmes_') || k == 'seed' }.sort())
+}
+
+// the obs columns the programmes settings name (checked at a start from programmes)
+def programmesObs() {
+    def cols = [:]
+    if( params.programmes_order ) cols['order column'] = params.programmes_order
+    if( params.programmes_group ) cols['group column'] = params.programmes_group
+    return cols
 }
 
 // the outlier rule's settings (bin/outliers_flag.py)

@@ -36,8 +36,11 @@ def parse_args(argv=None):
     p.add_argument('--ambient-column', default='background_fraction')
     p.add_argument('--labels', help='obs column with the cell-type labels (communication)')
     p.add_argument('--scope', help='subset name; leave out for the whole data')
-    p.add_argument('--clusters-obs', default='{}',
-                   help='clusters: JSON {role: obs column} of the columns the settings name (subsets, theta groups)')
+    p.add_argument('--subsets', default='', help='programmes: comma-separated subset names that also run')
+    p.add_argument('--hvgs-given', action='store_true', help='programmes: a gene list is set (no HVG column needed)')
+    p.add_argument('--settings-obs', default='{}',
+                   help='clusters, programmes: JSON {role: obs column} of the columns the settings name '
+                        '(subsets, theta groups, order, group)')
     p.add_argument('--species', help='species name (assets/species/<name>.yaml) or a species file')
     p.add_argument('--gene-symbols', help='var column with the gene names, if var_names are gene IDs')
     p.add_argument('--genes-gtf', help='GTF adding chromosome and biotype to the genes')
@@ -80,9 +83,10 @@ def main(argv=None):
                            doublet_column=args.doublet_column, doublet_unit=args.doublet_unit,
                            qc_clusters=args.qc_clusters,
                            ambient_column=args.ambient_column, labels=args.labels, scope=args.scope, species=spec,
+                           subsets=[s for s in args.subsets.split(',') if s], hvgs_given=args.hvgs_given,
                            gene_symbols=args.gene_symbols, genes_gtf=args.genes_gtf, rrna_max=args.rrna_max,
                            log_max=args.log_max, total_spread=args.total_spread,
-                           clusters_obs=json.loads(args.clusters_obs))
+                           settings_obs=json.loads(args.settings_obs))
     with h5py.File(args.adata, 'r') as f:
         result = contracts.check(f, args.stage, inp)
     with open(args.out, 'w') as out:

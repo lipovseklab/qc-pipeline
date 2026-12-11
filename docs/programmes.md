@@ -1,0 +1,161 @@
+# Programmes stage
+
+The programmes stage finds gene expression programmes (GEPs) with consensus NMF (cNMF; Kotliar et al. 2019,
+eLife 8:e43803, doi:10.7554/eLife.43803). It chooses the number of GEPs (k) by a rule, and it describes each GEP:
+which clusters use it, its marker genes, its genes inside each cluster that uses it, and enriched gene sets.
+
+Like the clusters stage, it runs on the whole data and on each subset in `subsets`. Each of these is a **scope**.
+
+## Run it
+
+1. Run the clusters stage first, or start from an AnnData that has its outputs ([see below](#start-at-programmes)).
+2. Optional: set `programmes_order` to an obs column with an ordered condition (for example age), and
+   `programmes_group` to a column that splits the heatmap rows into blocks (for example tissue).
+3. Optional: download the gene sets for the enrichment (`bin/fetch_resources.py`). Without them, the stage skips the
+   enrichment.
+4. Run the pipeline with `stop: programmes`, or with a later stop.
+5. Open `programmes/reports/programmes_report.html` (or `programmes_<subset>/reports/programmes_report_<subset>.html`).
+   The tab **Programmes › Choosing k** shows how the stage chose k.
+
+## How it works
+
+**Prepare (once per scope):**
+
+1. Keep the nuclei of the scope: the nuclei with a label in `cluster[_<subset>]`.
+2. Take the cNMF genes: the clusters stage's highly variable genes (`highly_variable[_<subset>]`), or the gene list in
+   `programmes_hvgs`.
+3. Make the k grid: `programmes_k_steps` values in steps of `programmes_k_step`, from the number of clusters rounded up
+   to the step. For example, 23 clusters and the defaults give 30, 40, 50, 60, 70, 80. Set `programmes_k` to use
+   your own values.
+4. Run `cnmf prepare` on the raw counts. A nucleus with no counts on the cNMF genes gets no usage. The report counts
+   these nuclei.
+
+**Factorize:** cNMF factorises the data `programmes_n_iters` times for each k. Each task runs `programmes_stride`
+factorisations on one core.
+
+**Choose k (the k rule):**
+
+1. For each k, rebuild the consensus at a density threshold of `programmes_k_rule_threshold`.
+2. The **reproducibility** of a GEP is the share of runs with a component at cosine ≥ `programmes_k_rule_cosine` to it.
+   A GEP is **reliable** at a cut-off r when its reproducibility is at least r (`programmes_k_rule_reproducibility`).
+3. A reliable GEP is **new** at k when no GEP of the previous k of the grid matches it (cosine ≥
+   `programmes_k_rule_cosine`).
+4. For each r, the rule picks the k before the first step that adds no new reliable GEP.
+5. The stage uses the smallest pick. If no step stops the rule, the stage uses the last k and says so: add steps to
+   the grid (`programmes_k_steps` or `programmes_k`).
+
+`programmes_selected_k` overrides the rule. The rule depends on the step of the grid: a finer grid stops earlier.
+Report the step with k.
+
+**Density threshold:** before the consensus, cNMF removes the components that are far from their neighbours. The stage
+finds the threshold for each k from the histogram of local densities of that k:
+
+- The cut is at the valley between the main mode and the outlier mode (Otsu 1979, doi:10.1109/TSMC.1979.4310076).
+  When several cuts score the same, the cut is in the middle of the first run of tied cuts.
+- When the cut would remove half of the components or more, or keep fewer than k, there is no outlier mode. The stage
+  then keeps every component (threshold 2.0).
+
+`programmes_threshold` overrides the threshold of the chosen k.
+
+**Consensus:** cNMF makes the consensus GEPs of the chosen k at its threshold. The stage also records the
+reproducibility of each GEP, and its best match at the k below and above.
+
+**Describe each GEP (finish):**
+
+| what | how |
+|---|---|
+| usage | cNMF usage, scaled to sum to 1 in each nucleus |
+| eta² | the share of the variance of usage between clusters. Reported only, not a filter. |
+| using clusters | the clusters before the knee of the cluster mean usages, sorted high to low (Kneedle; Satopää et al. 2011, doi:10.1109/ICDCSW.2011.20) |
+| marker genes | of the top `programmes_membership_genes` genes by cNMF score, the genes whose group-mean expression follows group-mean usage across cluster (× order) groups: R² > `programmes_membership_r2` with a positive slope, and Spearman > `programmes_membership_rho`. A group has at least `programmes_min_cells_group` nuclei. With fewer than 5 groups, no gene is kept and the report says so. |
+| programme genes | for each using cluster, the same top genes whose expression follows usage across the nuclei of that cluster: Spearman rho > `programmes_programme_rho` |
+| enrichment by score | decoupler ULM (Badia-i-Mompel et al. 2022) on the cNMF gene scores, in both directions |
+| enrichment within cluster | decoupler ULM on the within-cluster rho of every gene detected in at least 5% of the cluster's nuclei |
+| marker score | `scanpy.tl.score_genes` of the marker genes, on every nucleus |
+| programme score | `scanpy.tl.score_genes` of a cluster's programme genes, on that cluster's nuclei only (empty elsewhere) |
+
+Marker genes tell the GEPs apart across the data. Programme genes show what a GEP does inside one cluster. A GEP of
+one cell type has marker genes. A GEP that several cell types share can have few marker genes but programme genes in
+each cluster that uses it.
+
+The enrichment uses three collections, when they are there: PROGENy pathways (Schubert et al. 2018), GO biological
+process (Bader lab GMT, without electronic annotations; sets of more than 15 and fewer than 500 genes) and CollecTRI
+regulons (Müller-Dott et al. 2023). p-values are adjusted with Benjamini-Hochberg within each GEP (and cluster) and
+collection. A set is significant at an adjusted p < 0.05.
+
+The stage keeps every GEP. It does not filter GEPs by usage or by reproducibility: the report shows both.
+
+## Outputs
+
+Each scope writes a folder: `programmes/` for the whole data, `programmes_<subset>/` for a subset. `<record>` is
+`programmes` or `programmes_<subset>`.
+
+| file | what |
+|---|---|
+| `anndatas/adata_<record>.h5ad` | the clusters AnnData of the scope, with the columns below |
+| `reports/programmes_report[_<subset>].html` | the report: one self-contained page |
+| `tables/<record>.xlsx` | one tab per GEP: its genes with the marker rule, its programme genes per using cluster, its significant gene sets; an info tab |
+| `tables/geps.csv.gz` | one row per GEP: eta², using clusters, gene counts, top genes, reproducibility, matches at the neighbouring k |
+| `tables/gene_scores.csv.gz` | the top genes of each GEP: rank, cNMF score, TPM, R², Spearman, marker or not |
+| `tables/programme_genes.csv.gz` | each GEP × using cluster × gene: within-cluster rho, programme or against |
+| `tables/usage_summary.csv.gz` | mean usage of each GEP per cluster (× order × replicate) |
+| `tables/enrichment.csv.gz` | every gene set of both enrichments, with p-values and `significant` |
+| `tables/k_rule_steps.csv.gz`, `k_rule_geps.csv.gz` | the k rule: each k of the grid (new reliable GEPs per r, threshold) and each of its GEPs |
+
+Every table has a `subset` column first, so the tables of all scopes can be joined.
+
+Columns added to the AnnData (`[_<subset>]` for a subset; `<n>` is the GEP number):
+
+| where | name | what |
+|---|---|---|
+| obs | `GEP[_<subset>]_<n>` | usage, for maps |
+| obsm | `GEP[_<subset>]_usage` | all usages |
+| obsm | `GEP[_<subset>]_marker_score` | marker scores, one column per GEP |
+| obsm | `GEP[_<subset>]_programme_score` | programme scores; the column names are in `uns['<record>']['programme_score_names']` as `GEP[_<subset>]_<n>_cluster_<c>_programme` |
+| varm | `cnmf[_<subset>]_scores`, `cnmf[_<subset>]_tpm` | cNMF gene scores and TPM per GEP |
+| var | `cnmf[_<subset>]_used` | the cNMF genes |
+| uns | `programmes[_<subset>]` | the record: k, how it was chosen, the threshold, the gene lists, the settings and versions |
+
+## Start at programmes
+
+With `--start programmes`, the input AnnData must have, for each scope (the whole data and each subset):
+
+- `cluster[_<subset>]`: the nuclei with a label are the nuclei of that scope;
+- the basis and 2-D map of the clusters stage (`X_basis[_<subset>]`, `X_projection[_<subset>]`);
+- `highly_variable[_<subset>]` in var, unless `programmes_hvgs` gives a gene list.
+
+One AnnData holds every scope. The contract check names anything that is missing before a task runs. A re-run of the
+stage on an AnnData that has programmes columns for a scope replaces that scope's columns only.
+
+## Settings
+
+See the Programmes section of [parameters.md](parameters.md).
+
+## Resources
+
+`conf/base.config` sets the cores, memory and time:
+
+| job | size |
+|---|---|
+| `programmes_prepare`, `programmes_consensus`, `programmes_finish` | `process_medium` |
+| `programmes_factorize` | 1 core, 8 GB, 24 h: lower `programmes_stride` if tasks run out of time |
+| `programmes_report` | `process_low` |
+
+A job that stops for memory or time runs once more, with twice the memory and time.
+
+## Reference data and licences
+
+`bin/fetch_resources.py` downloads the gene set files. They are not part of this repository.
+
+| file | source | licence |
+|---|---|---|
+| `progeny_mouse_top500.parquet` | PROGENy, through OmniPath and decoupler (`dc.op.progeny(organism='mouse', top=500)`) | Apache 2.0 (as OmniPath lists it) |
+| `MOUSE_GO_bp_no_GO_iea_symbol.gmt` | Bader lab gene sets from the Gene Ontology | CC BY 4.0 (Gene Ontology) |
+| `collectri_mouse.parquet` | CollecTRI, through OmniPath and decoupler (`dc.op.collectri(organism='mouse')`) | composite: each source database keeps its own licence (as OmniPath lists them) |
+
+## Technical note: gene names and cNMF 1.7.1 usages
+
+At the end of `consensus`, cNMF 1.7.1 aligns two gene tables by name. If the input stores gene names in the pandas
+nullable `string` type, pandas sorts one table, and the usages pair spectra and data on different genes. With plain
+gene names the result is correct. Every script of the pipeline writes plain strings (`bin/plain_strings.py`), so the
+stage uses the cNMF usages without changes.

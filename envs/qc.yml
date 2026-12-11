@@ -1,5 +1,5 @@
 # The cellbender-join, qc and outliers stages and the QC report: direct dependencies only, conda-forge (no Anaconda
-# `defaults` channel). Versions as in the image of the paper QC run (utricle-qc).
+# `defaults` channel). Versions as in the v1 QC image.
 # The built image's full solve: envs/qc.lock.txt (conda, its /opt/env.lock.txt) and envs/qc.pip.txt (pip freeze).
 name: qc
 channels:

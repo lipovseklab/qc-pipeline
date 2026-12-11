@@ -1,4 +1,4 @@
-"""Write results as Excel workbooks that are easy to browse: one sheet per GEP."""
+"""Write results as Excel workbooks that are easy to browse: an info sheet, then one sheet per GEP or cluster."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -58,21 +58,3 @@ def write_sheets(path: str | Path, sheets: Dict[str, List[pd.DataFrame]], info: 
                 col += table.shape[1] + 1
         for ws in writer.book.worksheets:
             _format_sheet(ws, NUMBER_FORMATS)
-
-
-def write_gep_workbook(results: pd.DataFrame, path: str | Path, info: Dict[str, object], n_geps: int) -> None:
-    """One sheet per GEP (`GEP_1`, `GEP_2`, ...), plus an `info` sheet describing the analysis.
-
-    `results` is a long table with a `gep` column, e.g. gene set scores (gep, geneset, score, pval, padj, significant)
-    or the membership table. A GEP with no rows gets a sheet with only headers, so the workbook always has one sheet for
-    each of the `n_geps` GEPs.
-    """
-    write_sheets(path, {f'GEP_{g}': [results[results['gep'] == g].drop(columns='gep')] for g in range(1, n_geps + 1)},
-                 info)
-
-
-def write_table_workbook(table: pd.DataFrame, path: str | Path, sheet_name: str = 'top_genes') -> None:
-    """A single-sheet workbook (used for the top genes table: one column per GEP)."""
-    with pd.ExcelWriter(path, engine='openpyxl') as writer:
-        table.to_excel(writer, sheet_name=sheet_name, index=False)
-        _format_sheet(writer.book[sheet_name])

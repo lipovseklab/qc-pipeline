@@ -125,6 +125,7 @@ def test_programmes_names_follow_the_scope(tmp_path):
         a.obs['cluster_mature'] = ['a', 'b'] * 5 + [None, None]
         a.obsm['X_basis_mature'] = np.zeros((a.n_obs, 3))
         a.obsm['X_projection_mature'] = np.zeros((a.n_obs, 2))
+        a.var['highly_variable_mature'] = True
     path = make(tmp_path, spoil)
     r = check(path, 'programmes', scope='mature')
     assert r.ok, r.problems
@@ -132,6 +133,21 @@ def test_programmes_names_follow_the_scope(tmp_path):
     whole = ' '.join(check(path, 'programmes').problems)
     assert "'cluster'" in whole and "'X_basis'" in whole
 
+
+
+def test_a_programmes_start_checks_every_scope(tmp_path):
+    def spoil(a):
+        for s in ('', '_coastal'):
+            a.obs[f'cluster{s}'] = ['a', 'b'] * (a.n_obs // 2)
+            a.obsm[f'X_basis{s}'] = np.zeros((a.n_obs, 3))
+            a.obsm[f'X_projection{s}'] = np.zeros((a.n_obs, 2))
+        a.var['highly_variable'] = True
+    path = make(tmp_path, spoil)
+    problems = ' '.join(check(path, 'programmes', subsets=['coastal']).problems)
+    assert "'highly_variable_coastal'" in problems and "'cluster'" not in problems     # the subset's HVGs are missing
+    assert check(path, 'programmes', subsets=['coastal'], hvgs_given=True).ok       # a gene list needs no HVGs
+    r = check(path, 'programmes', settings_obs={'order column': 'season'})
+    assert "'season'" in ' '.join(r.problems)
 
 def log_norm(a, base=None):
     x = np.asarray(a.X.toarray())

@@ -10,7 +10,7 @@ must match it (tests/python/test_contracts.py checks this).
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
-| programmes | + obs: clusters; obsm: basis and map | replicate |
+| programmes | + obs: clusters; obsm: basis and map; var: HVGs (no gene list) — for every scope | replicate |
 | communication | log-normalised (natural log) counts in X; obs: labels | replicate |
 """
 from __future__ import annotations
@@ -53,7 +53,10 @@ class Inputs:
     labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
                                        # joined into obs by the stage before this check)
     scope: Optional[str] = None        # subset name; None = the whole data
-    clusters_obs: Dict[str, str] = field(default_factory=dict)   # clusters: {role: column} the settings name
+    subsets: List[str] = field(default_factory=list)   # programmes: the subsets that also run (their own columns)
+    hvgs_given: bool = False           # programmes: a gene list is set, so no HVG column is needed
+    # clusters, programmes: {role: obs column} of the columns the settings name
+    settings_obs: Dict[str, str] = field(default_factory=dict)
     species: Optional[dict] = None     # a loaded species file (core.species.load)
     gene_symbols: Optional[str] = None  # var column with gene names, if var_names are IDs
     genes_gtf: Optional[str] = None     # GTF adding chromosome and biotype to the genes
@@ -111,10 +114,15 @@ def needs(stage: str, inp: Inputs) -> dict:
         obsm.append('X_projection_qc')
     if stage == 'clusters':
         optional += ['qc_pass', 'cluster_qc']        # cluster_qc: the default theta groups
-        obs.update(inp.clusters_obs)
+        obs.update(inp.settings_obs)
     if stage == 'programmes':
-        obs['clusters'] = key('cluster', inp.scope)
-        obsm += [key('X_basis', inp.scope), key('X_projection', inp.scope)]
+        obs.update(inp.settings_obs)                  # the order and group columns, when set
+        # every scope that runs: its clusters, maps and (without a gene list) its HVGs
+        for s in [inp.scope, *inp.subsets]:
+            obs[f'clusters ({s or "whole data"})'] = key('cluster', s)
+            obsm += [key('X_basis', s), key('X_projection', s)]
+            if not inp.hvgs_given:
+                var.append(key('highly_variable', s))
     if stage == 'communication':
         counts, log_norm = None, True
         obs['labels'] = inp.labels
@@ -211,7 +219,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
             continue
         blank = _blank(obs[c])
         # clusters and labels may be empty for nuclei outside the run (not qc_pass, or outside the subset)
-        partial_ok = c in (key('cluster', inp.scope), inp.labels)
+        partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]} | {inp.labels}
         if blank.all():
             r.problems.append(f"obs['{c}'] is empty for every nucleus")
         elif blank.any() and partial_ok:
@@ -235,7 +243,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
     var_cols = set(read_table(f, 'var').columns) if need['var'] else set()
     absent = [c for c in need['var'] if c not in var_cols]
     if absent:
-        r.problems.append(f'var has no column {", ".join(repr(c) for c in absent)} (written by the qc stage)')
+        r.problems.append(f'var has no column {", ".join(repr(c) for c in absent)} (written by an earlier stage)')
 
     # counts
     if need['counts']:

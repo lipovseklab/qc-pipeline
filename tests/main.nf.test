@@ -141,6 +141,7 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/clusters/anndatas/adata_clusters.h5ad").exists()
             assert path("$outputDir/programmes/anndatas/adata_programmes.h5ad").exists()
+            assert path("$outputDir/programmes/reports/programmes_report.html").exists()
             assert !path("$outputDir/communication").exists()
         }
     }
@@ -183,6 +184,48 @@ nextflow_pipeline {
                 assert path("$outputDir/${folder}/topographs").list().size() == 2
             }
             assert !path("$outputDir/programmes").exists()
+        }
+    }
+
+    test("programmes with a subset: each scope runs cNMF in its own folder and writes its own outputs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'programmes'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1']]]
+                programmes_n_iters = 20
+            }
+        }
+        then {
+            assert workflow.success
+            ['programmes', 'programmes_plate1'].each { folder ->
+                assert path("$outputDir/${folder}/anndatas/adata_${folder}.h5ad").exists()
+                assert path("$outputDir/${folder}/tables/${folder}.xlsx").exists()
+                assert path("$outputDir/${folder}/tables/geps.csv.gz").exists()
+                assert path("$outputDir/${folder}/reports/${folder.replaceFirst('programmes', 'programmes_report')}.html").exists()
+            }
+            // 20 factorisations x 6 k / stride 10 = 12 workers per scope
+            assert workflow.trace.tasks().findAll { it.name.contains('programmes_factorize') }.size() == 24
+        }
+    }
+
+    test("start programmes: the contract of the programmes stage is checked, earlier stages do not run") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                start  = 'programmes'
+                stop   = 'programmes'
+                programmes_n_iters = 10
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/pipeline_info/contract_check_programmes.txt").exists()
+            assert !path("$outputDir/clusters").exists()
+            assert path("$outputDir/programmes/anndatas/adata_programmes.h5ad").exists()
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['programmes']
         }
     }
 

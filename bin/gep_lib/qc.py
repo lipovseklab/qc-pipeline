@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from .figures import _sorted_categories
+from .summaries import _sorted_categories
 from .style import categorical_palette
 
 EMBED_MAX = 20000          # nuclei drawn on embeddings (display limit)

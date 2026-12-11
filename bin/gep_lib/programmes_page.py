@@ -1,0 +1,338 @@
+"""The programmes report: one self-contained HTML page per scope of the programmes stage.
+
+Tabs: Overview, Projection, Explore obs, Programmes (Choosing k, Overview, GEP explorer, Within a cluster, Usage,
+Heatmaps), Methods, Provenance, References. The page shares templates/report.js and the panels in _shared.html.j2
+with the clusters report.
+
+Inputs: the scope's AnnData from the stage (bin/programmes.py finish: usage in obs, uns['programmes…']) and the
+scope's tables folder (geps, gene_scores, programme_genes, enrichment, k_rule_steps; CSV.gz). Usage summaries
+(heatmaps, deciles, knee curves) use every nucleus; maps use a sample.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+
+from . import summaries as su
+from .clusters_page import cluster_names, key, plain
+from .membership import MIN_GROUPS
+from .references import cite
+from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
+                     render_page, subsample)
+
+PANEL_GENES = 3          # genes per GEP on the explorer maps
+TABLE_GENES = 50         # genes listed for a GEP with no marker gene (its top genes by score)
+ENRICH_SETS = 40         # gene sets per GEP, source and database (significant, by |score|)
+TOP_TERMS = 3            # GO terms per GEP in the overview table
+DATABASES = (('progeny', 'PROGENy pathways'), ('gobp', 'GO biological process'),
+             ('collectri', 'CollecTRI transcription factors'))
+RELIABILITY = ('reproducibility', 'cosine to cNMF consensus', 'cosine at previous k', 'cosine at next k')
+NO_ORDER = 'all nuclei'  # the one value of the order column when no order column is set
+QS = np.arange(10, 100, 10)
+
+
+def _read(folder: Path, name: str) -> pd.DataFrame:
+    """A stage table without its subset column; cluster labels as text."""
+    table = pd.read_csv(folder / f'{name}.csv.gz', dtype={'cluster': str}, keep_default_na=False,
+                        na_values=[''])
+    return table.drop(columns='subset', errors='ignore')
+
+
+def _view(adata, names, clusters, order, replicate, group) -> ad.AnnData:
+    """An obs-only AnnData with usage as GEP_<n>, the cluster as 'cluster' and the order as 'order' (a constant
+    column when no order is set), for the summaries in gep_lib.summaries."""
+    obs = pd.DataFrame({f'GEP_{i}': adata.obs[n].to_numpy(dtype=float) for i, n in enumerate(names, start=1)},
+                       index=adata.obs_names)
+    obs['cluster'] = adata.obs[clusters].to_numpy()
+    obs['order'] = adata.obs[order].to_numpy() if order else NO_ORDER
+    for col in (replicate, group):
+        if col and col not in obs:
+            obs[col] = adata.obs[col].to_numpy()
+    for col in obs.columns[[dt == np.dtype(object) or pd.api.types.is_string_dtype(dt) for dt in obs.dtypes]]:
+        obs[col] = pd.Categorical(obs[col])
+    if order and hasattr(adata.obs[order], 'cat'):
+        obs['order'] = pd.Categorical(obs['order'].astype(str),
+                                      categories=[str(c) for c in adata.obs[order].cat.categories])
+    if hasattr(adata.obs[clusters], 'cat'):
+        obs['cluster'] = pd.Categorical(obs['cluster'].astype(str),
+                                        categories=[str(c) for c in adata.obs[clusters].cat.categories])
+    return ad.AnnData(obs=obs)
+
+
+# --- GEPs -------------------------------------------------------------------------------------------------------
+def _detected(adata, genes) -> dict:
+    """% of nuclei with the gene detected."""
+    genes = [g for g in dict.fromkeys(genes) if g in adata.var_names]
+    X = adata[:, genes].X
+    share = np.asarray((X > 0).sum(axis=0)).ravel() / max(adata.n_obs, 1) * 100
+    return dict(zip(genes, share.round(1), strict=True))
+
+
+def _geps(adata, view, rec, gene_scores, min_cells) -> dict:
+    """Per GEP: the genes of the score table (marker genes, or the top genes by score if none), the map genes and
+    the mean usage."""
+    use = su.gep_use(view, 'cluster', min_cells)
+    shown = {}
+    for g, d in gene_scores.groupby('gep'):
+        d = d.sort_values('rank')
+        shown[int(g)] = d[d['marker']] if d['marker'].any() else d.head(TABLE_GENES)
+    detected = _detected(adata, [x for d in shown.values() for x in d['gene']])
+    out = {}
+    for i, name in enumerate(rec['gep_names'], start=1):
+        lists = rec['gene_lists'][name]
+        d = shown.get(i, gene_scores.iloc[:0])
+        panel = [x for x in (list(lists.get('marker') or []) or list(lists.get('top') or [])) if x in adata.var_names]
+        out[str(i)] = {
+            'genes': [[r.gene, int(r.rank), *_numbers([r.score, r.r2, r.spearman]), detected.get(r.gene)]
+                      for r in d.itertuples(index=False)],
+            'panel': panel[:PANEL_GENES], 'kept': int(d['marker'].sum()), 'fallback': not bool(d['marker'].any()),
+            'mean': _numbers([use.loc[i, 'mean_usage']])[0]}
+    return out
+
+
+def _terms(enrichment, gep, pval) -> dict:
+    """Significant gene sets of one GEP per database: by score, and within each using cluster."""
+    sets = enrichment[(enrichment['gep'] == gep) & (enrichment['padj'] < pval)]
+    out = {}
+    for db, d in sets.groupby('database'):
+        strongest = lambda t: t.loc[t['score'].abs().sort_values(ascending=False).index[:ENRICH_SETS]]  # noqa: E731
+        rows = lambda t: [[clean_label(s), *_numbers([sc, q])]                                          # noqa: E731
+                          for s, sc, q in zip(t['geneset'], t['score'], t['padj'], strict=True)]
+        score = d[d['method'] == 'score']
+        within = d[d['method'] == 'within cluster']
+        out[db] = {'score': rows(strongest(score)),
+                   'within': {str(c): rows(strongest(t)) for c, t in within.groupby('cluster')}}
+    return out
+
+
+def _top_go(terms, used) -> tuple:
+    """The strongest positive GO sets by score, and within the using clusters."""
+    go = terms.get('gobp', {})
+    by_score = [x[0] for x in go.get('score', []) if x[1] and x[1] > 0][:TOP_TERMS]
+    within = sorted((x for c in used for x in go.get('within', {}).get(c, []) if x[1] and x[1] > 0),
+                    key=lambda x: -x[1])
+    return by_score, list(dict.fromkeys(x[0] for x in within))[:TOP_TERMS]
+
+
+def programme_payload(view, geps, programme, enrichment, rule) -> dict:
+    """Per GEP: reliability, η², using clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
+    and the usage deciles per cluster × order group."""
+    cut, pval, min_cells = rule['programme_rho'], rule['pval'], rule['min_cells']
+    lab = view.obs['cluster'].astype(str)
+    sizes = lab.value_counts()
+    rows, curves, genes, terms = {}, {}, {}, {}
+    for row in geps.to_dict('records'):
+        g = int(row['gep'])
+        used = [u for u in str(row['using clusters']).split(';') if u and u != 'nan']
+        means = view.obs[f'GEP_{g}'].groupby(lab).mean()
+        means = means[[c for c in means.index if sizes[c] >= min_cells]].sort_values(ascending=False)
+        curves[str(g)] = {'clusters': [str(c) for c in means.index], 'means': _numbers(means.to_numpy()),
+                          'using': used}
+        p = programme[programme['gep'] == g]
+        terms[str(g)] = _terms(enrichment, g, pval)
+        top_score, top_within = _top_go(terms[str(g)], used)
+        rows[str(g)] = {
+            'gep': g, 'using': used, 'eta2': _numbers([row['eta2']])[0], 'markers': int(row['marker genes']),
+            'reliability': {k: _numbers([row[k]])[0] for k in RELIABILITY if k in row},
+            'programme': int(p.loc[p['programme'], 'gene'].nunique()),
+            'against': int(p.loc[p['against'], 'gene'].nunique()),
+            'top_score': top_score, 'top_within': top_within}
+        if len(p):
+            wide = p.pivot_table(index=['gene', 'rank'], columns='cluster', values='rho').reset_index()
+            wide = wide.sort_values('rank')
+            cl = [c for c in used if c in wide.columns]
+            genes[str(g)] = {'clusters': cl, 'rows': [[x['gene'], int(x['rank']), *_numbers([x[c] for c in cl])]
+                                                      for _, x in wide.iterrows()]}
+    return {'cut': cut, 'rows': rows, 'curves': curves, 'genes': genes, 'terms': terms,
+            'usage': usage_deciles(view, [int(g) for g in geps['gep']], rule.get('replicate'), min_cells)}
+
+
+def usage_deciles(view, geps, replicate, min_cells) -> dict:
+    """Per GEP, cluster and order value: the deciles of usage over every nucleus (10th to 90th percentile), the
+    number of nuclei, and the mean usage of each replicate. Groups under `min_cells` nuclei are left out."""
+    obs = view.obs
+    lab, order = obs['cluster'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
+    rep = obs[replicate].astype(str).to_numpy() if replicate else None
+    clusters = [str(c) for c in su._sorted_categories(obs['cluster'])]
+    values = [str(c) for c in su._sorted_categories(obs['order'])]
+    groups = [(c, a, idx) for c in clusters for a in values
+              if len(idx := np.flatnonzero((lab == c) & (order == a))) >= min_cells]
+    data = {}
+    for g in geps:
+        v = obs[f'GEP_{g}'].to_numpy(dtype=float)
+        out = []
+        for _c, _a, idx in groups:
+            x = v[idx]
+            reps = []
+            if rep is not None:
+                s = pd.Series(x).groupby(rep[idx]).agg(['mean', 'size'])
+                reps = [[clean_label(k), *_numbers([m]), int(n)] for k, (m, n) in s.iterrows() if n >= min_cells]
+            out.append([*_numbers(np.percentile(x, QS)), int(len(x)), reps])
+        data[str(g)] = out
+    return {'groups': [[c, a] for c, a, _ in groups], 'ages': values, 'clusters': clusters, 'data': data,
+            'replicate': replicate or ''}
+
+
+def heatmaps(view, group, palette) -> dict:
+    """Mean usage by cluster, by order value and by cluster × order value (rows, row blocks, row colours, z)."""
+    min_cells = su.MIN_CELLS
+    blocks = su.cluster_blocks(view, 'cluster', group)
+    by_cluster = su.usage_by_cluster(view, 'cluster', group, min_cells)
+    geps = list(by_cluster.columns)
+    colour = lambda a: _hex(palette[a]) if a in palette else None          # noqa: E731
+    out = {'by_cluster': {'rows': [clean_label(r) for r in by_cluster.index],
+                          'blocks': [clean_label(blocks[r]) for r in by_cluster.index], 'colours': None,
+                          'geps': [int(g) for g in geps], 'z': _matrix(by_cluster)}}
+    if view.obs['order'].nunique() < 2:
+        return out
+    by_order = su.usage_by_order(view, 'order', geps, group, min_cells)
+    split = [str(i).split(' | ', 1) if group else ['', str(i)] for i in by_order.index]
+    out['by_order'] = {'rows': [clean_label(a) for _, a in split], 'blocks': [clean_label(b) for b, _ in split],
+                       'colours': [colour(a) for _, a in split], 'geps': [int(g) for g in geps],
+                       'z': _matrix(by_order)}
+    grid = su.usage_by_cluster_and_order(view, 'cluster', 'order', geps, group, min_cells)
+    label = lambda c: clean_label(f'{blocks[c]} · {c}' if group else c)       # noqa: E731
+    out['cluster_order'] = {'rows': [clean_label(a) for _, a in grid.index],
+                            'blocks': [label(c) for c, _ in grid.index],
+                            'colours': [colour(a) for _, a in grid.index], 'geps': [int(g) for g in geps],
+                            'z': _matrix(grid)}
+    return out
+
+
+# --- choosing k -------------------------------------------------------------------------------------------------
+def k_rule(rec, steps) -> dict:
+    """The k rule over the grid: per k the new reliable GEPs for each r, the density threshold and its histogram."""
+    kr = rec.get('k_rule', {})
+    hist = kr.get('histograms', {})
+    new_cols = [c for c in steps.columns if c.startswith('new reliable')]
+    cut = dict(zip(steps['k'].astype(int).astype(str), steps['threshold'], strict=True))
+    return {
+        'k': [int(k) for k in steps['k']], 'chosen': rec['chosen'], 'picks': rec.get('picks', {}),
+        'threshold': rec['threshold'], 'threshold_method': rec['threshold_method'], 'rule': kr.get('rule', {}),
+        'new': {c.removeprefix('new reliable ').strip('()'): _numbers(steps[c]) for c in new_cols},
+        'steps': {'header': list(steps.columns),
+                  'rows': [[None if pd.isna(v) else (v.item() if hasattr(v, 'item') else v) for v in r]
+                           for r in steps.itertuples(index=False)]},
+        'histograms': {str(k): {'edges': _numbers(h.get('edges', []), 4),
+                                'counts': [int(c) for c in h.get('counts', [])], 'threshold': cut.get(str(k))}
+                       for k, h in hist.items()},
+    }
+
+
+# --- overview ---------------------------------------------------------------------------------------------------
+def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
+    """Key numbers, warnings and tables of the Overview tab."""
+    chosen = rec['chosen']
+    grid = rec.get('grid', {})
+    facts = [['Nuclei', f'{adata.n_obs:,}'], ['Nuclei in the maps', f'{len(take):,}'], ['GEPs (k)', f'{rec["k"]}'],
+             ['Density threshold', f'{rec["threshold"]}'], ['cNMF genes', f'{rec["genes"]["cnmf genes"]:,}'],
+             [f'Clusters ({clusters})', f'{view.obs["cluster"].nunique()}']]
+    how = {'title': 'How k was chosen', 'header': ['item', 'value'],
+           'rows': [['k grid', ', '.join(str(k) for k in np.atleast_1d(grid.get('k', [])))],
+                    ['grid from', grid.get('grid', '')], ['chosen k', f'{rec["k"]} ({chosen.get("how", "")})'],
+                    ['density threshold', f'{rec["threshold"]} ({rec["threshold_method"]})'],
+                    ['cNMF genes from', rec['genes']['from']]]}
+    warnings = []
+    if chosen.get('extend'):
+        warnings.append('The k rule did not stop in the grid: every step added a reliable GEP. The last k is used. '
+                        'Extend the grid (more k steps) and run the stage again.')
+    if not replicate:
+        warnings.append('No replicate column: the usage plots show no replicate means.')
+    if view.obs['order'].nunique() < 2:
+        warnings.append('No order column (or one value only): usage is summarised by cluster only.')
+    none = [g for g, r in gep_rows.items() if not r['markers']]
+    groups, needed = rec['rule'].get('groups'), MIN_GROUPS
+    if groups is not None and groups < needed:
+        warnings.append(f'Only {groups} cluster{" × order" if view.obs["order"].nunique() > 1 else ""} groups have at '
+                        f'least {rec["rule"]["min_cells"]} nuclei. The marker rule needs {needed}, so no GEP has '
+                        'marker genes: the GEP explorer lists their top genes by score.')
+    elif none:
+        warnings.append(f'GEP {", ".join(none)}: no gene passes the marker rule; the GEP explorer lists their top '
+                        'genes by score.')
+    unused = [g for g, r in gep_rows.items() if not r['using']]
+    if unused:
+        warnings.append(f'GEP {", ".join(unused)}: no cluster of at least the minimum size uses it.')
+    lab = view.obs['cluster'].astype(str)
+    sizes = lab.value_counts()
+    uses = {c: [g for g, r in gep_rows.items() if c in r['using']] for c in sizes.index}
+    rows = [[c, int(sizes[c]), len(uses[c]), ', '.join(uses[c])]
+            for c in [str(x) for x in su._sorted_categories(view.obs['cluster'])]]
+    tables = [how, {'title': 'GEPs used by each cluster', 'header': [clusters, 'nuclei', 'GEPs', 'which'],
+                    'rows': rows}]
+    return {'facts': facts, 'tables': tables, 'warnings': warnings}
+
+
+# --- the page ---------------------------------------------------------------------------------------------------
+def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group: str = '',
+                  describe: str = '', max_cells: int = 30000) -> dict:
+    """Everything the programmes report shows, as JSON-ready values."""
+    tables = Path(tables)
+    rec = plain(dict(adata.uns[key('programmes', scope)]))
+    cols, rule = rec['columns'], {**rec['rule'], 'replicate': replicate}
+    clusters, order = cols['clusters'], cols.get('order') or ''
+    group = group if group and group in adata.obs else None
+    names = list(rec['gep_names'])
+    view = _view(adata, names, clusters, order, replicate, group)
+    palette = su.group_palettes(view, 'order', 'cluster').get('order', {}) if order else {}
+    geps = _read(tables, 'geps')
+    take = subsample(adata.obs[clusters], max_cells)
+    columns, excluded = classify_obs(adata.obs, (replicate, order))
+    clusters_rec = plain(dict(adata.uns.get(key('clusters', scope), {})))
+    projection = clusters_rec.get('columns', {}).get('projection', key('X_projection', scope))
+    gep_info = _geps(adata, view, rec, _read(tables, 'gene_scores'), rule['min_cells'])
+    panel = [g for i in gep_info.values() for g in i['panel']]
+    programmes = programme_payload(view, geps, _read(tables, 'programme_genes'), _read(tables, 'enrichment'), rule)
+    return {
+        'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
+        'min_cells': rule['min_cells'], 'rule': rule, 'all': [int(g) for g in geps['gep']],
+        'gep_prefix': key('GEP', scope), 'order': order, 'replicate': replicate,
+        'projection_columns': [c for c in (clusters, order, replicate) if c and c in columns],
+        'cluster_column': clusters,
+        'cells': _cells(adata, adata, list(dict.fromkeys(panel)), projection, columns, {}, take),
+        'geps': gep_info,
+        'databases': [[n, t] for n, t in DATABASES if n in rule.get('databases', [])],
+        'heatmaps': heatmaps(view, group, palette),
+        'programmes': programmes,
+        'k_rule': k_rule(rec, _read(tables, 'k_rule_steps')),
+        'cluster_checks': None,
+        'cluster_names': cluster_names(adata.obs, clusters, describe),
+        'cluster_clean': {str(c): clean_label(c) for c in adata.obs[clusters].astype(str).unique()},
+        'overview': overview(adata, rec, view, clusters, replicate, take, programmes['rows']),
+        'excluded': [[c, why] for c, why in excluded],
+        'topometry': None,
+        'subsampled': bool(len(take) < adata.n_obs),
+        'record': key('programmes', scope),
+    }
+
+
+def references(payload: dict, versions: dict) -> list:
+    tools = {'cNMF': (versions.get('cnmf'), 'used'), 'scikit-learn': (versions.get('scikit-learn'), 'used'),
+             'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used'),
+             'decoupler': (versions.get('decoupler'), 'used'), 'Kneedle': (None, 'emulated'),
+             "Otsu's method": (None, 'emulated'), 'GEP membership rule': (None, 'emulated')}
+    names = {n for n, _ in payload.get('databases', [])}
+    for db, refs in (('progeny', ['PROGENy']), ('collectri', ['CollecTRI']),
+                     ('gobp', ['Gene Ontology', 'Bader lab gene sets'])):
+        if db in names:
+            tools.update({ref: (None, 'used') for ref in refs})
+    return cite(tools)
+
+
+def render(payload: dict, title: str, run: dict, versions: dict) -> str:
+    return render_page('report.html.j2', 'report.js', payload, title, run, references(payload, versions))
+
+
+def run_record(adata, rec: dict, payload: dict, *, adata_path: str, tables: str, command: str,
+               pipeline_version: str, date: str, extra_versions: Optional[dict] = None) -> dict:
+    """The Provenance tab: command, settings, versions and inputs."""
+    return {'command': command,
+            'settings': {**dict(rec.get('settings', {})), 'report.nuclei on maps': len(payload['cells']['x'])},
+            'versions': {'pipeline': pipeline_version, **{k: str(v) for k, v in rec.get('versions', {}).items()},
+                         **(extra_versions or {})},
+            'inputs': {'AnnData': {'path': Path(adata_path).name, 'nuclei': adata.n_obs, 'genes': adata.n_vars},
+                       'tables': {'path': Path(tables).name}},
+            'date': date}

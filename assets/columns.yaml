@@ -171,6 +171,11 @@ clusters:
     written_by: clusters
     type: matrix (2 columns)
     meaning: "The map shown in the reports."
+  highly_variable{scope}:
+    where: var
+    written_by: clusters
+    type: bool
+    meaning: "The highly variable genes of the scope (TopOMetry on the scope's counts). The programmes stage factorises these unless programmes_hvgs gives a gene list."
   connectivities{scope}:
     where: obsp
     written_by: clusters
@@ -183,18 +188,43 @@ programmes:
     written_by: programmes
     type: number
     meaning: "Usage of gene expression programme n (cNMF): the share of the nucleus's expression from this programme. Usages of one nucleus sum to 1."
-    na: "The nucleus is not in this run."
-  GEP{scope}_<n>_marker:
-    where: obs
+    na: "The nucleus has no counts on the cNMF genes."
+  GEP{scope}_usage:
+    where: obsm
     written_by: programmes
-    type: number
-    meaning: "Score of the GEP's marker genes (membership rule) in the nucleus."
-  GEP{scope}_<n>_cluster_<c>_programme:
-    where: obs
+    type: matrix (nuclei x GEPs)
+    meaning: "The usages of every GEP (the same values as the GEP{scope}_<n> columns)."
+  GEP{scope}_marker_score:
+    where: obsm
     written_by: programmes
-    type: number
-    meaning: "Score of the GEP's programme genes within cluster c (genes whose expression follows the usage inside that cluster)."
-    na: "The nucleus is not in cluster c."
+    type: matrix (nuclei x GEPs)
+    meaning: "Score of each GEP's marker genes in the nucleus (Scanpy score_genes; marker genes: the membership rule, across clusters)."
+  GEP{scope}_programme_score:
+    where: obsm
+    written_by: programmes
+    type: matrix (nuclei x programme scores)
+    meaning: "Score of a GEP's programme genes in one using cluster (genes whose expression follows usage inside the cluster). One column per GEP and using cluster, named GEP{scope}_<n>_cluster_<c>_programme in uns['programmes{scope}']['programme_score_names']."
+    na: "The nucleus is not in that cluster."
+  cnmf{scope}_scores:
+    where: varm
+    written_by: programmes
+    type: matrix (genes x GEPs)
+    meaning: "cNMF gene scores (z-scored spectra): how specific each gene is to each GEP."
+  cnmf{scope}_tpm:
+    where: varm
+    written_by: programmes
+    type: matrix (genes x GEPs)
+    meaning: "cNMF spectra in transcripts per million: each GEP's expression profile."
+  cnmf{scope}_used:
+    where: var
+    written_by: programmes
+    type: boolean
+    meaning: "True for the genes cNMF factorised (the cNMF genes)."
+  programmes{scope}:
+    where: uns
+    written_by: programmes
+    type: record
+    meaning: "The run: k, how it was chosen, the density threshold, the grid, the gene lists of each GEP, the column names and the settings."
 
 communication:
   log_normalised:

@@ -115,22 +115,21 @@ cNMF over a k grid, the k rule, consensus and the GEP analysis.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `programmes_k` | – | k values; default: a grid from the number of clusters in steps of k_step. |
+| `programmes_k` | – | k values; default: k_steps values from the number of clusters rounded up to k_step, in steps of k_step. |
 | `programmes_k_step` | `10` | Step of the k grid. (≥ 1) |
+| `programmes_k_steps` | `6` | Number of k values in the default grid. If the k rule does not stop in the grid, the stage says so: add steps. (≥ 2) |
 | `programmes_n_iters` | `100` | Factorisations per k. (≥ 1) |
-| `programmes_stride` | `10` | Factorisations per task. (≥ 1) |
+| `programmes_stride` | `10` | Factorisations per task (each task runs one cNMF worker). (≥ 1) |
 | `programmes_hvgs` | – | Optional gene list for cNMF; default: the clusters stage's HVGs. |
 | `programmes_selected_k` | – | Chosen k; default: the k rule. (≥ 2) |
-| `programmes_threshold` | – | Local density threshold; default: per k from the density histogram. |
+| `programmes_threshold` | – | Local density threshold for the chosen k; default: per k, the valley of the density histogram (Otsu). |
 | `programmes_k_rule_reproducibility` | `[0.8, 0.9]` | A GEP is reliable if found in at least this share of the runs. |
 | `programmes_k_rule_threshold` | `0.1` | Density threshold of the consensus rebuilt at each k for the k rule. (≥ 0) |
 | `programmes_k_rule_cosine` | `0.9` | Cosine at which two GEPs count as the same. (≥ 0; ≤ 1) |
 | `programmes_k_rule_n_init` | `10` | KMeans restarts in the k rule. (≥ 1) |
-| `programmes_group` | – | obs column the plots are split by; default: the clusters. |
-| `programmes_order` | – | Optional obs column with an ordered condition (e.g. age). |
-| `programmes_summary_cols` | – | obs columns in the projection summary; default: order and clusters. |
+| `programmes_group` | – | Optional obs column that splits the heatmap rows into blocks (e.g. tissue). |
+| `programmes_order` | – | Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups. |
 | `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised (also used by communication). (≥ 1) |
-| `programmes_n_top_genes` | `100` | Top genes per GEP in the tables. (≥ 1) |
 | `programmes_membership_genes` | `200` | Top genes per GEP tested with the membership rule. (≥ 1) |
 | `programmes_membership_r2` | `0.5` | Membership rule: R² of group-mean expression on group-mean usage. (≥ 0; ≤ 1) |
 | `programmes_membership_rho` | `0.5` | Membership rule: Spearman correlation of the same values. (≥ 0; ≤ 1) |
@@ -155,5 +154,3 @@ Settings shared by every report.
 | Parameter | Default | Description |
 |---|---|---|
 | `report_max_cells` | `30000` | Nuclei shown in the report maps (0 = all). (≥ 0) |
-| `report_geps_per_page` | `6` | GEPs per page in multi-GEP figures (0 = one page). (≥ 0) |
-| `report_formats` | `png,pdf` | Figure formats. |

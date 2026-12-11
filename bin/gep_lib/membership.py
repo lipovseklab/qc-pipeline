@@ -8,7 +8,7 @@ Tsukahara et al. 2021, Cell 184:6326, and Brann et al. 2026, Cell, doi 10.1016/j
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Sequence, Tuple
 
 import anndata as ad
 import numpy as np
@@ -16,7 +16,7 @@ import pandas as pd
 import scipy.sparse as sp
 from scipy.stats import rankdata
 
-from .io import gep_number
+from .summaries import gep_number
 
 TOP_GENES = 200       # top genes per GEP (by cNMF gene score) that are tested
 MIN_R2 = 0.5          # linear regression of group-mean expression on group-mean usage
@@ -86,8 +86,8 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
     labels : the group of each cell (`membership_groups`); None = left out
     top : genes tested per GEP, by score
     min_r2, min_rho : a gene is kept if R² > min_r2 with a positive slope and Spearman rho > min_rho
-    min_groups : with fewer groups than this, R² and rho are still reported but no gene is kept (every GEP then falls
-        back to its top genes by score, see `gep_gene_lists`)
+    min_groups : with fewer groups than this, R² and rho are still reported but no gene is kept (the report then lists
+        each GEP's top genes by score)
     min_cells : smallest group, counting only cells with a usage for every GEP (cells without one are left out first)
 
     Returns one row per tested gene: gep, gene, rank (by score), score, r2, spearman, slope_sign ('positive',
@@ -122,30 +122,3 @@ def gep_membership(logn: ad.AnnData, usage: pd.DataFrame, scores: pd.DataFrame, 
     table = pd.DataFrame(rows, columns=['gep', 'gene', 'rank', 'score', 'r2', 'spearman', 'slope_sign', 'kept'])
     table['n_groups'] = len(groups)
     return table
-
-
-def kept_genes_table(membership: pd.DataFrame, geps: Optional[Sequence[int]] = None) -> pd.DataFrame:
-    """The kept genes of each GEP in score order, in the layout of `io.top_genes`: one column per GEP ('GEP_1', ...),
-    best gene first. Columns are padded with empty cells; a GEP that keeps no gene has an empty column (no fallback)."""
-    geps = list(geps) if geps is not None else sorted(membership['gep'].unique())
-    columns = {}
-    for gep in geps:
-        sub = membership[(membership['gep'] == gep) & membership['kept']].sort_values('rank')
-        columns[f'GEP_{gep}'] = pd.Series(list(sub['gene']), dtype=object)
-    return pd.DataFrame(columns).reindex(columns=list(columns))
-
-
-def gep_gene_lists(membership: pd.DataFrame, geps: Optional[Sequence[int]] = None) -> Tuple[Dict[str, list], List[int]]:
-    """The genes of each GEP, best score first: the kept genes, or, for a GEP that keeps none, every tested gene.
-
-    Returns ({'GEP_1': [genes], ...}, [GEP numbers that fell back to the top genes by score]).
-    """
-    geps = list(geps) if geps is not None else sorted(membership['gep'].unique())
-    lists, fallback = {}, []
-    for gep in geps:
-        sub = membership[membership['gep'] == gep].sort_values('rank')
-        kept = list(sub.loc[sub['kept'], 'gene'])
-        if not kept:
-            fallback.append(int(gep))
-        lists[f'GEP_{gep}'] = kept or list(sub['gene'])
-    return lists, fallback
