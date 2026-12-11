@@ -69,8 +69,18 @@ def test_reads_first_genes_limits_from_nuclei_passing_reads():
     obs.loc[deep, 'genes'] = 3000
     _, limits = outliers.flag(obs, rule(reads_max=0))
     ref = obs.loc[obs.index[8:100], 'genes']
-    expected = outliers._limits(ref.to_numpy(float), 4, 'log1p')
-    assert limits.loc['0', 'genes_high'] == pytest.approx(expected[1])
+    expected = outliers._limits(np.log1p(ref.to_numpy(float)), 4)
+    assert limits.loc['0', 'genes_high'] == pytest.approx(np.expm1(expected[1]))
+
+
+@pytest.mark.parametrize('transform', ['log1p', 'none'])
+def test_mad_zero_values_on_the_limit_pass(transform):
+    # MAD 0: both limits sit on the value; a round trip through expm1 used to move them off it
+    obs = make()
+    obs.loc[obs['cluster'] == '0', ['reads', 'genes']] = [1000.0, 500.0]
+    flags, _ = outliers.flag(obs, rule(transform=transform))
+    assert set(flags.loc[obs['cluster'] == '0', 'qc_reads']) == {'pass'}
+    assert set(flags.loc[obs['cluster'] == '0', 'qc_genes']) == {'pass'}
 
 
 def test_limits_on_the_raw_scale_with_transform_none():
@@ -136,3 +146,11 @@ def test_script_writes_labels_uns_and_limits(tmp_path):
     assert out.uns['outliers']['passed'] == len(obs) - 1 and out.uns['outliers']['ambient']['clusters'] == ['0']
     limits = pd.read_csv(tmp_path / 'limits.csv', index_col=0)
     assert limits.loc[0, 'fail_mito'] == 1 and limits['pass'].sum() == len(obs) - 1
+    # a re-run without an ambient column drops the old label
+    r = subprocess.run([sys.executable, str(script), '--adata', str(tmp_path / 'out.h5ad'), '--clusters', 'cluster',
+                        '--doublet-column', 'doublet', '--metrics', json.dumps({'reads': 'reads', 'genes': 'genes'}),
+                        '--ambient-column', '', '--out', str(tmp_path / 'rerun.h5ad'),
+                        '--limits', str(tmp_path / 'limits.csv')], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    rerun = ad.read_h5ad(tmp_path / 'rerun.h5ad')
+    assert 'qc_ambient' not in rerun.obs and 'ambient' not in rerun.uns['outliers']

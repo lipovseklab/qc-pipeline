@@ -57,6 +57,20 @@ def test_qc_filter_shares_filter_and_steps(tmp_path):
     assert out.uns['qc']['gene_sets']['mito'] == 2
 
 
+def test_qc_filter_damage_panel_with_narrow_integers_and_input_raw_dropped(tmp_path):
+    path, X = make(tmp_path)
+    a = ad.read_h5ad(path)
+    a.X = sp.csr_matrix(np.where(X > 0, 3, 0).astype(np.uint8))      # 100 * 3 wraps in uint8
+    a.raw = ad.AnnData(X=a.X.astype(np.float32) * 0.5, var=a.var)    # not counts: the stage must not keep it
+    a.write_h5ad(path)
+    run('qc_filter.py', '--adata', path, '--batch', 'plate', '--species', MOUSE, '--metrics', METRICS,
+        '--min-genes', 3, '--min-cells', 2, cwd=tmp_path)
+    out = ad.read_h5ad(tmp_path / 'adata_qc_filter.h5ad')
+    i, Xi = 2, np.where(X[2] > 0, 3.0, 0.0)
+    assert np.isclose(out.obsm['qc_damage_panel'].loc[f'bc{i}__B1', 'Malat1'], 100 * Xi[5] / Xi.sum())
+    assert out.raw is None
+
+
 def fake_cellbender(path, barcodes, prob, background):
     with h5py.File(path, 'w') as f:
         f['metadata/barcodes_analyzed'] = np.array(barcodes, dtype='S')
@@ -79,6 +93,8 @@ def test_cellbender_join_matches_within_batch_and_keeps_called(tmp_path):
         '--cellbender-metrics', tmp_path / 'cellbender_B1_metrics.csv', cwd=tmp_path)
     out = ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad')
     assert out.n_obs == 30 and (out.obs['cell_probability'] > 0.5).all()
+    # by barcode, not position: the h5 lists the barcodes in reverse, and the first 15 of each batch are called
+    assert set(out.obs_names) == set(obs.groupby('plate', sort=False, observed=True).head(15).index)
     assert np.allclose(out.obs['background_fraction'], 0.2)
     b = out.uns['cellbender']['batches'].set_index('batch')
     assert b.loc['B1', 'called'] == 15 and b.loc['B2', 'barcodes'] == 20
@@ -143,3 +159,49 @@ def test_cellbender_join_leaves_out_files_that_are_not_batches(tmp_path):
             h5s.append(tmp_path / name)
     run('cellbender_join.py', '--adata', path, '--batch', 'plate', '--metrics', METRICS, '--h5', *h5s, cwd=tmp_path)
     assert set(ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad').uns['cellbender']['batches']['batch']) == {'B1', 'B2'}
+
+
+def test_report_reads_limits_and_shared_metric_columns():
+    sys.path.insert(0, str(BIN))
+    import qc_report
+    limits = pd.DataFrame({'cluster': ['0', '1'], 'reads_low': [100.0, np.nan], 'reads_high': [9e4, np.nan],
+                           'genes_low': [50.0, np.nan], 'genes_high': [5e3, np.nan]})
+    settings = {'reads_max': 75000, 'mito_max': 1.0}
+    metrics = {'reads': 'total_counts', 'genes': 'n_genes', 'transcripts': 'total_counts'}
+    # cluster 1 is too small for MAD limits: the cap is still its upper reads limit, also when only the cap ran
+    for rules in (['reads', 'reads_max'], ['reads_max']):
+        out = qc_report.plotted_metrics(metrics, rules, settings, limits)
+        reads = out[0]
+        assert reads['label'] == 'reads' and reads['limits']['0'][1] == 75000 and reads['limits']['1'][1] == 75000
+        # transcripts share the reads column: one entry, with the reads limits
+        assert [m['column'] for m in out].count('total_counts') == 1
+
+
+def test_damage_panel_sums_gene_ids_that_share_a_symbol(tmp_path):
+    path, X = make(tmp_path)
+    a = ad.read_h5ad(path)
+    symbols = list(a.var_names)
+    symbols[6] = 'Malat1'                                # Gene0 becomes a second Malat1 row
+    a.var['symbol'] = symbols
+    a.var_names = [f'ENSMUSG{i:011d}' for i in range(a.n_vars)]
+    a.write_h5ad(path)
+    run('qc_filter.py', '--adata', path, '--batch', 'plate', '--species', MOUSE, '--metrics', METRICS,
+        '--gene-symbols', 'symbol', '--min-genes', 3, '--min-cells', 2, cwd=tmp_path)
+    out = ad.read_h5ad(tmp_path / 'adata_qc_filter.h5ad')
+    i = 2
+    assert np.isclose(out.obsm['qc_damage_panel'].loc[f'bc{i}__B1', 'Malat1'], 100 * (X[i, 5] + X[i, 6]) / X[i].sum())
+
+
+def test_report_steps_keep_a_batch_the_minimal_filter_emptied():
+    sys.path.insert(0, str(BIN))
+    import qc_report
+    one = lambda n: {'nuclei': n, 'reads': 10 * n, 'median_genes': 5.0, 'median_transcripts': 8.0}   # noqa: E731
+    steps = [{'step': 'input', 'all': one(5), 'batches': {'A': one(2), 'B': one(3)}},
+             {'step': 'minimal filter', 'all': one(3), 'batches': {'B': one(3)}}]
+    obs = pd.DataFrame({'plate': 'B', 'qc_doublet': 'pass', 'qc_first_fail': pd.Categorical([None] * 3),
+                        'mread_count': 10, 'tscp_count': 8, 'gene_count': 5}, index=['a', 'b', 'c'])
+    adata = ad.AnnData(obs=obs, uns={'qc': {'steps': json.dumps(steps), 'minimal_filter': {}}})
+    metrics = {'reads': 'mread_count', 'transcripts': 'tscp_count', 'genes': 'gene_count'}
+    rows = qc_report.step_rows(adata, 'plate', metrics, [], {}, None, 'A')
+    assert [(r[0], r[3], r[4], r[5]) for r in rows] == [('input', None, 2, None), ('minimal filter', 2, 0, 2),
+                                                         ('Doublets', 0, 0, 0)]

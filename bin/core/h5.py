@@ -59,9 +59,9 @@ def names(f, group):
 
 
 def counts_matrix(f, source):
-    """The matrix the step reads, its gene names and its name: X (qc without CellBender); .raw, else X (qc with
-    CellBender, outliers); .raw, layers['counts'], else X (cnmf); layers['counts'], .raw, else X (v2 clusters and
-    programmes). The matrix is None when the file has none."""
+    """The matrix the step reads, its gene names and its name: X (v2 cellbender, qc, doublets, outliers); .raw,
+    else X (v1 qc with CellBender); .raw, layers['counts'], else X (cnmf); layers['counts'], .raw, else X (v2 clusters
+    and programmes). The matrix is None when the file has none."""
     if source == 'layer_or_raw':
         if 'layers' in f and 'counts' in f['layers']:
             return f['layers/counts'], names(f, 'var'), "layers['counts']"

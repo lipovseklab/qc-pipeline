@@ -214,12 +214,12 @@ def test_duplicate_gene_names_are_found_for_communication(tmp_path):
     assert any('more than once' in p for p in r.problems)
 
 
-def test_outliers_reads_raw_before_layers(tmp_path):
+def test_outliers_reads_counts_from_x_not_raw(tmp_path):
+    # a saved qc AnnData has its counts in X; a non-count .raw (e.g. from the input) must not stop a restart
     def spoil(a):
-        a.layers['counts'] = a.X.copy()
         a.raw = ad.AnnData(X=a.X * 0.5, var=a.var)
-    r = check(make(tmp_path, spoil), 'outliers')
-    assert any('.raw.X has values that are not whole numbers' in p for p in r.problems)
+    r = check(make(tmp_path, spoil), 'outliers', doublet_column='doublet', qc_clusters='cluster_qc')
+    assert not any('.raw' in p for p in r.problems) and 'counts read from: X' in r.found
 
 
 def test_a_species_file_without_rrna_needs_an_rrna_cap_of_zero(tmp_path):

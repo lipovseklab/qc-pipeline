@@ -16,8 +16,9 @@ process qc_topometry {
     tuple val(meta), path('topograph_qc.pkl'), emit: topograph
 
     script:
+    def n_jobs = params.qc_n_jobs ?: task.cpus      // qc_n_jobs limits the threads; default: all the task's cores
     """
-    topometry.py --adata=${adata} --scope qc ${args} --n-jobs ${task.cpus} --seed ${params.seed} \
+    topometry.py --adata=${adata} --scope qc ${args} --n-jobs ${n_jobs} --seed ${params.seed} \
         --save-topograph topograph_qc.pkl --out adata_qc.h5ad
     """
 

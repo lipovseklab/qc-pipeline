@@ -209,7 +209,10 @@ const Report = (() => {
     : Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
   async function figures(button) {
     const was = current, files = [], label = button.textContent;
+    // while the export drives the tabs, a user click on a tab would hide the tab being saved and drop its plots
+    const block = e => { if (e.isTrusted && e.target.closest('[role="tab"], .subtabs button')) e.stopPropagation(); };
     button.disabled = true;
+    document.addEventListener('click', block, true);
     try {
       for (const tab of [...document.querySelectorAll('[role="tab"]')].map(b => b.dataset.tab)) {
         show(tab); await frames(3);
@@ -229,6 +232,7 @@ const Report = (() => {
       const title = (document.title || 'report').replace(/[^A-Za-z0-9_.-]+/g, '_');
       await save(`${title}_figures.zip`, zip(files, 'application/zip'));
     } finally {
+      document.removeEventListener('click', block, true);
       show(was); button.textContent = label; button.disabled = false;
     }
   }
