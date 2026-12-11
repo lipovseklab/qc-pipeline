@@ -1,0 +1,23 @@
+Bootstrap: docker
+From: mambaorg/micromamba:1.5.10-bookworm-slim
+
+%help
+    The cellbender-join, qc and outliers stages and the QC report (envs/qc.yml).
+
+%files
+    envs/qc.yml /opt/env.yml
+
+%environment
+    export PATH="/opt/env/bin:$PATH"
+    export CONDA_PREFIX="/opt/env"
+    export MPLBACKEND=Agg
+
+%post
+    apt-get update && apt-get install -y --no-install-recommends procps g++ && rm -rf /var/lib/apt/lists/*
+    micromamba create -q -y -f /opt/env.yml -p /opt/env
+    micromamba env export -p /opt/env --explicit > /opt/env.lock.txt
+    micromamba clean -aqy
+    apt-get purge -y g++ && apt-get autoremove -y
+
+%runscript
+    exec "$@"

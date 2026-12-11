@@ -105,13 +105,12 @@ def speciesFile() {
 
 // The container images each stage uses (modules/local/*/main.nf), so a missing one stops the run at the start
 def requiredImages(List stages) {
-    def images = ['utricle-qc']                                  // the contract check
+    def images = ['qc']                          // the contract check, qc, outliers and the QC report
     if( 'cellbender' in stages && params.cellbender ) images += ['cellbender']
     if( 'qc' in stages ) {
         if( params.qc_doublets in ['scdblfinder', 'both'] ) images += ['r-clustering']
         if( params.qc_doublets in ['vaeda', 'both'] )       images += ['vaeda']
     }
-    if( 'qc' in stages || 'outliers' in stages ) images += ['cnmf-analysis']   // the QC report (plotly, jinja2)
     return images.unique()
 }
 

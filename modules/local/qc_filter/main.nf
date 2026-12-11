@@ -4,7 +4,7 @@
 */
 process qc_filter {
     label 'process_low'
-    container "${params.container_dir}/utricle-qc.sif"
+    container "${params.container_dir}/qc.sif"
 
     input:
     tuple val(meta), path(adata)

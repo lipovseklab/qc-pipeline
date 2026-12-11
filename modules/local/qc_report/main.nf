@@ -3,7 +3,7 @@
 */
 process qc_report {
     label 'process_low'
-    container "${params.container_dir}/cnmf-analysis.sif"    // plotly and jinja2; a slim report image comes in PR 7
+    container "${params.container_dir}/qc.sif"
 
     input:
     tuple val(meta), path(adata)

@@ -4,7 +4,7 @@
 process cellbender_split {
     tag "${batch}"
     label 'process_high'    // loads the whole count matrix
-    container "${params.container_dir}/utricle-qc.sif"
+    container "${params.container_dir}/qc.sif"
 
     input:
     tuple val(meta), path(adata)
