@@ -15,7 +15,7 @@
 #
 # Maintainers: after changing a .def (or its env file), build the image, push it with
 #   apptainer push <name>.sif oras://ghcr.io/lipovseklab/qc-pipeline/<name>:<new version>
-# and update REGISTRY_TAG and the sha256 below (sha256sum <name>.sif).
+# and update the image's tag and sha256 below (sha256sum <name>.sif).
 set -euo pipefail
 start=$PWD                          # a relative --dest is taken from where the script was started
 cd "$(dirname "$0")/../.."
@@ -30,10 +30,14 @@ declare -A how=(
     [cnmf-analysis]="build containers/cnmf-analysis.def"                        # cNMF GEP analysis, cluster comparison
     [clustree]="build containers/clustree.def"                                  # cNMF clustree plots
 )
-all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree qc)    # vaeda: by name only; qc last: built
+all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree qc)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
-REGISTRY_TAG=v1.1.0
+REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
+declare -A tag=(
+    [qc]=v2.0.0-dev.1
+)
 declare -A sha256=(                 # of the images in the registry
+    [qc]=4c416a1867ff4cb8ebdb7c01236afb8bbfae162f6b8a4222d183403e392c9dda
     [utricle-qc]=cfb85af7a4d595ced8b26ebd58fca58f55b49155c022780bb7d94c81911d22a0
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
     [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
@@ -71,7 +75,7 @@ for name in "${images[@]}"; do
     if [[ $verb == build && $build == false && -n "${sha256[$name]:-}" ]]; then
         echo "downloading $name from ${REGISTRY#oras://}"
         # download to a temporary name, so an interrupted download never looks like a finished image on a rerun
-        apptainer pull --force "$image.partial" "$REGISTRY/$name:$REGISTRY_TAG"
+        apptainer pull --force "$image.partial" "$REGISTRY/$name:${tag[$name]:-$REGISTRY_TAG}"
         got=$(sha256sum "$image.partial" | cut -d' ' -f1)
         if [[ $got != "${sha256[$name]}" ]]; then
             rm -f "$image.partial"

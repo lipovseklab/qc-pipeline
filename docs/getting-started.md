@@ -54,8 +54,6 @@ The script downloads about 16 GB:
 
 - The lab's images, from the lab's GitHub registry. The script compares each image with its recorded sha256.
 - CellBender and cNMF, from their public registries.
-- `qc` (about 400 MB) is not in the registry yet, so the script builds it last, in about 10 minutes. The build needs
-  `apptainer build --fakeroot` to work on the machine. If it does not, build `qc.sif` elsewhere and copy it in.
 
 If the script stops, run it again. It keeps the images that are already there. With `--build`, the script builds
 the lab's images from `containers/*.def` instead. A build takes an hour or more.
