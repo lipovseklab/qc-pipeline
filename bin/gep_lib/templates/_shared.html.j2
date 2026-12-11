@@ -189,14 +189,14 @@
       <ul>
         {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
         {% if lab.paired in tests or lab.across in tests %}
-        <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta.get('min replicates', '') }} {{ rep }}s, and the model holds the {{ rep }}.</li>
+        <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta['min replicates'] }} {{ rep }}s, and the model holds the {{ rep }}.</li>
         <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.</li>
         {% endif %}
         {% if lab.nucleus in tests %}
-        <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta.get('max nuclei', '') }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>
+        <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta['max nuclei'] }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>
         {% endif %}
-        {% if lab.nucleus in tests %}<li>A cluster with fewer than {{ cc.meta.get('min nuclei', '') }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
-        {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta.get('min nuclei', '') }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
+        {% if lab.nucleus in tests %}<li>A cluster with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
+        {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
       </ul></li>
     <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
     <li>Markers: each cluster against the mean of the other clusters.</li>

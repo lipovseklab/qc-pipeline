@@ -39,26 +39,17 @@ import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core.contracts import key  # noqa: E402
+from core.graph_args import add_graph_args, counts_of  # noqa: E402
 from plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('topometry')
 
 # each basis with the maps made from it and the graph its clusters use
+HALF_MIN_CELLS = 3      # half A: genes in fewer of its nuclei are left out before the HVGs (fit_graph)
+
 BASES = {'ms_spectral_scaffold': {'maps': ('msTopoMAP', 'msTopoPaCMAP'), 'graph': 'P_of_msZ'},
          'spectral_scaffold': {'maps': ('TopoMAP', 'TopoPaCMAP'), 'graph': 'P_of_Z'},
          'pca': {'maps': ('UMAP_on_PCA',), 'graph': None}}
-
-
-def add_graph_args(p):
-    """The graph settings: shared by this script and bin/clusters.py split (half A), so both read the same names."""
-    p.add_argument('--n-neighbors', type=int, default=30)
-    p.add_argument('--id-method', choices=('fsa', 'mle'), default='fsa')
-    p.add_argument('--id-ks', type=int, default=50)
-    p.add_argument('--id-quantile', type=float, default=0.99)
-    p.add_argument('--id-min-components', type=int, default=128)
-    p.add_argument('--id-max-components', type=int, default=1024)
-    p.add_argument('--pca-comps', type=int, default=100)
-    p.add_argument('--pca-npcs', type=int, default=40)
 
 
 def build_parser():
@@ -88,14 +79,8 @@ def build_parser():
 def raw_counts(adata: ad.AnnData, scope: str) -> ad.AnnData:
     """A new AnnData with all genes' raw counts and nothing else (TopOMetry scores every obsm key it finds, so earlier
     embeddings stay out). Only the count matrix is copied. QC scope: X, the matrix the contract check tested (a .raw
-    there may be anything). Other scopes: the contract's order (layers['counts'], else .raw, else X, as
-    bin/clusters.py counts_of). Stops if not counts."""
-    if scope != 'qc' and 'counts' in adata.layers:
-        X, genes = adata.layers['counts'], adata.var_names
-    elif scope != 'qc' and adata.raw is not None:
-        X, genes = adata.raw.X, adata.raw.var_names
-    else:
-        X, genes = adata.X, adata.var_names
+    there may be anything). Other scopes: core.graph_args.counts_of (the contract's order). Stops if not counts."""
+    X, genes = counts_of(adata) if scope != 'qc' else (adata.X, adata.var_names)
     sample = X.data[:1000] if sp.issparse(X) else np.asarray(X).ravel()[:1000]   # a sample: X may be large
     if not np.allclose(sample, np.round(sample)):
         raise SystemExit('TopOMetry needs raw counts (it chooses its own highly variable genes); X holds non-integers')
@@ -176,9 +161,9 @@ def fit_graph(counts: ad.AnnData, basis: str, args) -> tuple:
     the PCA basis, which has no TopOGraph)."""
     import topo as tp                              # here, so that importing this file does not load TopOMetry
     repeatable_neighbours()
-    # genes in >= 3 nuclei of this half only, as the v1 count split did: thinning leaves many genes of the scope in 0-2
-    # nuclei of a half, and the seurat_v3 HVG fit fails on very sparse genes
-    adata = counts[:, np.asarray((counts.X > 0).sum(0)).ravel() >= 3].copy()
+    # genes in >= HALF_MIN_CELLS nuclei of this half only, as the v1 count split did: thinning leaves many genes of the
+    # scope in 0-2 nuclei of a half, and the seurat_v3 HVG fit fails on very sparse genes
+    adata = counts[:, np.asarray((counts.X > 0).sum(0)).ravel() >= HALF_MIN_CELLS].copy()
     adata.raw = adata.copy()                       # TopOMetry's preprocessing would replace .raw: keep the counts
     adata = tp.sc.preprocess(adata, save_to_raw=False, **({'n_top_genes': args.n_hvgs} if args.n_hvgs else {}))
     if basis == 'pca':

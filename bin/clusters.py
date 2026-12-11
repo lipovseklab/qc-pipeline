@@ -29,6 +29,7 @@ import gzip
 import itertools
 import json
 import logging
+import re
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -43,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, where
 from core.contracts import key  # noqa: E402
 from obs_table import ObsTableError, read_obs_table  # noqa: E402
 from plain_strings import write_plain  # noqa: E402
-from topometry import add_graph_args  # noqa: E402  (loads TopOMetry itself only when it runs)
+from core.graph_args import add_graph_args, counts_of  # noqa: E402
 
 log = logging.getLogger('clusters')
 
@@ -61,15 +62,6 @@ def res_key(r: float) -> str:
 
 
 # ---- prepare ---------------------------------------------------------------------------------------------------
-def counts_of(adata: ad.AnnData) -> tuple:
-    """Raw counts and their genes, from layers['counts'], else .raw, else X (the contract's order)."""
-    if 'counts' in adata.layers:
-        return adata.layers['counts'], adata.var_names
-    if adata.raw is not None:
-        return adata.raw.X, adata.raw.var_names
-    return adata.X, adata.var_names
-
-
 def check_counts(X, what: str):
     """Stop unless every stored value is a finite, non-negative whole number (checked in chunks: X may be large)."""
     data = X.data if sp.issparse(X) else np.asarray(X).ravel()
@@ -512,6 +504,7 @@ def tables_with_subset(subset: str, frames: dict):
 
 
 def cmd_finish(args):
+    from gep_lib.checks import REST
     from gep_lib.excel import write_sheets
     from ucl_palette import projection_palette
     scope = args.scope
@@ -550,21 +543,23 @@ def cmd_finish(args):
     combine = json.loads(Path(args.combine).read_text())
     sheets = {f'cluster {c}': [
         markers[markers['cluster'] == c].sort_values(['unique', 'logFC'], ascending=False).drop(columns='cluster'),
-        camera[(camera['contrast'] == 'vs rest') & (camera['group1'] == c)].sort_values('p')
+        camera[(camera['contrast'] == REST) & (camera['group1'] == c)].sort_values('p')
         .drop(columns=['contrast', 'group1', 'group2'])] for c in order}
     settings = json.loads(args.settings)
+    fit_info = Path(args.fit_info).read_text()
+    go_sets = not re.search(r'^GO BP sets in the GMT 0$', fit_info, re.M)   # clusters_edger.R: 0 = no GMT given
     names = describe(adata.obs[k('cluster')].astype(str), adata.obs, settings.get('clusters_describe') or '')
     info = {'subset': args.subset_name, 'nuclei': adata.n_obs, 'clusters': len(order), 'test': combine['test'],
             'markers': 'each cluster against the mean of the other clusters (edgeR, half B of the medoid split); '
                        'unique = up against every other cluster',
-            'GO': 'camera, GO biological process, the same contrast' if len(camera) else 'none (no GO gene sets)',
+            'GO': 'camera, GO biological process, the same contrast' if go_sets else 'none (no GO gene sets)',
             **settings}
     write_sheets(f'{k("clusters")}.xlsx', sheets, info)
 
     # the record topometry.py started: its settings move to topometry_settings, the versions are merged
     rec = dict(adata.uns.get(k('clusters'), {}))
     rec['topometry_settings'] = rec.pop('settings', {})
-    rec.update({'combine': combine, 'fit_info': Path(args.fit_info).read_text(),
+    rec.update({'combine': combine, 'fit_info': fit_info,
                 'settings': settings, 'names': names.to_dict(), 'columns': {'cluster': k('cluster'),
                 'support': k('cluster_support'), 'projection': k('X_projection'), 'basis': k('X_basis'),
                 'connectivities': k('connectivities')},
@@ -599,7 +594,7 @@ def build_parser():
     sp_.add_argument('--min-share', type=float, default=0.02)
     sp_.add_argument('--leiden', choices=('igraph', 'leidenalg'), default='igraph')
     sp_.add_argument('--cpus', type=int, default=1)
-    add_graph_args(sp_)                 # the TopOMetry graph settings: bin/topometry.py's own arguments
+    add_graph_args(sp_)                 # the TopOMetry graph settings, as bin/topometry.py reads them
     c = sub.choices['combine']
     c.add_argument('--splits', type=Path, nargs='+', required=True, help='folders split_<seed> (clusters.py split)')
     c.add_argument('--tests', type=Path, nargs='+', required=True, help='folders tests_<seed> (clusters_edger.R)')

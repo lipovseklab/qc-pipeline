@@ -153,11 +153,14 @@ def plain(value) { new BigDecimal(value.toString()).stripTrailingZeros().toPlain
 
 // TopOMetry's graph settings, shared by the qc and clusters stages (bin/topometry.py, bin/clusters.py split)
 def topometryGraphSettings() {
-    def named = ['n-neighbors': params.qc_n_neighbors,
-                 'id-method': params.qc_id_method, 'id-ks': params.qc_id_ks, 'id-quantile': params.qc_id_quantile,
-                 'id-min-components': params.qc_id_min_components, 'id-max-components': params.qc_id_max_components,
-                 'pca-comps': params.qc_pca_comps, 'pca-npcs': params.qc_pca_npcs]
-    return named
+    qcGraphParams().collectEntries { option, name -> [option, params[name]] }
+}
+
+// option -> qc_* setting of the TopOMetry graph (core/graph_args.py); also listed in the clusters stage record
+def qcGraphParams() {
+    ['n-neighbors': 'qc_n_neighbors', 'id-method': 'qc_id_method', 'id-ks': 'qc_id_ks',
+     'id-quantile': 'qc_id_quantile', 'id-min-components': 'qc_id_min_components',
+     'id-max-components': 'qc_id_max_components', 'pca-comps': 'qc_pca_comps', 'pca-npcs': 'qc_pca_npcs']
 }
 
 // TopOMetry's settings for the qc stage (bin/topometry.py)
@@ -264,8 +267,7 @@ def clustersCombineArgs(Map meta) {
 // every clusters setting, the qc_* settings the stage also uses (TopOMetry and Leiden, topometryGraphSettings), and the
 // seed, as JSON, for the stage record (uns) and the workbook's info tab
 def clustersSettings() {
-    def qc = ['qc_n_neighbors', 'qc_id_method', 'qc_id_ks', 'qc_id_quantile', 'qc_id_min_components',
-              'qc_id_max_components', 'qc_pca_comps', 'qc_pca_npcs', 'qc_n_hvgs', 'qc_projections', 'qc_leiden']
+    def qc = qcGraphParams().values() + ['qc_n_hvgs', 'qc_projections', 'qc_leiden']   // clustersTopometryArgs
     groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' || k in qc }.sort())
 }
 

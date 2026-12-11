@@ -64,7 +64,7 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
     if cc and cc.get('de'):
         across = sum(1 for p in cc['de']['pairs'] if p[4] == checks.TESTS['across'])
         if across:
-            warnings.append(f'{across} cluster pairs share fewer than {meta.get("min replicates")} replicates: '
+            warnings.append(f'{across} cluster pairs share fewer than {cc["meta"]["min replicates"]} replicates: '
                             f'their differences can also be replicate differences ("{checks.TESTS["across"]}").')
     if cc is not None and 'camera' not in cc:
         warnings.append('No GO results: the run had no GO gene sets (camera did not run).')

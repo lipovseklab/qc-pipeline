@@ -158,3 +158,13 @@ def test_prepare_keeps_qc_pass_and_the_subset_and_refilters_genes(tmp_path):
     assert list(out.obs_names) == ['n0', 'n1']             # n2 outside the subset, n3 not qc_pass
     assert list(out.var_names) == ['g0', 'g2']             # g1 is seen only in n3
     assert out.uns['clusters_young']['nuclei'] == {'input': 4, 'qc_pass': 3, 'scope': 2}
+
+
+def test_test_labels_match_the_r_script():
+    """The report reads the test labels from gep_lib.checks.TESTS; clusters_edger.R writes them: the same strings."""
+    from gep_lib.checks import REST, TESTS
+    r = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').read_text()
+    for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS'), (TESTS['paired'], TESTS['across'], TESTS['nucleus']),
+                           strict=True):
+        assert f'{name} <- "{label}"' in r
+    assert f'"{REST}"' in r and cs.NUCLEUS == TESTS['nucleus']

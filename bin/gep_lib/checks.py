@@ -33,6 +33,7 @@ PROGRAMME_RHO = 0.2       # default programme cut-off if meta.json does not give
 # them from the payload, so the page has no copy of its own
 TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
+TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
 
 def _num(values, digits=3):
@@ -83,6 +84,8 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
         return None
     folder = Path(folder)
     meta = dict(meta or {})
+    for name in TEXT_SETTINGS:              # a caller without the stage settings (the GEP report): name the setting
+        meta.setdefault(name, f'clusters_{name.replace(" ", "_")}')
     labels = _order(logn.obs[clusters].astype(str).unique())
     text = {c: str for c in ('group1', 'group2', 'cluster', 'starting cluster', 'cluster after rule 1', 'final cluster',
                              'merged into')}
