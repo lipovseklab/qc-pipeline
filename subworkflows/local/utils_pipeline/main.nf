@@ -212,7 +212,7 @@ def checkSubsets() {
             badSubsets("subset ${s.name}: where must be {column: value or [values], ...}")
         // the subset goes into a task command as JSON in single quotes
         if( groovy.json.JsonOutput.toJson(s).contains("'") ) badSubsets("subset ${s.name}: values may not contain a single quote")
-        names << s.name
+        names << s.name.toString()          // name: 123 and name: '123' write the same folder
     }
     if( names.size() != names.unique(false).size() ) badSubsets("names must differ (${names.join(', ')})")
 }
@@ -258,6 +258,14 @@ def clustersCombineArgs(Map meta) {
     // checked here, before any split runs: combine would only fail after every split and test
     if( params.clusters_min_found > params.clusters_splits )
         error "clusters_min_found (${params.clusters_min_found}) is more than clusters_splits (${params.clusters_splits})"
+    // a nucleus-level test samples at most max_nuclei per cluster, then leaves out clusters below min_nuclei
+    if( params.clusters_min_nuclei > params.clusters_max_nuclei )
+        error "clusters_min_nuclei (${params.clusters_min_nuclei}) is more than clusters_max_nuclei (${params.clusters_max_nuclei})"
+    // bin/clusters.py names each resolution res<r> with 6 significant digits: two values must not share a name
+    def names = params.clusters_resolutions.collect { r ->
+        new BigDecimal(r.toString()).round(new java.math.MathContext(6)).stripTrailingZeros() }
+    if( names.size() != names.unique(false).size() )
+        error "clusters_resolutions must differ in their first 6 significant digits (${params.clusters_resolutions.join(', ')})"
     opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
           resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
           'min-jaccard': params.clusters_min_jaccard, 'min-found': params.clusters_min_found,

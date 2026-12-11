@@ -120,7 +120,9 @@ def needs(stage: str, inp: Inputs) -> dict:
         optional.append(inp.ambient_column)
         obsm.append('X_projection_qc')
     if stage == 'clusters':
-        optional += ['qc_pass', 'cluster_qc']        # cluster_qc: the default theta groups
+        optional.append('qc_pass')
+        if 'theta groups' not in inp.clusters_obs:
+            optional.append('cluster_qc')            # the default theta groups (clusters_theta_groups not set)
         obs.update(inp.clusters_obs)
     if stage == 'programmes':
         obs['clusters'] = key('cluster', inp.scope)

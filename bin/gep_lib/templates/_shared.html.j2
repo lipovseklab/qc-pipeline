@@ -184,7 +184,7 @@
   <h2>Clusters</h2>
   <ul>
     <li>Count splitting: the counts of each nucleus are split into two halves, A and B, by negative binomial thinning. The clusters come from half A. The tests use half B, so a test does not reuse the data that made the clusters.</li>
-    <li>Clusters: TopOMetry graph of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
+    <li>Clusters: {{ 'PCA cosine kNN graph' if cc.meta.get('graph basis') == 'pca' else 'TopOMetry graph' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
     <li>Tests: edgeR quasi-likelihood fit, glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}.
       <ul>
         {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
@@ -199,7 +199,7 @@
         {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
       </ul></li>
     <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
-    <li>Markers: each cluster against the mean of the other clusters.</li>
+    <li>Markers: each cluster against {{ "the pooled nuclei of the other clusters (one group, so large clusters weigh more)" if cc.meta.get('test') == cc.labels.nucleus else 'the mean of the other clusters' }}.</li>
     <li>GO: camera on GO biological process, for each pair and for each cluster against the rest.</li>
     <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
     <li>The tables in this file list the {{ cc.limits.de }} strongest genes and the {{ cc.limits.camera }} strongest GO sets per direction and contrast. The tables folder and the Excel workbook keep every gene.</li>

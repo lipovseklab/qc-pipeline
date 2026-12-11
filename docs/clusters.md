@@ -10,10 +10,10 @@ by side, and each writes its own folder.
 
 1. Put the **biological** replicate (animal, pool or donor) in the `replicate` column of the samplesheet. Without it,
    the tests use one sample per nucleus ([see below](#no-replicate-column)).
-2. Optional: add subsets to `run.yaml`. A subset is a name and either `column` + `values`, or `where`:
+2. Set `stop: clusters` in `run.yaml` (the later stages are not built yet).
+3. Optional: add subsets. A subset is a name and either `column` + `values`, or `where`:
 
    ```yaml
-   stop: clusters
    subsets:
      - {name: coastal, column: habitat, values: [coast, estuary]}
      - {name: deep, where: {zone: [abyssal, hadal], season: winter}}
@@ -22,13 +22,13 @@ by side, and each writes its own folder.
    The name goes into column and file names (`cluster_coastal`, `clusters_coastal/`). Use letters, digits and `_`.
    Do not use `all`.
 
-3. Run the pipeline. To start from an earlier run's outliers AnnData, add `--start clusters`:
+4. Run the pipeline. To start from an earlier run's outliers AnnData, add `--start clusters`:
 
    ```bash
    nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
-4. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
+5. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
    The tab **Clusters › Split process** shows which clusters the stage kept and which it merged.
 
 ## How it works
@@ -50,7 +50,7 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
    `clusters_theta_groups` × replicate.
 2. Make the TopOMetry graph of half A on the scope's basis, from the genes in at least 3 nuclei of half A. Make
    Leiden clusters at each of `clusters_resolutions`.
-3. Find the neighbouring clusters: two clusters are neighbours when at least `clusters_min_share` of the graph weight
+3. Find the neighbouring clusters: two clusters are neighbours when more than `clusters_min_share` of the graph weight
    of one goes to the other.
 4. Test each neighbour pair on half B with edgeR: glmTreat against a 2^`clusters_lfc`-fold change.
 
@@ -69,7 +69,8 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 **Cluster DGEs (half B of the medoid split):**
 
 - every pair of final clusters;
-- each cluster against the mean of the other clusters (markers), and the genes higher in a cluster than in every other
+- each cluster against the rest (markers): with replicates, the mean of the other clusters; without, the pooled
+  nuclei of the other clusters (one group, so large clusters weigh more). And the genes higher in a cluster than in every other
   cluster (`unique`);
 - camera on GO biological process, for each pair and each cluster against the rest, when the species file gives the
   GO gene sets (`bin/fetch_resources.py`). Only sets of 15–500 tested genes are used (fixed in
@@ -91,6 +92,7 @@ Each test has a label in the `test` column of the tables:
 | `nucleus-level` | there is no replicate column | one nucleus | `~ 0 + cluster` |
 
 A pair `across replicates` is not merged by rule 1: its difference can also be a difference between replicates.
+Rule 1 does not test it at all. The cluster DGEs do test it, and label it `across replicates`.
 
 A pseudobulk sample with fewer than `clusters_min_nuclei` nuclei is not used. A replicate counts as shared only with
 enough nuclei in both clusters. Without a replicate column, a cluster with fewer than `clusters_min_nuclei` nuclei is

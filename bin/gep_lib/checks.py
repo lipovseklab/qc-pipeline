@@ -97,6 +97,8 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     if lin is not None:
         sizes = lin.groupby('final cluster')['nuclei'].sum()
         found = logn.obs[clusters].astype(str).value_counts()
+        # sizes only: the tables hold no barcodes, so two labellings with the same sizes pass (the clusters report
+        # reads the stage's own AnnData; a cNMF report must name the clusters column the tables came from)
         if set(sizes.index) != set(labels) or (sizes.reindex(found.index) != found).any():
             print(f'WARNING: the clusters in {folder} are not the clusters of this analysis ({clusters}): '
                   'the report has no cluster tab')

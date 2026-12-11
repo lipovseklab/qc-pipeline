@@ -106,7 +106,10 @@ def cmd_prepare(args):
 
 
 # ---- split -----------------------------------------------------------------------------------------------------
-def theta_within(X, codes, size, min_theta=0.01):
+THETA_MIN = 0.01        # floor of the NB size estimate: a numerical guard (tiny theta = extreme Beta draws), not a rule
+
+
+def theta_within(X, codes, size, min_theta=THETA_MIN):
     """Method-of-moments NB size per gene; the mean of each count is its group's rate x the nucleus's size factor.
 
     1/theta = sum[(x - mu)^2 - mu] / sum mu^2; theta = inf where there is no excess variance.
@@ -512,7 +515,7 @@ def cmd_finish(args):
     scope = args.scope
     k = lambda thing: key(thing, scope)          # noqa: E731
     adata = ad.read_h5ad(args.adata)
-    labels = pd.read_csv(args.clusters, index_col='barcode', dtype={'cluster': str, 'barcode': str})
+    labels = read_obs_table(args.clusters)                  # barcodes as written ('NA' stays a barcode)
     labels = labels.reindex(adata.obs_names)
     if labels['cluster'].isna().any():
         raise SystemExit(f'{int(labels["cluster"].isna().sum())} nuclei of the scope have no cluster')
@@ -540,7 +543,7 @@ def cmd_finish(args):
     # mean log CPM per cluster (gene x cluster), for dot plots
     pd.read_csv(args.logcpm, index_col=0).rename_axis('gene').to_csv('cluster_logcpm.csv.gz')
 
-    # one Excel tab per cluster: its markers against the mean of the other clusters (unique markers first), and
+    # one Excel tab per cluster: its markers against the rest (unique markers first), and
     # camera GO for the same contrast, side by side
     combine = json.loads(Path(args.combine).read_text())
     sheets = {f'cluster {c}': [
@@ -554,7 +557,9 @@ def cmd_finish(args):
           'none (no GO set of 15-500 tested genes)' if gmt else 'none (no GO gene sets)')
     names = describe(adata.obs[k('cluster')].astype(str), adata.obs, settings.get('clusters_describe') or '')
     info = {'subset': args.subset_name, 'nuclei': adata.n_obs, 'clusters': len(order), 'test': combine['test'],
-            'markers': 'each cluster against the mean of the other clusters (edgeR, half B of the medoid split); '
+            'markers': ('each cluster against the pooled nuclei of the other clusters' if combine['test'] == NUCLEUS
+                        else 'each cluster against the mean of the other clusters') +
+                       ' (edgeR, half B of the medoid split); '
                        'unique = up against every other cluster',
             'GO': go,
             **settings}

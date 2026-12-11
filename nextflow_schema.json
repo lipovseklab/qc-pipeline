@@ -541,7 +541,7 @@
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "A pair in fewer shared replicates is tested across replicates (cluster and replicate confounded) and not merged.",
+          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded).",
           "default": 3,
           "minimum": 1
         },
@@ -566,7 +566,7 @@
         },
         "clusters_max_nuclei": {
           "type": "integer",
-          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test.",
+          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei.",
           "default": 1000,
           "minimum": 10
         },

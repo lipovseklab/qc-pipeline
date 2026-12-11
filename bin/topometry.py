@@ -163,8 +163,8 @@ def fit_graph(counts: ad.AnnData, basis: str, args) -> tuple:
     repeatable_neighbours()
     # genes in >= HALF_MIN_CELLS nuclei of this half only, as the v1 count split did: thinning leaves many genes of the
     # scope in 0-2 nuclei of a half, and the seurat_v3 HVG fit fails on very sparse genes
+    # no .raw copy: TopOMetry 1.0.2 keeps the counts in layers['counts'] for the HVGs, and nothing here reads .raw
     adata = counts[:, np.asarray((counts.X > 0).sum(0)).ravel() >= HALF_MIN_CELLS].copy()
-    adata.raw = adata.copy()                       # TopOMetry's preprocessing would replace .raw: keep the counts
     adata = tp.sc.preprocess(adata, save_to_raw=False, **({'n_top_genes': args.n_hvgs} if args.n_hvgs else {}))
     if basis == 'pca':
         pca_baseline(adata, args.pca_comps, args.pca_npcs, args.n_neighbors, args.seed, umap=False)

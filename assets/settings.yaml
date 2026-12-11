@@ -113,11 +113,11 @@ clusters:
     min_share:           {type: number, default: 0.02, minimum: 0, maximum: 1, description: "Neighbouring clusters: share of half-A graph weight to the other."}
     lfc:                 {type: number, default: 1, minimum: 0, description: "Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ..."}
     fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "... at this FDR; a pair with none is merged."}
-    min_replicates:      {type: integer, default: 3, minimum: 1, description: "A pair in fewer shared replicates is tested across replicates (cluster and replicate confounded) and not merged."}
+    min_replicates:      {type: integer, default: 3, minimum: 1, description: "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded)."}
     min_jaccard:         {type: number, default: 0.6, minimum: 0, maximum: 1, description: "A cluster is found in another split if its best Jaccard is at least this."}
     min_found:           {type: integer, default: 6, minimum: 1, description: "A cluster is kept if found in at least this many splits (at most clusters_splits)."}
     min_nuclei:          {type: integer, default: 10, minimum: 1, description: "Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged."}
-    max_nuclei:          {type: integer, default: 1000, minimum: 10, description: "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test."}
+    max_nuclei:          {type: integer, default: 1000, minimum: 10, description: "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei."}
     describe:            {type: string, default: null, description: "Optional obs column shown next to the clusters (its two most common values per cluster)."}
     save_topographs:     {type: string, default: selected, enum: [selected, all], description: "Keep the TopOGraph of the selected split only, or of every split (large)."}
 
