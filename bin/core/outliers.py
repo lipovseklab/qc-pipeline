@@ -46,12 +46,22 @@ class Rule:
     min_nuclei: int = 10            # fewer singlets than this in a cluster: its MAD rules are not tested
 
 
-def _limits(values: np.ndarray, nmads: float, transform: str) -> tuple[float, float]:
-    """Median ± nmads MADs of `values`, on the log1p scale if asked, returned on the raw scale."""
-    v = np.log1p(values) if transform == 'log1p' else values
+def _scale(values: np.ndarray, transform: str) -> np.ndarray:
+    """`values` on the scale of the rule: log1p, or raw with transform 'none'."""
+    return np.log1p(values) if transform == 'log1p' else values
+
+
+def _raw(x: float, transform: str) -> float:
+    """A limit on the scale of the rule, back on the raw scale (for the limits table only)."""
+    return float(np.expm1(x)) if transform == 'log1p' else float(x)
+
+
+def _limits(v: np.ndarray, nmads: float) -> tuple[float, float]:
+    """Median ± nmads MADs of `v`, on the scale of `v`.
+    The test compares values and limits on this scale: a round trip to raw can move a limit off a value that sits
+    on it (MAD 0)."""
     med, mad = float(np.median(v)), float(median_abs_deviation(v))
-    lo, hi = med - nmads * mad, med + nmads * mad
-    return (float(np.expm1(lo)), float(np.expm1(hi))) if transform == 'log1p' else (lo, hi)
+    return med - nmads * mad, med + nmads * mad
 
 
 def flag(obs: pd.DataFrame, rule: Rule) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -78,18 +88,19 @@ def flag(obs: pd.DataFrame, rule: Rule) -> tuple[pd.DataFrame, pd.DataFrame]:
                'genes_low': np.nan, 'genes_high': np.nan}
         if rule.reads is not None and ref.sum() >= rule.min_nuclei:
             reads = obs[rule.reads].to_numpy(float)
-            lo, hi = _limits(reads[ref], rule.nmads, rule.transform)
-            row.update(reads_low=lo, reads_high=hi)
-            res.loc[in_c, 'reads'] = np.where((reads[in_c] < lo) | (reads[in_c] > hi), 'fail', 'pass')
+            t = _scale(reads, rule.transform)
+            lo, hi = _limits(t[ref], rule.nmads)
+            row.update(reads_low=_raw(lo, rule.transform), reads_high=_raw(hi, rule.transform))
+            res.loc[in_c, 'reads'] = np.where((t[in_c] < lo) | (t[in_c] > hi), 'fail', 'pass')
             # reads first: the genes limits come from the singlets that pass the reads rule, cap included
             ref = ref & (res['reads'].to_numpy() == 'pass')
             if rule.reads_max > 0:
                 ref = ref & (reads <= rule.reads_max)
         if ref.sum() >= rule.min_nuclei:
-            genes = obs[rule.genes].to_numpy(float)
-            lo, hi = _limits(genes[ref], rule.nmads, rule.transform)
-            row.update(genes_low=lo, genes_high=hi)
-            res.loc[in_c, 'genes'] = np.where((genes[in_c] < lo) | (genes[in_c] > hi), 'fail', 'pass')
+            t = _scale(obs[rule.genes].to_numpy(float), rule.transform)
+            lo, hi = _limits(t[ref], rule.nmads)
+            row.update(genes_low=_raw(lo, rule.transform), genes_high=_raw(hi, rule.transform))
+            res.loc[in_c, 'genes'] = np.where((t[in_c] < lo) | (t[in_c] > hi), 'fail', 'pass')
         rows[c] = row
 
     # hard caps, for every nucleus

@@ -29,11 +29,13 @@
   // --- Steps -------------------------------------------------------------------------------------------------------
   let stepsBy = 'n';
   Report.segmented($('steps-by'), v => { stepsBy = v; Report.redraw(); });
-  Object.keys(D.steps_all).filter(k => k !== ALL).forEach(p => $('steps-plate').add(new Option(p, p)));
+  const ST = D.step_table;                    // all nuclei, and each batch apart (a batch may be named 'all')
+  Object.keys(ST.batches).forEach(p => $('steps-plate').add(new Option(p, p)));
   $('steps-plate').addEventListener('change', () => Report.redraw());
   const STEP_HEAD = ['step', 'what it does', 'settings', 'nuclei in', 'nuclei out', 'removed', 'reads kept', 'median genes', 'median transcripts'];
   Report.onShow('steps', () => {
-    const scope = $('steps-plate').value || ALL, rows = D.steps_all[scope];
+    const pick = $('steps-plate').value, scope = pick ? `${BATCH} ${pick}` : `all ${BATCH} groups`;
+    const rows = pick ? ST.batches[pick] : ST.all;
     const fr = rows.filter(r => !String(r[0]).endsWith('(label)'));        // label rows remove nothing: table only
     draw('steps-funnel', [{type: 'funnel', y: fr.map(r => r[0]), x: fr.map(r => stepsBy === 'n' ? r[4] : r[6]),
       texttemplate: '%{x:,} (%{percentInitial:.0%})', marker: {color: css('--accent')}, connector: {line: {color: css('--line')}},
@@ -44,9 +46,10 @@
       'Outlier rows: a nucleus counts under the first rule it fails, so each row starts from the nuclei left by the row above.',
       'Rows marked "(label)" add a label and remove no nucleus. They are in the table, not the plot.',
       `Use the buttons to count nuclei or reads. The ${BATCH} list changes the plot and the table.`,
-      `Downloads hold every scope (all, and each ${BATCH}), with a scope column.`]);
+      `Downloads hold every scope (all ${BATCH} groups, and each ${BATCH}), with a scope column.`]);
     table('steps-table', STEP_HEAD, rows.map(r => r.map(v => v ?? '')), 'pipeline order',
-      () => [['scope', ...STEP_HEAD], Object.entries(D.steps_all).flatMap(([k, rs]) => rs.map(r => [k, ...r.map(v => v ?? '')]))]);
+      () => [['scope', ...STEP_HEAD], [[`all ${BATCH} groups`, ST.all], ...Object.entries(ST.batches)]
+        .flatMap(([k, rs]) => rs.map(r => [k, ...r.map(v => v ?? '')]))]);
   });
 
   // --- CellBender ---------------------------------------------------------------------------------------------------

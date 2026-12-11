@@ -94,7 +94,8 @@ def needs(stage: str, inp: Inputs) -> dict:
     if stage in ('doublets', 'outliers'):
         # the outliers stage always follows the doublets stage, so the doublets check includes the outlier needs.
         # It leaves out the doublet calls: the doublets stage writes them.
-        counts = 'x' if stage == 'doublets' else 'raw'    # outliers: .raw, else X, the order the outlier step reads
+        # X, as in the qc stage: the qc stage drops an input .raw, so a saved qc AnnData has its counts in X only
+        counts = 'x'
         obs.update({f'{m} metric': inp.metrics.get(m) for m in METRICS})
         obs.update({'mito share': 'pct_mito', 'QC clusters': inp.qc_clusters})
         if stage == 'outliers':

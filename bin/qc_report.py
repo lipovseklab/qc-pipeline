@@ -87,19 +87,19 @@ def rules_run(obs: pd.DataFrame) -> list:
 
 def plotted_metrics(metrics: dict, rules: list, settings: dict, limits: pd.DataFrame) -> list:
     """The metrics the Outliers tab plots, with each cluster's limits where a rule reads the metric. The drawn upper
-    limit of reads is the lower of its MAD limit and the reads cap."""
+    limit of reads is the lower of its MAD limit and the reads cap; the cap alone where a cluster has no MAD limit."""
     th = limits.assign(cluster=limits['cluster'].astype(str)).set_index('cluster')
     cap = settings.get('reads_max') or np.inf
 
     def per_cluster(lo, hi):
         return {c: [lo[c] if lo is not None else None, hi[c] if hi is not None else None] for c in th.index}
     out = []
-    if metrics.get('reads') and 'reads' in rules:
-        out.append({'column': metrics['reads'], 'label': 'reads', 'log': True,
-                    'limits': per_cluster(th['reads_low'], np.minimum(th['reads_high'], cap))})
+    if metrics.get('reads') and ('reads' in rules or 'reads_max' in rules):
+        out.append({'column': metrics['reads'], 'label': 'reads', 'log': True,         # fmin: NaN gives the cap
+                    'limits': per_cluster(th['reads_low'], np.fmin(th['reads_high'], cap))})
     out.append({'column': metrics['genes'], 'label': 'genes', 'log': True,
                 'limits': per_cluster(th['genes_low'], th['genes_high'])})
-    if metrics.get('transcripts'):
+    if metrics.get('transcripts') and metrics['transcripts'] not in [m['column'] for m in out]:
         out.append({'column': metrics['transcripts'], 'label': 'transcripts', 'log': True, 'limits': None})
     if 'mito' in rules:
         out.append({'column': 'pct_mito', 'label': label('mito'), 'log': False,
@@ -215,9 +215,10 @@ def main():
 
     # --- steps: all nuclei and each batch
     batches = sorted(obs[batch].astype(str).unique())
-    steps_all = {'all': step_rows(adata, batch, metrics, rules, settings, ambient),
-                 **{b: step_rows(adata, batch, metrics, rules, settings, ambient, b) for b in batches}}
-    steps = [{'step': r[0], 'n_out': r[4], 'reads': r[6]} for r in steps_all['all']]
+    # all nuclei apart from the batches: a batch may itself be named 'all'
+    step_table = {'all': step_rows(adata, batch, metrics, rules, settings, ambient),
+                  'batches': {b: step_rows(adata, batch, metrics, rules, settings, ambient, b) for b in batches}}
+    steps = [{'step': r[0], 'n_out': r[4], 'reads': r[6]} for r in step_table['all']]
 
     # --- CellBender (when it ran)
     cellbender = None
@@ -242,7 +243,10 @@ def main():
     # --- doublets
     calls = [c for c in ('doublet_scdblfinder', 'doublet_vaeda') if c in obs]
     shown = [(metrics[k], k) for k in ('genes', 'transcripts', 'reads') if metrics.get(k)]
-    dbl = qc.doublets(obs, calls, batch, args.well, emb, take, shown)
+    # the doublet unit: the setting, else the unit the doublets stage saved (a restart at outliers has no setting)
+    unit = args.well or str(adata.uns.get('doublets', {}).get('unit') or '')
+    well = unit if unit != batch else ''
+    dbl = qc.doublets(obs, calls, batch, well, emb, take, shown)
 
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}
@@ -266,7 +270,7 @@ def main():
     # --- header, methods, provenance
     n_dbl = int((obs['qc_doublet'] == 'fail').sum())
     n_pass = int(obs['qc_pass'].sum())
-    facts = [[f'{steps_all["all"][0][4]:,}', 'nuclei in' + (' (called by CellBender)' if CB is not None else '')],
+    facts = [[f'{step_table["all"][0][4]:,}', 'nuclei in' + (' (called by CellBender)' if CB is not None else '')],
              [f'{n_dbl:,}', 'doublets'], [f'{len(obs) - n_pass - n_dbl:,}', 'other outliers'],
              [f'{n_pass:,}', 'nuclei pass']]
     if ambient:
@@ -278,9 +282,9 @@ def main():
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} {batch} groups',
                      'Hover for values, drag to zoom, double-click to reset'],
-        'labels': {'batch': batch, 'unit': args.well or (adata.uns.get('doublets', {}).get('unit') or batch),
+        'labels': {'batch': batch, 'unit': unit or batch,
                    'map': U['projection']},
-        'facts': facts, 'steps': steps, 'steps_all': steps_all, 'cellbender': cellbender, 'doublets': dbl,
+        'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
         'outliers': outl, 'topometry': topo, 'clusters': clus,
         'methods': methods(adata, batch, settings, rules, ambient),
     }

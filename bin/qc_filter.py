@@ -7,7 +7,8 @@
 2. Minimal filter: nuclei with fewer than --min-genes genes, then genes in fewer than --min-cells nuclei, are removed.
 
 The nuclei, reads and median genes / transcripts per batch, before and after the filter, go to uns['qc']['steps'] for
-the QC report's Steps tab. X must hold raw counts (the contract check confirms this before the stage starts).
+the QC report's Steps tab. X must hold raw counts (the contract check confirms this before the stage starts). An
+input .raw is dropped: later stages read .raw before X, and the check did not test it.
 """
 import argparse
 import json
@@ -69,7 +70,8 @@ def shares(adata: ad.AnnData, spec: dict, names: pd.Index) -> dict:
     if panel:
         pos = [int(np.flatnonzero(names == g)[0]) for g in panel]
         X = adata.X[:, pos]
-        X = X.toarray() if sp.issparse(X) else np.asarray(X)
+        # float before 100 * X: a narrow integer type (e.g. uint8) would wrap
+        X = (X.toarray() if sp.issparse(X) else np.asarray(X)).astype(np.float64)
         adata.obsm['qc_damage_panel'] = pd.DataFrame(100 * X / total[:, None], index=adata.obs_names,
                                                      columns=list(panel))
     return {'genes_per_set': n_genes, 'damage_panel': panel}
@@ -80,6 +82,11 @@ def main():
     metrics = json.loads(args.metrics)
     spec = species_mod.load(args.species)
     adata = ad.read_h5ad(args.adata)
+    if adata.raw is not None:
+        # the stage reads the counts from X (the contract check tested X, not .raw); later stages would read an old
+        # .raw before X
+        log.warning('the input has a .raw: it is dropped. The counts stay in X')
+        adata.raw = None
     step = args.step or ('cell calling' if 'cellbender' in adata.uns else 'input')
     steps = [step_stats(adata.obs, args.batch, metrics, step)]
 

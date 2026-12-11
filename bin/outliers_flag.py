@@ -55,8 +55,9 @@ def main():
     for col in flags:
         obs[col] = flags[col]
 
-    # the ambient label, when the data has an ambient estimate (CellBender)
+    # the ambient label, when the data has an ambient estimate (CellBender); a re-run drops the old label first
     ambient = None
+    obs.drop(columns='qc_ambient', errors='ignore', inplace=True)
     if args.ambient_column and args.ambient_column in obs and obs[args.ambient_column].notna().any():
         obs['qc_ambient'], medians = outliers.ambient(obs, args.clusters, args.ambient_column, flags['qc_pass'],
                                                       args.ambient_max)
