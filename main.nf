@@ -60,7 +60,7 @@ workflow {
     // ---- the contract check of the first stage: the stages wait for it ----
     def first = stages.first() == 'cellbender' ? 'qc' : stages.first()      // CellBender runs inside the QC stage
     def gtf = params.genes_gtf ? file(params.genes_gtf) : []
-    check_contract(channel.of([meta, adata_file]), first, contractArgs(first, meta, stages), speciesFile(), gtf)
+    check_contract(channel.of([meta, adata_file]), first, contractArgs(first, meta), speciesFile(), gtf)
     def adata = check_contract.out.adata
 
     // ---- the stages, in order; each takes the AnnData of the one before ----

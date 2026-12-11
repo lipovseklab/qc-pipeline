@@ -87,11 +87,12 @@ def q(value) { "'" + value.toString().replace("'", "'\\''") + "'" }
 * Arguments of bin/check_contract.py for the stage a run starts at. Names come from the samplesheet (meta) and the
 * settings; the species file and the GTF are passed as staged files, not paths, so they also work in a container.
 */
-def contractArgs(String stage, Map meta, List stages) {
+def contractArgs(String stage, Map meta) {
     def args = ['--stage', stage, '--batch', q(meta.batch), '--sample', q(meta.sample),
                 '--metrics', q(groovy.json.JsonOutput.toJson(metricColumns())),
-                // rRNA genes are needed only when the outliers stage applies the rRNA rule
-                '--rrna-max', 'outliers' in stages ? params.outliers_rrna_max : 0]
+                // rRNA genes are needed only by the rRNA rule, which the v1 outlier code inside the outliers stage
+                // does not apply (build step 3 adds it): 0 asks for none
+                '--rrna-max', 0]
     // the outlier columns: the same names the outliers stage is given (legacyDataset)
     if( stage == 'outliers' )
         args += ['--doublet-column', q(doubletColumn()), '--qc-clusters', q(qcClusters())]
@@ -189,9 +190,9 @@ def settingsNotApplied(List stages) {
 }
 
 /*
-* Settings only the contract check reads in this version, so they may be changed: outliers_rrna_max 0 lets data
-* without rRNA genes start (v1 has no rRNA rule), and outliers_ambient_column names, or blanks, the column the check
-* looks for (v1 has no ambient rule). Their rules still do not run, so they stay in settings_not_applied.
+* Settings that may be changed although the v1 code has no rule for them: outliers_rrna_max 0 (no rRNA rule, which is
+* what v1 does), and outliers_ambient_column, which names, or blanks, the column the contract check looks for (v1 has
+* no ambient rule). Their rules still do not run, so they stay in settings_not_applied.
 */
 def contractOnly(String name) {
     return (name == 'outliers_rrna_max' && sameValue(params.outliers_rrna_max, 0)) || name == 'outliers_ambient_column'
