@@ -133,8 +133,11 @@ def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, setting
     rows, before = [], None
     for rec in records:
         st = rec['all'] if scope is None else rec['batches'].get(scope)
-        if st is None:
+        if st is None and before is None:            # the batch is not in the data yet
             continue
+        if st is None:                               # a step removed every nucleus of the batch: a row of 0
+            st = {'nuclei': 0, 'reads': 0 if metrics.get('reads') else None, 'median_genes': None,
+                  'median_transcripts': None}
         w, s = what.get(rec['step'], ('The input AnnData', ''))
         n = st['nuclei']
         rows.append([rec['step'], w, s, before, n, None if before is None else before - n, st['reads'],
@@ -214,7 +217,9 @@ def main():
                        ambient=ambient)
 
     # --- steps: all nuclei and each batch
-    batches = sorted(obs[batch].astype(str).unique())
+    # every batch of the step records too: a batch the minimal filter emptied is not in obs
+    recorded = {b for rec in json.loads(adata.uns['qc']['steps']) for b in rec['batches']}
+    batches = sorted(set(obs[batch].astype(str)) | recorded)
     # all nuclei apart from the batches: a batch may itself be named 'all'
     step_table = {'all': step_rows(adata, batch, metrics, rules, settings, ambient),
                   'batches': {b: step_rows(adata, batch, metrics, rules, settings, ambient, b) for b in batches}}

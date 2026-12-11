@@ -175,3 +175,33 @@ def test_report_reads_limits_and_shared_metric_columns():
         assert reads['label'] == 'reads' and reads['limits']['0'][1] == 75000 and reads['limits']['1'][1] == 75000
         # transcripts share the reads column: one entry, with the reads limits
         assert [m['column'] for m in out].count('total_counts') == 1
+
+
+def test_damage_panel_sums_gene_ids_that_share_a_symbol(tmp_path):
+    path, X = make(tmp_path)
+    a = ad.read_h5ad(path)
+    symbols = list(a.var_names)
+    symbols[6] = 'Malat1'                                # Gene0 becomes a second Malat1 row
+    a.var['symbol'] = symbols
+    a.var_names = [f'ENSMUSG{i:011d}' for i in range(a.n_vars)]
+    a.write_h5ad(path)
+    run('qc_filter.py', '--adata', path, '--batch', 'plate', '--species', MOUSE, '--metrics', METRICS,
+        '--gene-symbols', 'symbol', '--min-genes', 3, '--min-cells', 2, cwd=tmp_path)
+    out = ad.read_h5ad(tmp_path / 'adata_qc_filter.h5ad')
+    i = 2
+    assert np.isclose(out.obsm['qc_damage_panel'].loc[f'bc{i}__B1', 'Malat1'], 100 * (X[i, 5] + X[i, 6]) / X[i].sum())
+
+
+def test_report_steps_keep_a_batch_the_minimal_filter_emptied():
+    sys.path.insert(0, str(BIN))
+    import qc_report
+    one = lambda n: {'nuclei': n, 'reads': 10 * n, 'median_genes': 5.0, 'median_transcripts': 8.0}   # noqa: E731
+    steps = [{'step': 'input', 'all': one(5), 'batches': {'A': one(2), 'B': one(3)}},
+             {'step': 'minimal filter', 'all': one(3), 'batches': {'B': one(3)}}]
+    obs = pd.DataFrame({'plate': 'B', 'qc_doublet': 'pass', 'qc_first_fail': pd.Categorical([None] * 3),
+                        'mread_count': 10, 'tscp_count': 8, 'gene_count': 5}, index=['a', 'b', 'c'])
+    adata = ad.AnnData(obs=obs, uns={'qc': {'steps': json.dumps(steps), 'minimal_filter': {}}})
+    metrics = {'reads': 'mread_count', 'transcripts': 'tscp_count', 'genes': 'gene_count'}
+    rows = qc_report.step_rows(adata, 'plate', metrics, [], {}, None, 'A')
+    assert [(r[0], r[3], r[4], r[5]) for r in rows] == [('input', None, 2, None), ('minimal filter', 2, 0, 2),
+                                                         ('Doublets', 0, 0, 0)]

@@ -20,7 +20,6 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import scanpy as sc
-import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core import species as species_mod  # noqa: E402
@@ -68,10 +67,10 @@ def shares(adata: ad.AnnData, spec: dict, names: pd.Index) -> dict:
         n_genes[name] = int(mask.sum())
     panel = species_mod.damage_panel(names, spec)
     if panel:
-        pos = [int(np.flatnonzero(names == g)[0]) for g in panel]
-        X = adata.X[:, pos]
-        # float before 100 * X: a narrow integer type (e.g. uint8) would wrap
-        X = (X.toarray() if sp.issparse(X) else np.asarray(X)).astype(np.float64)
+        # per symbol, the sum of all its gene rows (gene IDs can share a symbol); float before 100 * X: a narrow
+        # integer type (e.g. uint8) would wrap
+        X = np.column_stack([np.asarray(adata.X[:, np.asarray(names == g)].sum(axis=1), dtype=np.float64).ravel()
+                             for g in panel])
         adata.obsm['qc_damage_panel'] = pd.DataFrame(100 * X / total[:, None], index=adata.obs_names,
                                                      columns=list(panel))
     return {'genes_per_set': n_genes, 'damage_panel': panel}
