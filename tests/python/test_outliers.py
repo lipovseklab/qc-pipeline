@@ -111,3 +111,28 @@ def test_ambient_label_by_cluster_median_of_passing_nuclei():
     assert label[obs['cluster'] == '0'].all() and not label[obs['cluster'] == '1'].dropna().any()
     assert pd.isna(label['bc150'])
     assert med['0'] == pytest.approx(0.7)
+
+
+def test_script_writes_labels_uns_and_limits(tmp_path):
+    import json
+    import subprocess
+
+    import anndata as ad
+    import scipy.sparse as sp
+    obs = make()
+    obs.loc['bc3', 'pct_mito'] = 2.0
+    obs['bg'] = np.where(obs['cluster'] == '0', 0.7, 0.1)
+    a = ad.AnnData(X=sp.csr_matrix((len(obs), 3), dtype=np.float32), obs=obs)
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    script = Path(__file__).resolve().parents[2] / 'bin' / 'outliers_flag.py'
+    r = subprocess.run([sys.executable, str(script), '--adata', str(tmp_path / 'in.h5ad'), '--clusters', 'cluster',
+                        '--doublet-column', 'doublet', '--metrics', json.dumps({'reads': 'reads', 'genes': 'genes'}),
+                        '--ambient-column', 'bg', '--out', str(tmp_path / 'out.h5ad'),
+                        '--limits', str(tmp_path / 'limits.csv')], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out = ad.read_h5ad(tmp_path / 'out.h5ad')
+    assert int((~out.obs['qc_pass']).sum()) == 1 and out.obs.loc['bc3', 'qc_first_fail'] == 'mito'
+    assert out.obs['qc_ambient'][out.obs['cluster'] == '0'].all()
+    assert out.uns['outliers']['passed'] == len(obs) - 1 and out.uns['outliers']['ambient']['clusters'] == ['0']
+    limits = pd.read_csv(tmp_path / 'limits.csv', index_col=0)
+    assert limits.loc[0, 'fail_mito'] == 1 and limits['pass'].sum() == len(obs) - 1
