@@ -328,6 +328,8 @@ def _id_range(v) -> str:
     if not isinstance(v, dict):
         return f'{float(np.asarray(v).ravel()[0]):.0f}'
     vals = {int(k): float(np.asarray(x).ravel()[0]) for k, x in v.items()}
+    if not vals:                                                    # no estimate (e.g. too few nuclei)
+        return '–'
     lo, hi = min(vals.values()), max(vals.values())
     return f'{lo:.0f}–{hi:.0f} (k {min(vals)}–{max(vals)})'
 

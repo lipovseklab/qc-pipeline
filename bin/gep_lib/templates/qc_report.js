@@ -161,7 +161,7 @@
   const O = D.outliers;            // null when the run stopped after qc: no tab
   if (O) { const P = O.points, T0 = O.totals, MED = O.medians;
   const RULE = {mread_count: ['reads', '#e2001a'], gene_count: ['genes', '#ea7600'], tscp_count: ['transcripts', '#8f993e'],
-                pct_counts_mito: ['mito %', '#0097a9'], pct_rrna: ['rRNA %', '#9d5cb8']};
+                reads_max: ['reads cap', '#a50026'], pct_counts_mito: ['mito %', '#0097a9'], pct_rrna: ['rRNA %', '#9d5cb8']};
   const LOW = '#1f6fd1';
   const SYM = ['circle-open', 'square-open', 'diamond-open', 'triangle-up-open', 'x-thin-open', 'star-open'];
   const SYM_TEXT = ['○', '□', '◇', '△', '×', '☆'];
@@ -186,7 +186,7 @@
 
   subtabs('outliers', {
     common: cur => {
-      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets ${O.compare ? ` (${O.compare.label}: ${n0(O.compare.kept)})` : ''}. A singlet is removed if it fails any rule. See Methods for the rules.`,
+      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets${O.compare ? ` (${O.compare.label}: ${n0(O.compare.kept)})` : ''}. A singlet is removed if it fails any rule. See Methods for the rules.`,
         ...(A ? [A.flagged.length
           ? `Ambient flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} kept nuclei. They are labelled, not removed.`
           : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
