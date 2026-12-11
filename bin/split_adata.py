@@ -21,6 +21,9 @@ def main():
     # the raw counts are in X: the matrix the contract check tested (bin/core/contracts.py, stages cellbender and qc)
     adata = ad.read_h5ad(args.adata)
     bdata = adata[adata.obs[args.batch_col] == args.batch].copy()
+    # CellBender reads layers['counts'] before X, so the split file keeps X only
+    for layer in list(bdata.layers):
+        del bdata.layers[layer]
     write_plain(bdata, f'adata_split_{args.batch}.h5ad')
 
 
