@@ -293,11 +293,12 @@ nextflow_pipeline {
             params {
                 outdir         = "$outputDir"
                 outliers_nmads = 'four'
+                stop           = 'qc'           // the outlier settings guard does not look at it: only the schema can refuse it
             }
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_nmads') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('--outliers_nmads') && it.contains('Value is [string] but should be [number]') }
         }
     }
 

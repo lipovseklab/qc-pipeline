@@ -88,19 +88,19 @@ def q(value) { "'" + value.toString().replace("'", "'\\''") + "'" }
 * settings; the species file and the GTF are passed as staged files, not paths, so they also work in a container.
 */
 def contractArgs(String stage, Map meta) {
-    def args = ['--stage', stage, '--batch', q(meta.batch), '--sample', q(meta.sample),
-                '--metrics', q(groovy.json.JsonOutput.toJson(metricColumns())),
-                // rRNA genes are needed only by the rRNA rule, which the v1 outlier code inside the outliers stage
-                // does not apply (build step 3 adds it): 0 asks for none
-                '--rrna-max', 0]
+    // names are bound with '=', so a name that starts with '-' is not read as an option
+    def named = [stage: stage, batch: meta.batch, sample: meta.sample,
+                 metrics: groovy.json.JsonOutput.toJson(metricColumns()),
+                 // rRNA genes are needed only by the rRNA rule, which the v1 outlier code inside the outliers stage
+                 // does not apply (build step 3 adds it): 0 asks for none
+                 'rrna-max': 0]
     // the outlier columns: the same names the outliers stage is given (legacyDataset)
-    if( stage == 'outliers' )
-        args += ['--doublet-column', q(doubletColumn()), '--qc-clusters', q(qcClusters())]
-    if( params.outliers_ambient_column ) args += ['--ambient-column', q(params.outliers_ambient_column)]
-    if( meta.replicate )    args += ['--replicate', q(meta.replicate)]
-    if( meta.gene_symbols ) args += ['--gene-symbols', q(meta.gene_symbols)]
-    if( params.labels )     args += ['--labels', q(labelsColumn())]
-    return args.join(' ')
+    if( stage == 'outliers' ) named += ['doublet-column': doubletColumn(), 'qc-clusters': qcClusters()]
+    if( params.outliers_ambient_column ) named['ambient-column'] = params.outliers_ambient_column
+    if( meta.replicate )    named['replicate'] = meta.replicate
+    if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
+    if( params.labels )     named['labels'] = labelsColumn()
+    return named.collect { k, v -> "--${k}=${q(v)}" }.join(' ')
 }
 
 // a species given as a file is staged into the task; a name is looked up in assets/species/
