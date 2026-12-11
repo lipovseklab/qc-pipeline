@@ -275,7 +275,7 @@ nextflow_pipeline {
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_nmads') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('--outliers_nmads') && it.contains('Value is [string] but should be [number]') }
         }
     }
 
