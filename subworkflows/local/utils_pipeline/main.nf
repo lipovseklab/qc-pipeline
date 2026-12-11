@@ -76,14 +76,16 @@ def labelsColumn() {
 // shell-quote one value for a task script
 def q(value) { "'" + value.toString().replace("'", "'\\''") + "'" }
 
+// task arguments from a map: --name='value', bound with '=' so a value starting with '-' is not read as an option
+def opts(Map named) { named.collect { k, v -> "--${k}=${q(v)}" }.join(' ') }
+
 /*
 * Arguments of bin/check_contract.py for the stage a run starts at. Names come from the samplesheet (meta) and the
 * settings; the species file and the GTF are passed as staged files, not paths, so they also work in a container.
 */
 def contractArgs(String stage, Map meta, List stages) {
-    // names are bound with '=', so a name that starts with '-' is not read as an option
     def named = [stage: stage, batch: meta.batch, sample: meta.sample,
-                 metrics: groovy.json.JsonOutput.toJson(metricColumns()),
+                 metrics: metricsJson(),
                  // rRNA genes are needed only when the outliers stage applies the rRNA rule
                  'rrna-max': 'outliers' in stages ? params.outliers_rrna_max : 0]
     // the outlier columns: the same names the outliers stage is given (outlierArgs)
@@ -92,11 +94,12 @@ def contractArgs(String stage, Map meta, List stages) {
     if( meta.replicate )    named['replicate'] = meta.replicate
     if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
     if( params.labels )     named['labels'] = labelsColumn()
-    return named.collect { k, v -> "--${k}=${q(v)}" }.join(' ')
+    return opts(named)
 }
 
 // --metrics for the scripts: the obs columns of reads, transcripts and genes, as JSON
-def metricsArg() { "--metrics=${q(groovy.json.JsonOutput.toJson(metricColumns()))}" }
+def metricsJson() { groovy.json.JsonOutput.toJson(metricColumns()) }
+def metricsArg() { opts(metrics: metricsJson()) }
 
 // a species given as a file is staged into the task; a name is looked up in assets/species/
 def speciesFile() {
@@ -147,30 +150,30 @@ def plain(value) { new BigDecimal(value.toString()).stripTrailingZeros().toPlain
 def topometryArgs() {
     if( !params.qc_resolutions.any { r -> plain(r) == plain(params.qc_resolution) } )
         error "qc_resolution ${params.qc_resolution} is not one of qc_resolutions (${params.qc_resolutions.join(', ')})"
-    def args = ['--basis', params.qc_basis, '--resolutions', params.qc_resolutions.collect { r -> plain(r) }.join(','),
-                '--resolution', plain(params.qc_resolution), '--leiden', params.qc_leiden,
-                '--n-neighbors', params.qc_n_neighbors, '--projections', params.qc_projections.join(','),
-                '--id-method', params.qc_id_method, '--id-ks', params.qc_id_ks, '--id-quantile', params.qc_id_quantile,
-                '--id-min-components', params.qc_id_min_components, '--id-max-components', params.qc_id_max_components,
-                '--pca-comps', params.qc_pca_comps, '--pca-npcs', params.qc_pca_npcs]
-    if( params.qc_n_hvgs ) args += ['--n-hvgs', params.qc_n_hvgs]
-    return args.join(' ')
+    def named = [basis: params.qc_basis, resolutions: params.qc_resolutions.collect { r -> plain(r) }.join(','),
+                 resolution: plain(params.qc_resolution), leiden: params.qc_leiden,
+                 'n-neighbors': params.qc_n_neighbors, projections: params.qc_projections.join(','),
+                 'id-method': params.qc_id_method, 'id-ks': params.qc_id_ks, 'id-quantile': params.qc_id_quantile,
+                 'id-min-components': params.qc_id_min_components, 'id-max-components': params.qc_id_max_components,
+                 'pca-comps': params.qc_pca_comps, 'pca-npcs': params.qc_pca_npcs]
+    if( params.qc_n_hvgs ) named['n-hvgs'] = params.qc_n_hvgs
+    return opts(named)
 }
 
 // the outlier rule's settings (bin/outliers_flag.py)
 def outlierArgs() {
-    ['--clusters', q(qcClusters()), '--doublet-column', q(doubletColumn()), metricsArg(),
-     '--nmads', params.outliers_nmads, '--transform', params.outliers_transform,
-     '--reads-max', params.outliers_reads_max, '--mito-max', params.outliers_mito_max,
-     '--rrna-max', params.outliers_rrna_max, '--ambient-column', q(params.outliers_ambient_column ?: ''),
-     '--ambient-max', params.outliers_ambient_max, '--min-nuclei', params.outliers_min_nuclei].join(' ')
+    opts(clusters: qcClusters(), 'doublet-column': doubletColumn(), metrics: metricsJson(),
+         nmads: params.outliers_nmads, transform: params.outliers_transform, 'reads-max': params.outliers_reads_max,
+         'mito-max': params.outliers_mito_max, 'rrna-max': params.outliers_rrna_max,
+         'ambient-column': params.outliers_ambient_column ?: '', 'ambient-max': params.outliers_ambient_max,
+         'min-nuclei': params.outliers_min_nuclei)
 }
 
 // the QC report's names (bin/qc_report.py); a doublet unit other than the batch is drawn as a grid
 def reportArgs() {
-    def args = [metricsArg()]
-    if( params.qc_doublet_unit ) args += ['--well', q(params.qc_doublet_unit)]
-    return args.join(' ')
+    def named = [metrics: metricsJson()]
+    if( params.qc_doublet_unit ) named['well'] = params.qc_doublet_unit
+    return opts(named)
 }
 
 // cellbender: a CSV of settings per batch (checked here, so a missing file stops the run before any task), or auto

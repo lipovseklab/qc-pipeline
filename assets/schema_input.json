@@ -15,7 +15,7 @@
             },
             "adata": {
                 "type": "string",
-                "pattern": "^[^\\s'\"`$;|&<>\\\\]+\\.h5ad$",
+                "pattern": "^[^\\s'\"`$;|&<>()*?\\[\\]{}!#~\\\\]+\\.h5ad$",
                 "errorMessage": "adata: an .h5ad file without spaces, quotes or shell characters in the path; a relative path is taken from the samplesheet's folder"
             },
             "batch": {

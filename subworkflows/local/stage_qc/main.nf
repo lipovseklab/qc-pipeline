@@ -10,7 +10,7 @@ include { qc_doublet_inputs } from '../../../modules/local/qc_doublet_inputs/mai
 include { qc_scdblfinder }    from '../../../modules/local/qc_scdblfinder/main.nf'
 include { qc_vaeda }          from '../../../modules/local/qc_vaeda/main.nf'
 include { qc_doublets }       from '../../../modules/local/qc_doublets/main.nf'
-include { metricsArg; q; speciesFile; topometryArgs; doubletUnit } from '../utils_pipeline/main.nf'
+include { metricsJson; opts; speciesFile; topometryArgs; doubletUnit } from '../utils_pipeline/main.nf'
 
 workflow STAGE_QC {
 
@@ -20,7 +20,8 @@ workflow STAGE_QC {
 
     main:
     def gtf = params.genes_gtf ? file(params.genes_gtf) : []
-    def filter_args = metricsArg() + (meta.gene_symbols ? " --gene-symbols ${q(meta.gene_symbols)}" : '')
+    def filter_args = opts([metrics: metricsJson()] +
+                           (meta.gene_symbols ? ['gene-symbols': meta.gene_symbols] : [:]))
     qc_filter(adata, speciesFile(), gtf, filter_args)
     qc_topometry(qc_filter.out.adata, topometryArgs())
 

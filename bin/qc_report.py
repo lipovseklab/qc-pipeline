@@ -52,6 +52,14 @@ def methods_text(doublets: dict) -> str:
     return ' and '.join(METHOD_NAME.get(m, m) for m in doublets.get('methods', []))
 
 
+def doublet_rule(doublets: dict, batch: str, column: str) -> str:
+    """How the outlier rule's doublets were called, in words: the qc stage's combined call, or another obs column."""
+    if column != 'doublet':
+        return f'The calls in the obs column {column} (outliers_doublet_column)'
+    return (f'{methods_text(doublets)} within each {doublets.get("unit") or batch}; a nucleus is a doublet if either '
+            'method calls it')
+
+
 def label(rule: str) -> str:
     return qc.RULE_STYLE[rule][0]
 
@@ -131,9 +139,8 @@ def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, setting
     keep = sel & (obs['qc_doublet'] != 'fail').to_numpy()
     n, reads, mg, mt = stats(obs.loc[keep], metrics)
     column = settings.get('doublet_column', 'doublet')
-    how = (f'{methods_text(d)} within each {d.get("unit") or batch}; a nucleus is a doublet if either method calls it'
-           if column == 'doublet' else f'The calls in {column}')
-    rows.append(['Doublets', how, 'default settings', before, n,
+    rows.append(['Doublets', doublet_rule(d, batch, column), 'default settings' if column == 'doublet' else '',
+                 before, n,
                  None if before is None else before - n, reads, mg, mt])
     before = n
     first = obs['qc_first_fail'].astype(str).to_numpy()
@@ -258,7 +265,10 @@ def main():
              [f'{n_pass:,}', 'nuclei pass']]
     if ambient:
         facts.append([f'{ambient["n"]:,}', 'pass, ambient label'])
-    facts += [[str(obs['cluster_qc'].nunique()), 'QC clusters'], [str(len(batches)), f'{batch} groups']]
+    facts += [[str(obs['cluster_qc'].nunique()), 'QC clusters']]
+    if clusters != 'cluster_qc':                     # the outlier limits were set per other groups
+        facts += [[str(obs[clusters].nunique()), f'{clusters} groups (outlier limits)']]
+    facts += [[str(len(batches)), f'{batch} groups']]
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} {batch} groups',
                      'Hover for values, drag to zoom, double-click to reset'],
@@ -305,8 +315,7 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                                f'Minimal filter: genes ≥ {mf.get("min_genes")} per nucleus, then genes in ≥ '
                                f'{mf.get("min_cells")} nuclei.']])
     d = U.get('doublets', {})
-    out.append(['Doublets', [f'{methods_text(d)}, run within each {d.get("unit") or batch}.',
-                             'A nucleus is a doublet if either method calls it.']])
+    out.append(['Doublets', [doublet_rule(d, batch, settings.get('doublet_column', 'doublet')) + '.']])
     out.append(['TopOMetry', [f'Basis: {U["basis"]}. Map: {U["projection"]}. Scores: PF1, PJS, SP (TopOMetry).',
                               f'QC clusters: Leiden ({U.get("leiden", "")}) on the basis graph, resolution '
                               f'{float(U["resolution"]):g}.']])

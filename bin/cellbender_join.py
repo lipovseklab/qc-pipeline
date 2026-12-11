@@ -75,10 +75,14 @@ def main():
     obs['background_fraction'] = np.nan
     rng = np.random.default_rng(args.seed)
     batches, knees, curves = {}, [], {}
-    files = {Path(h).name.removeprefix('cellbender_').removesuffix('.h5'): Path(h) for h in args.h5}
+    # each batch's cellbender_<batch>.h5; other files (CellBender's own _filtered.h5 and _posterior.h5) are left out
+    by_name = {Path(h).name.removeprefix('cellbender_').removesuffix('.h5'): Path(h) for h in args.h5}
+    files = {b: by_name[b] for b in set(batch) if b in by_name}
+    if set(by_name) - set(files):
+        log.info(f'not a batch of the AnnData, not read: {sorted(by_name[b].name for b in set(by_name) - set(files))}')
     missing = sorted(set(batch) - set(files))
     if missing:
-        raise SystemExit(f'no CellBender output for batch(es) {missing}; found {sorted(files)}')
+        raise SystemExit(f'no CellBender output for batch(es) {missing}; found {sorted(by_name)}')
     for b, path in sorted(files.items()):
         latents, curves[b] = read_h5(path)
         rows = batch == b

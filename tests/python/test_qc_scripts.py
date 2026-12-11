@@ -130,3 +130,16 @@ def test_split_adata_matches_a_number_column_as_text(tmp_path):
     run('split_adata.py', '--adata', tmp_path / 'num.h5ad', '--batch', '1', '--batch-col', 'plate', cwd=tmp_path)
     out = ad.read_h5ad(tmp_path / 'adata_split_1.h5ad')
     assert out.n_obs == 20 and not out.layers
+
+
+def test_cellbender_join_leaves_out_files_that_are_not_batches(tmp_path):
+    path, _ = make(tmp_path)
+    obs = ad.read_h5ad(path).obs
+    h5s = []
+    for b in ('B1', 'B2'):
+        bcs = list(obs.index[obs['plate'] == b])
+        for name in (f'cellbender_{b}.h5', f'cellbender_{b}_posterior.h5'):     # CellBender writes both
+            fake_cellbender(tmp_path / name, bcs, np.full(len(bcs), 0.9), np.zeros(len(bcs)))
+            h5s.append(tmp_path / name)
+    run('cellbender_join.py', '--adata', path, '--batch', 'plate', '--metrics', METRICS, '--h5', *h5s, cwd=tmp_path)
+    assert set(ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad').uns['cellbender']['batches']['batch']) == {'B1', 'B2'}
