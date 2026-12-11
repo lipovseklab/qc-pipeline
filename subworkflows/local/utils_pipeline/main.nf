@@ -10,7 +10,7 @@ def stageOrder() { ['cellbender', 'qc', 'doublets', 'outliers', 'clusters', 'pro
 
 // Stages whose v2 code is not built yet (build steps 4-6). A stub run passes through them so the wiring can be tested;
 // a real run stops before it starts.
-def pendingStages() { [clusters: 4, programmes: 5, communication: 6] }
+def pendingStages() { [programmes: 5, communication: 6] }
 
 /*
 * The stages this run goes through, from params.start to params.stop.
@@ -97,6 +97,7 @@ def contractArgs(String stage, Map meta, List stages) {
     if( meta.replicate )    named['replicate'] = meta.replicate
     if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
     if( params.labels )     named['labels'] = labelsColumn()
+    if( stage == 'clusters' ) named['clusters-obs'] = groovy.json.JsonOutput.toJson(clustersObs())
     return opts(named)
 }
 
@@ -114,6 +115,7 @@ def speciesFile() {
 def requiredImages(List stages) {
     def images = ['qc']                          // the contract check, qc, doublet inputs, outliers and the QC report
     if( 'cellbender' in stages && params.cellbender ) images += ['cellbender']
+    if( 'clusters' in stages ) images += ['clusters']   // edgeR; the Python steps use qc
     if( 'doublets' in stages ) {
         if( params.doublets_method in ['scdblfinder', 'both'] ) images += ['r-clustering']
         if( params.doublets_method in ['vaeda', 'both'] )       images += ['vaeda']
@@ -149,18 +151,129 @@ def doubletUnit(Map meta) { params.doublets_unit ?: meta.batch }
 // a number as Python prints it in a column name (1, not 1.0)
 def plain(value) { new BigDecimal(value.toString()).stripTrailingZeros().toPlainString() }
 
+// TopOMetry's graph settings, shared by the qc and clusters stages (bin/topometry.py, bin/clusters.py split)
+def topometryGraphSettings() {
+    def named = ['n-neighbors': params.qc_n_neighbors,
+                 'id-method': params.qc_id_method, 'id-ks': params.qc_id_ks, 'id-quantile': params.qc_id_quantile,
+                 'id-min-components': params.qc_id_min_components, 'id-max-components': params.qc_id_max_components,
+                 'pca-comps': params.qc_pca_comps, 'pca-npcs': params.qc_pca_npcs]
+    return named
+}
+
 // TopOMetry's settings for the qc stage (bin/topometry.py)
 def topometryArgs() {
     if( !params.qc_resolutions.any { r -> plain(r) == plain(params.qc_resolution) } )
         error "qc_resolution ${params.qc_resolution} is not one of qc_resolutions (${params.qc_resolutions.join(', ')})"
     def named = [basis: params.qc_basis, resolutions: params.qc_resolutions.collect { r -> plain(r) }.join(','),
                  resolution: plain(params.qc_resolution), leiden: params.qc_leiden,
-                 'n-neighbors': params.qc_n_neighbors, projections: params.qc_projections.join(','),
-                 'id-method': params.qc_id_method, 'id-ks': params.qc_id_ks, 'id-quantile': params.qc_id_quantile,
-                 'id-min-components': params.qc_id_min_components, 'id-max-components': params.qc_id_max_components,
-                 'pca-comps': params.qc_pca_comps, 'pca-npcs': params.qc_pca_npcs]
+                 projections: params.qc_projections.join(',')] + topometryGraphSettings()
     if( params.qc_n_hvgs ) named['n-hvgs'] = params.qc_n_hvgs
     return opts(named)
+}
+
+/*
+* The scopes of the clusters stage: the whole data, then each subset. Names follow <thing>_<scope>: the whole data has
+* no scope (obs cluster, folder clusters/), a subset its name (obs cluster_<name>, folder clusters_<name>/).
+*   scope   '' or the subset name (column names)      subset  'all' or the subset name (tables, tags)
+*   record  uns key and file names                    folder  output folder       where  {column: [values]}
+*/
+def clusterScopes() {
+    def scopes = [[scope: '', subset: 'all', record: 'clusters', folder: 'clusters', where: [:]]]
+    (params.subsets ?: []).each { s ->
+        def where = s.where ?: [(s.column): s.values]
+        scopes << [scope: s.name, subset: s.name, record: "clusters_${s.name}", folder: "clusters_${s.name}", where: where]
+    }
+    return scopes
+}
+
+/*
+* The subsets setting, checked at launch with the rules of its schema entry (nf-schema skips it: nextflow.config).
+* Each subset: a name (letters, digits, _; not 'all'; unique), and either column + values or where.
+*/
+def checkSubsets() {
+    def subsets = params.subsets
+    if( subsets == null ) return
+    if( !(subsets instanceof List) ) badSubsets("expected a list, got '${subsets}'")
+    def names = []
+    subsets.eachWithIndex { s, i ->
+        if( !(s instanceof Map) ) badSubsets("subset ${i + 1} is not a {name, ...} entry")
+        def extra = s.keySet() - ['name', 'column', 'values', 'where']
+        if( extra ) badSubsets("subset ${i + 1} has unknown keys ${extra}")
+        if( !(s.name ==~ /[A-Za-z0-9_]+/) ) badSubsets("subset ${i + 1}: the name '${s.name ?: ''}' must be letters, digits or _")
+        if( s.name == 'all' ) badSubsets("a subset may not be called 'all' (the tables use it for the whole data)")
+        def byColumn = s.containsKey('column') || s.containsKey('values')
+        if( byColumn == s.containsKey('where') ) badSubsets("subset ${s.name} needs either column and values, or where")
+        if( byColumn && !(s.column instanceof CharSequence && s.values instanceof List && s.values) )
+            badSubsets("subset ${s.name}: column must be a column name and values a non-empty list")
+        if( !byColumn && !(s.where instanceof Map && s.where) )
+            badSubsets("subset ${s.name}: where must be {column: value or [values], ...}")
+        // the subset goes into a task command as JSON in single quotes
+        if( groovy.json.JsonOutput.toJson(s).contains("'") ) badSubsets("subset ${s.name}: values may not contain a single quote")
+        names << s.name
+    }
+    if( names.size() != names.unique(false).size() ) badSubsets("names must differ (${names.join(', ')})")
+}
+
+def badSubsets(String why) {
+    error "subsets: ${why}. Each subset is {name, column, values} or {name, where}, e.g. " +
+          "{name: coastal, column: habitat, values: [coast, estuary]}"
+}
+
+// the obs columns the clusters settings name: subset columns, and theta groups and describe when set
+def clustersObs() {
+    def cols = [:]
+    (params.subsets ?: []).each { s ->
+        (s.where ? s.where.keySet() : [s.column]).each { c -> cols["subset ${s.name} column ${c}".toString()] = c }
+    }
+    if( params.clusters_theta_groups ) cols['theta groups'] = params.clusters_theta_groups
+    if( params.clusters_describe )     cols['describe column'] = params.clusters_describe
+    return cols
+}
+
+def resolutionList(values) { values.collect { r -> plain(r) }.join(',') }
+
+// the column the overdispersion is estimated within (with the replicate): the setting, else the QC clusters
+def thetaGroups() { params.clusters_theta_groups ?: 'cluster_qc' }
+
+// the clusters stage: TopOMetry on the full counts of a scope (no Leiden: the clusters come from the splits)
+def clustersTopometryArgs() {
+    def named = [basis: params.clusters_basis, leiden: params.qc_leiden, projections: params.qc_projections.join(',')] +
+                topometryGraphSettings()
+    if( params.qc_n_hvgs ) named['n-hvgs'] = params.qc_n_hvgs
+    return opts(named)
+}
+
+// the clusters stage: one count split (bin/clusters.py split)
+def clustersSplitArgs(Map meta) {
+    opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
+          resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
+          'min-share': params.clusters_min_share, leiden: params.qc_leiden] + topometryGraphSettings())
+}
+
+// the clusters stage: the rules over all splits (bin/clusters.py combine)
+def clustersCombineArgs(Map meta) {
+    opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
+          resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
+          'min-jaccard': params.clusters_min_jaccard, 'min-found': params.clusters_min_found,
+          describe: params.clusters_describe ?: ''])
+}
+
+// every clusters setting and the seed, as JSON, for the stage record (uns) and the workbook's info tab
+def clustersSettings() {
+    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' }.sort())
+}
+
+// GO biological process gene sets for camera: the species file's go_gmt in assets/resources (bin/fetch_resources.py).
+// Without it the clusters stage runs without camera, and says so.
+def goGmt() {
+    def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
+    def name = spec?.resources?.go_gmt
+    def gmt = name ? file("${projectDir}/assets/resources/${name}") : null
+    if( gmt?.exists() ) return gmt
+    if( !workflow.stubRun )
+        log.warn "No GO gene sets (${name ?: 'no go_gmt in the species file'} not in assets/resources): the clusters " +
+                 "stage runs without camera. Fetch them with bin/fetch_resources.py"
+    return []
 }
 
 // the outlier rule's settings (bin/outliers_flag.py)

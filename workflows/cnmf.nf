@@ -2,12 +2,13 @@
 * cNMF on one dataset, one chain per entry under `cnmf.subsets` in run.yaml (see main.nf `cnmfRuns`).
 *
 *   step cluster    subset -> topometry, plus cluster comparison and clustree (choose clusters and the range of k)
-*   step cluster_checks  count splits of what step cluster published: TopOMetry on half A, edgeR on half B, the merge
-*                   and reproducibility rules, the final clustering and the cluster DGEs (docs/cnmf-reference.md)
 *   step cnmf       subset -> topometry -> prepare -> factorize -> combine (+ k selection plot), plus clustree;
 *                   subsets whose topometry step cluster published already start at prepare (main.nf `reuse`)
 *   step consensus  consensus, for the subsets with a `selected_k`
 *   step analysis   GEP analysis, for the subsets with a `selected_k`
+*
+* v1 code, not run by main.nf: build step 5 rewrites it as the programmes stage. Its count-split cluster checks are
+* now the clusters stage (subworkflows/local/stage_clusters).
 *
 * cNMF keeps its run folders under <outdir>/cnmf/<tag>/<run_name>, outside the Nextflow work directory, so the
 * three steps are separate runs on the same outdir.
@@ -25,10 +26,6 @@ include { cnmf_gep_reliability } from '../modules/local/cnmf_gep_reliability/mai
 include { cnmf_analysis        } from '../modules/local/cnmf_analysis/main.nf'
 include { cnmf_cluster_compare } from '../modules/local/cnmf_cluster_compare/main.nf'
 include { cnmf_clustree        } from '../modules/local/cnmf_clustree/main.nf'
-include { cluster_checks_split   } from '../modules/local/cluster_checks_split/main.nf'
-include { cluster_checks_test    } from '../modules/local/cluster_checks_test/main.nf'
-include { cluster_checks_combine } from '../modules/local/cluster_checks_combine/main.nf'
-include { cluster_checks_dge     } from '../modules/local/cluster_checks_dge/main.nf'
 
 // subset and topometry only get the fields they use: Nextflow hashes val inputs, so the whole run settings
 // (k, n_iters, stride, ...) would otherwise invalidate their cache whenever one of those changed
@@ -107,50 +104,6 @@ workflow CNMF {
 // run settings without the k rule's own (prepare, factorize and combine don't use them)
 def withoutKRule(m) {
     m.findAll { key, _v -> !key.toString().startsWith('k_rule') }
-}
-
-// the settings each split uses: the split (TopOMetry, about an hour) reruns only when one of these changes
-def splitMeta(cm) {
-    cm.subMap(['tag', 'replicate', 'countsplit_theta_groups', 'countsplit_start', 'countsplit_max_start', 'countsplit_min_share'])
-}
-
-// the settings the cluster checks use, so other changes to the run settings don't invalidate their cache
-def checksMeta(m) {
-    [tag: m.tag, replicate: m.replicate, cluster_color: m.cluster_color] +
-        m.findAll { k, _v -> k.toString().startsWith('countsplit_') }
-}
-
-workflow CLUSTER_CHECKS {
-
-    take:
-    runs     // runs whose subset and topometry step cluster published (m.reuse set; main.nf cnmfRuns)
-    gmt      // path: GO BP gene sets for camera, or [] (no camera)
-
-    main:
-    // the published files are checked against their recorded sha256 first, as for step cnmf
-    cnmf_reuse_check( channel.fromList(runs).map { m -> tuple(m, file(m.reuse.counts), file(m.reuse.hvgs), file(m.reuse.adata)) } )
-    ch_inputs = cnmf_reuse_check.out.meta.map { m -> tuple(checksMeta(m), file(m.reuse.counts), file(m.reuse.adata)) }
-    ch_splits = ch_inputs.flatMap { cm, counts, adata ->
-        (0..<cm.countsplit_splits).collect { seed -> tuple(splitMeta(cm), seed, counts, adata) }
-    }
-    cluster_checks_split(ch_splits)
-    // the tests and later steps get every cluster-check setting back, by subset tag
-    ch_test = cluster_checks_split.out.split
-        .map { sm, seed, dir -> tuple(sm.tag, seed, dir) }
-        .combine( ch_inputs.map { cm, _counts, _adata -> tuple(cm.tag, cm) }, by: 0 )
-        .map { _tag, seed, dir, cm -> tuple(cm, seed, dir) }
-    cluster_checks_test(ch_test)
-    ch_combine = cluster_checks_test.out.split
-        .map { cm, _seed, dir -> tuple(groupKey(cm.tag, cm.countsplit_splits), cm, dir) }
-        .groupTuple()
-        .map { _key, cms, dirs -> tuple(cms[0].tag, cms[0], dirs) }
-        .join( ch_inputs.map { cm, counts, adata -> tuple(cm.tag, counts, adata) } )
-        .map { _tag, cm, dirs, counts, adata -> tuple(cm, dirs, counts, adata) }
-    cluster_checks_combine(ch_combine)
-    cluster_checks_dge(cluster_checks_combine.out.pseudobulk, gmt)
-
-    emit:
-    labels = cluster_checks_combine.out.labels
 }
 
 workflow CNMF_CONSENSUS {

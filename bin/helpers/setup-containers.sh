@@ -3,7 +3,7 @@
 #   setup-containers.sh [--build] [--force] [--dest DIR] [image ...]
 # --dest: where the .sif images go (default: the clone's containers/). Use the folder the profile's container_dir
 #   points to, e.g. on Myriad: setup-containers.sh --dest ~/Scratch/containers
-#   images: cellbender qc utricle-qc r-clustering vaeda cnmf_env cnmf-analysis clustree (default: all but vaeda, which
+#   images: cellbender qc clusters utricle-qc r-clustering vaeda cnmf_env cnmf-analysis clustree (default: all but vaeda, which
 #   only `doublets: vaeda` or `both` needs: add it by name, e.g. setup-containers.sh --dest ~/Scratch/containers vaeda)
 # By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
 # against its sha256 below, the others from their public registries. --build builds ours from containers/*.def instead
@@ -22,15 +22,16 @@ cd "$(dirname "$0")/../.."
 
 declare -A how=(
     [cellbender]="pull docker://us.gcr.io/broad-dsde-methods/cellbender:0.3.2"   # cell calling
-    [qc]="build containers/qc.def"                                              # cellbender join, qc, doublet inputs, outliers, QC report
-    [utricle-qc]="build containers/utricle-qc.def"                              # v1 image: cNMF TopOMetry, cluster checks
+    [qc]="build containers/qc.def"                                              # cellbender join, qc, doublet inputs, outliers, QC report, clusters (Python)
+    [clusters]="build containers/clusters.def"                                  # clusters (edgeR)
+    [utricle-qc]="build containers/utricle-qc.def"                              # v1 image: cNMF TopOMetry
     [r-clustering]="build containers/r-clustering.def"                          # scDblFinder (doublets)
     [vaeda]="build containers/vaeda.def"                                        # vaeda (optional doublets)
     [cnmf_env]="pull docker://quay.io/biocontainers/cnmf:1.7.1--pyhdfd78af_0"     # cNMF subset/prepare/factorize/consensus
     [cnmf-analysis]="build containers/cnmf-analysis.def"                        # cNMF GEP analysis, cluster comparison
     [clustree]="build containers/clustree.def"                                  # cNMF clustree plots
 )
-all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree qc)    # vaeda: by name only
+all=(cellbender utricle-qc r-clustering cnmf_env cnmf-analysis clustree qc clusters)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
 declare -A tag=(

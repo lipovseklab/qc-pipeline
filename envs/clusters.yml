@@ -1,0 +1,15 @@
+# The clusters stage's edgeR steps (bin/clusters_edger.R): direct dependencies only, conda-forge and bioconda (no
+# Anaconda `defaults` channel). The Python steps of the stage use the qc image. Versions as in the r-clustering image
+# the v1 cluster checks used (edgeR 4.8.2, limma 3.66.0, Matrix 1.7.4, R 4.5).
+# The built image's full solve: envs/clusters.lock.txt (its /opt/env.lock.txt).
+name: clusters
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - r-base=4.5
+  - bioconductor-edger=4.8.2
+  - bioconductor-limma=3.66.0
+  - r-matrix=1.7.4
+  - r-statmod                  # edgeR's quasi-likelihood fit (glmQLFit) needs it

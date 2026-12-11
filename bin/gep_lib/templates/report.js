@@ -1,4 +1,5 @@
-// The cNMF tabs of the report. All numbers come from the JSON in #report-data (see gep_lib/report.py, gep_lib/checks.py).
+// The tabs of the cNMF report and of the clusters report (no D.all: no programme tabs).
+// All numbers come from the JSON in #report-data (see gep_lib/report.py, gep_lib/checks.py).
 (async () => {
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
@@ -140,7 +141,7 @@
   }
   document.querySelectorAll('.order-toggle').forEach(host => Report.segmented(host, v => {
     drawOrder[host.dataset.scope] = v;
-    if (host.dataset.scope === 'explore') drawExplore(); else drawGep();
+    if (host.dataset.scope === 'explore') drawExplore(); else if (typeof drawGep === 'function') drawGep();
   }));
 
   // --- sub-tabs --------------------------------------------------------------------------------------------------
@@ -267,21 +268,33 @@
   }
   function drawProcess() {
     if (!CC) return;
+    if (CC.resolutions && $('resolution-table')) {
+      const start = CC.meta['start resolution'];
+      table('resolution-table', [{label: 'resolution', type: 'num', cls: v => v === start ? 'strong' : ''},
+        {label: 'clusters (median of splits)', type: 'num'}, {label: 'pairs tested', type: 'num'},
+        {label: 'pairs merged', type: 'num'}, {label: 'pairs not tested', type: 'num',
+          title: 'fewer shared replicates than the minimum, or too few nuclei'}],
+        CC.resolutions, {sort: 0, desc: false, name: 'start_resolution'});
+    }
     if (CC.lineage && $('lineage-table')) {
-      const rows = CC.lineage.map(([s, n, mid, found, jac, kept, fin]) => [`${s} → ${mid} → ${fin}`, s, n,
-        mid === s ? 'stays' : `→ ${mid}`, found, jac, kept === 'kept' ? 'kept' : kept.replace('merged into ', '→ '), fin, name(fin)]);
-      table('lineage-table', [{label: 'path', type: 'text'}, {label: 'starting cluster', type: 'num'}, {label: 'cells', type: 'num'},
-        {label: 'step 1: neighbours', type: 'text', cls: v => v === 'stays' ? 'weak' : 'strong'},
-        {label: `step 2: found in (of ${CC.meta.splits || '?'})`, type: 'num', title: 'of the cluster after step 1'},
-        {label: 'step 2: median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after step 1'},
-        {label: 'step 2: result', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
-        {label: 'final cluster name', type: 'text'}], rows.map(r => r.map((v, k) => [1, 7].includes(k) ? Number(v) : v)), {sort: 7, desc: false, name: 'split_process'});
+      const rule = v => v === 'kept' ? 'kept' : v.replace('merged into ', '→ ');
+      const rows = CC.lineage.map(([s, n, mid, found, jac, kept, fin]) => [`${s} → ${mid} → ${fin}`, Number(s), n,
+        mid === s ? 'kept' : `→ ${mid}`, found, jac, rule(kept), Number(fin), name(fin)]);
+      table('lineage-table', [{label: 'path', type: 'text'}, {label: 'starting cluster', type: 'num'}, {label: 'nuclei', type: 'num'},
+        {label: 'rule 1: neighbours', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'},
+        {label: `rule 3: found in (of ${CC.meta.splits || '?'})`, type: 'num', title: 'of the cluster after rule 1'},
+        {label: 'rule 3: median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after rule 1'},
+        {label: 'rule 3: result', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
+        {label: 'final cluster name', type: 'text'}], rows, {sort: 7, desc: false, name: 'split_process'});
     }
   }
   function pairIndex(a, b) {   // null when the pair was not tested
     const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
     return i < 0 ? null : i;
   }
+  const testNote = test => ({'paired': `paired (${CC.meta.replicate || 'replicate'} in the model)`,
+    'across replicates': `across replicates: fewer than ${CC.meta['min replicates'] || 3} shared; a difference can be a replicate difference`,
+    'nucleus-level': 'nucleus-level: one sample = one nucleus (no replicate column)'})[test] || test;
   function drawDot() {
     if (!CC || !CC.de) return;
     // unique markers: every cluster, its first unique genes
@@ -302,6 +315,25 @@
       const [o, side] = b.split('|');
       return `vs ${o}: ${side === 'up' ? 'higher' : 'lower'} in ${c}`;
     }});
+    const geneCols = [{label: 'contrast', type: 'text'}, {label: 'gene', type: 'gene'},
+      {label: 'log₂FC', type: 'num', fmt: v => fmt(v)}, {label: 'log CPM', type: 'num', fmt: v => fmt(v)},
+      {label: 'FDR', type: 'num', fmt: fmtp}];
+    const goCols = [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
+      {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}];
+    const side = (dir, up) => up === (dir === 'Up') ? `higher in ${c}` : `lower in ${c}`;
+    if (dge.contrast === 'rest') {          // this cluster against the mean of the other clusters
+      const rows = (CC.de.rest || []).filter(r => r[0] === c).map(([, gi, lfc, lcpm, fdr]) => [`${c} vs rest`, CC.de.genes[gi], lfc, lcpm, fdr]);
+      $('de-title').textContent = `Genes: ${c} against the mean of the other clusters`;
+      bullets('de-note', [`${((CC.de.rest_total || {})[c] || 0).toLocaleString()} genes beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
+        `The table lists the ${rows.length.toLocaleString()} strongest: up to 60 per direction.`, `log₂FC above 0: higher in ${c}.`]);
+      table('de-table', geneCols, rows, {sort: 2, name: `genes_${c}_rest`});
+      if (CC.camera_rest) {
+        const crow = CC.camera_rest.filter(r => r[0] === c).map(([, set, n, dir, fdr]) => [`${c} vs rest`, set, n, side(dir, true), fdr]);
+        bullets('camera-note', [`${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr}.`, 'Up to 40 per direction.']);
+        table('camera-table', goCols, crow, {sort: 4, desc: false, name: `go_${c}_rest`});
+      }
+      return;
+    }
     // gene table: this cluster against one or all others, log FC oriented as this cluster vs the other
     const wanted = dge.contrast === 'all' ? null : pairIndex(c, dge.contrast);
     if (dge.contrast !== 'all' && wanted === null) { dge.contrast = 'all'; }
@@ -315,31 +347,30 @@
     });
     const pairs = CC.de.pairs.filter(p => (p[0] === c || p[1] === c) && (wanted === null || CC.de.pairs.indexOf(p) === wanted));
     const tot = pairs.reduce((s, p) => s + p[2], 0);
+    const tests = [...new Set(pairs.map(p => p[4]))];
     $('de-title').textContent = dge.contrast === 'all' ? `Genes: ${c} against every other cluster` : `Genes: ${c} vs ${dge.contrast}`;
     bullets('de-note', [`${tot.toLocaleString()} gene × contrast results beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
       `The table lists the ${rows.length.toLocaleString()} strongest: up to 60 per direction and contrast.`,
-      `log₂FC above 0: higher in ${c}.`]);
-    table('de-table', [{label: 'contrast', type: 'text'}, {label: 'gene', type: 'gene'},
-      {label: 'log₂FC', type: 'num', fmt: v => fmt(v)}, {label: 'log CPM', type: 'num', fmt: v => fmt(v)},
-      {label: 'FDR', type: 'num', fmt: fmtp}], rows, {sort: 2, name: `genes_${c}_${dge.contrast}`});
+      `log₂FC above 0: higher in ${c}.`, ...tests.map(t => `Test: ${testNote(t)}.`)]);
+    table('de-table', geneCols, rows, {sort: 2, name: `genes_${c}_${dge.contrast}`});
     if (CC.camera) {
       const crow = CC.camera.filter(r => { const [a, b] = CC.de.pairs[r[0]]; return (a === c || b === c) && (wanted === null || r[0] === wanted); })
         .map(([pi, set, n, dir, fdr]) => {
           const [a, b] = CC.de.pairs[pi]; const o = a === c ? b : a;
-          const d = a === c ? dir : (dir === 'Up' ? 'Down' : 'Up');
-          return [`${c} vs ${o}`, set, n, d === 'Up' ? `higher in ${c}` : `lower in ${c}`, fdr];
+          return [`${c} vs ${o}`, set, n, side(dir, a === c), fdr];
         });
       bullets('camera-note', [`${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr}.`, 'Up to 40 per direction and contrast.']);
-      table('camera-table', [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
-        {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}], crow, {sort: 4, desc: false, name: `go_${c}_${dge.contrast}`});
+      table('camera-table', goCols, crow, {sort: 4, desc: false, name: `go_${c}_${dge.contrast}`});
     }
   }
   if (CC && CC.de) {
     dge.cluster = CC.clusters[0];
-    const contrastPicker = () => Report.picker($('pick-dge-contrast'), [{value: 'all', label: 'all clusters'},
+    const contrastPicker = () => Report.picker($('pick-dge-contrast'), [{value: 'all', label: 'every other cluster'},
+      ...(CC.de.rest ? [{value: 'rest', label: 'the mean of the rest'}] : []),
       ...CC.clusters.filter(o => o !== dge.cluster && pairIndex(dge.cluster, o) !== null).map(o => {
         const p = CC.de.pairs[pairIndex(dge.cluster, o)];
-        return {value: o, label: `vs ${name(o)} (${p[2].toLocaleString()} genes)`, n: p[2]};
+        const flag = p[4] === 'across replicates' ? ', across replicates' : '';
+        return {value: o, label: `vs ${name(o)} (${p[2].toLocaleString()} genes${flag})`, n: p[2]};
       }).sort((a, b) => a.n - b.n)], 'all', v => { dge.contrast = v; drawContrasts(); });
     Report.picker($('pick-dge-cluster'), CC.clusters.map(k => ({value: k, label: name(k)})), dge.cluster,
       v => { dge.cluster = v; dge.contrast = 'all'; contrastPicker(); drawContrasts(); });
@@ -347,6 +378,21 @@
     $('clusters-note').textContent = `${CC.clusters.length} clusters (${D.cluster_column}).`;
   }
   subtabs('clusters', {splits: drawFinal, process: drawProcess, dot: drawDot, contrasts: drawContrasts});
+
+  document.querySelectorAll('.overview-table').forEach(host => {
+    const src = host.querySelector('table');
+    const head = [...src.querySelectorAll('thead th')].map(th => th.textContent);
+    const body = [...src.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent));
+    // numeric only when every cell is a plain number as written (no leading zeros, no exponents): labels stay text
+    const plainNum = v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v) && String(Number(v)) === v;   // '1.0' stays text
+    const isNum = head.map((h, j) => body.every(r => r[j] === '' || plainNum(r[j])));
+    table(host, head.map((h, j) => ({label: h, type: isNum[j] ? 'num' : 'text'})),
+      body.map(r => r.map((v, j) => isNum[j] && v !== '' ? Number(v) : v)), {name: host.dataset.name});
+  });
+
+  TopoTab.init(D.topometry);     // shared tab (topometry_tab.js); no-op without TopOMetry scores
+
+  if (!D.all) { Report.start(); return; }     // the clusters report: no programme tabs
 
   // --- Programmes: shared GEP choice -----------------------------------------------------------------------------
   let gep = D.all[0];
@@ -693,17 +739,5 @@
   const showPicker = () => document.querySelectorAll('.gep-only').forEach(e => { e.hidden = sub.programmes !== 'usage'; });
   subtabs('programmes', Object.fromEntries(Object.entries(progDrawers).map(([k, f]) => [k, () => { showPicker(); f(); }])));
 
-  document.querySelectorAll('.overview-table').forEach(host => {
-    const src = host.querySelector('table');
-    const head = [...src.querySelectorAll('thead th')].map(th => th.textContent);
-    const body = [...src.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent));
-    // numeric only when every cell is a plain number as written (no leading zeros, no exponents): labels stay text
-    const plainNum = v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v) && String(Number(v)) === v;   // '1.0' stays text
-    const isNum = head.map((h, j) => body.every(r => r[j] === '' || plainNum(r[j])));
-    table(host, head.map((h, j) => ({label: h, type: isNum[j] ? 'num' : 'text'})),
-      body.map(r => r.map((v, j) => isNum[j] && v !== '' ? Number(v) : v)), {name: host.dataset.name});
-  });
-
-  TopoTab.init(D.topometry);     // shared tab (topometry_tab.js); no-op without TopOMetry scores
   Report.start();
 })().catch(Report.fail);

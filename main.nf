@@ -14,15 +14,16 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
+include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; checkSubsets; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
 include { checkCodeState; warnIfNotRelease; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
 include { STAGE_QC }       from './subworkflows/local/stage_qc/main.nf'
 include { STAGE_DOUBLETS } from './subworkflows/local/stage_doublets/main.nf'
 include { STAGE_OUTLIERS } from './subworkflows/local/stage_outliers/main.nf'
+include { STAGE_CLUSTERS } from './subworkflows/local/stage_clusters/main.nf'
 include { qc_report }      from './modules/local/qc_report/main.nf'
-include { stage_pending as stage_clusters; stage_pending as stage_programmes; stage_pending as stage_communication } from './modules/local/stage_pending/main.nf'
+include { stage_pending as stage_programmes; stage_pending as stage_communication } from './modules/local/stage_pending/main.nf'
 
 workflow {
 
@@ -36,6 +37,7 @@ workflow {
     // ---- before anything runs: settings, code state, stages, input and images ----
     validateParameters()                    // every setting against nextflow_schema.json
     checkTextSettings()                     // no spaces or shell characters in text that goes into task scripts
+    checkSubsets()                          // the subsets' rules (nf-schema skips this setting)
     def code   = checkCodeState()           // stops on uncommitted pipeline code unless allow_dirty
     def stages = stagesToRun()              // start .. stop, with the labels check
     def (meta, adata_file) = readSamplesheet()
@@ -92,11 +94,13 @@ workflow {
         qc_report(adata, reportArgs())
         published = published.mix(qc_report.out.html.map { f -> ['qc/reports', f] })
     }
-    // clusters, programmes and communication: stand-ins in stub runs until build steps 4-6
+    // one AnnData per scope from here on: the whole data, and each subset
     if( 'clusters' in stages ) {
-        adata = stage_clusters(adata, 'clusters').adata
-        published = published.mix(adata.map { _meta, f -> ['clusters/anndatas', f] })
+        STAGE_CLUSTERS(adata, meta)
+        adata = STAGE_CLUSTERS.out.adata
+        published = published.mix(STAGE_CLUSTERS.out.published)
     }
+    // programmes and communication: stand-ins in stub runs until build steps 5-6
     if( 'programmes' in stages ) {
         adata = stage_programmes(adata, 'programmes').adata
         published = published.mix(adata.map { _meta, f -> ['programmes/anndatas', f] })

@@ -1,132 +1,149 @@
-# Clusters: count-split cluster checks
+# Clusters stage
 
-Step `cluster_checks` finds the clusters that the counts support, so that you do not choose a clustering resolution by
-eye. Use its clusters and cluster DGEs to assign cell types, and as the clusters of step `analysis`.
+The clusters stage finds the clusters that the counts support, so that you do not choose a clustering resolution by
+eye. Use its clusters and cluster DGEs to assign cell types. The programmes and communication stages use them.
 
-This page is about clusters, not about cNMF. Today the step runs inside the cNMF steps, on the subsets of step
-`cluster`. Use the subset `- {}` for the whole dataset.
+The stage runs on the whole dataset and on each subset in `subsets`. Each of these is a **scope**. The scopes run side
+by side, and each writes its own folder.
 
 ## Run it
 
-1. Run step `cluster` (see [cnmf.md](cnmf.md)). It makes the subsets and runs TopOMetry.
-2. Add `replicate` to the `cnmf:` block of `run.yaml`: the obs column with the **biological** replicate (animal, pool
-   or donor). The step does not guess it.
-3. Set `step: cluster_checks` and run the same command, with the same `outdir`:
+1. Put the **biological** replicate (animal, pool or donor) in the `replicate` column of the samplesheet. Without it,
+   the tests use one sample per nucleus ([see below](#no-replicate-column)).
+2. Optional: add subsets to `run.yaml`. A subset is a name and either `column` + `values`, or `where`:
+
+   ```yaml
+   stop: clusters
+   subsets:
+     - {name: coastal, column: habitat, values: [coast, estuary]}
+     - {name: deep, where: {zone: [abyssal, hadal], season: winter}}
+   ```
+
+   The name goes into column and file names (`cluster_coastal`, `clusters_coastal/`). Use letters, digits and `_`.
+   Do not use `all`.
+
+3. Run the pipeline. To start from an earlier run's outliers AnnData, add `--start clusters`:
 
    ```bash
    nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
-4. Look at `cluster_checks/clusters.csv` and `lineage.csv`: which clusters the step kept, and which it merged.
-5. To use these clusters in step `analysis`, add `cluster_labels` and `clusters` (see
-   [below](#use-the-clusters-in-step-analysis)).
-
-A subset of 50,000 nuclei takes about 1 hour on Myriad.
+4. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
+   The tab **Clusters › Split process** shows which clusters the stage kept and which it merged.
 
 ## How it works
 
-Step `cluster_checks` tests the clusters of step `cluster`. A cluster that the counts do not support merges with a
-neighbour. The step uses count splitting (Neufeld et al. 2024, Biostatistics 25(1):270-287,
-doi:10.1093/biostatistics/kxac047, and the negative binomial version, arXiv:2307.12985). Each count goes into two
-halves, A and B. The step finds clusters on half A and tests them on half B. Thus the test does not use the same
-counts that made the clusters.
+The stage uses count splitting (Neufeld et al. 2023, Biostatistics 25(1):270-287, doi:10.1093/biostatistics/kxac047,
+and the negative binomial version, arXiv:2307.12985). Each count goes into two halves, A and B. The stage finds
+clusters on half A and tests them on half B. Thus a test does not use the counts that made the clusters.
 
-**What each split does:**
+**Prepare (once per scope):**
 
-1. Split the raw counts into halves A and B. The step estimates the overdispersion in each group of
-   `countsplit_theta_groups` × `replicate`.
-2. Run TopOMetry on half A and make multiscale Leiden clusters.
-3. Find the pairs of neighbouring clusters on the half-A graph.
-4. Test each pair on half B with edgeR: a pseudobulk for each cluster × replicate, design `~ 0 + cluster + replicate`,
-   glmTreat against a 2-fold change.
+1. Keep the nuclei with `qc_pass` (all nuclei if the column is not there) that are in the scope.
+2. Remove genes detected in fewer than `clusters_min_cells` of these nuclei.
+3. Run TopOMetry on the full counts: the basis, the graph and the 2-D maps of the scope. With `clusters_basis: auto`,
+   the basis is the winner of TopOMetry's geometry-preservation scores.
 
-**How the step combines the splits:**
+**Each split (`clusters_splits` splits, seeds `seed`, `seed` + 1, …):**
 
-1. **Start resolution.** Start slightly over-clustered, then merge down. The step starts at `countsplit_start`. If no
-   pair merges (median over the splits), it tries the next resolution, up to `countsplit_max_start`.
-2. **Rule 1: merge.** In each split, two neighbours with 0 genes beyond the fold change merge.
-3. **Rule 2: medoid.** The step keeps the split that agrees best with all the others (highest mean adjusted Rand
+1. Split the raw counts into halves A and B. The overdispersion is estimated within each group of
+   `clusters_theta_groups` × replicate.
+2. Make the TopOMetry graph of half A on the scope's basis. Make Leiden clusters at each of `clusters_resolutions`.
+3. Find the neighbouring clusters: two clusters are neighbours when at least `clusters_min_share` of the graph weight
+   of one goes to the other.
+4. Test each neighbour pair on half B with edgeR: glmTreat against a 2^`clusters_lfc`-fold change.
+
+**Combine the splits:**
+
+1. **Start resolution.** The first of `clusters_resolutions` at which the median split merges at least one pair.
+   If none does, the last.
+2. **Rule 1: merge.** In each split, two neighbours with 0 genes beyond the fold change (FDR < `clusters_fdr`) merge.
+3. **Rule 2: medoid.** The stage keeps the split that agrees best with all the others (highest mean adjusted Rand
    index).
-4. **Rule 3: reproducible.** The step keeps a cluster of the medoid split if it is found in at least
-   `countsplit_min_found` splits. Each other cluster merges into the cluster that most of its cells go to.
-5. **Cluster DGEs.** edgeR tests every pair of final clusters on half B of the medoid split. A cluster whose
-   samples all have fewer than `countsplit_min_nuclei` nuclei is left out, with a warning. If `gmt` is given,
-   camera tests the GO sets for each pair.
+4. **Rule 3: reproducible.** A cluster of the medoid split stays if at least `clusters_min_found` splits find it
+   (best Jaccard ≥ `clusters_min_jaccard`). Each other cluster joins the kept cluster that most of its nuclei go to
+   in the other splits.
+5. The final clusters are numbered by size: 0 is the largest.
 
-**What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ: half A made the clusters and
-half B tested them. The cluster DGEs are a new fit on the final clusters, after the merges were chosen with the same
-half B. They are descriptive: you only see the neighbour pairs that passed, a pair that passed by chance looks
-different, and the fold changes of genes near the cut-off are too large. Use the cluster DGEs to describe and name
-the clusters. Do not count them as a second, separate test that two clusters differ.
+**Cluster DGEs (half B of the medoid split):**
 
-When clusters and replicates fall into separate groups (for example clusters found only at some ages, when each age
-is a different replicate), the edgeR design is not of full rank. The step then drops the replicate columns that
-cannot be estimated, and writes them in `fit_info.txt`. A pair in fewer than `countsplit_min_replicates` shared
-replicates has the kind "cell type + age" in `pairs.csv`: its difference can come from the replicates too.
+- every pair of final clusters;
+- each cluster against the mean of the other clusters (markers), and the genes higher in a cluster than in every other
+  cluster (`unique`);
+- camera on GO biological process, for each pair and each cluster against the rest, when the species file gives the
+  GO gene sets (`bin/fetch_resources.py`).
 
-TopOMetry's nearest-neighbour search runs in parallel and is not fully reproducible. Two runs can give slightly
-different clusters.
+**What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ. The cluster DGEs are a new fit on
+the final clusters, after the merges were chosen with the same half B. They are descriptive: a pair that passed by
+chance looks different, and the fold changes of genes near the cut-off are too large. Use the cluster DGEs to describe
+and name the clusters. Do not count them as a second test that two clusters differ.
 
-## Use the clusters in step `analysis`
+### Tests and their labels
 
-Step `analysis` shows these results in the cluster tab of `report.html` only when its clusters are the count-split
-clusters. So add these two settings to the subset; they also make the usage summaries use these clusters.
-`cluster_labels` must be an absolute path:
+Each test has a label in the `test` column of the tables:
 
-```yaml
-cluster_labels: /home/<user>/Scratch/my-analysis/results/cnmf/<tag>/cluster_checks/clusters_countsplit.csv
-clusters: clusters_countsplit
-```
+| label | when | sample | model |
+|---|---|---|---|
+| `paired` | the two clusters share at least `clusters_min_replicates` replicates | the nuclei of one cluster in one replicate (pseudobulk) | `~ 0 + cluster + replicate` |
+| `across replicates` | they share fewer | the same | the same; the replicate columns that cannot be estimated are dropped (`fit_info.txt`) |
+| `nucleus-level` | there is no replicate column | one nucleus | `~ 0 + cluster` |
+
+A pair `across replicates` is not merged by rule 1: its difference can also be a difference between replicates.
+
+A pseudobulk sample with fewer than `clusters_min_nuclei` nuclei is not used. A replicate counts as shared only with
+enough nuclei in both clusters. Without a replicate column, a cluster with fewer than `clusters_min_nuclei` nuclei is
+not used. A pair that loses a cluster this way is not tested, so rule 1 does not merge it: a cluster of a few nuclei
+has no power, and would otherwise merge with all its neighbours.
+
+### No replicate column
+
+Without a replicate, the tests use one sample per nucleus, with the same rules: filterByExpr, the quasi-likelihood fit
+and glmTreat. Each test uses at most `clusters_max_nuclei` random nuclei per cluster (seeded). A gene is tested only
+if at least 10% of the nuclei of the smaller cluster detect it.
+
+p-values are smaller than with replicates, because nuclei of one animal are not independent. The report says so.
+
+### Repeatability
+
+The same settings and seed give the same graph and the same clusters, on any number of cores. The 2-D maps (MAP,
+PaCMAP) can move a little between runs; they are for display only.
 
 ## Outputs
 
-The step writes these files in `<outdir>/cnmf/<tag>/cluster_checks/`:
+Each scope writes a folder: `clusters/` for the whole data, `clusters_<subset>/` for a subset. `<record>` is
+`clusters` or `clusters_<subset>`.
 
 | file | what |
 |---|---|
-| `clusters_countsplit.csv` | the final cluster of each cell. Use it as `cluster_labels` |
-| `clusters.csv` | each cluster of the medoid split: nuclei, cell types, median best Jaccard, splits found in, kept or merged |
-| `lineage.csv` | each start cluster, through rule 1 and rule 3, to its final cluster |
-| `merges.csv` | each merge and the rule that made it |
-| `start_resolution.csv` | the median number of merged pairs at each start resolution |
-| `merges_per_split.csv` | clusters, pairs tested, pairs merged and pairs not tested, for each split |
-| `ari.csv` | the adjusted Rand index between each two splits |
-| `pairs.csv`, `pairwise_de.csv.gz` | the cluster DGEs: genes for each pair of final clusters |
-| `unique_markers.csv` | genes higher in one cluster than in every other cluster |
-| `logcpm.csv` | the mean log CPM of each gene in each cluster |
-| `camera.csv.gz` | GO sets for each pair. Without `gmt`, the table has no rows |
-| `meta.json`, `fit_info.txt` | the settings, the seeds, the medoid split and the package versions |
+| `anndatas/adata_<record>.h5ad` | the scope's nuclei and genes: log-normalised `X`, raw counts in `layers['counts']`, the final cluster (`cluster[_<subset>]`) and its support (the share of splits that found it), the TopOMetry basis, graph and maps, and the record `uns['<record>']` |
+| `reports/clusters_report[_<subset>].html` | the clusters report: one self-contained page |
+| `tables/<record>.xlsx` | one tab per cluster: its markers and GO sets against the rest; an info tab |
+| `tables/lineage.csv` | each start cluster of the medoid split, through rule 1 and rule 3, to its final cluster |
+| `tables/clusters_summary.csv` | each cluster after rule 1: nuclei, median best Jaccard, splits found in, kept or merged |
+| `tables/splits_summary.csv` | for each split and resolution: clusters, pairs tested, merged and not tested |
+| `tables/ari.csv`, `splits.csv.gz` | the adjusted Rand index between splits; each nucleus's clusters in each split |
+| `tables/merge_tests.csv.gz` | every rule 1 test of every split and resolution, and whether it merged its pair |
+| `tables/dge_pairs.csv.gz`, `pair_summary.csv.gz` | the cluster DGEs for each pair of final clusters, and the gene counts per pair |
+| `tables/dge_markers.csv.gz` | each cluster against the rest, with `unique`, `pct_in` and `pct_out` |
+| `tables/camera_go.csv.gz` | GO sets for each pair and each cluster against the rest |
+| `tables/cluster_logcpm.csv.gz` | the mean log CPM of each gene in each cluster |
+| `topographs/topograph_<subset>.pkl` | the scope's TopOGraph (full counts) |
+| `topographs/topograph_<subset>_split<seed>.pkl` | the medoid split's TopOGraph (half A); every split's with `clusters_save_topographs: all` |
+
+Every table has a `subset` column first, so the tables of all scopes can be joined.
 
 ## Settings
 
-All settings go in the `cnmf:` block of the dataset in `run.yaml`, as for the other steps. A setting inside a subset
-replaces it for that subset only. Only `replicate` has no default.
-
-| setting | default | what |
-|---|---|---|
-| `replicate` | — | the obs column with the **biological** replicate. The step needs it |
-| `countsplit_splits` | `10` | the number of count splits (seeds 0 to n − 1) |
-| `countsplit_start` | `0.6` | the first start resolution of the multiscale clusters on half A |
-| `countsplit_max_start` | `1.0` | the highest start resolution. See [Cluster checks](#cluster-checks) |
-| `countsplit_theta_groups` | `topo_clusters_ms_res0.4` | the obs column of the groups that the overdispersion is estimated in, for each replicate |
-| `countsplit_min_share` | `0.02` | two clusters are neighbours when this share of the graph weight of one goes to the other |
-| `countsplit_lfc` | `1` | merge rule: the log2 fold change that glmTreat tests against (1 means 2-fold) |
-| `countsplit_fdr` | `0.05` | merge rule: the FDR. Two neighbours with 0 genes beyond the fold change merge |
-| `countsplit_min_replicates` | `3` | two clusters in fewer shared replicates are not tested and do not merge |
-| `countsplit_min_jaccard` | `0.6` | a cluster is found in another split when its best Jaccard index there is at least this |
-| `countsplit_min_found` | `6` | the pipeline keeps a cluster that it finds in at least this number of splits (itself included) |
-| `countsplit_min_nuclei` | `10` | a pseudobulk sample (cluster × replicate) with fewer nuclei is not used, in the merge tests and the cluster DGEs. A replicate counts as shared only with enough nuclei in both clusters |
+See the Clusters section of [parameters.md](parameters.md). The replicate column comes from the samplesheet.
 
 ## Resources
 
-`conf/base.config` sets the cores, memory and time of the four jobs:
+`conf/base.config` sets the cores, memory and time by label:
 
-| job | what | cores, memory, time |
-|---|---|---|
-| `cluster_checks_split` | one split: TopOMetry on half A | 8, 32 GB, 6 h |
-| `cluster_checks_test` | the edgeR tests of one split | 4, 8 GB, 2 h |
-| `cluster_checks_combine` | the rules, over all splits | 2, 32 GB, 2 h |
-| `cluster_checks_dge` | the cluster DGEs | 4, 16 GB, 4 h |
+| job | label |
+|---|---|
+| `clusters_prepare`, `clusters_split` | `process_high` |
+| `clusters_test`, `clusters_dge` | `process_medium` |
+| `clusters_combine`, `clusters_finish`, `clusters_report` | `process_low` |
 
-One split of a subset of 50,000 nuclei takes about 50 minutes on 8 cores. A job that stops for memory or time runs
-once more, with twice the memory and time.
+A job that stops for memory or time runs once more, with twice the memory and time.

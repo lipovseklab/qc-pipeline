@@ -1,4 +1,5 @@
-"""Tests of bin/countsplit.py (the split and the cluster rules): `pytest tests/python`. Data are made up here."""
+"""Tests of bin/clusters.py (the clusters stage: the split, the rules, the test samples and the AnnData it writes):
+`pytest tests/python`. Data are made up here."""
 import sys
 from pathlib import Path
 
@@ -6,24 +7,17 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
-from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
 
-import countsplit as cs   # noqa: E402
+import anndata as ad   # noqa: E402
+
+import clusters as cs   # noqa: E402
 
 
-def test_key_matches_topometry_column_names():
-    assert cs.key(0.6) == 'topo_clusters_ms_res0.6'
-    assert cs.key(1.0) == 'topo_clusters_ms_res1'
-    assert cs.key(1) == 'topo_clusters_ms_res1'
-
-
-def test_candidates_are_topometry_resolutions_in_range():
-    assert cs.candidates(0.6, 1.0) == [0.6, 0.8, 1]
-    assert cs.candidates(0.6, 0.6) == [0.6]
-    with pytest.raises(SystemExit):
-        cs.candidates(1.3, 1.5)
+def test_res_key_names_a_start_resolution():
+    assert cs.res_key(0.6) == 'res0.6'
+    assert cs.res_key(1.0) == cs.res_key(1) == 'res1'
 
 
 @pytest.mark.parametrize('theta', [0.5, 5.0, np.inf])
@@ -98,3 +92,69 @@ def test_neighbour_pairs_by_graph_share():
     G[0, 3] = G[3, 0] = 1                      # one edge between 0 and 1, none to 2
     pairs = cs.neighbour_pairs(labels, sp.csr_matrix(G), min_share=0.02)
     assert list(map(tuple, pairs[['a', 'b']].to_numpy())) == [('0', '1')]
+
+
+def test_test_samples_pseudobulk_sums_cluster_by_replicate():
+    B = sp.csr_matrix(np.array([[1, 0], [2, 1], [0, 3], [4, 4]]))
+    counts, table = cs.test_samples(B, ['0', '0', '1', '1'], np.array(['r1', 'r2', 'r1', 'r1']), 1000, 0)
+    assert list(table['sample']) == ['0|r1', '0|r2', '1|r1']
+    assert list(table['nuclei']) == [1, 1, 2]
+    assert counts.shape == (2, 3)                                   # genes x samples
+    assert counts.toarray()[:, 2].tolist() == [4, 7]
+
+
+def test_test_samples_per_nucleus_caps_each_cluster_and_repeats():
+    B = sp.csr_matrix(np.ones((30, 2)))
+    labels = ['0'] * 25 + ['1'] * 5
+    c1, t1 = cs.test_samples(B, labels, None, 10, seed=7)
+    c2, t2 = cs.test_samples(B, labels, None, 10, seed=7)
+    assert t1['cluster'].value_counts().to_dict() == {'0': 10, '1': 5}   # capped at 10; a small cluster keeps all
+    assert t1['sample'].tolist() == t2['sample'].tolist()               # the same nuclei with the same seed
+    assert (t1['replicate'] == '').all() and c1.shape == (2, 15)
+
+
+def test_theta_codes_use_what_exists():
+    obs = pd.DataFrame({'g': ['a', 'a', 'b'], 'r': ['x', 'y', 'x']})
+    assert len(set(cs.theta_codes(obs, 'g', 'r'))) == 3
+    assert len(set(cs.theta_codes(obs, 'missing', 'r'))) == 2
+    assert len(set(cs.theta_codes(obs, '', ''))) == 1
+
+
+def test_renumber_by_size():
+    final = pd.Series(['7', '7', '7', '2', '9', '9'])
+    assert cs.renumber(final) == {'7': '0', '9': '1', '2': '2'}
+
+
+def test_stable_signs_keep_distances_and_fix_signs():
+    M = np.array([[1.0, -3.0], [-2.0, 1.0]])
+    S = cs.stable_signs(M)
+    assert np.allclose(np.abs(S), np.abs(M))
+    assert np.allclose(cs.stable_signs(-M), S)                     # a flipped basis gives the same result
+
+
+def test_log_normalise_is_natural_log_of_equal_totals():
+    X = cs.log_normalise(sp.csr_matrix(np.array([[1, 3], [10, 0]])))
+    assert np.allclose(np.expm1(X.toarray()).sum(1), 1e4)
+
+
+def test_markers_with_detection_shares():
+    detected = pd.DataFrame({'0': [5, 0], '1': [1, 4]}, index=['g1', 'g2'])
+    sizes = pd.Series({'0': 10.0, '1': 5.0})
+    markers = pd.DataFrame({'cluster': ['0', '1'], 'gene': ['g1', 'g2']})
+    out = cs.markers_with_detection(markers, detected, sizes)
+    assert out['pct_in'].tolist() == [0.5, 0.8]
+    assert out['pct_out'].tolist() == [0.2, 0.0]
+
+
+def test_prepare_keeps_qc_pass_and_the_subset_and_refilters_genes(tmp_path):
+    X = sp.csr_matrix(np.array([[1, 0, 2], [3, 0, 0], [0, 0, 5], [2, 1, 1]], dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'qc_pass': [True, True, True, False], 'age': ['a', 'a', 'b', 'a']},
+                                         index=[f'n{i}' for i in range(4)]),
+                   var=pd.DataFrame(index=['g0', 'g1', 'g2']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    cs.main(['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--scope', 'young', '--where', '{"age": ["a"]}',
+             '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')])
+    out = ad.read_h5ad(tmp_path / 'out.h5ad')
+    assert list(out.obs_names) == ['n0', 'n1']             # n2 outside the subset, n3 not qc_pass
+    assert list(out.var_names) == ['g0', 'g2']             # g1 is seen only in n3
+    assert out.uns['clusters_young']['nuclei'] == {'input': 4, 'qc_pass': 3, 'scope': 2}
