@@ -1,51 +1,56 @@
 /*
-* QC stage (with CellBender when it is set): cell calling, minimal filter, doublets, TopOMetry and the QC clusters.
-*
-* Build step 2 wraps the v1 QC workflow (workflows/qc.nf) so the stage order can be built and tested first; build step
-* 3 replaces the inside with the v2 QC code. What goes in and comes out stays the same.
+* QC stage: QC metrics from the species gene sets and the minimal filter, TopOMetry and the QC clusters, then the
+* doublet calls (scDblFinder and/or vaeda, within each doublet unit). Nothing is removed after the minimal filter:
+* doublets are labelled, and the outliers stage reads the labels.
 */
 
-include { QC } from '../../../workflows/qc.nf'
+include { qc_filter }         from '../../../modules/local/qc_filter/main.nf'
+include { qc_topometry }      from '../../../modules/local/qc_topometry/main.nf'
+include { qc_doublet_inputs } from '../../../modules/local/qc_doublet_inputs/main.nf'
+include { qc_scdblfinder }    from '../../../modules/local/qc_scdblfinder/main.nf'
+include { qc_vaeda }          from '../../../modules/local/qc_vaeda/main.nf'
+include { qc_doublets }       from '../../../modules/local/qc_doublets/main.nf'
+include { metricsArg; q; speciesFile; topometryArgs; doubletUnit } from '../utils_pipeline/main.nf'
 
 workflow STAGE_QC {
 
     take:
-    ds          // the v1 settings map (utils_pipeline: legacyDataset)
-    adata       // channel: [meta, AnnData], after the contract check
+    adata       // channel: [meta, AnnData], nuclei only (CellBender's, or an input already cell-called)
+    meta        // the dataset's names (samplesheet)
 
     main:
-    QC(ds, adata.map { _meta, f -> f }.first())
+    def gtf = params.genes_gtf ? file(params.genes_gtf) : []
+    def filter_args = metricsArg() + (meta.gene_symbols ? " --gene-symbols ${q(meta.gene_symbols)}" : '')
+    qc_filter(adata, speciesFile(), gtf, filter_args)
+    qc_topometry(qc_filter.out.adata, topometryArgs())
 
-    // every file the stage keeps, as [folder under outdir, files]; main.nf publishes them all in one place
+    // doublets within each unit (default: the batch); either method's call makes a doublet
+    def unit = doubletUnit(meta)
+    qc_doublet_inputs(qc_topometry.out.adata, unit)
+    def run_scdbl = params.qc_doublets in ['scdblfinder', 'both']
+    def run_vaeda = params.qc_doublets in ['vaeda', 'both']
+    def scdbl_csv = channel.value([])
+    def vaeda_csv = channel.value([])
+    def versions  = channel.empty()
+    if( run_scdbl ) {
+        qc_scdblfinder(qc_doublet_inputs.out.scdblfinder, unit)
+        scdbl_csv = qc_scdblfinder.out.csv
+        versions  = versions.mix(qc_scdblfinder.out.version)
+    }
+    if( run_vaeda ) {
+        qc_vaeda(qc_doublet_inputs.out.vaeda, unit)
+        vaeda_csv = qc_vaeda.out.csv
+        versions  = versions.mix(qc_vaeda.out.version)
+    }
+    qc_doublets(qc_topometry.out.adata, scdbl_csv, vaeda_csv, versions.collect(), unit)
+
     published = channel.empty().mix(
-        QC.out.adata_doublets.map           { f -> ['qc/anndatas', f] },
-        QC.out.adata_joined_batches.map     { f -> ['qc/anndatas', f] },
-        QC.out.cellbender_h5.map            { f -> ['qc/anndatas/cellbender', f] },
-        QC.out.cellbender_report.map        { f -> ['qc/reports/cellbender', f] },
-        QC.out.cellbender_log.map           { f -> ['qc/reports/cellbender', f] },
-        QC.out.cellbender_pdf.map           { f -> ['qc/reports/cellbender', f] },
-        QC.out.cellbender_metrics.map       { f -> ['qc/reports/cellbender', f] },
-        QC.out.csv_scdblfinder.map          { f -> ['qc/csv', f] },
-        QC.out.csv_vaeda.map                { f -> ['qc/csv', f] },
-        QC.out.sessionInfo_scdblfinder.map  { f -> ['qc/reports/doublets', f] },
-        QC.out.stats_all.map                { f -> ['qc/reports/stats', f] },
-        QC.out.batch_stats_all.map          { f -> ['qc/reports/stats', f] },
-        // plots: replaced by each report's "Download all figures" button in build step 3
-        QC.out.plot_barcode_rank.map        { f -> ['qc/plots/cellcalling', f] },
-        QC.out.plot_doublets_comparison.map { f -> ['qc/plots/doublets', f] },
-        QC.out.plot_cluster_comparison.map  { f -> ['qc/plots/clusters', f] },
-        QC.out.plot_clustree.map            { f -> ['qc/plots/clusters', f] },
-        QC.out.qcplots_unfiltered.map       { f -> ['qc/plots/filtering', f] },
-        QC.out.qcplots_cellcalling.map      { f -> ['qc/plots/filtering', f] },
-        QC.out.qcplots_minFilter.map        { f -> ['qc/plots/filtering', f] },
-        QC.out.plot_topo_pca.map            { f -> ['qc/plots/topometry', f] },
-        QC.out.plot_topo_geom.map           { f -> ['qc/plots/topometry', f] },
-        QC.out.plot_topo_embeddings.map     { f -> ['qc/plots/topometry', f] },
+        qc_doublets.out.adata.map { _meta, f -> ['qc/anndatas', f] },
+        scdbl_csv.filter { f -> f }.map { f -> ['qc/doublets', f] },
+        vaeda_csv.filter { f -> f }.map { f -> ['qc/doublets', f] },
     )
 
     emit:
-    adata           = adata.map { meta, _f -> meta }.combine(QC.out.adata_doublets)    // [meta, AnnData]
-    stats           = QC.out.stats_all          // per-step counts, read by the outlier stage's summary
-    batch_stats     = QC.out.batch_stats_all
-    published       = published
+    adata     = qc_doublets.out.adata       // [meta, AnnData]
+    published = published
 }

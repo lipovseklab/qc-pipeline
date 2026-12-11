@@ -19,12 +19,12 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert path("$outputDir/pipeline_info/contract_check_qc.txt").exists()
-            assert path("$outputDir/qc/anndatas/adata_doublets.h5ad").exists()
-            assert path("$outputDir/outliers/anndatas/adata_final_filter_test.h5ad").exists()
-            assert path("$outputDir/outliers/anndatas/adata_clusters.h5ad").exists()
+            assert path("$outputDir/qc/anndatas/adata_qc.h5ad").exists()
+            assert path("$outputDir/qc/doublets/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/outliers/anndatas/adata_outliers.h5ad").exists()
+            assert path("$outputDir/outliers/tables/outliers_limits.csv").exists()
+            assert path("$outputDir/qc/reports/qc_report.html").exists()
             def prov = path("$outputDir/pipeline_info/provenance.json").json
-            // the settings the v1 code ignores are recorded as not applied
-            assert 'outliers_nmads' in prov.dataset.settings_not_applied && !('outliers_reads_max' in prov.dataset.settings_not_applied)
             assert prov.status == 'completed'
             assert prov.pipeline.commit
             assert prov.dataset.name == 'test'
@@ -50,10 +50,12 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/qc/plots/cellcalling/plot_barcode_rank_plate.png").exists()
-            assert path("$outputDir/qc/reports/cellbender/cellbender_stub_batch_1_report.html").exists()
-            assert path("$outputDir/qc/csv/doublets_vaeda.csv").exists()
-            assert path("$outputDir/qc/csv/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/pipeline_info/contract_check_cellbender.txt").exists()
+            assert path("$outputDir/cellbender/reports/cellbender_stub_batch_1_report.html").exists()
+            assert path("$outputDir/cellbender/anndatas/adata_cellbender.h5ad").exists()
+            assert path("$outputDir/qc/doublets/doublets_vaeda.csv").exists()
+            assert path("$outputDir/qc/doublets/doublets_scdblfinder.csv").exists()
+            assert path("$outputDir/qc/reports/qc_report.html").exists()
             assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['cellbender', 'qc']
         }
     }
@@ -68,7 +70,8 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/qc/anndatas/adata_doublets.h5ad").exists()
+            assert path("$outputDir/qc/anndatas/adata_qc.h5ad").exists()
+            assert path("$outputDir/qc/reports/qc_report.html").exists()
             assert !path("$outputDir/outliers").exists()
         }
     }
@@ -84,8 +87,9 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert path("$outputDir/pipeline_info/contract_check_outliers.txt").exists()
-            assert !path("$outputDir/qc").exists()
-            assert path("$outputDir/outliers/anndatas/adata_final_filter_test.h5ad").exists()
+            assert !path("$outputDir/qc/anndatas").exists()
+            assert path("$outputDir/outliers/anndatas/adata_outliers.h5ad").exists()
+            assert path("$outputDir/qc/reports/qc_report.html").exists()
         }
     }
 
@@ -153,52 +157,57 @@ nextflow_pipeline {
         }
     }
 
-    test("stop cellbender is refused (CellBender runs inside the qc stage)") {
+    test("stop cellbender: the CellBender stage alone") {
         options "-stub-run"
         when {
             params {
-                outdir = "$outputDir"
+                outdir     = "$outputDir"
                 cellbender = 'auto'
                 stop       = 'cellbender'
             }
         }
         then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('stop: cellbender is not possible') }
+            assert workflow.success
+            assert path("$outputDir/cellbender/anndatas/adata_cellbender.h5ad").exists()
+            assert !path("$outputDir/qc").exists()
         }
     }
 
-    test("outliers_rrna_max 0 and an ambient column are accepted, and recorded as not applied") {
+    test("cellbender_h5 reads an earlier run's outputs instead of running CellBender") {
         options "-stub-run"
         when {
+            // a folder with one (empty) CellBender output
+            new File("$outputDir/cb").mkdirs()
+            new File("$outputDir/cb/cellbender_plate1.h5").text = ''
             params {
-                outdir                  = "$outputDir"
-                outliers_rrna_max       = 0
-                outliers_ambient_column = 'ambient'
+                outdir        = "$outputDir"
+                cellbender_h5 = "$outputDir/cb"
+                stop          = 'cellbender'
             }
         }
         then {
             assert workflow.success
-            def not_applied = path("$outputDir/pipeline_info/provenance.json").json.dataset.settings_not_applied
-            assert 'outliers_ambient_column' in not_applied && !('outliers_rrna_max' in not_applied)
+            assert path("$outputDir/cellbender/anndatas/adata_cellbender.h5ad").exists()
+            assert !path("$outputDir/cellbender/reports").exists()
         }
     }
 
-    test("a changed setting the v1 code ignores is refused") {
+    test("cellbender and cellbender_h5 together are refused") {
         options "-stub-run"
         when {
             params {
-                outdir = "$outputDir"
-                outliers_reads_max = 50000
+                outdir        = "$outputDir"
+                cellbender    = 'auto'
+                cellbender_h5 = "$outputDir"
             }
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_reads_max = 50000') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('not both') }
         }
     }
 
-    test("a qc_resolution TopOMetry does not write is refused") {
+    test("a qc_resolution that is not one of qc_resolutions is refused") {
         options "-stub-run"
         when {
             params {
@@ -209,7 +218,7 @@ nextflow_pipeline {
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('is not one of the resolutions') }
+            assert (workflow.stdout + workflow.stderr).any { it.contains('is not one of qc_resolutions') }
         }
     }
 
@@ -224,35 +233,6 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             assert (workflow.stdout + workflow.stderr).any { it.contains('start: cellbender needs the cellbender setting') }
-        }
-    }
-
-    test("cellbender_h5 is refused until the CellBender stage can read it") {
-        options "-stub-run"
-        when {
-            params {
-                outdir        = "$outputDir"
-                cellbender_h5 = "$outputDir"
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('cellbender_h5 is not used yet') }
-        }
-    }
-
-    test("a renamed metric is refused when the v1 QC code runs") {
-        options "-stub-run"
-        when {
-            params {
-                outdir           = "$outputDir"
-                stop             = 'qc'
-                outliers_metrics = [reads: 'n_reads']
-            }
-        }
-        then {
-            assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('outliers_metrics') }
         }
     }
 

@@ -1,17 +1,17 @@
-"""The QC report (DRAFT): payload for `templates/qc_report.html.j2` + `qc_report.js`, rendered by `report.render_page`.
+"""The QC report: payload parts for `templates/qc_report.html.j2` + `qc_report.js`, built by bin/qc_report.py and
+rendered by `report.render_page`.
 
 Tabs in pipeline order: Steps (funnel), CellBender, Doublets, Outliers, TopOMetry, Clusters, Methods, Provenance.
-Every function takes plain tables (obs, 2-D embeddings, step statistics), so the pipeline can call it with
-`adata.obs` and a draft can call it with cached tables. No barcodes are written; per-nucleus values are kept for a
-sample of nuclei only (embeddings, violins).
+Every function takes plain tables (obs, 2-D embeddings), so it can be called with `adata.obs` or with cached tables.
+No barcodes are written; per-nucleus values are kept for a sample of nuclei only (embeddings, violins). The outlier
+rule itself is bin/core/outliers.py; this module only draws its labels and limits.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional, Sequence
 
 import numpy as np
 import pandas as pd
-from scipy.stats import median_abs_deviation
 
 from .figures import _sorted_categories
 from .style import categorical_palette
@@ -49,21 +49,6 @@ def _cat(values: pd.Series, colours: Optional[Sequence[str]] = None) -> dict:
 def _xy(arr: np.ndarray, take: np.ndarray) -> dict:
     a = np.asarray(arr)[take, :2]
     return {'x': np.round(a[:, 0], 3).tolist(), 'y': np.round(a[:, 1], 3).tolist()}
-
-
-# --- Steps -----------------------------------------------------------------------------------------------------------
-def steps(rows: List[dict]) -> List[dict]:
-    """Funnel rows: step, what it does, settings, nuclei in → out, reads kept, median genes. `rows` in pipeline order,
-    each with 'step', 'what', 'settings' and 'stats' (a report_stats table: total_nuclei, total_mread_count, ...)."""
-    out, before = [], None
-    for r in rows:
-        st = r['stats']
-        n = int(st['total_nuclei'])
-        out.append({'step': r['step'], 'what': r['what'], 'settings': r.get('settings', ''),
-                    'n_in': before, 'n_out': n, 'reads': float(st['total_mread_count']),
-                    'median_genes': float(st['median_gene_count']), 'median_umis': float(st['median_tscp_count'])})
-        before = n
-    return out
 
 
 # --- Doublets --------------------------------------------------------------------------------------------------------
@@ -130,70 +115,8 @@ def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: 
 
 
 # --- Outliers --------------------------------------------------------------------------------------------------------
-def outlier_thresholds(obs: pd.DataFrame, clusters: str, doublet: str, *, nmads: float = 3, mread_cap: float = 75000,
-                       mito_nmads: float = 5, mito_max: float = 1.0, mito_mad_floor: float = 1.0, log1p: bool = False,
-                       umi_rule: bool = True, rrna_max: Optional[float] = None, reads_first: bool = False) -> tuple:
-    """Per-cluster thresholds and per-nucleus flags of the outlier step's rule, computed on singlets (doublets first).
-    Returns (thresholds: DataFrame cluster × [metric_low, metric_high], flags: DataFrame nucleus × rule).
-    Default rule (bin/outlier_filter.py): reads, UMIs below median - nmads·MAD; genes outside median ± nmads·MAD; reads
-    above `mread_cap`; mito % above median + mito_nmads·MAD and above `mito_mad_floor`, or above `mito_max`.
-    log1p=True: reads and genes outside median ± nmads·MAD of log1p(value), both sides (limits returned on the raw
-    scale); reads above `mread_cap` too. umi_rule=False drops the UMI rule. rrna_max: rRNA share (obs 'pct_rrna')
-    above this is removed. reads_first=True: the genes and UMI limits come from the nuclei that pass the reads rule."""
-    single = ~(obs[doublet].astype(str) == 'doublet')
-    rules = ['mread_count', 'gene_count'] + (['tscp_count'] if umi_rule else []) + ['pct_counts_mito']
-    rules += ['pct_rrna'] if rrna_max is not None else []
-    flags = pd.DataFrame(False, index=obs.index, columns=['doublet'] + rules)
-    flags['doublet'] = ~single
-    rows = {}
-    for c, idx in obs.loc[single].groupby(clusters, observed=True).groups.items():
-        o = obs.loc[idx]
-        t = {}
-        for m in ('mread_count', 'gene_count') + (('tscp_count',) if umi_rule else ()):
-            ref = o if not (reads_first and m != 'mread_count') else o.loc[~flags.loc[idx, 'mread_count'].to_numpy()]
-            if log1p and m != 'tscp_count':
-                v = np.log1p(ref[m].to_numpy(float))
-                med, mad = np.median(v), median_abs_deviation(v)
-                lo, hi = float(np.expm1(med - nmads * mad)), float(np.expm1(med + nmads * mad))
-            else:
-                med, mad = np.median(ref[m]), median_abs_deviation(ref[m])
-                lo, hi = med - nmads * mad, (med + nmads * mad if m == 'gene_count' else None)
-            if m == 'mread_count':
-                hi = mread_cap if hi is None else min(hi, mread_cap)
-            bad = o[m] < lo
-            if hi is not None:
-                bad |= o[m] > hi
-            flags.loc[idx, m] = bad.to_numpy()
-            t[f'{m}_low'], t[f'{m}_high'] = lo, hi
-        mi = o['pct_counts_mito']
-        mhi = np.median(mi) + mito_nmads * median_abs_deviation(mi)
-        flags.loc[idx, 'pct_counts_mito'] = (((mi > mhi) & (mi > mito_mad_floor)) | (mi > mito_max)).to_numpy()
-        t['pct_counts_mito_low'], t['pct_counts_mito_high'] = None, min(max(mhi, mito_mad_floor), mito_max)
-        if rrna_max is not None:
-            flags.loc[idx, 'pct_rrna'] = (o['pct_rrna'] > rrna_max).to_numpy()
-            t['pct_rrna_low'], t['pct_rrna_high'] = None, rrna_max
-        rows[str(c)] = t
-    flags['any'] = flags.any(axis=1)
-    return pd.DataFrame.from_dict(rows, orient='index'), flags
-
-
 METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp_count', 'transcripts', True),
            ('pct_counts_mito', 'mito %', False), ('pct_rrna', 'rRNA %', False))
-
-
-def ambient_flag(obs: pd.DataFrame, clusters: str, background: str, kept: pd.Series, max_median: float = 0.5):
-    """Flag (not remove) whole clusters whose kept nuclei hold mostly ambient RNA: a cluster is flagged when the median
-    of `background` (per nucleus, e.g. CellBender's background_fraction: the share of its counts estimated to be
-    ambient) over its kept nuclei is above `max_median`. A cluster-level rule because the share of ambient RNA also
-    depends on cell type, so a per-nucleus cut would thin out some cell types. Returns the per-nucleus flag (kept
-    nuclei in a flagged cluster) and a summary for the report."""
-    lab = obs[clusters].astype(str)
-    kept = kept.reindex(obs.index).fillna(False).astype(bool)
-    med = obs.loc[kept, background].groupby(lab[kept]).median()
-    flagged = [str(c) for c in _sorted_categories(obs[clusters]) if str(c) in med.index and med[str(c)] > max_median]
-    flag = kept & lab.isin(flagged)
-    return flag, {'column': background, 'max_median': max_median, 'medians': {c: _num(v) for c, v in med.items()},
-                  'flagged': flagged, 'n': int(flag.sum())}
 
 
 def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame,
@@ -201,8 +124,8 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
     """Strip plots per cluster and metric for the singlets: every removed nucleus and a sample of up to VIOLIN_MAX
     kept ones, coloured by the first rule that removes it (order of `flags` columns); each cluster's limits; the
     median per `group` (e.g. plate) per cluster; and a table per cluster: medians, limits, nuclei removed per rule
-    (first rule only, so the counts add up) and kept. `ambient`: the summary from ambient_flag(); its column is added as
-    a metric to plot (no limits) and to the table."""
+    (first rule only, so the counts add up) and kept. `ambient`: {column, max_median, medians, flagged, n}; its column
+    is added as a metric to plot (no limits) and to the table."""
     rules = [r for r in flags.columns if r not in ('doublet', 'any')]
     metrics = [(m, label, log) for m, label, log in METRICS if m in rules]
     amb = ambient['column'] if ambient else None

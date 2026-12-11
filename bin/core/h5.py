@@ -1,5 +1,5 @@
 """Reading an h5ad file in pieces with h5py: tables, names and the count matrix in blocks, so a large file is never
-loaded whole. Shared by bin/check_input.py and the stage contract check (bin/core/contracts.py)."""
+loaded whole. Used by the stage contract check (bin/core/contracts.py)."""
 import anndata as ad
 import h5py
 import numpy as np

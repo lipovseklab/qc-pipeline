@@ -1,7 +1,7 @@
 /*
 * The QC report: one self-contained HTML page with every QC step, from the stage's AnnData (bin/qc_report.py).
 */
-process outliers_report {
+process qc_report {
     label 'process_low'
     container "${params.container_dir}/cnmf-analysis.sif"    // plotly and jinja2; a slim report image comes in PR 7
 
