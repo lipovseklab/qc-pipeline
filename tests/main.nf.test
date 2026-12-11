@@ -45,7 +45,7 @@ nextflow_pipeline {
                 outdir      = "$outputDir"
                 cellbender  = 'auto'
                 qc_doublets = 'both'
-                stop        = 'qc'
+                stop        = 'outliers'
             }
         }
         then {
@@ -56,11 +56,11 @@ nextflow_pipeline {
             assert path("$outputDir/qc/doublets/doublets_vaeda.csv").exists()
             assert path("$outputDir/qc/doublets/doublets_scdblfinder.csv").exists()
             assert path("$outputDir/qc/reports/qc_report.html").exists()
-            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['cellbender', 'qc']
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['cellbender', 'qc', 'outliers']
         }
     }
 
-    test("stop qc: no outlier stage") {
+    test("stop qc is refused: the outliers stage always follows qc") {
         options "-stub-run"
         when {
             params {
@@ -69,10 +69,8 @@ nextflow_pipeline {
             }
         }
         then {
-            assert workflow.success
-            assert path("$outputDir/qc/anndatas/adata_qc.h5ad").exists()
-            assert path("$outputDir/qc/reports/qc_report.html").exists()
-            assert !path("$outputDir/outliers").exists()
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('--stop') && it.contains('qc') }
         }
     }
 
@@ -147,8 +145,8 @@ nextflow_pipeline {
         when {
             params {
                 outdir = "$outputDir"
-                start  = 'outliers'
-                stop   = 'qc'
+                start  = 'clusters'
+                stop   = 'outliers'
             }
         }
         then {
@@ -213,7 +211,7 @@ nextflow_pipeline {
             params {
                 outdir = "$outputDir"
                 qc_resolution = 0.5
-                stop          = 'qc'
+                stop          = 'outliers'
             }
         }
         then {

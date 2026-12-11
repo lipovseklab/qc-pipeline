@@ -6,7 +6,6 @@
   const D = JSON.parse(await Report.unpack('report-data'));
   const {$, css, esc, bullets, n0, axis, draw, blank, map, catColour, catText, DIV: DIVS, divAt, median, buttons, subtabs} = Report.ui;
   const pct = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : '';
-  const OUT = css('--accent');     // doublets: UCL purple
   const L = D.labels, BATCH = L.batch, ALL = 'all';
 
   // a plain table with the shared tool row (downloads); rows already in their default order
@@ -22,10 +21,8 @@
     Report.tableTools(host, {name: host.dataset.name, order, data: full || (() => [head, rows])});
   }
 
-  const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
-  // continuous colour: purple ramp, or (payload 'diverging') the UCL diverging scale centred on the median of the values
-  const cscale = (vals, lo, hi, div) => { if (!div) return {colorscale: ramp(), lo, hi};
-    return {colorscale: divAt((median(vals) - lo) / Math.max(hi - lo, 1e-9)), lo, hi}; };
+  // continuous colour: the UCL diverging scale, white at the median of the values (heritage blue below, purple above)
+  const cscale = (vals, lo, hi) => ({colorscale: divAt((median(vals) - lo) / Math.max(hi - lo, 1e-9)), lo, hi});
   const plateColour = (plates) => Object.fromEntries(plates.map((p, i) => [p, ['#4b2e83', '#0097a9', '#ea7600', '#8f993e', '#d50032', '#6c1f80'][i % 6]]));
 
 
@@ -47,7 +44,7 @@
       'Outlier rows: a nucleus counts under the first rule it fails, so each row starts from the nuclei left by the row above.',
       'Rows marked "(label)" add a label and remove no nucleus. They are in the table, not the plot.',
       `Use the buttons to count nuclei or reads. The ${BATCH} list changes the plot and the table.`,
-      `Downloads hold every scope (all, and each ${BATCH}), with a scope column.`, D.steps_caveat]);
+      `Downloads hold every scope (all, and each ${BATCH}), with a scope column.`]);
     table('steps-table', STEP_HEAD, rows.map(r => r.map(v => v ?? '')), 'pipeline order',
       () => [['scope', ...STEP_HEAD], Object.entries(D.steps_all).flatMap(([k, rs]) => rs.map(r => [k, ...r.map(v => v ?? '')]))]);
   });
@@ -104,7 +101,7 @@
   const plateCur = WELLS ? buttons('db-plate', Object.keys(DB.by_well).map(p => [p, p]), () => Report.redraw()) : () => null;
   const vennCur = buttons('db-venn-plate', [['', ALL], ...Object.keys(DB.agree_plate || {}).map(p => [p, p])], () => Report.redraw());
   const dbMaps = $('db-maps');
-  const FEAT = [['call', `Doublet calls: ${short(DB.well_caller)}`], ['gene_count', 'genes (log10)'], ['tscp_count', 'transcripts (log10)'], ['mread_count', 'reads (log10)']];
+  const FEAT = [['call', `Doublet calls: ${short(DB.well_caller)}`], ...DB.map_metrics.map(([col, label]) => [col, `${label} (log10)`])];
   FEAT.forEach(() => dbMaps.append(document.createElement('div')));
   const q99 = v => { const s2 = [...v].sort((x, y) => x - y); return s2[Math.floor(0.99 * (s2.length - 1))]; };
   Report.onShow('doublets', () => {
@@ -112,14 +109,14 @@
     FEAT.forEach(([k, title], i) => {
       if (!M || !M[k]) return;
       // doublet calls on the two sides of the diverging palette: singlets light heritage blue, doublets purple
-      const colour = k === 'call' ? (D.diverging ? {color: M.call.map(c => c ? DIVS[5] : DIVS[2])} : {color: M.call.map(c => c ? OUT : css('--rule')), opacity: 0.7})
-        : (s => ({color: M[k], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(M[k], Math.min(...M[k]), q99(M[k]), D.diverging));
+      const colour = k === 'call' ? {color: M.call.map(c => c ? DIVS[5] : DIVS[2])}
+        : (s => ({color: M[k], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, colorbar: {thickness: 8, len: 0.7}}))(cscale(M[k], Math.min(...M[k]), q99(M[k])));
       map(dbMaps.children[i], M, colour, k === 'call' ? M.call.map(c => c ? 'doublet' : 'singlet') : M[k].map(v => `${title} ${v}`),
         {title: {text: title, font: {size: 12}, x: 0.02}});
     });
-    bullets('db-map-note', [`One dot = one nucleus (a sample). First map: purple = called a doublet, ${D.diverging ? 'light blue' : 'grey'} = singlet. Other maps: genes, transcripts and reads per nucleus (log10).`,
+    bullets('db-map-note', [`One dot = one nucleus (a sample). First map: purple = called a doublet, light blue = singlet. Other maps: ${DB.map_metrics.map(m => m[1]).join(', ')} per nucleus (log10).`,
       'Colour limit: the 99th percentile of each value. Nuclei above it get the top colour.',
-      D.diverging ? 'Colour: centred on the median (white). Blue = below the median, purple = above.' : '',
+      'Colour: centred on the median (white). Blue = below the median, purple = above.',
       'Doublets often have more genes, transcripts and reads than their neighbours. A purple patch with high counts is a doublet cluster, not a cell type.']);
     // Venn of the two callers
     const A = vennCur() ? DB.agree_plate[vennCur()] : DB.agree;
@@ -127,14 +124,14 @@
       const [a, b] = DB.callers.map(short);
       draw('db-venn', [{type: 'scatter', mode: 'markers', x: [0, 10], y: [0, 6.2], marker: {opacity: 0}, hoverinfo: 'skip'}],
         {xaxis: {visible: false, range: [0, 10], fixedrange: true}, yaxis: {visible: false, range: [0, 6.2], fixedrange: true, scaleanchor: 'x', constrain: 'domain'},
-        shapes: [{type: 'circle', x0: 1.2, x1: 5.8, y0: 0.7, y1: 5.3, line: {color: D.diverging ? DIVS[5] : css('--accent'), width: 2}, fillcolor: D.diverging ? DIVS[5] : css('--accent'), opacity: 0.15},
+        shapes: [{type: 'circle', x0: 1.2, x1: 5.8, y0: 0.7, y1: 5.3, line: {color: DIVS[5], width: 2}, fillcolor: DIVS[5], opacity: 0.15},
                  {type: 'circle', x0: 4.2, x1: 8.8, y0: 0.7, y1: 5.3, line: {color: '#24a0bf', width: 2}, fillcolor: '#24a0bf', opacity: 0.15}],
         annotations: [[2.6, 3, n0(A.only_a)], [5, 3, n0(A.both)], [7.4, 3, n0(A.only_b)], [3.5, 5.7, a], [6.5, 5.7, b]]
           .map(([x, y, t]) => ({x, y, text: t, showarrow: false, font: {size: 14, color: css('--text')}})),
         margin: {l: 4, r: 4, t: 10, b: 4}});
       bullets('db-agree', [`Nuclei called doublets by ${a} only, by both, and by ${b} only (${vennCur() || ALL}). Neither: ${n0(A.neither)}.`,
         `Jaccard index of the two doublet sets: ${(A.both / (A.both + A.only_a + A.only_b)).toFixed(2)}.`,
-        `A nucleus is a doublet if ${DB.rule === 'either' ? 'either method calls it' : `${short(DB.well_caller)} calls it; ${DB.callers.length > 1 ? short(DB.callers[1]) : ''} is for comparison only`}.`]);
+        'A nucleus is a doublet if either method calls it.']);
     }
     // units (e.g. wells) as a plate grid, when they have well-like names (letter row, number column)
     if (WELLS) {
@@ -143,7 +140,7 @@
     const cols = [...new Set(W.map(w => +w[0].match(/\d+$/)[0]))].sort((x, y) => x - y);
     const at = Object.fromEntries(W.map(w => [w[0], w]));
     const z = rows.map(r => cols.map(c => at[`${r}${c}`] ? at[`${r}${c}`][2] : null));
-    const zf = z.flat().filter(v => v !== null), ws = cscale(zf, Math.min(...zf), Math.max(...zf), D.diverging);
+    const zf = z.flat().filter(v => v !== null), ws = cscale(zf, Math.min(...zf), Math.max(...zf));
     draw('db-wells', [{type: 'heatmap', x: cols.map(String), y: rows, z, colorscale: ws.colorscale, zmin: ws.lo, zmax: ws.hi, xgap: 2, ygap: 2,
       text: rows.map(r => cols.map(c => at[`${r}${c}`] ? `${at[`${r}${c}`][2].toFixed(0)}` : '')), texttemplate: '%{text}',
       customdata: rows.map(r => cols.map(c => at[`${r}${c}`] ? at[`${r}${c}`][1] : 0)),
@@ -158,10 +155,8 @@
 
   // --- Outliers ------------------------------------------------------------------------------------------------------
   // Dots coloured by the first rule that removes the nucleus. Sub-tabs: limits per cluster, scatter, map, table.
-  const O = D.outliers;            // null when the run stopped after qc: no tab
-  if (O) { const P = O.points, T0 = O.totals, MED = O.medians;
-  const RULE = {mread_count: ['reads', '#e2001a'], gene_count: ['genes', '#ea7600'], tscp_count: ['transcripts', '#8f993e'],
-                reads_max: ['reads cap', '#a50026'], pct_counts_mito: ['mito %', '#0097a9'], pct_rrna: ['rRNA %', '#9d5cb8']};
+  // O.rules: [{key, label, colour}] in rule order; O.metrics: [{column, label, log}]; both from gep_lib/qc.py
+  const O = D.outliers, P = O.points, T0 = O.totals, MED = O.medians;
   const LOW = '#1f6fd1';
   const SYM = ['circle-open', 'square-open', 'diamond-open', 'triangle-up-open', 'x-thin-open', 'star-open'];
   const SYM_TEXT = ['○', '□', '◇', '△', '×', '☆'];
@@ -169,34 +164,35 @@
   const ORDER = [0, ...O.rules.map((_, k) => O.rules.length - k)];         // kept at the bottom, first rule on top
   const byReason = k => P.reason.flatMap((r, i) => r === k ? [i] : []);
   const IDX = Object.fromEntries(ORDER.map(k => [k, byReason(k)]));
-  const reasonLabel = k => k ? 'removed: ' + RULE[O.rules[k - 1]][0] : 'kept';
-  const dotStyle = k => ({size: k ? 3.5 : 2.5, color: k ? RULE[O.rules[k - 1]][1] : css('--rule'), opacity: k ? 0.9 : 0.6});
-  const curMetric = buttons('ol-metric', O.metrics.map(([m, l]) => [m, l]), () => Report.redraw());
+  const reasonLabel = k => k ? 'removed: ' + O.rules[k - 1].label : 'kept';
+  const dotStyle = k => ({size: k ? 3.5 : 2.5, color: k ? O.rules[k - 1].colour : css('--rule'), opacity: k ? 0.9 : 0.6});
+  const metric = col => O.metrics.find(m => m.column === col);
+  const curMetric = buttons('ol-metric', O.metrics.map(m => [m.column, m.label]), () => Report.redraw());
   const A = O.ambient, AMB = A ? A.column : null, FLAG = A ? new Set(A.flagged) : new Set();
   const flagged = i => P.reason[i] === 0 && FLAG.has(O.clusters[P.cluster[i]]);
-  const curMapRule = buttons('ol-map-rule', [['all', 'all rules'], ...O.rules.map(r => [r, RULE[r][0]]),
-    ...(A ? [['ambient', 'ambient flag']] : [])], () => Report.redraw());
+  const curMapRule = buttons('ol-map-rule', [['all', 'all rules'], ...O.rules.map(r => [r.key, r.label]),
+    ...(A ? [['ambient', 'ambient label']] : [])], () => Report.redraw());
   const tickText = () => O.clusters.map(c => FLAG.has(c) ? `<b><span style="color:${DIVS[5]}">${c}</span></b>` : c);
-  const SC = O.scatter_metrics.map(([m, l, log]) => [m, log ? `log1p ${l}` : l, log]);
-  SC.forEach(([m, l]) => { $('ol-x').add(new Option(l, m)); $('ol-y').add(new Option(l, m)); });
-  $('ol-x').value = 'mread_count'; $('ol-y').value = 'gene_count';
+  const axisLabel = m => m.log ? `log1p ${m.label}` : m.label;
+  O.metrics.forEach(m => { $('ol-x').add(new Option(axisLabel(m), m.column)); $('ol-y').add(new Option(axisLabel(m), m.column)); });
+  $('ol-x').value = O.metrics[0].column; $('ol-y').value = O.metrics[Math.min(1, O.metrics.length - 1)].column;
   O.clusters.forEach(c => $('ol-cluster').add(new Option(c, c)));
   ['ol-x', 'ol-y', 'ol-cluster'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
-  const tv = (m, v) => v == null ? null : SC.find(s => s[0] === m)[2] ? Math.log1p(v) : v;   // missing stays missing
+  const tv = (m, v) => v == null ? null : metric(m).log ? Math.log1p(v) : v;   // missing stays missing
 
   subtabs('outliers', {
     common: cur => {
-      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets${O.compare ? ` (${O.compare.label}: ${n0(O.compare.kept)})` : ''}. A singlet is removed if it fails any rule. See Methods for the rules.`,
+      bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets. A singlet is removed if it fails any rule. See Methods for the rules.`,
         ...(A ? [A.flagged.length
-          ? `Ambient flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} kept nuclei. They are labelled, not removed.`
-          : `Ambient flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
-      $('ol-legend').innerHTML = 'Removal step: ' + O.rules.map(r => `<span><i style="background:${RULE[r][1]}"></i>${esc(RULE[r][0])} (${n0(T0[r])})</span>`).join('') +
+          ? `Ambient label: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} passing nuclei. They are labelled, not removed.`
+          : `Ambient label: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
+      $('ol-legend').innerHTML = 'Removal step: ' + O.rules.map(r => `<span><i style="background:${r.colour}"></i>${esc(r.label)} (${n0(T0[r.key])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
       $('ol-symkey').innerHTML = MED && cur === 'plots' ? `${esc(BATCH)} medians: ` +
         MED.groups.map((g, j) => `<span>${SYM_TEXT[j % 6]} ${esc(g)}</span>`).join('') : '';
     },
     plots: () => {
-      const m = curMetric(), [, label, log] = O.metrics.find(x => x[0] === m);
+      const m = curMetric(), {label, log} = metric(m);
       const traces = ORDER.map(k => ({type: 'scattergl', mode: 'markers', x: IDX[k].map(i => P.cluster[i] + jitter(i)),
         y: IDX[k].map(i => P[m][i]), customdata: IDX[k].map(i => O.clusters[P.cluster[i]]), marker: dotStyle(k),
         hovertemplate: `cluster %{customdata}<br>${label} %{y:,}<br>${reasonLabel(k)}<extra></extra>`}));
@@ -219,8 +215,8 @@
         margin: {l: 64, r: 10, t: 14, b: 44}});
       if (isAmb) return bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it.',
         'Ambient share: the share of a nucleus\'s transcripts that CellBender estimates to be ambient RNA (0 = none, 1 = all).',
-        `Thick line: the median of the cluster's kept nuclei. Dashed line: the flag limit, ${A.max_median}.`,
-        'A cluster with its median above the limit is flagged: white line with a dark edge, and a purple cluster number. The flag is a label; it removes no nucleus.',
+        `Thick line: the median of the cluster's passing nuclei. Dashed line: the label limit, ${A.max_median}.`,
+        'A cluster with its median above the limit is labelled: white line with a dark edge, and a purple cluster number. The label removes no nucleus.',
         `Open symbols: the median of each ${BATCH} in the cluster, from all of its singlets: ` + (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.',
         'The share differs between cell types, so the label works per cluster, not per nucleus.']);
       bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
@@ -231,7 +227,7 @@
     },
     scatter: () => {
       const mx = $('ol-x').value, my = $('ol-y').value, cl = $('ol-cluster').value, ci = O.clusters.indexOf(cl);
-      const lx = SC.find(s => s[0] === mx)[1], ly = SC.find(s => s[0] === my)[1];
+      const lx = axisLabel(metric(mx)), ly = axisLabel(metric(my));
       const traces = ORDER.map(k => { const idx = IDX[k].filter(i => ci < 0 || P.cluster[i] === ci);
         return {type: 'scattergl', mode: 'markers', x: idx.map(i => tv(mx, P[mx][i])), y: idx.map(i => tv(my, P[my][i])),
           customdata: idx.map(i => [O.clusters[P.cluster[i]], P[mx][i], P[my][i]]), marker: dotStyle(k),
@@ -243,7 +239,7 @@
                                : {type: 'line', xref: 'paper', yref: 'y', y0: t, y1: t, x0: 0, x1: 1, line: {color: j ? css('--text') : LOW, width: 1.2, dash: 'dot'}}); }));
       draw('ol-scatter', traces, {shapes, xaxis: axis({title: lx}), yaxis: axis({title: ly}), margin: {l: 64, r: 10, t: 16, b: 50}});
       bullets('ol-scatter-note', ['One dot = one singlet. Choose the two metrics and, if you want, one QC cluster.',
-        'log1p = log(1 + value), the scale the reads and genes limits use. Hover shows the raw values.',
+        'log1p = log(1 + value), the scale of the reads and genes limits. Hover shows the raw values.',
         'With one cluster chosen, dotted lines show its limits: dark = upper, blue = lower.']);
     },
     map: () => {
@@ -251,15 +247,15 @@
       if (!M.x.length) return;
       if (r === 'ambient') {
         const on = M.reason.flatMap((_, i) => flagged(i) ? [i] : []), off = M.reason.flatMap((_, i) => flagged(i) ? [] : [i]);
-        draw('ol-map', [[off, {size: 2.5, color: css('--line'), opacity: 0.25}, 'not flagged'], [on, {size: 3, color: DIVS[5], opacity: 0.6}, 'kept, ambient flag']]
+        draw('ol-map', [[off, {size: 2.5, color: css('--line'), opacity: 0.25}, 'not labelled'], [on, {size: 3, color: DIVS[5], opacity: 0.6}, 'passes, ambient label']]
           .map(([idx, marker, what]) => ({type: 'scattergl', mode: 'markers', x: idx.map(i => M.x[i]), y: idx.map(i => M.y[i]), marker,
             customdata: idx.map(i => [O.clusters[M.cluster[i]], M[AMB][i]]),
             hovertemplate: `cluster %{customdata[0]}<br>ambient share %{customdata[1]:.2f}<br>${what}<extra></extra>`})),
           {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
         return bullets('ol-map-note', [`The QC map (${L.map}). Purple: kept nuclei in a labelled QC cluster. Grey: all other singlets. Kept nuclei are a sample.`,
-          'A flagged cluster that sits apart on the map is a group of its own. Flagged nuclei spread over the map sit near real cell types.']);
+          'A labelled cluster that sits apart on the map is a group of its own. Labelled nuclei spread over the map sit near real cell types.']);
       }
-      const kOf = rr => O.rules.indexOf(rr) + 1;
+      const kOf = key => O.rules.findIndex(x => x.key === key) + 1;
       const traces = ORDER.map(k => { const on = r === 'all' || k === kOf(r);
         return {type: 'scattergl', mode: 'markers', x: IDX[k].map(i => M.x[i]), y: IDX[k].map(i => M.y[i]),
           customdata: IDX[k].map(i => O.clusters[M.cluster[i]]),
@@ -268,24 +264,19 @@
       if (r !== 'all') { const k = kOf(r); traces.push(traces.splice(ORDER.indexOf(k), 1)[0]); }
       draw('ol-map', traces, {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
       bullets('ol-map-note', [`The QC map (${L.map}). One dot = one singlet: every removed nucleus and a sample of the kept ones.`,
-        'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).' + (A ? ' "ambient flag" shows the flagged kept nuclei.' : '')]);
+        'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).' + (A ? ' "ambient label" shows the labelled passing nuclei.' : '')]);
     },
     table: () => {
       bullets('ol-table-note', ['One row per QC cluster, in cluster order. Sort by a column with its header; reset restores cluster order.',
         'Median and limits per metric are for the cluster\'s singlets. Blank: no limit on that side.',
         '"removed: <rule>" counts each nucleus once, under the first rule it fails, so the counts add up to the removed total.',
-        ...(A ? [`Ambient flag: "flagged" if the median ambient share of the kept nuclei is above ${A.max_median}. Blank: not flagged.`] : [])]);
-      const name = m => RULE[m][0], head = ['cluster', 'singlets'];
-      O.metrics.forEach(([m]) => { if (m === 'tscp_count' || m === AMB) return;
-        head.push(`median ${name(m)}`, ...(['mread_count', 'gene_count'].includes(m) ? [`${name(m)} lower limit`] : []), `${name(m)} upper limit`); });
-      head.push(...O.rules.map(r => `removed: ${name(r)}`), 'kept', ...(A ? ['median ambient share (kept)', 'ambient flag'] : []));
-      table('ol-table', head, O.table, 'cluster');
+        ...(A ? [`Ambient label: "labelled" if the median ambient share of the passing nuclei is above ${A.max_median}. Blank: not labelled.`] : [])]);
+      table('ol-table', O.table.header, O.table.rows, 'cluster');
     },
   });
-  }
 
   // --- TopOMetry: shared tab (topometry_tab.js) -------------------------------------------------------------------
-  TopoTab.init(D.topometry && Object.assign({diverging: D.diverging, cluster_label: 'QC cluster'}, D.topometry));
+  TopoTab.init(D.topometry && Object.assign({diverging: true, cluster_label: 'QC cluster'}, D.topometry));
 
   // --- Clusters ------------------------------------------------------------------------------------------------------
   const K = D.clusters, clMaps = $('cl-maps');
@@ -296,7 +287,7 @@
         {title: {text: name, font: {size: 12}, x: 0.02}}));
       bullets('cl-map-note', [`The QC map (${L.map}), one map per colouring. One dot = one nucleus (a sample).`,
         `Every ${BATCH} should mix inside every cluster. A cluster of one ${BATCH} only is a batch effect, not a cell type.`,
-        O ? 'The outlier plots per cluster are on the Outliers tab.' : '']);
+        'The outlier plots per cluster are on the Outliers tab.']);
     },
     tree: () => {
       const TR = K.tree, R = K.resolutions, lab = r => r.replace(/^.*res/, 'res ');
@@ -309,7 +300,7 @@
         textfont: {size: 8, color: css('--text')}, textposition: 'middle center',
         customdata: N.map(n => [lab(R[n[0]]), n[2], n[3], n[4]]),
         marker: Object.assign({size: N.map(n => 8 + 26 * Math.sqrt(n[3] / maxN)), color: N.map(n => n[4])},
-          (s => ({cmin: s.lo, cmax: s.hi, colorscale: s.colorscale}))(cscale(N.map(n => n[4]), 0, 1, D.diverging)), { line: {color: css('--muted'), width: 0.8}, colorbar: {title: 'stability', thickness: 8, len: 0.5}}),
+          (s => ({cmin: s.lo, cmax: s.hi, colorscale: s.colorscale}))(cscale(N.map(n => n[4]), 0, 1)), { line: {color: css('--muted'), width: 0.8}, colorbar: {title: 'stability', thickness: 8, len: 0.5}}),
         hovertemplate: '%{customdata[0]}, cluster %{customdata[1]}<br>%{customdata[2]:,} nuclei<br>stability %{customdata[3]:.2f}<extra></extra>'});
       const ci = R.indexOf(K.chosen);
       if (ci >= 0) traces.push({type: 'scatter', mode: 'markers', x: N.filter(n => n[0] === ci).map(n => n[1]), y: N.filter(n => n[0] === ci).map(n => -ci),

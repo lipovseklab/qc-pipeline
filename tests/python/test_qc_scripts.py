@@ -25,7 +25,8 @@ def make(tmp_path, n=40):
     X[:, -1] = 0
     X[1, -1] = 1                                        # a gene in one nucleus only: removed by min_cells
     obs = pd.DataFrame({'plate': ['B1', 'B2'] * (n // 2), 'mread_count': X.sum(1) * 2, 'tscp_count': X.sum(1),
-                        'gene_count': (X > 0).sum(1)}, index=[f'bc{i}__{"B1" if i % 2 == 0 else "B2"}' for i in range(n)])
+                        'gene_count': (X > 0).sum(1)},
+                       index=[f'bc{i}__{"B1" if i % 2 == 0 else "B2"}' for i in range(n)])
     a = ad.AnnData(X=sp.csr_matrix(X), obs=obs, var=pd.DataFrame(index=GENES))
     path = tmp_path / 'in.h5ad'
     a.write_h5ad(path)

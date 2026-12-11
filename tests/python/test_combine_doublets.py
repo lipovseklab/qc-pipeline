@@ -43,6 +43,7 @@ def test_numeric_barcodes_stay_strings(tmp_path):
 
 def test_unexpected_calls_stop_the_step(tmp_path):
     a = ad.AnnData(X=np.zeros((2, 1)), obs=pd.DataFrame(index=['c1', 'c2']))
-    (tmp_path / 's.csv').write_text('barcode,doublet_scdblfinder,doublet_scdblfinder_score\nc1,singlet,0.1\nc2,NA,0.5\n')
+    (tmp_path / 's.csv').write_text('barcode,doublet_scdblfinder,doublet_scdblfinder_score\n'
+                                    'c1,singlet,0.1\nc2,NA,0.5\n')
     with pytest.raises(ObsTableError, match='singlet or doublet'):
         add_calls(a, tmp_path / 's.csv')

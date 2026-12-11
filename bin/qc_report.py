@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""The QC report: one self-contained HTML page from the AnnData the outliers stage writes (or the qc stage, when the
-run stops there). Tabs: Steps, CellBender (when it ran), Doublets, Outliers (when they ran), TopOMetry, Clusters,
-Methods, Provenance.
+"""The QC report: one self-contained HTML page from the AnnData the outliers stage writes. Tabs: Steps, CellBender
+(when the cellbender stage ran), Doublets, Outliers, TopOMetry, Clusters, Methods, Provenance.
 
 Everything comes from the AnnData: the step records in uns['qc']['steps'], CellBender's tables in uns['cellbender'],
 the doublet calls, the outlier labels (obs qc_<rule>, qc_first_fail) and limits (uns['outliers']), and TopOMetry's
-choices and scores (uns['qc']). gep_lib/qc.py builds the payload; it names metrics as the report's script does
-(mread_count, gene_count, tscp_count, pct_counts_mito), so this script maps the run's own names onto those.
+choices and scores (uns['qc']). The run's own column names go into the page; gep_lib/qc.py builds the payload parts
+and holds the label and colour of each outlier rule.
 
 Writes qc_report.html in the current directory.
 """
@@ -29,21 +28,12 @@ from gep_lib.report import render_page  # noqa: E402
 
 log = logging.getLogger('qc_report')
 
-# the report's own metric names (gep_lib/qc.py, qc_report.js) for each v2 metric
-REPORT_NAME = {'reads': 'mread_count', 'genes': 'gene_count', 'transcripts': 'tscp_count'}
-# outlier rules as the report names them, in the order of bin/core/outliers.py RULES
-RULE_NAME = {'doublet': 'doublet', 'reads': 'mread_count', 'genes': 'gene_count', 'reads_max': 'reads_max',
-             'mito': 'pct_counts_mito', 'rrna': 'pct_rrna'}
-METHOD_NAME = {'scdblfinder': 'scDblFinder', 'vaeda': 'vaeda'}
-RULE_LABEL = {'reads': 'reads', 'genes': 'genes', 'reads_max': 'reads cap', 'mito': 'mito %', 'rrna': 'rRNA %'}
-# colours of the nuclei on the TopOMetry maps when coloured by what happened to them
-FATE_COLOUR = {'kept': '#cfcfcf', 'doublet': '#500778', 'removed: reads': '#e2001a', 'removed: genes': '#ea7600',
-               'removed: reads cap': '#a50026', 'removed: mito %': '#0097a9', 'removed: rRNA %': '#9d5cb8'}
+METHOD_NAME = {'scdblfinder': 'scDblFinder', 'vaeda': 'vaeda'}     # doublet methods as their authors write them
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--adata', required=True, help='AnnData from the outliers stage (or the qc stage)')
+    p.add_argument('--adata', required=True, help='AnnData from the outliers stage')
     p.add_argument('--batch', required=True, help='obs column of the processing batch (e.g. plate)')
     p.add_argument('--sample', required=True, help='obs column of the sample')
     p.add_argument('--metrics', required=True,
@@ -62,35 +52,8 @@ def methods_text(doublets: dict) -> str:
     return ' and '.join(METHOD_NAME.get(m, m) for m in doublets.get('methods', []))
 
 
-def report_obs(adata: ad.AnnData, metrics: dict) -> pd.DataFrame:
-    """obs with the report's metric names added (the run's own columns stay)."""
-    obs = adata.obs.copy()
-    for key, name in REPORT_NAME.items():
-        if metrics.get(key) and metrics[key] in obs:
-            obs[name] = obs[metrics[key]].astype(float)
-    if 'pct_mito' in obs:
-        obs['pct_counts_mito'] = obs['pct_mito'].astype(float)
-    return obs
-
-
-def outlier_tables(obs: pd.DataFrame, settings: dict, limits: pd.DataFrame) -> tuple:
-    """The outlier labels and limits as gep_lib.qc.outliers() reads them: (thresholds, flags, rules)."""
-    tested = [r for r in RULE_NAME if r != 'doublet' and f'qc_{r}' in obs and (obs[f'qc_{r}'] != 'not tested').any()]
-    flags = pd.DataFrame({RULE_NAME[r]: (obs[f'qc_{r}'] == 'fail').to_numpy()
-                          for r in ['doublet'] + tested}, index=obs.index)
-    flags['any'] = ~obs['qc_pass'].astype(bool).to_numpy()
-    th = limits.assign(cluster=limits['cluster'].astype(str)).set_index('cluster')
-    out = pd.DataFrame(index=th.index)
-    if 'reads' in tested:
-        # the drawn upper limit of reads is the lower of the MAD limit and the reads cap
-        cap = settings.get('reads_max') or np.inf
-        out['mread_count_low'] = th['reads_low']
-        out['mread_count_high'] = np.minimum(th['reads_high'], cap)
-    out['gene_count_low'], out['gene_count_high'] = th['genes_low'], th['genes_high']
-    out['pct_counts_mito_low'], out['pct_counts_mito_high'] = None, settings.get('mito_max')
-    if 'rrna' in tested:
-        out['pct_rrna_low'], out['pct_rrna_high'] = None, settings.get('rrna_max')
-    return out, flags, tested
+def label(rule: str) -> str:
+    return qc.RULE_STYLE[rule][0]
 
 
 def rule_text(rule: str, s: dict) -> str:
@@ -103,6 +66,36 @@ def rule_text(rule: str, s: dict) -> str:
             'rrna': f'above {s["rrna_max"]:g}% (nuclear rRNA genes, see Methods)'}[rule]
 
 
+def rules_run(obs: pd.DataFrame) -> list:
+    """The outlier rules that tested at least one nucleus, in rule order (the doublet rule aside)."""
+    return [r for r in qc.RULE_STYLE if f'qc_{r}' in obs and (obs[f'qc_{r}'] != 'not tested').any()]
+
+
+def plotted_metrics(metrics: dict, rules: list, settings: dict, limits: pd.DataFrame) -> list:
+    """The metrics the Outliers tab plots, with each cluster's limits where a rule reads the metric. The drawn upper
+    limit of reads is the lower of its MAD limit and the reads cap."""
+    th = limits.assign(cluster=limits['cluster'].astype(str)).set_index('cluster')
+    cap = settings.get('reads_max') or np.inf
+
+    def per_cluster(lo, hi):
+        return {c: [lo[c] if lo is not None else None, hi[c] if hi is not None else None] for c in th.index}
+    out = []
+    if metrics.get('reads') and 'reads' in rules:
+        out.append({'column': metrics['reads'], 'label': 'reads', 'log': True,
+                    'limits': per_cluster(th['reads_low'], np.minimum(th['reads_high'], cap))})
+    out.append({'column': metrics['genes'], 'label': 'genes', 'log': True,
+                'limits': per_cluster(th['genes_low'], th['genes_high'])})
+    if metrics.get('transcripts'):
+        out.append({'column': metrics['transcripts'], 'label': 'transcripts', 'log': True, 'limits': None})
+    if 'mito' in rules:
+        out.append({'column': 'pct_mito', 'label': label('mito'), 'log': False,
+                    'limits': per_cluster(None, pd.Series(settings['mito_max'], index=th.index))})
+    if 'rrna' in rules:
+        out.append({'column': 'pct_rrna', 'label': label('rrna'), 'log': False,
+                    'limits': per_cluster(None, pd.Series(settings['rrna_max'], index=th.index))})
+    return out
+
+
 def stats(o: pd.DataFrame, metrics: dict) -> tuple:
     """nuclei, reads, median genes, median transcripts of the nuclei in `o`."""
     reads = int(o[metrics['reads']].sum()) if metrics.get('reads') else None
@@ -110,11 +103,11 @@ def stats(o: pd.DataFrame, metrics: dict) -> tuple:
     return len(o), reads, med('genes'), med('transcripts')
 
 
-def step_rows(adata: ad.AnnData, obs: pd.DataFrame, batch: str, metrics: dict, tested: list, settings: dict,
-              ambient: dict, scope=None) -> list:
+def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, settings: dict, ambient, scope=None) -> list:
     """The Steps table for all nuclei (scope None) or one batch: [step, what, settings, in, out, removed, reads,
     median genes, median transcripts]. The first rows come from the records the stages wrote; the rest are counted
     from the labels. Outlier rows chain: a nucleus counts under the first rule it fails."""
+    obs = adata.obs
     records = json.loads(adata.uns['qc']['steps'])
     cb = adata.uns.get('cellbender')
     mf = adata.uns['qc'].get('minimal_filter', {})
@@ -135,74 +128,75 @@ def step_rows(adata: ad.AnnData, obs: pd.DataFrame, batch: str, metrics: dict, t
         before = n
     sel = np.ones(len(obs), bool) if scope is None else (obs[batch].astype(str) == scope).to_numpy()
     d = adata.uns['qc'].get('doublets', {})
-    single = sel & (obs['doublet'].astype(str) != 'doublet').to_numpy()
-    n, reads, mg, mt = stats(obs.loc[single], metrics)
+    keep = sel & (obs['doublet'].astype(str) != 'doublet').to_numpy()
+    n, reads, mg, mt = stats(obs.loc[keep], metrics)
     rows.append(['Doublets', f'{methods_text(d)} within each {d.get("unit") or batch}; a nucleus '
                  'is a doublet if either method calls it', 'default settings', before, n,
                  None if before is None else before - n, reads, mg, mt])
     before = n
-    if 'qc_first_fail' in obs:
-        first = obs['qc_first_fail'].astype(str).to_numpy()
-        keep = single.copy()
-        for r in tested:
-            keep &= first != r
-            n, reads, mg, mt = stats(obs.loc[keep], metrics)
-            rows.append([f'Outliers: {RULE_LABEL[r]}', 'Per QC cluster, on singlets', rule_text(r, settings),
-                         before, n, before - n, reads, mg, mt])
-            before = n
-        if ambient:
-            lab = obs['qc_ambient'].fillna(False).astype(bool).to_numpy() & keep
-            rows.append(['Ambient label (label)', 'Labels the passing nuclei of QC clusters with mostly ambient RNA; '
-                         'removes none', f'cluster median {ambient["column"]} > {ambient["max_median"]:g}; '
-                         f'{int(lab.sum()):,} nuclei labelled', n, n, 0, reads, mg, mt])
+    first = obs['qc_first_fail'].astype(str).to_numpy()
+    for r in rules:
+        keep &= first != r
+        n, reads, mg, mt = stats(obs.loc[keep], metrics)
+        rows.append([f'Outliers: {label(r)}', 'Per QC cluster, on singlets', rule_text(r, settings),
+                     before, n, before - n, reads, mg, mt])
+        before = n
+    if ambient:
+        labelled = obs['qc_ambient'].fillna(False).astype(bool).to_numpy() & keep
+        rows.append(['Ambient label (label)', 'Labels the passing nuclei of QC clusters with mostly ambient RNA; '
+                     'removes none', f'cluster median {ambient["column"]} > {ambient["max_median"]:g}; '
+                     f'{int(labelled.sum()):,} nuclei labelled', n, n, 0, reads, mg, mt])
     return rows
+
+
+def ambient_summary(obs: pd.DataFrame, clusters: str, record: dict):
+    """The ambient label for the report: the rule, each cluster's median over its passing nuclei, the labelled
+    clusters and nuclei. None when the run had no ambient estimate."""
+    if 'ambient' not in record:
+        return None
+    a = record['ambient']
+    passed = obs['qc_pass'].astype(bool)
+    med = obs.loc[passed, a['column']].groupby(obs.loc[passed, clusters].astype(str)).median()
+    return {'column': a['column'], 'max_median': float(a['max_median']),
+            'medians': {c: qc._num(v) for c, v in med.items()},
+            'flagged': [str(c) for c in np.atleast_1d(a['clusters'])], 'n': int(a['nuclei_passing'])}
+
+
+def fate_colours(obs: pd.DataFrame, rules: list, take: np.ndarray) -> dict:
+    """What happened to each sampled nucleus, for colouring the maps: kept, doublet, or the first rule that removed it
+    (colours of gep_lib.qc.RULE_STYLE)."""
+    first = obs['qc_first_fail'].astype(str).to_numpy()
+    fate = np.where(obs['qc_pass'].astype(bool), 'kept', 'doublet').astype(object)
+    for r in rules:
+        fate[first == r] = f'removed: {label(r)}'
+    cats = ['kept', 'doublet'] + [f'removed: {label(r)}' for r in rules]
+    colours = [qc.KEPT_COLOUR, qc.DOUBLET_COLOUR] + [qc.RULE_STYLE[r][1] for r in rules]
+    return {'codes': pd.Categorical(fate[take], categories=cats).codes.tolist(), 'categories': cats,
+            'colours': colours}
 
 
 def main():
     args = build_parser().parse_args()
     metrics = {k: v for k, v in json.loads(args.metrics).items() if v}
     adata = ad.read_h5ad(args.adata)
-    obs = report_obs(adata, metrics)
-    U = adata.uns['qc']
-    batch = args.batch
-    map_key = f'X_{U["projection"]}_qc'
-    emb = adata.obsm[map_key]
-    resolutions = [f'cluster_qc_res{float(r):g}' for r in np.atleast_1d(U['resolutions'])]
-    clusters = 'cluster_qc'
+    obs, U, batch, clusters = adata.obs, adata.uns['qc'], args.batch, 'cluster_qc'
+    emb = adata.obsm[f'X_{U["projection"]}_qc']
     take = qc._sample(obs[clusters], args.max_cells)
     cl_colour = qc._cat(obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
 
-    # --- outliers (when the stage ran)
-    outl, tested, settings, ambient, fate_take = None, [], {}, None, None
-    if 'outliers' in adata.uns:
-        rec = adata.uns['outliers']
-        settings = dict(rec['settings'])
-        limits = rec['limits'] if isinstance(rec['limits'], pd.DataFrame) else pd.DataFrame(rec['limits'])
-        th, flags, tested = outlier_tables(obs, settings, limits)
-        if 'ambient' in rec:
-            a = rec['ambient']
-            col = a['column']
-            passed = obs['qc_pass'].astype(bool)
-            med = obs.loc[passed, col].groupby(obs.loc[passed, clusters].astype(str)).median()
-            ambient = {'column': col, 'max_median': float(a['max_median']),
-                       'medians': {c: qc._num(v) for c, v in med.items()},
-                       'flagged': [str(c) for c in np.atleast_1d(a['clusters'])],
-                       'n': int(a['nuclei_passing'])}
-        outl = qc.outliers(obs, clusters, th, flags, group=batch, emb=emb, ambient=ambient)
-        outl['rule_rows'] = [f'{RULE_LABEL[r]}: {rule_text(r, settings)}' for r in tested]
-        # what happened to each nucleus on the maps: doublet, kept, or the first rule that removed it
-        first = obs['qc_first_fail'].astype(str).to_numpy()
-        fate = np.where(obs['qc_pass'].astype(bool), 'kept', 'doublet').astype(object)
-        for r in tested:
-            fate[first == r] = f'removed: {RULE_LABEL[r]}'
-        cats = ['kept', 'doublet'] + [f'removed: {RULE_LABEL[r]}' for r in tested]
-        fate_take = {'codes': pd.Categorical(fate[take], categories=cats).codes.tolist(), 'categories': cats,
-                     'colours': [FATE_COLOUR[c] for c in cats]}
+    # --- outliers
+    record = adata.uns['outliers']
+    settings = dict(record['settings'])
+    limits = record['limits'] if isinstance(record['limits'], pd.DataFrame) else pd.DataFrame(record['limits'])
+    rules = rules_run(obs)
+    ambient = ambient_summary(obs, clusters, record)
+    outl = qc.outliers(obs, clusters, rules, plotted_metrics(metrics, rules, settings, limits), group=batch, emb=emb,
+                       ambient=ambient)
 
     # --- steps: all nuclei and each batch
     batches = sorted(obs[batch].astype(str).unique())
-    steps_all = {'all': step_rows(adata, obs, batch, metrics, tested, settings, ambient),
-                 **{b: step_rows(adata, obs, batch, metrics, tested, settings, ambient, b) for b in batches}}
+    steps_all = {'all': step_rows(adata, batch, metrics, rules, settings, ambient),
+                 **{b: step_rows(adata, batch, metrics, rules, settings, ambient, b) for b in batches}}
     steps = [{'step': r[0], 'n_out': r[4], 'reads': r[6]} for r in steps_all['all']]
 
     # --- CellBender (when it ran)
@@ -210,54 +204,53 @@ def main():
     CB = adata.uns.get('cellbender')
     if CB is not None:
         b = CB['batches'].set_index('batch')
-        b.index = b.index.astype(str)
-        fate_b = pd.DataFrame({'called': b['called']})
-        if 'qc_pass' in obs:
-            g = obs.groupby(obs[batch].astype(str), observed=True)
-            fate_b['kept'] = g['qc_pass'].sum()
-        metrics_cb = CB['metrics'].set_index('batch') if 'metrics' in CB else pd.DataFrame(index=b.index)
+        by_batch = obs.groupby(obs[batch].astype(str), observed=True)
+        # what happens to the nuclei CellBender called, per batch; the parts add up to 'called'
+        is_doublet = (obs['doublet'].astype(str) == 'doublet').groupby(obs[batch].astype(str), observed=True)
+        fate_b = pd.DataFrame({'called': b['called'].set_axis(b.index.astype(str)), 'kept': by_batch['qc_pass'].sum(),
+                               'doublets': is_doublet.sum(), 'nuclei': by_batch.size()}).fillna(0)
+        fate_b['outliers'] = fate_b['nuclei'] - fate_b['kept'] - fate_b['doublets']
+        fate_b['minimal filter'] = fate_b['called'] - fate_b['nuclei']
+        fate_b = fate_b.drop(columns='nuclei')
+        metrics_cb = CB['metrics'].set_index('batch') if 'metrics' in CB else pd.DataFrame(index=fate_b.index)
+        extra = (pd.DataFrame({'median ambient share': by_batch['background_fraction'].median()})
+                 if 'background_fraction' in obs else None)
         metrics_cb = metrics_cb.apply(pd.to_numeric, errors='coerce')
-        extra = None
-        if 'background_fraction' in obs:
-            extra = pd.DataFrame({'median ambient share': obs.groupby(obs[batch].astype(str),
-                                                                      observed=True)['background_fraction'].median()})
-        cellbender = qc.cellbender(CB['knee'], json.loads(CB['curves']), metrics_cb, fate_b.fillna(0).astype(int),
-                                   extra)
+        cellbender = qc.cellbender(CB['knee'], json.loads(CB['curves']), metrics_cb, fate_b.astype(int), extra)
         cellbender['min_probability'] = float(CB['min_probability'])
 
     # --- doublets
     calls = [c for c in ('doublet_scdblfinder', 'doublet_vaeda') if c in obs]
-    dbl = qc.doublets(obs, calls, batch, args.well, emb, take)
-    dbl['rule'] = 'either'
+    shown = [(metrics[k], k) for k in ('genes', 'transcripts', 'reads') if metrics.get(k)]
+    dbl = qc.doublets(obs, calls, batch, args.well, emb, take, shown)
 
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}
     local = U.get('local_id') or None
     topo = qc.topometry(U.get('evaluation'), json.loads(U.get('global_id', '{}')),
-                        obs[local] if local and local in obs else None, embeds, take, cl_colour, removed=fate_take)
+                        obs[local] if local and local in obs else None, embeds, take, cl_colour,
+                        removed=fate_colours(obs, rules, take))
     topo.update(basis=U['basis'], projection=U['projection'])
     eig = json.loads(U.get('eigen', '{}'))
     key = eig.get('_settings', {}).get('current_eigenbasis')
     if key in eig:
         topo['eigen'] = {'name': key, **eig[key], 'knn': eig['_settings'].get('base_knn')}
-    colour_by = {f'QC cluster (res {float(U["resolution"]):g})': cl_colour,
-                 batch: qc._cat(obs[batch].iloc[take], adata.uns.get(f'{batch}_colors')),
-                 args.sample: qc._cat(obs[args.sample].iloc[take], adata.uns.get(f'{args.sample}_colors'))}
-    for c in [c for c in args.colour_by.split(',') if c and c in obs]:
+    resolution = f'{float(U["resolution"]):g}'
+    colour_by = {f'QC cluster (res {resolution})': cl_colour}
+    for c in [batch, args.sample] + [c for c in args.colour_by.split(',') if c and c in obs]:
         colour_by[c] = qc._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
+    resolutions = [f'cluster_qc_res{float(r):g}' for r in np.atleast_1d(U['resolutions'])]
     clus = qc.clusters(obs, resolutions, emb, take, colour_by)
-    clus['chosen'] = f'cluster_qc_res{float(U["resolution"]):g}'
+    clus['chosen'] = f'cluster_qc_res{resolution}'
 
     # --- header, methods, provenance
-    n_in = steps_all['all'][0][4]
     n_dbl = int((obs['doublet'].astype(str) == 'doublet').sum())
-    facts = [[f'{n_in:,}', 'nuclei in' + (' (called by CellBender)' if CB is not None else '')],
-             [f'{n_dbl:,}', 'doublets']]
-    if outl is not None:
-        n_pass = int(obs['qc_pass'].sum())
-        facts += [[f'{len(obs) - n_pass - n_dbl:,}', 'other outliers'], [f'{n_pass:,}', 'nuclei pass']]
-        if ambient:
-            facts.append([f'{ambient["n"]:,}', 'pass, ambient label'])
+    n_pass = int(obs['qc_pass'].sum())
+    facts = [[f'{steps_all["all"][0][4]:,}', 'nuclei in' + (' (called by CellBender)' if CB is not None else '')],
+             [f'{n_dbl:,}', 'doublets'], [f'{len(obs) - n_pass - n_dbl:,}', 'other outliers'],
+             [f'{n_pass:,}', 'nuclei pass']]
+    if ambient:
+        facts.append([f'{ambient["n"]:,}', 'pass, ambient label'])
     facts += [[str(obs[clusters].nunique()), 'QC clusters'], [str(len(batches)), f'{batch} groups']]
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} {batch} groups',
@@ -265,35 +258,32 @@ def main():
         'labels': {'batch': batch, 'unit': args.well or (U.get('doublets', {}).get('unit') or batch),
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'steps_all': steps_all, 'cellbender': cellbender, 'doublets': dbl,
-        'outliers': outl, 'topometry': topo, 'clusters': clus, 'diverging': True,
-        'methods': methods(adata, batch, settings, tested, ambient),
+        'outliers': outl, 'topometry': topo, 'clusters': clus,
+        'methods': methods(adata, batch, settings, rules, ambient),
     }
     versions = {**dict(U.get('versions', {})), **dict(U.get('doublets', {}).get('versions', {}))}
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
-    record = {'command': args.command or ' '.join(sys.argv),
-              'settings': {'outliers': settings, 'topometry': dict(U.get('settings', {})),
-                           'minimal filter': dict(U.get('minimal_filter', {})), 'nuclei on maps': len(take)},
-              'versions': {'pipeline': args.version, 'anndata': version('anndata'), 'pandas': pd.__version__,
-                           **{k: str(v) for k, v in versions.items()}},
-              'inputs': {'AnnData': {'path': Path(args.adata).name, 'nuclei': len(obs), 'genes': adata.n_vars}},
-              'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
-    tools = {'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),
-             'TopOMetry': (versions.get('topometry'), 'used'), 'Leiden': (None, 'used'), 'igraph': (None, 'used')}
-    if CB is not None:
-        tools = {'CellBender': (CB.get('version'), 'used'), **tools}
-    for m, name in (('scdblfinder', 'scDblFinder'), ('vaeda', 'vaeda')):
-        if m in U.get('doublets', {}).get('methods', []):
-            tools[name] = (versions.get(m), 'used')
-    if outl is not None:
-        tools['MAD outlier rule'] = (None, 'emulated')
-    tools['clustree'] = (None, 'emulated')
-    html = render_page('qc_report.html.j2', 'qc_report.js', payload, 'QC report', record, cite(tools))
+    run = {'command': args.command or ' '.join(sys.argv),
+           'settings': {'outliers': settings, 'topometry': dict(U.get('settings', {})),
+                        'minimal filter': dict(U.get('minimal_filter', {})), 'nuclei on maps': len(take)},
+           'versions': {'pipeline': args.version, 'anndata': version('anndata'), 'pandas': pd.__version__,
+                        **{k: str(v) for k, v in versions.items()}},
+           'inputs': {'AnnData': {'path': Path(args.adata).name, 'nuclei': len(obs), 'genes': adata.n_vars}},
+           'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
+    tools = {'CellBender': (versions.get('cellbender'), 'used')} if CB is not None else {}
+    tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),
+                  'TopOMetry': (versions.get('topometry'), 'used'), 'Leiden': (None, 'used'),
+                  'igraph': (None, 'used')})
+    for m in U.get('doublets', {}).get('methods', []):
+        tools[METHOD_NAME.get(m, m)] = (versions.get(m), 'used')
+    tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated')})
+    html = render_page('qc_report.html.j2', 'qc_report.js', payload, 'QC report', run, cite(tools))
     Path(args.out).write_text(html, encoding='utf-8')
     log.info(f'{args.out}: {len(html) / 1e6:.1f} MB')
 
 
-def methods(adata: ad.AnnData, batch: str, settings: dict, tested: list, ambient) -> list:
+def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient) -> list:
     """The Methods tab: one block per step, one fact per bullet."""
     U = adata.uns['qc']
     out = []
@@ -302,8 +292,7 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, tested: list, ambient
         out.append(['CellBender', [f'CellBender {CB.get("version", "")} remove-background, one run per {batch}.',
                                    f'Nuclei kept: cell probability > {CB["min_probability"]:g}. The counts stay raw.']])
     mf = U.get('minimal_filter', {})
-    sets = dict(U.get('gene_sets', {}))
-    listed = ', '.join(f'{k} ({v} genes)' for k, v in sets.items())
+    listed = ', '.join(f'{k} ({v} genes)' for k, v in dict(U.get('gene_sets', {})).items())
     out.append(['QC metrics', [f'Species: {U.get("species", "")}. Each metric is the % of a nucleus\'s counts in a '
                                f'gene set of the species file: {listed}.',
                                f'Minimal filter: genes ≥ {mf.get("min_genes")} per nucleus, then genes in ≥ '
@@ -314,11 +303,10 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, tested: list, ambient
     out.append(['TopOMetry', [f'Basis: {U["basis"]}. Map: {U["projection"]}. Scores: PF1, PJS, SP (TopOMetry).',
                               f'QC clusters: Leiden ({U.get("leiden", "")}) on the basis graph, resolution '
                               f'{float(U["resolution"]):g}.']])
-    if tested:
-        out.append(['Outliers', ['Per QC cluster, on singlets. Limits come from the singlets of each cluster and '
-                                 'apply to all its nuclei. A nucleus that fails any rule does not pass.',
-                                 f'Clusters with fewer than {settings.get("min_nuclei")} singlets are not tested.'],
-                    [['metric', 'rule'], [[RULE_LABEL[r], rule_text(r, settings)] for r in tested]]])
+    out.append(['Outliers', ['Per QC cluster, on singlets. Limits come from the singlets of each cluster and apply to '
+                             'all its nuclei. A nucleus that fails any rule does not pass.',
+                             f'Clusters with fewer than {settings.get("min_nuclei")} singlets are not tested.'],
+                [['metric', 'rule'], [[label(r), rule_text(r, settings)] for r in rules]]])
     if ambient:
         out.append(['Ambient label', [f'Ambient share: {ambient["column"]}, the share of a nucleus\'s counts that '
                                       'CellBender estimates to be ambient RNA.',

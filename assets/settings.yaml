@@ -14,8 +14,8 @@ run:
     outdir:       {type: string, format: directory-path, default: results, description: "Folder for all results."}
     start:        {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
                    description: "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract."}
-    stop:         {type: string, default: null, enum: [cellbender, qc, outliers, clusters, programmes, communication],
-                   description: "Last stage to run. Default: programmes, or communication when labels are given."}
+    stop:         {type: string, default: null, enum: [cellbender, outliers, clusters, programmes, communication],
+                   description: "Last stage to run. Default: programmes, or communication when labels are given. Not qc: the outliers stage always follows qc."}
     labels:       {type: string, default: null,
                    description: "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."}
     subsets:      {type: array, default: null,

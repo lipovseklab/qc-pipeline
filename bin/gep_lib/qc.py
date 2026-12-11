@@ -8,7 +8,7 @@ rule itself is bin/core/outliers.py; this module only draws its labels and limit
 """
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -53,9 +53,9 @@ def _xy(arr: np.ndarray, take: np.ndarray) -> dict:
 
 # --- Doublets --------------------------------------------------------------------------------------------------------
 def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb: Optional[np.ndarray],
-             take: np.ndarray) -> dict:
+             take: np.ndarray, metrics: Sequence[tuple] = ()) -> dict:
     """Doublet rates per plate and per well (the unit doublets form in), agreement between callers, and the calls
-    on an embedding."""
+    on an embedding, next to maps of `metrics` ([(obs column, label)], log10 of 1 + value)."""
     flag = {c: (obs[c].astype(str) == 'doublet') for c in calls if c in obs}
     by_plate = []
     for p, idx in obs.groupby(plate, observed=True).groups.items():
@@ -81,12 +81,12 @@ def doublets(obs: pd.DataFrame, calls: Sequence[str], plate: str, well: str, emb
             x, y = fa.loc[idx], fb.loc[idx]
             agree_plate[str(p)] = {'both': int((x & y).sum()), 'only_a': int((x & ~y).sum()),
                                    'only_b': int((~x & y).sum()), 'neither': int((~x & ~y).sum())}
+    metrics = [(col, label) for col, label in metrics if col in obs]
     out = {'callers': list(flag), 'by_plate': by_plate, 'by_well': by_well, 'well_caller': first, 'agree': agree,
-           'agree_plate': agree_plate}
+           'agree_plate': agree_plate, 'map_metrics': [list(m) for m in metrics]}
     if emb is not None and first:
         out['map'] = {**_xy(emb, take), 'call': flag[first].to_numpy()[take].astype(int).tolist(),
-                      **{m: np.round(np.log10(obs[m].to_numpy(float)[take] + 1), 3).tolist()
-                         for m in ('gene_count', 'tscp_count', 'mread_count') if m in obs}}
+                      **{col: np.round(np.log10(obs[col].to_numpy(float)[take] + 1), 3).tolist() for col, _ in metrics}}
     return out
 
 
@@ -115,30 +115,35 @@ def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: 
 
 
 # --- Outliers --------------------------------------------------------------------------------------------------------
-METRICS = (('mread_count', 'reads', True), ('gene_count', 'genes', True), ('tscp_count', 'transcripts', True),
-           ('pct_counts_mito', 'mito %', False), ('pct_rrna', 'rRNA %', False))
+# Label and colour of each outlier rule (bin/core/outliers.py RULES, the doublet rule aside). Defined here only: the
+# payload carries them to the page, and the maps of the TopOMetry tab use the same colours.
+RULE_STYLE = {'reads': ('reads', '#e2001a'), 'genes': ('genes', '#ea7600'), 'reads_max': ('reads cap', '#a50026'),
+              'mito': ('mito %', '#0097a9'), 'rrna': ('rRNA %', '#9d5cb8')}
+KEPT_COLOUR, DOUBLET_COLOUR = '#cfcfcf', '#500778'
 
 
-def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: pd.DataFrame,
-             group: Optional[str] = None, emb: Optional[np.ndarray] = None, ambient: Optional[dict] = None) -> dict:
-    """Strip plots per cluster and metric for the singlets: every removed nucleus and a sample of up to VIOLIN_MAX
-    kept ones, coloured by the first rule that removes it (order of `flags` columns); each cluster's limits; the
-    median per `group` (e.g. plate) per cluster; and a table per cluster: medians, limits, nuclei removed per rule
-    (first rule only, so the counts add up) and kept. `ambient`: {column, max_median, medians, flagged, n}; its column
-    is added as a metric to plot (no limits) and to the table."""
-    rules = [r for r in flags.columns if r not in ('doublet', 'any')]
-    metrics = [(m, label, log) for m, label, log in METRICS if m in rules]
-    amb = ambient['column'] if ambient else None
-    plotted = metrics + ([(amb, 'ambient share', False)] if amb else [])
-    single = ~flags['doublet'].to_numpy()
+def outliers(obs: pd.DataFrame, clusters: str, rules: Sequence[str], metrics: List[dict], group: Optional[str] = None,
+             emb: Optional[np.ndarray] = None, ambient: Optional[dict] = None) -> dict:
+    """The Outliers tab, from the outlier labels (obs qc_first_fail: the first rule a nucleus fails; blank: passes).
+
+    `rules`: the rules that ran, in order. `metrics`: what to plot, [{column, label, log, limits}], where `limits` is
+    {cluster: [low, high]} for a metric a rule reads (None for one shown only, e.g. transcripts). Returns, for the
+    singlets: strip-plot points (every removed nucleus and a sample of up to VIOLIN_MAX kept ones per cluster, with
+    the first rule that removes it), each cluster's limits, the median per `group` (e.g. plate) per cluster, and a table
+    per cluster (medians, limits, nuclei removed per rule, counted under the first rule only so the counts add up).
+    `ambient`: {column, max_median, medians, flagged, n}; its column is plotted with no limits and added to the
+    table."""
+    first_fail = obs['qc_first_fail'].astype(object).where(obs['qc_first_fail'].notna(), '').astype(str).to_numpy()
+    single = first_fail != 'doublet'
     o = obs.loc[single]
-    f = flags.loc[single, rules].to_numpy()
-    first = np.where(f.any(1), f.argmax(1) + 1, 0)           # 0 = kept, k = first failing rule (1-based)
+    first = np.array([rules.index(r) + 1 if r in rules else 0 for r in first_fail[single]])   # 0 = passes
     cats = [str(c) for c in _sorted_categories(obs[clusters]) if str(c) in set(o[clusters].astype(str))]
     lab = o[clusters].astype(str).to_numpy()
+    if ambient:
+        metrics = metrics + [{'column': ambient['column'], 'label': 'ambient share', 'log': False, 'limits': None}]
+    columns = [m['column'] for m in metrics]
     rng = np.random.default_rng(SEED)
-    shown = [m for m, _, _ in METRICS if m in rules or m == 'tscp_count'] + ([amb] if amb else [])  # transcripts always
-    pts = {'cluster': [], 'reason': [], 'x': [], 'y': [], **{m: [] for m in shown}}
+    pts = {'cluster': [], 'reason': [], 'x': [], 'y': [], **{c: [] for c in columns}}
     xy = np.asarray(emb)[single, :2] if emb is not None else None
     for i, c in enumerate(cats):
         pos = np.flatnonzero(lab == c)
@@ -146,44 +151,46 @@ def outliers(obs: pd.DataFrame, clusters: str, thresholds: pd.DataFrame, flags: 
         take = np.sort(np.concatenate([gone, rng.choice(keep, min(len(keep), VIOLIN_MAX), replace=False)]))
         pts['cluster'] += [i] * len(take)
         pts['reason'] += first[take].tolist()
-        for m in shown:
-            pts[m] += [None if not np.isfinite(v) else v for v in np.round(o[m].to_numpy(float)[take], 3).tolist()]
+        for col in columns:
+            pts[col] += [None if not np.isfinite(v) else v for v in np.round(o[col].to_numpy(float)[take], 3).tolist()]
         if xy is not None:
             pts['x'] += np.round(xy[take, 0], 3).tolist()
             pts['y'] += np.round(xy[take, 1], 3).tolist()
-    th = {m: [[_num(thresholds.at[c, f'{m}_low']) if c in thresholds.index else None,
-               _num(thresholds.at[c, f'{m}_high']) if c in thresholds.index else None] for c in cats]
-          for m, _, _ in metrics}
-    if amb:
-        th[amb] = [[None, None] for _ in cats]
+    th = {m['column']: [[_num(v) for v in (m['limits'] or {}).get(c, [None, None])] for c in cats] for m in metrics}
     med = None
     if group is not None:
-        g = o[group].astype(str)
-        groups = sorted(g.unique())
-        med = {'groups': groups, 'values': {m: [[_num(o.loc[(lab == c) & (g == p).to_numpy(), m].median())
-                                                  if ((lab == c) & (g == p).to_numpy()).any() else None
-                                                  for p in groups] for c in cats] for m, _, _ in plotted},
-               'n': [[int(((lab == c) & (g == p).to_numpy()).sum()) for p in groups] for c in cats]}
-    table = []
-    for c in cats:
+        g = o[group].astype(str).to_numpy()
+        groups = sorted(set(g))
+        med = {'groups': groups,
+               'values': {col: [[_num(o.loc[(lab == c) & (g == p), col].median()) if ((lab == c) & (g == p)).any()
+                                 else None for p in groups] for c in cats] for col in columns},
+               'n': [[int(((lab == c) & (g == p)).sum()) for p in groups] for c in cats]}
+    # the table: median and limits of every metric a rule reads (a lower limit only where one exists)
+    limited = [m for m in metrics if m['limits']]
+    lower = {m['column']: any(row[0] is not None for row in th[m['column']]) for m in limited}
+    header = ['cluster', 'singlets']
+    for m in limited:
+        header += [f'median {m["label"]}'] + ([f'{m["label"]} lower limit'] if lower[m['column']] else []) + \
+                  [f'{m["label"]} upper limit']
+    header += [f'removed: {RULE_STYLE[r][0]}' for r in rules] + ['kept']
+    header += ['median ambient share (passing)', 'ambient label'] if ambient else []
+    rows = []
+    for i, c in enumerate(cats):
         s = lab == c
         row = [c, int(s.sum())]
-        for m, _, _ in metrics:
-            if m in ('mread_count', 'gene_count', 'pct_counts_mito', 'pct_rrna'):
-                lo, hi = th[m][cats.index(c)]
-                row += [_num(o.loc[s, m].median())] + ([lo] if m in ('mread_count', 'gene_count') else []) + [hi]
+        for m in limited:
+            lo, hi = th[m['column']][i]
+            row += [_num(o.loc[s, m['column']].median())] + ([lo] if lower[m['column']] else []) + [hi]
         row += [int((first[s] == k + 1).sum()) for k in range(len(rules))] + [int((first[s] == 0).sum())]
-        if amb:
-            row += [ambient['medians'].get(c), 'flagged' if c in ambient['flagged'] else '']
-        table.append(row)
-    scatter = ([[m, label, log] for m, label, log in METRICS if m in shown]
-               + ([[amb, 'ambient share', False]] if amb else []))
-    return {'clusters': cats, 'metrics': [[m, label, log] for m, label, log in plotted], 'points': pts,
-            'scatter_metrics': scatter, 'ambient': ambient,
-            'thresholds': th, 'medians': med, 'rules': rules, 'table': table, 'sample': VIOLIN_MAX,
+        if ambient:
+            row += [ambient['medians'].get(c), 'labelled' if c in ambient['flagged'] else '']
+        rows.append(row)
+    return {'clusters': cats, 'points': pts, 'thresholds': th, 'medians': med, 'ambient': ambient,
+            'rules': [{'key': r, 'label': RULE_STYLE[r][0], 'colour': RULE_STYLE[r][1]} for r in rules],
+            'metrics': [{'column': m['column'], 'label': m['label'], 'log': m['log']} for m in metrics],
+            'table': {'header': header, 'rows': rows}, 'sample': VIOLIN_MAX,
             'totals': {'singlets': int(single.sum()), 'kept': int((first == 0).sum()),
-                       **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)},
-                       **{f'{r}_any': int(f[:, k].sum()) for k, r in enumerate(rules)}}}
+                       **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)}}}
 
 
 def _num(v):

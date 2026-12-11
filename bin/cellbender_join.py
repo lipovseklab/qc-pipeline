@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, where
 from plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('cellbender')
+CURVES = ('train_epoch', 'train_elbo', 'test_epoch', 'test_elbo')  # CellBender's learning curves, in its h5 metadata
 KNEE_RANKS, KNEE_SAMPLE = 3000, 6000      # knee display: log-spaced ranks, plus a sample of the analysed barcodes
 
 
@@ -48,8 +49,8 @@ def read_h5(path: Path) -> tuple[pd.DataFrame, dict]:
         barcodes = pd.Index(f['metadata/barcodes_analyzed'][:].astype(str))
         latents = pd.DataFrame({'cell_probability': f['droplet_latents/cell_probability'][:],
                                 'background_fraction': f['droplet_latents/background_fraction'][:]}, index=barcodes)
-        curves = {k: np.round(f[f'metadata/learning_curve_{k}'][:], 2).tolist()
-                  for k in ('train_epoch', 'train_elbo', 'test_epoch', 'test_elbo') if f'metadata/learning_curve_{k}' in f}
+        curves = {k: np.round(f[f'metadata/learning_curve_{k}'][:], 2).tolist() for k in CURVES
+                  if f'metadata/learning_curve_{k}' in f}
     return latents[~latents.index.duplicated()], curves
 
 
@@ -104,7 +105,8 @@ def main():
         'batches': pd.DataFrame.from_dict(batches, orient='index').rename_axis('batch').reset_index(),
         'knee': pd.concat(knees, ignore_index=True)[['plate', 'rank', 'umis', 'p']],
         'curves': json.dumps(curves),
-        **({'metrics': pd.DataFrame(cb_metrics).T.rename_axis('batch').reset_index().astype(str)} if cb_metrics else {}),
+        **({'metrics': pd.DataFrame(cb_metrics).T.rename_axis('batch').reset_index().astype(str)}
+           if cb_metrics else {}),
     }
     log.info(f'{adata.n_obs:,} nuclei called in {len(files)} batches')
     write_plain(adata, 'adata_cellbender.h5ad')

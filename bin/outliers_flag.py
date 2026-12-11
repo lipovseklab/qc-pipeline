@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import anndata as ad
-import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core import outliers  # noqa: E402

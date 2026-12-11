@@ -81,8 +81,8 @@ workflow {
         adata = STAGE_OUTLIERS.out.adata
         published = published.mix(STAGE_OUTLIERS.out.published)
     }
-    // the QC report, from the AnnData of the last QC stage that ran (every step's records are in it)
-    if( 'qc' in stages || 'outliers' in stages ) {
+    // the QC report, from the outliers stage's AnnData (every QC step's records are in it)
+    if( 'outliers' in stages ) {
         qc_report(adata, reportArgs())
         published = published.mix(qc_report.out.html.map { f -> ['qc/reports', f] })
     }

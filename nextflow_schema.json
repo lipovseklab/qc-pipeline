@@ -42,10 +42,9 @@
             "string",
             "null"
           ],
-          "description": "Last stage to run. Default: programmes, or communication when labels are given.",
+          "description": "Last stage to run. Default: programmes, or communication when labels are given. Not qc: the outliers stage always follows qc.",
           "enum": [
             "cellbender",
-            "qc",
             "outliers",
             "clusters",
             "programmes",

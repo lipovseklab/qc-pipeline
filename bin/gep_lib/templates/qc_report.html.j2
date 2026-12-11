@@ -1,8 +1,8 @@
 {% extends "base.html.j2" %}
 {% import "_shared.html.j2" as shared %}
-{# the CellBender tab only when the cellbender stage ran; the outlier tab only when the outliers stage ran #}
-{% set tabs = [('steps', 'Steps')] + ([('cellbender', 'CellBender')] if payload.cellbender else []) + [('doublets', 'Doublets')]
-              + ([('outliers', 'Outliers')] if payload.outliers else []) + [
+{# the CellBender tab only when the cellbender stage ran #}
+{% set tabs = [('steps', 'Steps')] + ([('cellbender', 'CellBender')] if payload.cellbender else []) + [('doublets', 'Doublets'),
+               ('outliers', 'Outliers'),
                ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
 
 {% block sub %}
@@ -56,7 +56,6 @@
   </div>
 </section>
 
-{% if payload.outliers %}
 <section role="tabpanel" id="panel-outliers" class="page" hidden>
   <ul class="note" id="ol-note"></ul>
   <div class="controls">
@@ -90,7 +89,6 @@
     <div class="table-wrap" id="ol-table" data-name="outliers_by_cluster"></div>
   </div>
 </section>
-{% endif %}
 
 {{ shared.topometry_panel() }}
 
