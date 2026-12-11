@@ -36,9 +36,11 @@ REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
 declare -A tag=(
     [qc]=v2.0.0-dev.1
+    [clusters]=v2.0.0-dev.1
 )
 declare -A sha256=(                 # of the images in the registry
     [qc]=4c416a1867ff4cb8ebdb7c01236afb8bbfae162f6b8a4222d183403e392c9dda
+    [clusters]=ce4eafbafb1b31f62e9d8e77344885a2217db8a1c9b4e894c436016d5977de56
     [utricle-qc]=cfb85af7a4d595ced8b26ebd58fca58f55b49155c022780bb7d94c81911d22a0
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
     [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
