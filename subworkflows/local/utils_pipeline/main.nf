@@ -88,8 +88,10 @@ def contractArgs(String stage, Map meta, List stages) {
                  metrics: metricsJson(),
                  // rRNA genes are needed only when the outliers stage applies the rRNA rule
                  'rrna-max': 'outliers' in stages ? params.outliers_rrna_max : 0]
-    // the outlier columns: the same names the outliers stage is given (outlierArgs)
-    if( stage == 'outliers' ) named += ['doublet-column': doubletColumn(), 'qc-clusters': qcClusters()]
+    // the outlier columns: the same names the outliers stage is given (outlierArgs). The doublets stage checks them
+    // too, because the outliers stage always follows it.
+    if( stage in ['doublets', 'outliers'] ) named['qc-clusters'] = qcClusters()
+    if( stage == 'outliers' ) named['doublet-column'] = doubletColumn()
     if( stage == 'doublets' && params.doublets_unit ) named['doublet-unit'] = params.doublets_unit
     if( params.outliers_ambient_column ) named['ambient-column'] = params.outliers_ambient_column
     if( meta.replicate )    named['replicate'] = meta.replicate
