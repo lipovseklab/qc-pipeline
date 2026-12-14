@@ -191,7 +191,7 @@
         {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
         {% if lab.paired in tests or lab.across in tests %}
         <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta['min replicates'] }} {{ rep }}s, and the model holds the {{ rep }}.</li>
-        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1. Their gene count is reported only (start-resolution table: "across replicates: 0 genes").</li>
+        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.{% if cc.unpaired %} Their gene count is reported only (start-resolution table: "across replicates: 0 genes").{% endif %}</li>
         {% endif %}
         {% if lab.nucleus in tests %}
         <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta['max nuclei'] }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>

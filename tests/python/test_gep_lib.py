@@ -810,8 +810,7 @@ def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unp
     """The across-replicates pairs with 0 genes are summed per resolution; without a replicate column the column is
     empty in splits_summary.csv, so the table leaves it out (and the report has no note on it)."""
     from gep_lib.checks import RESOLUTION_COLUMNS, UNPAIRED_ZERO, cluster_payload
-    import clusters as cs
-    assert UNPAIRED_ZERO == cs.UNPAIRED_ZERO == RESOLUTION_COLUMNS[-1][0]
+    assert UNPAIRED_ZERO == RESOLUTION_COLUMNS[-1][0]
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
     logn = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
     _cluster_tables(tmp_path)

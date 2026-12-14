@@ -56,9 +56,6 @@ PSEUDOBULK = 'pseudobulk'               # the nuclei of one cluster in one repli
 NUCLEUS = 'nucleus-level'               # no replicate column: one sample per nucleus (p-values too small)
 SEP = '|'                               # separates cluster and replicate in a pseudobulk sample name
 NO_GMT = 'GO BP sets in the GMT 0'      # clusters_edger.R's fit_info line when no GMT was given
-# splits_summary.csv: across-replicates pairs (not tested by rule 1) whose reported gene count (de_treat_unpaired) is 0.
-# Reported only; gep_lib.checks.RESOLUTION_COLUMNS reads the same column name.
-UNPAIRED_ZERO = 'across-replicates pairs with 0 genes (would merge if tested)'
 DESCRIBE_MIN = 0.1                      # a cluster's name lists the describe values with at least this share
 
 
@@ -368,6 +365,9 @@ def renumber(final: pd.Series) -> dict:
 
 
 def cmd_combine(args):
+    # splits_summary.csv column: across-replicates pairs (not tested by rule 1) whose de_treat_unpaired is 0. Reported
+    # only; the name is defined once, with the report table that reads it
+    from gep_lib.checks import UNPAIRED_ZERO
     folders = {int(p.name.split('_')[1]): p for p in args.splits}
     test_folders = {int(p.name.split('_')[1]): p for p in args.tests}
     seeds = sorted(folders)

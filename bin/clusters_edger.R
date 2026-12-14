@@ -127,13 +127,16 @@ if (mode == "pairs") {
     d <- read_input(res)
     if (length(d$small)) message(res, ": ", length(d$small), if (d$nucleus) " nuclei of clusters" else " samples",
                                  " below ", MIN_NUCLEI, " nuclei left out")
-    # a pair of an 'across replicates' test (unpaired) keeps only the glmTreat count, as de_treat_unpaired
+    # a pair of an 'across replicates' test (unpaired) keeps only the glmTreat count, as de_treat_unpaired, so only
+    # glmTreat runs (BH, as topTags in tables_of)
     test_pair <- function(m, a, b, n, test, unpaired = FALSE) {
       if (is.null(m$fit) || !all(paste0("g", c(a, b)) %in% colnames(m$design))) return(row_of(n, test))
-      t <- tables_of(m, contrast(m, a, b))
-      treat <- sum(t$FDR_treat < FDR)
-      if (unpaired) return(row_of(n, test, unpaired = treat))
-      row_of(n, test, nrow(t), treat, sum(t$FDR < FDR & abs(t$logFC) > LFC))
+      con <- contrast(m, a, b)
+      if (unpaired)
+        return(row_of(n, test, unpaired = sum(p.adjust(glmTreat(m$fit, contrast = con, lfc = LFC)$table$PValue,
+                                                        "BH") < FDR)))
+      t <- tables_of(m, con)
+      row_of(n, test, nrow(t), sum(t$FDR_treat < FDR), sum(t$FDR < FDR & abs(t$logFC) > LFC))
     }
     if (d$nucleus) {
       one <- function(i) {

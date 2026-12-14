@@ -35,7 +35,7 @@ TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
 # the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
 # A column that is empty for every split (UNPAIRED_ZERO without a replicate column) is left out.
-UNPAIRED_ZERO = 'across-replicates pairs with 0 genes (would merge if tested)'   # clusters.py writes the same name
+UNPAIRED_ZERO = 'across-replicates pairs with 0 genes (would merge if tested)'   # written by clusters.py combine
 RESOLUTION_COLUMNS = [
     ('clusters', 'median', 'clusters (median of splits)', ''),
     ('pairs tested', 'sum', 'pairs tested', ''),
