@@ -261,9 +261,10 @@ def clustersCombineArgs(Map meta) {
     // a nucleus-level test samples at most max_nuclei per cluster, then leaves out clusters below min_nuclei
     if( params.clusters_min_nuclei > params.clusters_max_nuclei )
         error "clusters_min_nuclei (${params.clusters_min_nuclei}) is more than clusters_max_nuclei (${params.clusters_max_nuclei})"
-    // bin/clusters.py names each resolution res<r> with 6 significant digits: two values must not share a name
+    // two values must not share a name: the same rule as res_key in bin/clusters.py (6 significant digits, half up)
     def names = params.clusters_resolutions.collect { r ->
-        new BigDecimal(r.toString()).round(new java.math.MathContext(6)).stripTrailingZeros() }
+        def rule = new java.math.MathContext(6, java.math.RoundingMode.HALF_UP)
+        new BigDecimal(r.toString()).round(rule).stripTrailingZeros() }
     if( names.size() != names.unique(false).size() )
         error "clusters_resolutions must differ in their first 6 significant digits (${params.clusters_resolutions.join(', ')})"
     opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),

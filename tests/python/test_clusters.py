@@ -1,5 +1,8 @@
 """Tests of bin/clusters.py (the clusters stage: the split, the rules, the test samples and the AnnData it writes):
 `pytest tests/python`. Data are made up here."""
+import os
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -18,6 +21,13 @@ import clusters as cs   # noqa: E402
 def test_res_key_names_a_start_resolution():
     assert cs.res_key(0.6) == 'res0.6'
     assert cs.res_key(1.0) == cs.res_key(1) == 'res1'
+
+
+@pytest.mark.parametrize('a, b, same', [(0.100001, 0.1000015, False), (0.1000014, 0.100001, True),
+                                        (0.6, 0.6000001, True), (2.5, 2.4999949, False)])
+def test_res_key_rounds_half_up_to_6_digits_as_the_launch_check(a, b, same):
+    """clustersCombineArgs (utils_pipeline) refuses two resolutions with one name; it rounds the same way."""
+    assert (cs.res_key(a) == cs.res_key(b)) == same
 
 
 @pytest.mark.parametrize('theta', [0.5, 5.0, np.inf])
@@ -169,3 +179,38 @@ def test_test_labels_match_the_r_script():
         assert f'{name} <- "{label}"' in r
     assert f'"{REST}"' in r and cs.NUCLEUS == TESTS['nucleus']
     assert 'paste("GO BP sets in the GMT", if (is.null(sets)) 0' in r and cs.NO_GMT == 'GO BP sets in the GMT 0'
+
+
+def _rscript():
+    """The Rscript command with edgeR: $RSCRIPT (e.g. 'apptainer exec clusters.sif Rscript'), else Rscript on PATH."""
+    cmd = shlex.split(os.environ.get('RSCRIPT', 'Rscript'))
+    try:
+        ok = subprocess.run(cmd + ['-e', 'library(edgeR)'], capture_output=True).returncode == 0
+    except OSError:
+        ok = False
+    return cmd if ok else None
+
+
+@pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
+@pytest.mark.parametrize('replicate', ['', 'r1'])
+def test_edger_script_writes_its_tables_when_every_sample_is_below_min_nuclei(tmp_path, replicate):
+    """min_nuclei leaves out every sample: both modes write their tables (no fit, nothing merged), and exit 0."""
+    rng = np.random.default_rng(0)
+    n = 4                                                   # 2 clusters of 2 samples, each below min_nuclei 50
+    table = pd.DataFrame({'sample': [f's{i}' for i in range(n)], 'cluster': ['0', '0', '1', '1'],
+                          'replicate': replicate, 'nuclei': 1})
+    counts = rng.poisson(5, (20, n))
+    (tmp_path / 'genes.txt').write_text('\n'.join(f'g{i}' for i in range(20)) + '\n')
+    for prefix in ('res0.6', 'dge'):
+        cs.write_test_input(str(tmp_path / prefix), counts, table)
+    pd.DataFrame({'a': ['0'], 'b': ['1'], 'graph_share': [0.5]}).to_csv(tmp_path / 'res0.6_pairs.csv', index=False)
+    script = str(Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R')
+    for args in (['pairs', '1', '0.05', '3', '50'], ['dge', '1', '0.05', '3', '50', '100', '1']):
+        r = subprocess.run(_rscript() + [script] + args, cwd=tmp_path, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    edger = pd.read_csv(tmp_path / 'res0.6_edger.csv')
+    assert len(edger) == 1 and edger['de_treat'].isna().all()          # not tested, so never merged
+    assert pd.read_csv(tmp_path / 'pair_summary.csv').empty
+    assert pd.read_csv(tmp_path / 'logcpm.csv', index_col=0).shape == (20, 0)
+    for name in ('dge_pairs', 'dge_markers', 'camera_go'):
+        assert pd.read_csv(tmp_path / f'{name}.csv.gz').empty

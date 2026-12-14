@@ -184,7 +184,7 @@
   <h2>Clusters</h2>
   <ul>
     <li>Count splitting: the counts of each nucleus are split into two halves, A and B, by negative binomial thinning. The clusters come from half A. The tests use half B, so a test does not reuse the data that made the clusters.</li>
-    <li>Clusters: {{ 'PCA cosine kNN graph' if cc.meta.get('graph basis') == 'pca' else 'TopOMetry graph' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
+    <li>Clusters: {% set basis = cc.meta.get('graph basis') %}{{ 'PCA cosine kNN graph' if basis == 'pca' else 'TopOMetry graph' if basis else 'graph (setting clusters_basis)' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
     <li>Tests: edgeR quasi-likelihood fit, glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}.
       <ul>
         {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}

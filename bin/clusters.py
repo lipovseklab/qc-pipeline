@@ -31,6 +31,7 @@ import json
 import logging
 import re
 import sys
+from decimal import ROUND_HALF_UP, Context, Decimal
 from importlib.metadata import version
 from pathlib import Path
 
@@ -59,8 +60,10 @@ DESCRIBE_MIN = 0.1                      # a cluster's name lists the describe va
 
 
 def res_key(r: float) -> str:
-    """The name of a start resolution in file and column names: res0.6, res1."""
-    return f'res{float(r):g}'
+    """The name of a start resolution in file and column names: res0.6, res1. The value is rounded half up to 6
+    significant digits; clustersCombineArgs (utils_pipeline) uses the same rule to refuse two values with one name."""
+    d = Decimal(repr(float(r))).normalize(Context(prec=6, rounding=ROUND_HALF_UP))
+    return f'res{d:f}'
 
 
 # ---- prepare ---------------------------------------------------------------------------------------------------

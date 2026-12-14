@@ -248,11 +248,14 @@ if (mode == "pairs") {
                                       FDR = numeric())
   gz_csv(cam, "camera_go.csv.gz")
 
-  # mean log2 CPM per cluster (over its samples), for dot plots
-  y <- normLibSizes(DGEList(as.matrix(d$counts)))
-  lc <- cpm(y, log = TRUE, prior.count = 2)
-  cl <- d$samples$cluster[match(colnames(lc), d$samples$sample)]
-  write.csv(round(sapply(levs, function(c) rowMeans(lc[, cl == c, drop = FALSE])), 3), "logcpm.csv")
+  # mean log2 CPM per cluster (over its samples), for dot plots. No sample left (all below min_nuclei): the genes
+  # only, since DGEList refuses an empty matrix
+  if (ncol(d$counts)) {
+    y <- normLibSizes(DGEList(as.matrix(d$counts)))
+    lc <- cpm(y, log = TRUE, prior.count = 2)
+    cl <- d$samples$cluster[match(colnames(lc), d$samples$sample)]
+    write.csv(round(sapply(levs, function(c) rowMeans(lc[, cl == c, drop = FALSE])), 3), "logcpm.csv")
+  } else writeLines(c('""', dQuote(rownames(d$counts), FALSE)), "logcpm.csv")   # write.csv adds a trailing comma
   writeLines(c(paste("edgeR", packageVersion("edgeR"), "limma", packageVersion("limma"), R.version.string),
                paste("test:", if (d$nucleus) NUCLEUS else "pseudobulk (cluster x replicate)"),
                paste("samples", ncol(d$counts), "left out (< min nuclei)", paste(d$small, collapse = ";")),

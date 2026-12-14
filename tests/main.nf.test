@@ -217,6 +217,35 @@ nextflow_pipeline {
         }
     }
 
+    test("clusters_resolutions with one res<r> name are refused; 6 digits rounded half up") {
+        options "-stub-run"
+        when {
+            params {
+                outdir               = "$outputDir"
+                stop                 = 'clusters'
+                clusters_resolutions = [0.6, 0.6000001]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('clusters_resolutions must differ in their first 6 significant digits') }
+        }
+    }
+
+    test("clusters_resolutions 0.100001 and 0.1000015 have two names (res0.100001, res0.100002) and are accepted") {
+        options "-stub-run"
+        when {
+            params {
+                outdir               = "$outputDir"
+                stop                 = 'clusters'
+                clusters_resolutions = [0.100001, 0.1000015]
+            }
+        }
+        then {
+            assert workflow.success
+        }
+    }
+
     test("a subset named all is refused") {
         options "-stub-run"
         when {
