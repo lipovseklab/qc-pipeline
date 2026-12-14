@@ -111,8 +111,10 @@ nucleus's size factor (method of moments). The groups decide what counts as nois
 - **Too coarse** (the replicate only): differences between cell types count as noise. The overdispersion is too high,
   the halves become negatively correlated, and real differences shrink in half B. Rule 1 then merges too often.
 - **Too fine**: part of a real difference goes into the group rates. The overdispersion is a little low, the halves
-  share some signal, and rule 1 merges a little less. The effect is smaller than for groups that are too coarse, so
-  err coarse.
+  share some signal, and rule 1 merges a little less (more clusters that are not real).
+
+Near the cell-type level both errors are small. A little too coarse leans towards merging, the safer side; only a
+grouping far too coarse, such as the replicate alone, makes rule 1 merge real clusters.
 
 The default is Leiden at `clusters_dispersion_resolution` (0.4) on the scope's own graph: about the level of the main
 cell types. Set `clusters_dispersion_groups` to an obs column (e.g. your cell-type labels) to use it instead. The
