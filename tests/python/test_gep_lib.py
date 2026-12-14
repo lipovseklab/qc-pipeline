@@ -809,7 +809,10 @@ def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
 def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unpaired):
     """The across-replicates pairs with 0 genes are summed per resolution; without a replicate column the column is
     empty in splits_summary.csv, so the table leaves it out (and the report has no note on it)."""
+    import jinja2
+
     from gep_lib.checks import RESOLUTION_COLUMNS, UNPAIRED_ZERO, cluster_payload
+    from gep_lib.report import TEMPLATES
     assert UNPAIRED_ZERO == RESOLUTION_COLUMNS[-1][0]
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
     logn = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
@@ -825,6 +828,11 @@ def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unp
     else:
         assert labels[-1] == RESOLUTION_COLUMNS[-1][2] and out['unpaired']
         assert out['resolutions'] == [[0.6, 5.0, 8, 1, 3, 2], [0.8, 7.5, 706, 602, 2, 2]]   # sums stay exact
+    # the Methods note on across-replicates pairs points to the column only when the column is there
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
+                           ).render(cc=out)
+    assert ('across replicates: 0 genes' in html) == out['unpaired']
 
 
 @pytest.mark.parametrize('basis, text', [('pca', 'PCA cosine kNN graph of half A'),
