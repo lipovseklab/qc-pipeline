@@ -125,7 +125,6 @@ cNMF over a k grid, the k rule, consensus and the GEP analysis.
 | `programmes_threshold` | – | One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu). (> 0) |
 | `programmes_k_rule_reproducibility` | `[0.8, 0.9]` | A GEP is reliable if found in at least this share of the runs. |
 | `programmes_k_rule_cosine` | `0.9` | Cosine at which two GEPs count as the same. (≥ 0; ≤ 1) |
-| `programmes_k_rule_n_init` | `10` | KMeans restarts in the k rule. (≥ 1) |
 | `programmes_group` | – | Optional obs column that splits the heatmap rows into blocks (e.g. tissue). |
 | `programmes_order` | – | Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups. |
 | `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised. (≥ 1) |

@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 
 KEEP_ALL = 2.0          # a density threshold that keeps every component (unit vectors are at most 2 apart)
 OUTLIER_SHARE = 0.5     # an Otsu split with at least this share above it is not an outlier mode
+CNMF_N_INIT = 10        # KMeans restarts of cnmf.consensus() (cNMF 1.7.1), so the rebuilt consensus is cNMF's
 HIST_BINS = 60          # bins of the density histograms in the report
 PER_GEP_COLUMNS = ['k', 'gep', 'reproducibility', 'cosine at previous k', 'cosine at next k']   # per_gep's table
 
@@ -97,14 +98,14 @@ def density_threshold(density: np.ndarray, k: int) -> dict:
     return {'threshold': cut, 'method': method, 'kept': float((density < cut).mean())}
 
 
-def build_consensus(reps: pd.DataFrame, k: int, threshold: float, n_init: int = 10, density=None):
+def build_consensus(reps: pd.DataFrame, k: int, threshold: float, density=None):
     """Consensus spectra (rows 1..k, in KMeans cluster-size order) and the share of components kept."""
     from sklearn.cluster import KMeans
     l2 = unit(reps.to_numpy())
     keep = (local_density(l2, k) if density is None else density) < threshold
     if keep.sum() < k:
         raise TooFewComponents(f'k = {k}: only {keep.sum()} replicate components below density threshold {threshold}')
-    lab = KMeans(n_clusters=k, n_init=n_init, random_state=1).fit_predict(l2[keep])
+    lab = KMeans(n_clusters=k, n_init=CNMF_N_INIT, random_state=1).fit_predict(l2[keep])
     med = pd.DataFrame(l2[keep], columns=reps.columns).groupby(lab).median()
     med = med.div(med.sum(axis=1), axis=0).loc[pd.Series(lab).value_counts().index]
     med.index = np.arange(1, k + 1)
@@ -152,7 +153,7 @@ def pick_k(table: pd.DataFrame, r: float, cosine: float) -> Optional[int]:
     return None
 
 
-def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], cosine: float, n_init: int = 10,
+def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], cosine: float,
          fixed_threshold: Optional[float] = None) -> dict:
     """The density threshold of every k (Otsu, or `fixed_threshold` if given) and the k rule over the consensus
     built at it. Returns
@@ -169,7 +170,7 @@ def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], cosine: flo
                'kept': float((density < fixed_threshold).mean())})
         steps.append({'k': k, 'components': len(reps), **th})
         try:
-            cons[k], _ = build_consensus(reps, k, th['threshold'], n_init, density)
+            cons[k], _ = build_consensus(reps, k, th['threshold'], density)
             repro[k] = reproducibility(reps, cons[k], cosine)
             log.info(f'k = {k}: threshold {th["threshold"]} ({th["method"]}) keeps {th["kept"]:.1%} of components')
         except TooFewComponents as e:
@@ -210,14 +211,14 @@ def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k:
 
 
 def reliability(run_dir, name: str, k: int, thresholds: Dict[int, float], consensus_file, ks: Sequence[int],
-                cosine: float, n_init: int = 10, match_cosine: float = 0.99) -> pd.DataFrame:
+                cosine: float, match_cosine: float = 0.99) -> pd.DataFrame:
     """One row per GEP of k, numbered as cNMF numbers them (matched to its consensus spectra): reproducibility, the
     match to cNMF's spectra, and the best cosine at the nearest usable k below and above. `thresholds`: the density
     threshold of each k, as the grid found it, so each consensus is rebuilt as the k rule built it."""
     from scipy.optimize import linear_sum_assignment
     stored = pd.read_csv(consensus_file, sep='\t', index_col=0)
     reps = merged_spectra(run_dir, name, k)
-    cons, _ = build_consensus(reps, k, thresholds[k], n_init)
+    cons, _ = build_consensus(reps, k, thresholds[k])
     genes = cons.columns.intersection(stored.columns)
     sim = unit(stored[genes].to_numpy()) @ unit(cons[genes].to_numpy()).T
     row, col = linear_sum_assignment(-sim)
@@ -231,7 +232,7 @@ def reliability(run_dir, name: str, k: int, thresholds: Dict[int, float], consen
     for label, side in (('previous', [x for x in reversed(others) if x < k]), ('next', [x for x in others if x > k])):
         for other in side:
             try:
-                oc, _ = build_consensus(merged_spectra(run_dir, name, other), other, thresholds[other], n_init)
+                oc, _ = build_consensus(merged_spectra(run_dir, name, other), other, thresholds[other])
             except TooFewComponents as e:
                 log.warning(f'{e}: passed over')
                 continue

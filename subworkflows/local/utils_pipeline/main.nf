@@ -370,7 +370,7 @@ def programmesPrepareArgs() {
 
 // the programmes stage: the k rule and the consensus (bin/programmes.py consensus)
 def programmesConsensusArgs() {
-    def named = [cosine: plain(params.programmes_k_rule_cosine), 'n-init': params.programmes_k_rule_n_init,
+    def named = [cosine: plain(params.programmes_k_rule_cosine),
                  threshold: plain(params.programmes_threshold ?: 0)]
     return "${opts(named)} --r ${params.programmes_k_rule_reproducibility.collect { r -> plain(r) }.join(' ')}"
 }
