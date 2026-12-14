@@ -7,7 +7,7 @@ process communication_run {
     container "${params.container_dir}/communication.sif"
 
     input:
-    tuple val(meta), path(scope), val(replicate)
+    tuple val(meta), path(scope), val(replicate), val(name)   // name: prepare's file-safe, unique name of the replicate
     path resource, stageAs: 'resource/*'
     val args            // utils_pipeline: communicationRunArgs
 
@@ -15,8 +15,6 @@ process communication_run {
     tuple val(meta), path("liana_*.csv.gz"), emit: liana
 
     script:
-    // the replicate name goes into a file name: anything but letters, digits, _ . - becomes _
-    def name = replicate.toString().replaceAll(/[^A-Za-z0-9_.-]/, '_')
     """
     communication.py run --adata=${scope} --replicate='${replicate.toString().replace("'", "'\\''")}' \\
         --resource=${resource} ${args} --n-jobs ${task.cpus} --out liana_${name}.csv.gz
@@ -24,6 +22,6 @@ process communication_run {
 
     stub:
     """
-    touch liana_${replicate.toString().replaceAll(/[^A-Za-z0-9_.-]/, '_')}.csv.gz
+    touch liana_${name}.csv.gz
     """
 }

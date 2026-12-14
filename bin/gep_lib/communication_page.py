@@ -7,7 +7,7 @@ text), and its stored colours (`uns['<labels>_colors']`) when there are any.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -46,6 +46,14 @@ def group_colours(adata, column: str, groups: List[str]) -> List[str]:
     return [_hex(palette[g]) for g in groups]
 
 
+def observed_expected(counts: np.ndarray) -> np.ndarray:
+    """Sender x receiver edge counts over what the row and column means predict: count x overall mean / (sender mean x
+    receiver mean); NaN where the expected value is 0. The stage's pairings table and the report both use it."""
+    counts = np.asarray(counts, dtype=float)
+    expected = np.outer(counts.mean(axis=1), counts.mean(axis=0)) / max(counts.mean(), 1e-12)
+    return np.where(expected > 0, counts / np.where(expected > 0, expected, 1), np.nan)
+
+
 def _matrix(d: pd.DataFrame, groups: List[str]) -> list:
     m = d.groupby(['source', 'target']).size().unstack(fill_value=0).reindex(index=groups, columns=groups, fill_value=0)
     return m.to_numpy().astype(int).tolist()
@@ -55,8 +63,7 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool]) -> dict:
     """Everything the network, heatmap, pathway and uptake tabs need, for one set of interactions of one replicate."""
     sig = rows[rows['edge'] & ~rows['uptake']]
     counts = np.asarray(_matrix(sig, groups), dtype=float).reshape(len(groups), len(groups))
-    expected = np.outer(counts.mean(axis=1), counts.mean(axis=0)) / max(counts.mean(), 1e-12)
-    both = np.where(expected > 0, counts / np.where(expected > 0, expected, 1), np.nan)
+    both = observed_expected(counts)
     out = {'counts': counts.astype(int).tolist(), 'both': [_numbers(r) for r in both], 'n_edges': int(len(sig)),
            'caveat': _matrix(sig[sig['caveat'].fillna('') != ''], groups)}
     if has['evidence']:
@@ -142,7 +149,7 @@ def facts(payload: dict, record: dict) -> list:
             [f'{record["interactions"]:,}', 'interactions scored'], [f'{edges:,}', 'edges (signalling)']]
 
 
-def methods(record: dict, payload: dict, resource_note: Optional[str] = None) -> list:
+def methods(record: dict, payload: dict) -> list:
     """The Methods tab: one block per step, one fact per bullet."""
     s = record['settings']
     rep = record['replicate']
@@ -161,8 +168,7 @@ def methods(record: dict, payload: dict, resource_note: Optional[str] = None) ->
             f'aggregation. expr_prop {s.get("communication_expr_prop")}, {s.get("communication_n_perms")} '
             f'permutations, seed {record.get("seed")}.',
             'X holds log-normalised counts (normalise_total, natural log1p).',
-            f'Resource: {record["resource"]} ({record["resource_pairs"]:,} ligand-receptor pairs).'
-            + (f' {resource_note}' if resource_note else '')]],
+            f'Resource: {record["resource"]} ({record["resource_pairs"]:,} ligand-receptor pairs).']],
         ['Edges', [
             ('below_tie: an edge has a specificity_rank below the value shared by the interactions whose only '
              'specificity support is a permutation p-value of 0. Each run uses its own value. A run with no tied '

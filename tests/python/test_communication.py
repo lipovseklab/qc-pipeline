@@ -197,7 +197,7 @@ def prepare_args(adata, **kw):
 def test_prepare_lists_replicates_and_tested_groups(labelled, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     cm.cmd_prepare(prepare_args(labelled))
-    assert Path('replicates.txt').read_text().split() == ['plate1', 'plate2']
+    assert Path('replicates.txt').read_text() == 'plate1\tplate1\nplate2\tplate2\n'     # file name, replicate
     sizes = pd.read_csv('group_sizes.csv')
     assert not sizes.loc[sizes['group'] == 'rare', 'tested'].any()
     assert sizes.loc[sizes['group'] == 'A', 'tested'].all()
@@ -211,6 +211,39 @@ def test_prepare_skips_a_subset_that_inherits_no_labels(labelled, tmp_path, monk
     assert Path('replicates.txt').read_text() == ''
     with pytest.raises(SystemExit, match='no nucleus'):
         cm.cmd_prepare(prepare_args(labelled, scope='none', where=json.dumps({'plate': ['x']}), own_labels=True))
+
+
+def test_run_file_names_are_unique():
+    names = cm.file_names(['P0 a', 'P0/a', 'P0_a', 'b'])
+    assert names == {'P0 a': 'P0_a', 'P0/a': 'P0_a_2', 'P0_a': 'P0_a_3', 'b': 'b'}
+
+
+def test_a_subset_may_inherit_a_cluster_csv_with_clusters_it_does_not_have(labelled, tmp_path, monkeypatch):
+    """The whole data's cluster,label CSV names clusters a subset does not hold: fine for the subset, an error for the
+    whole data (a cluster the data does not have is then a mistake in the CSV)."""
+    monkeypatch.chdir(tmp_path)
+    a = ad.read_h5ad(labelled)
+    a.obs['cluster'] = a.obs['cell_type'].map(NUMBERS)
+    a.write_h5ad('clustered.h5ad')
+    pd.DataFrame({'cluster': ['0', '1', '2', '9'], 'label': ['A', 'B', 'C', 'Z']}).to_csv('labels.csv', index=False)
+    plate1 = json.dumps({'plate': ['plate1']})
+    cm.cmd_prepare(prepare_args('clustered.h5ad', scope='p1', where=plate1, labels_csv='labels.csv'))
+    assert Path('replicates.txt').read_text() == 'plate1\tplate1\n'
+    assert set(ad.read_h5ad('scope.h5ad').obs['label_p1'].dropna()) == {'A', 'B', 'C'}
+    with pytest.raises(SystemExit, match=r"clusters not in 'cluster': \['9'\]"):
+        cm.cmd_prepare(prepare_args('clustered.h5ad', labels_csv='labels.csv'))
+
+
+def test_a_numeric_subset_rule_picks_the_same_nuclei_as_the_clusters_stage():
+    """A rule age: 31 on a float column selects the 31.0 nuclei, as in the clusters stage (subset.select)."""
+    from subset import select
+    obs = pd.DataFrame({'age': [31.0, 31.0, 5.0, 147.0]}, index=list('abcd'))
+    for rule in ({'age': 31}, {'age': [31]}, {'age': ['31']}):
+        picked = cm.scope_mask(obs, 'mature', rule)
+        assert picked.tolist() == [True, True, False, False]
+        assert picked.tolist() == select(obs, {c: v if isinstance(v, list) else [v] for c, v in rule.items()}).tolist()
+    with pytest.raises(SystemExit, match="no column 'stage'"):
+        cm.scope_mask(obs, 'mature', {'stage': ['adult']})
 
 
 def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monkeypatch):
@@ -269,3 +302,11 @@ def test_databases_come_from_the_resource_columns():
                         'location source': ['', 'OmniPath', ''], 'orthologs': ['', '', '']})
     assert cm.databases(res) == ['CellChatDB v2', 'OmniPath', 'connectomeDB2020']
     assert cm.databases(res[['ligand', 'receptor']]) == []
+
+
+def test_databases_of_a_read_resource_leave_out_empty_columns(tmp_path):
+    """read_resource turns empty cells into NaN: an empty orthologs column (a human build) names no HCOP."""
+    path = tmp_path / 'res.csv'
+    pd.DataFrame({'ligand': ['A', 'B'], 'receptor': ['R', 'S'], 'in': ['CellChatDB v2', ''],
+                  'location source': ['', ''], 'orthologs': ['', '']}).to_csv(path, index=False)
+    assert cm.databases(cm.read_resource(path)) == ['CellChatDB v2']

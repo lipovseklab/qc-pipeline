@@ -6,7 +6,7 @@ contract_check.txt (what was checked and found, problems, warnings); exits with 
 
   check_contract.py --adata in.h5ad --stage qc --batch plate --sample sample --species mouse
   check_contract.py --adata clusters.h5ad --stage programmes --scope mature
-  check_contract.py --adata programmes.h5ad --stage communication --labels cell_type
+  check_contract.py --adata programmes.h5ad --stage communication --label-columns '{"whole data": ["cell_type"]}'
 """
 import argparse
 import json
@@ -34,7 +34,6 @@ def parse_args(argv=None):
     p.add_argument('--doublet-unit', help='obs column the doublets are called within (doublets); default: the batch')
     p.add_argument('--qc-clusters', default='cluster_qc')
     p.add_argument('--ambient-column', default='background_fraction')
-    p.add_argument('--labels', help='obs column with the cell-type labels (communication)')
     p.add_argument('--label-columns', default='{}',
                    help='communication: JSON {scope: [obs columns]}, the columns each scope may take its labels from')
     p.add_argument('--scope', help='subset name; leave out for the whole data')
@@ -84,7 +83,7 @@ def main(argv=None):
     inp = contracts.Inputs(batch=args.batch, sample=args.sample, replicate=args.replicate, metrics=metrics,
                            doublet_column=args.doublet_column, doublet_unit=args.doublet_unit,
                            qc_clusters=args.qc_clusters,
-                           ambient_column=args.ambient_column, labels=args.labels, scope=args.scope, species=spec,
+                           ambient_column=args.ambient_column, scope=args.scope, species=spec,
                            subsets=[s for s in args.subsets.split(',') if s], hvgs_given=args.hvgs_given,
                            gene_symbols=args.gene_symbols, genes_gtf=args.genes_gtf, rrna_max=args.rrna_max,
                            log_max=args.log_max, total_spread=args.total_spread,

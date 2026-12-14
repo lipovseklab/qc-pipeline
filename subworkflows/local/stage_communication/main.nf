@@ -34,11 +34,17 @@ workflow STAGE_COMMUNICATION {
 
     communication_prepare(scoped.map { m, f -> [m, f, m.labels_csv ? file(m.labels) : [], communicationPrepareArgs(m)] })
 
-    // one LIANA task per replicate of each scope (prepare lists the replicates that have two groups to compare)
+    // one LIANA task per replicate of each scope (prepare lists the replicates that have two groups to compare, one
+    // a line: a unique file-safe name, a tab, the replicate)
     def per_replicate = communication_prepare.out.scope
         .join(communication_prepare.out.replicates)
-        .flatMap { m, scope, _sizes, reps -> reps.readLines().findAll { r -> r }.collect { r -> [m, scope, r] } }
-    communication_run(per_replicate, resource, per_replicate.map { m, _s, _r -> communicationRunArgs(m) }.first())
+        .flatMap { m, scope, _sizes, reps ->
+            reps.readLines().findAll { line -> line }.collect { line ->
+                def (name, rep) = line.split('\t', 2)
+                [m, scope, rep, name]
+            }
+        }
+    communication_run(per_replicate, resource, per_replicate.map { m, _s, _r, _n -> communicationRunArgs(m) }.first())
 
     // every replicate of a scope together, by subset name
     def finish_in = communication_prepare.out.scope.map { m, scope, sizes -> [m.subset, m, scope, sizes] }

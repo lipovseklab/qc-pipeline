@@ -11,7 +11,7 @@ must match it (tests/python/test_contracts.py checks this).
 | outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
 | programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
-| communication | log-normalised (natural log) counts in X; obs: labels | replicate |
+| communication | log-normalised (natural log) counts in X; obs: each column-labelled scope's labels | replicate |
 """
 from __future__ import annotations
 
@@ -62,10 +62,8 @@ class Inputs:
     doublet_unit: Optional[str] = None  # obs column the doublets are called within; None = the batch
     qc_clusters: str = 'cluster_qc'
     ambient_column: Optional[str] = 'background_fraction'
-    labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
-                                       # joined into obs by the stage, after this check)
     # communication: {scope: [obs columns]}, the columns each scope may take its labels from (the first one present
-    # is used); replaces `labels` when given. Scopes labelled by a CSV are left out: the stage checks those.
+    # is used). Scopes labelled by a CSV are left out: the stage joins the CSV into obs after this check.
     label_options: Dict[str, List[str]] = field(default_factory=dict)
     scope: Optional[str] = None        # subset name; None = the whole data
     subsets: List[str] = field(default_factory=list)   # programmes: the subsets that also run (their own columns)
@@ -143,9 +141,7 @@ def needs(stage: str, inp: Inputs) -> dict:
             if not inp.hvgs_given:
                 var.append(key('highly_variable', s))
     if stage == 'communication':
-        counts, log_norm = None, True
-        if not inp.label_options:
-            obs['labels'] = inp.labels
+        counts, log_norm = None, True       # the labels: _label_problems, per scope
     sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
     return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
             'optional': [c for c in optional if c], 'obsm': obsm, 'var': var, 'counts': counts,
@@ -238,8 +234,8 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         if c not in obs.columns:
             continue
         blank = _blank(obs[c])
-        # clusters and labels may be empty for nuclei outside the run (not qc_pass, or outside the subset)
-        partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]} | {inp.labels}
+        # clusters may be empty for nuclei outside the run (not qc_pass, or outside the subset)
+        partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]}
         if blank.all():
             r.problems.append(f"obs['{c}'] is empty for every nucleus")
         elif blank.any() and partial_ok:

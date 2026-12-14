@@ -610,7 +610,10 @@ def main():
         set)
 
     def family(lig):
-        return re.match(r'[A-Za-z]+', subunits(lig)[0]).group(0).upper()
+        """The letters a ligand symbol starts with ('Wnt5a' -> 'WNT'); the whole symbol if it starts otherwise."""
+        first = subunits(lig)[0]
+        letters = re.match(r'[A-Za-z]+', first)
+        return (letters.group(0) if letters else first).upper()
     fam_pathways = ccdb.assign(f=ccdb['ligand'].map(family)).groupby('f')['cellchatdb pathway'].agg(set)
 
     def pathway(lig, own):

@@ -491,7 +491,8 @@ def communicationResource() {
     if( f ) return f
     if( workflow.stubRun ) return speciesFile()      // stub runs stage a file but never read it
     error "The communication stage needs a ligand-receptor resource: get the species file's with " +
-          "bin/fetch_resources.py, or set communication_resource to a CSV with ligand and receptor columns"
+          "bin/fetch_resources.py (where a release file exists) or build it with bin/helpers/build_liana_resource.py, " +
+          "or set communication_resource to a CSV with ligand and receptor columns"
 }
 
 // the communication stage: one scope's labelled nuclei and replicates (bin/communication.py prepare)

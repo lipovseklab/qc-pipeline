@@ -23,6 +23,6 @@ process communication_prepare {
     stub:
     """
     touch scope.h5ad group_sizes.csv
-    echo rep1 > replicates.txt
+    printf 'rep1\\trep1\\n' > replicates.txt
     """
 }

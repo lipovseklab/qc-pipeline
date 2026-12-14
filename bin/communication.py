@@ -69,23 +69,24 @@ def installed(package: str) -> str:
 # ---- prepare ---------------------------------------------------------------------------------------------------
 def scope_mask(obs: pd.DataFrame, scope: str, where: dict) -> np.ndarray:
     """The scope's nuclei: those with a cluster label of the scope when the column is there (an AnnData written by
-    the clusters or programmes stage), else, for a subset, those its rule selects; else every nucleus."""
+    the clusters or programmes stage), else, for a subset, those its rule selects (the clusters stage's rule,
+    subset.select: numbers compared as numbers); else every nucleus."""
+    from subset import select
     clusters = key('cluster', scope)
     if clusters in obs.columns:
         return (~blank(obs[clusters])).to_numpy()
     if scope and where:
-        keep = np.ones(len(obs), dtype=bool)
-        for col, values in where.items():
-            if col not in obs.columns:
-                raise SystemExit(f'subset {scope}: obs has no column {col!r} (its rule) and no {clusters!r}')
-            wanted = {str(v) for v in (values if isinstance(values, list) else [values])}
-            keep &= obs[col].astype(str).isin(wanted).to_numpy()
-        return keep
+        missing = [col for col in where if col not in obs.columns]
+        if missing:
+            raise SystemExit(f'subset {scope}: obs has no column {missing[0]!r} (its rule) and no {clusters!r}')
+        return select(obs, {c: v if isinstance(v, list) else [v] for c, v in where.items()})
     return np.ones(len(obs), dtype=bool)
 
 
-def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str) -> pd.Series:
-    """Labels from a CSV: columns barcode,label (matched to obs_names) or cluster,label (matched to `clusters`)."""
+def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str, all_clusters: bool = True) -> pd.Series:
+    """Labels from a CSV: columns barcode,label (matched to obs_names) or cluster,label (matched to `clusters`).
+    all_clusters: every cluster of the CSV must be in obs (False for a subset that takes the whole data's CSV: it holds
+    only some of the whole data's clusters)."""
     table = pd.read_csv(path, sep=None, engine='python', dtype=str, keep_default_na=False)
     table.columns = [c.strip().lower() for c in table.columns]
     if 'label' not in table.columns or not {'barcode', 'cluster'} & set(table.columns):
@@ -108,8 +109,10 @@ def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str) -> pd.Series:
             raise SystemExit(f'{path.name} labels clusters, but obs has no {clusters!r} column')
         found = set(obs[clusters].astype(str))
         unknown = sorted(set(mapping.index) - found)
-        if unknown:
+        if unknown and all_clusters:
             raise SystemExit(f'{path.name}: clusters not in {clusters!r}: {unknown[:10]}')
+        if not set(mapping.index) & found:
+            raise SystemExit(f'{path.name}: no cluster matches {clusters!r} (e.g. {list(mapping.index[:3])})')
         labels = obs[clusters].astype(str).map(mapping)
     return pd.Series(labels.to_numpy(), index=obs.index, dtype=object)
 
@@ -117,8 +120,10 @@ def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str) -> pd.Series:
 def find_labels(obs: pd.DataFrame, args) -> tuple:
     """(labels per nucleus, where they came from). A column, or `<column>_<scope>` first when --scoped is set."""
     if args.labels_csv:
-        clusters = key('cluster', args.scope if args.own_labels else '')
-        return read_labels_csv(Path(args.labels_csv), obs, clusters), f'CSV {Path(args.labels_csv).name}'
+        inherited = bool(args.scope) and not args.own_labels
+        clusters = key('cluster', '' if inherited else args.scope)
+        labels = read_labels_csv(Path(args.labels_csv), obs, clusters, all_clusters=not inherited)
+        return labels, f'CSV {Path(args.labels_csv).name}'
     tried = ([key(args.labels_column, args.scope)] if args.scope and not args.own_labels else []) + [args.labels_column]
     for col in tried:
         if col in obs.columns:
@@ -138,6 +143,20 @@ def nothing_to_run(args, why: str):
     raise SystemExit(why)
 
 
+def file_names(replicates) -> dict:
+    """{replicate: a unique name for its run file}: letters, digits, _ . - kept, anything else becomes _ ('P0 a' and
+    'P0/a' would both be 'P0_a': the second one is 'P0_a_2')."""
+    names, used = {}, set()
+    for r in replicates:
+        base = re.sub(r'[^A-Za-z0-9_.-]', '_', str(r)) or 'replicate'
+        name, i = base, 2
+        while name in used:
+            name, i = f'{base}_{i}', i + 1
+        used.add(name)
+        names[r] = name
+    return names
+
+
 def cmd_prepare(args):
     adata = ad.read_h5ad(args.adata)
     plain_strings(adata)
@@ -147,6 +166,8 @@ def cmd_prepare(args):
     labels = labels.where(~blank(labels))
     column = key('label', args.scope) if args.labels_csv else None
     if column:
+        if column in adata.obs.columns:
+            log.warning(f'obs[{column!r}] is replaced by the labels from {source}')
         adata.obs[column] = pd.Categorical(labels)
     column = column or source.removeprefix('obs column ')
     n_labelled = int(labels.notna().sum())
@@ -181,7 +202,7 @@ def cmd_prepare(args):
     long.columns = ['group', 'replicate', 'n_nuclei']
     long['tested'] = long['n_nuclei'] >= args.min_nuclei
     long.to_csv('group_sizes.csv', index=False)
-    Path('replicates.txt').write_text(''.join(f'{r}\n' for r in runs))
+    Path('replicates.txt').write_text(''.join(f'{name}\t{r}\n' for r, name in file_names(runs).items()))
     log.info(f'{n_labelled:,} labelled nuclei ({source}); {len(sizes.index)} groups; runs: {", ".join(runs)}')
 
 
@@ -192,9 +213,9 @@ def databases(res: pd.DataFrame) -> list:
     A resource without these columns names none."""
     names = set()
     if 'in' in res.columns:
-        names |= {n.strip() for v in res['in'] for n in str(v).split(';') if n.strip()}
+        names |= {n.strip() for v in res['in'][~blank(res['in'])] for n in str(v).split(';') if n.strip()}
     for column, name in (('location source', 'OmniPath'), ('orthologs', 'HCOP')):
-        if column in res.columns and (res[column].astype(str).str.strip() != '').any():
+        if column in res.columns and (~blank(res[column])).any():
             names.add(name)
     return sorted(names)
 
@@ -346,6 +367,7 @@ def agreement(table: pd.DataFrame, tested: pd.DataFrame, compare: dict, top_n: i
 def pairing_weights(table: pd.DataFrame) -> pd.DataFrame:
     """Per replicate and sender-receiver pairing: edges (uptake receptors apart) and the double-normalised weight,
     count x overall mean / (sender mean x receiver mean) over that replicate's tested groups."""
+    from gep_lib.communication_page import observed_expected
     rows = []
     for rep, part in table.groupby('replicate'):
         groups = sorted(set(part['source']) | set(part['target']))
@@ -353,9 +375,7 @@ def pairing_weights(table: pd.DataFrame) -> pd.DataFrame:
         counts = sig.groupby(['source', 'target']).size().unstack(fill_value=0).reindex(
             index=groups, columns=groups, fill_value=0)
         up = part[part['edge'] & part['uptake']].groupby(['source', 'target']).size()
-        expected = np.outer(counts.mean(axis=1), counts.mean(axis=0)) / max(counts.values.mean(), 1e-12)
-        weight = pd.DataFrame(np.where(expected > 0, counts / np.where(expected > 0, expected, 1), np.nan),
-                              index=counts.index, columns=counts.columns)
+        weight = pd.DataFrame(observed_expected(counts.to_numpy()), index=counts.index, columns=counts.columns)
         long = counts.stack().rename('edges').to_frame().join(weight.stack().rename('weight'))
         long['uptake_edges'] = up.reindex(long.index).fillna(0).astype(int)
         long = long.reset_index()
@@ -401,8 +421,11 @@ def cmd_finish(args):
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']
-        values = adata.obs[[rep_col, args.compare_within]].astype(str).drop_duplicates() if rep_col else None
-        compare = dict(values.itertuples(index=False)) if values is not None else {ALL: ALL}
+        if rep_col:
+            values = adata.obs[[rep_col, args.compare_within]].astype(str).drop_duplicates()
+            compare = dict(values.itertuples(index=False))
+        else:       # one run: prepare has checked that the column has one value
+            compare = {ALL: str(adata.obs[args.compare_within].iloc[0])}
     agree = agreement(table, sizes, compare, args.top_n)
     table = table.join(agree, on=KEY + ['replicate'])
     table['replication'] = np.where(table['tested_in'] <= 1, 'not replicated', '')
@@ -435,10 +458,10 @@ def cmd_finish(args):
     sizes.to_csv('groups.csv.gz', index=False)
 
     settings = json.loads(args.settings)
-    info = {'subset': args.subset_name, 'labels': prep['labels_source'],
+    # the run's settings first: this scope's own values (its labels may be a subset's own) replace them
+    info = {**settings, 'subset': args.subset_name, 'labels': prep['labels_source'],
             'replicate column': prep['replicate'] or 'none',
-            'resource': f'{Path(args.resource).name} ({len(res):,} pairs)', 'edge rule': args.edges,
-            **{k: v for k, v in settings.items()}}
+            'resource': f'{Path(args.resource).name} ({len(res):,} pairs)', 'edge rule': args.edges}
     sheets = {}
     names = sheet_names(sorted(table['source'].unique()))
     keep = [c for c in table.columns if c not in ('subset', 'edge')]
