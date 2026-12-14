@@ -11,8 +11,6 @@ genes not detected in those nuclei are dropped (mt- genes kept); 3,000 simulated
 from the summed profile of all nuclei) are added, because the download contains called nuclei only. Details are in
 `adata.uns['test_data']`.
 
-`celltype_test.csv` lists lymph node marker genes for the cell-type step.
-
 `samplesheet.csv` has no replicate column (nucleus-level cluster tests); `samplesheet_replicate.csv` is the same data
 with the pseudo-sample as the replicate (pseudobulk tests).
 
