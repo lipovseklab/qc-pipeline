@@ -5,8 +5,8 @@ from typing import Dict, Iterable
 
 import seaborn as sb
 
-# palette maths shared with the QC cluster plots and our paper notebooks: bin/ucl_palette.py (bin/ is on sys.path)
-from ucl_palette import projection_palette, store_palette, ucl_palette  # noqa: F401
+# palette maths shared with the QC cluster plots and our paper notebooks: bin/reports/palette.py (bin/ is on sys.path)
+from .palette import projection_palette, store_palette, ucl_palette  # noqa: F401
 
 # --- UCL colour scheme ------------------------------------------------------------------------------------------
 # Core

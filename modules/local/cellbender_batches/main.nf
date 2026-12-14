@@ -13,7 +13,7 @@ process cellbender_batches {
 
     script:
     """
-    get_batches.py --adata=${adata} --batch-col=${meta.batch}
+    cellbender_batches.py --adata=${adata} --batch-col=${meta.batch}
     """
 
     stub:

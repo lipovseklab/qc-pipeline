@@ -1,4 +1,4 @@
-"""bin/obs_table.py: per-nucleus tables are read as text and matched to nuclei by barcode."""
+"""bin/core/obs_table.py: per-nucleus tables are read as text and matched to nuclei by barcode."""
 import sys
 from pathlib import Path
 
@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
-from obs_table import ObsTableError, match_to_obs, read_obs_table   # noqa: E402
+from core.obs_table import ObsTableError, match_to_obs, read_obs_table   # noqa: E402
 
 
 def test_numeric_barcodes_and_values_stay_text(tmp_path):

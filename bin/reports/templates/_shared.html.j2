@@ -102,7 +102,7 @@
 {% endmacro %}
 
 {# The Clusters tab: agreement between count splits, the lineage of each cluster, and the cluster DGEs and GO.
-   `cc` is gep_lib.checks.cluster_payload. #}
+   `cc` is reports.clusters_tables.cluster_payload. #}
 {% macro clusters_panel(cc, payload) %}
 {% set rep = cc.meta.get('replicate') or 'replicate' %}
 <section role="tabpanel" id="panel-clusters" hidden>

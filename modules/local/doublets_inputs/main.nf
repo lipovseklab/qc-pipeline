@@ -15,7 +15,7 @@ process doublets_inputs {
 
     script:
     """
-    prep_doublets.py --adata=${adata} --unit=${unit} --hvg-column highly_variable_qc
+    doublets_inputs.py --adata=${adata} --unit=${unit} --hvg-column highly_variable_qc
     """
 
     stub:

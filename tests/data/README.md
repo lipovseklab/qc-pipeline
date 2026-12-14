@@ -14,5 +14,5 @@ from the summed profile of all nuclei) are added, because the download contains 
 `samplesheet.csv` has no replicate column (nucleus-level cluster tests); `samplesheet_replicate.csv` is the same data
 with the pseudo-sample as the replicate (pseudobulk tests).
 
-Rebuild with `python test/make_test_data.py --download-dir <folder>` (downloads ~310 MB once and checks the
+Rebuild with `python tests/data/make_test_data.py --download-dir <folder>` (downloads ~310 MB once and checks the
 pinned sha256 of each file).

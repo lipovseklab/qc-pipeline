@@ -1,4 +1,5 @@
-"""Tests of bin/gep_lib/k_rule.py (the k rule, the density threshold of each k, GEP reliability): `pytest tests/python`.
+"""Tests of bin/programme_rules/k_rule.py (the k rule, the density threshold of each k, GEP reliability):
+`pytest tests/python`.
 
 Data: simulated here. Merged replicate spectra are written the way cNMF writes them
 (<run>/cnmf_tmp/<run>.spectra.k_<k>.merged.df.npz, rows 'iter<i>_topic<j>'), from a known set of programmes.
@@ -13,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bin'))
 
-from gep_lib import k_rule   # noqa: E402
+from programme_rules import k_rule   # noqa: E402
 
 N_GENES, N_ITER, TRUE_K = 300, 20, 4
 

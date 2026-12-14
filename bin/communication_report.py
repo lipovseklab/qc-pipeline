@@ -21,9 +21,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from communication import READ  # noqa: E402
 from core.contracts import key  # noqa: E402
-from gep_lib import communication_page as page  # noqa: E402
-from gep_lib.references import cite  # noqa: E402
-from gep_lib.report import render_page  # noqa: E402
+from reports import communication_page as page  # noqa: E402
+from reports.references import cite  # noqa: E402
+from reports.report import render_page  # noqa: E402
 
 log = logging.getLogger('communication_report')
 TABLES = ('interactions', 'replicates', 'groups')

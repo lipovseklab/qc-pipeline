@@ -16,7 +16,7 @@ import pandas as pd
 import scipy.sparse as sp
 from scipy.stats import rankdata
 
-from .summaries import gep_number
+from reports.summaries import gep_number
 
 TOP_GENES = 200       # top genes per GEP (by cNMF gene score) that are tested
 MIN_R2 = 0.5          # linear regression of group-mean expression on group-mean usage

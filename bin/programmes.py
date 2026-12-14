@@ -29,7 +29,7 @@ import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core.contracts import BLANK, counts_of, key  # noqa: E402
-from plain_strings import plain_strings, write_plain  # noqa: E402
+from core.plain_strings import plain_strings, write_plain  # noqa: E402
 
 log = logging.getLogger('programmes')
 
@@ -58,7 +58,7 @@ def safe(label) -> str:
 # ---- prepare ---------------------------------------------------------------------------------------------------
 def cmd_prepare(args):
     from cnmf import cNMF
-    from gep_lib.k_rule import default_grid
+    from programme_rules.k_rule import default_grid
     adata = scope_nuclei(args.adata, args.scope)
     clusters = key('cluster', args.scope)
     n_clusters = int(adata.obs[clusters].nunique())
@@ -106,7 +106,7 @@ def cmd_prepare(args):
 # ---- consensus -------------------------------------------------------------------------------------------------
 def cmd_consensus(args):
     from cnmf import cNMF
-    from gep_lib import k_rule
+    from programme_rules import k_rule
     run_dir = Path(args.run) / NAME
     grid = json.loads((run_dir / 'grid.json').read_text())
     ks = grid['k']
@@ -169,7 +169,7 @@ def drop_old(adata: ad.AnnData, scope: str):
 
 def nets(args) -> dict:
     """The gene-set databases that are present: {name: decoupler net}."""
-    from gep_lib.enrich import load_collectri, load_gobp, load_progeny
+    from programme_rules.enrich import load_collectri, load_gobp, load_progeny
     out = {}
     for name, path, load in (('progeny', args.progeny, load_progeny), ('gobp', args.gmt, load_gobp),
                              ('collectri', args.collectri, load_collectri)):
@@ -185,7 +185,7 @@ ENRICH_COLUMNS = ['gep', 'cluster', 'database', 'geneset', 'score', 'padj', 'sig
 
 def score_enrichment(scores: pd.DataFrame, databases: dict, pval: float) -> pd.DataFrame:
     """ULM on the cNMF gene scores of every GEP, per database."""
-    from gep_lib.enrich import run_ulm
+    from programme_rules.enrich import run_ulm
     rows = []
     for db, net in databases.items():
         try:
@@ -198,7 +198,7 @@ def score_enrichment(scores: pd.DataFrame, databases: dict, pval: float) -> pd.D
 
 def within_enrichment(ranking: dict, databases: dict, pval: float) -> pd.DataFrame:
     """ULM on the within-cluster rho of every detected gene, per GEP x using cluster and database."""
-    from gep_lib.enrich import ulm
+    from programme_rules.enrich import ulm
     rows = []
     for c in sorted({c for _, c in ranking}):
         cases = {f'{g}|{cl}': s for (g, cl), s in ranking.items() if cl == c}
@@ -219,9 +219,9 @@ def within_enrichment(ranking: dict, databases: dict, pval: float) -> pd.DataFra
 
 
 def cmd_finish(args):
-    from gep_lib import gep_checks as gc
-    from gep_lib.excel import write_sheets
-    from gep_lib.membership import gep_membership, membership_groups
+    from programme_rules import identity as gc
+    from core.excel import write_sheets
+    from programme_rules.membership import gep_membership, membership_groups
     scope = args.scope
     k_ = lambda thing: key(thing, scope)          # noqa: E731
     cons = Path(args.consensus)

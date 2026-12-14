@@ -44,15 +44,15 @@ import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core.contracts import key  # noqa: E402
-from obs_table import ObsTableError, read_obs_table  # noqa: E402
-from plain_strings import write_plain  # noqa: E402
+from core.obs_table import ObsTableError, read_obs_table  # noqa: E402
+from core.plain_strings import write_plain  # noqa: E402
 from core.contracts import counts_of  # noqa: E402
 from core.graph_args import add_graph_args  # noqa: E402
 
 log = logging.getLogger('clusters')
 
 # what one test sample is (combine.json). The label of each pair test comes from clusters_edger.R, in the `test`
-# column of the tables (gep_lib.checks.TESTS lists them for the report); NUCLEUS is the same string.
+# column of the tables (reports.clusters_tables.TESTS lists them for the report); NUCLEUS is the same string.
 PSEUDOBULK = 'pseudobulk'               # the nuclei of one cluster in one replicate
 NUCLEUS = 'nucleus-level'               # no replicate column: one sample per nucleus (p-values too small)
 SEP = '|'                               # separates cluster and replicate in a pseudobulk sample name
@@ -88,7 +88,7 @@ def check_counts(X, what: str):
 
 
 def cmd_prepare(args):
-    from subset import select
+    from core.subsets import select
     adata = ad.read_h5ad(args.adata)
     n_in, g_in = adata.n_obs, adata.n_vars
     keep = np.ones(adata.n_obs, bool)
@@ -427,7 +427,7 @@ def renumber(final: pd.Series) -> dict:
 def cmd_combine(args):
     # splits_summary.csv columns on the across-replicates pairs (not tested by rule 1; reported only). The names are
     # defined once, with the report table that reads them
-    from gep_lib.checks import NO_SHARED, UNPAIRED_ZERO
+    from reports.clusters_tables import NO_SHARED, UNPAIRED_ZERO
     folders = {int(p.name.split('_')[1]): p for p in args.splits}
     test_folders = {int(p.name.split('_')[1]): p for p in args.tests}
     seeds = sorted(folders)
@@ -579,9 +579,9 @@ def tables_with_subset(subset: str, frames: dict):
 
 
 def cmd_finish(args):
-    from gep_lib.checks import REST
-    from gep_lib.excel import write_sheets
-    from ucl_palette import projection_palette
+    from reports.clusters_tables import REST
+    from core.excel import write_sheets
+    from reports.palette import projection_palette
     scope = args.scope
     k = lambda thing: key(thing, scope)          # noqa: E731
     adata = ad.read_h5ad(args.adata)

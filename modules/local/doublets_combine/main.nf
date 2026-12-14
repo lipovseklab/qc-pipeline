@@ -21,7 +21,7 @@ process doublets_combine {
     def vaeda = vaeda_csv ? "--vaeda-csv=${vaeda_csv}" : ''
     def rate  = params.doublets_rate == null ? '' : "--rate ${params.doublets_rate}"
     """
-    combine_doublets.py --adata=${adata} ${scdbl} ${vaeda} --unit=${unit} ${rate} --versions ${versions.join(' ')}
+    doublets_combine.py --adata=${adata} ${scdbl} ${vaeda} --unit=${unit} ${rate} --versions ${versions.join(' ')}
     """
 
     stub:

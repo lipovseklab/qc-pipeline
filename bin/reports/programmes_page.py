@@ -19,7 +19,7 @@ import pandas as pd
 
 from . import summaries as su
 from .clusters_page import cluster_names, key, plain
-from .membership import MIN_GROUPS
+from programme_rules.membership import MIN_GROUPS
 from .references import cite
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
                      render_page, subsample)

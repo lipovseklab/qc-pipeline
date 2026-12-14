@@ -18,8 +18,8 @@ import anndata as ad
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from obs_table import ObsTableError, match_to_obs, read_obs_table  # noqa: E402
-from plain_strings import write_plain  # noqa: E402
+from core.obs_table import ObsTableError, match_to_obs, read_obs_table  # noqa: E402
+from core.plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('doublets')
 CALLS = ['singlet', 'doublet']

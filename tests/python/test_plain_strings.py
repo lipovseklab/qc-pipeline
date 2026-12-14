@@ -1,4 +1,4 @@
-"""Tests of bin/plain_strings.py: `pytest tests/python`. Data are made up here."""
+"""Tests of bin/core/plain_strings.py: `pytest tests/python`. Data are made up here."""
 import sys
 from pathlib import Path
 
@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
 
-from plain_strings import _plain_frame, plain_strings, write_plain   # noqa: E402
+from core.plain_strings import _plain_frame, plain_strings, write_plain   # noqa: E402
 
 S = 'string'    # pandas' nullable string type (missing value pd.NA)
 PANDAS_STR_DEFAULT = isinstance(pd.Series(['a']).dtype, pd.StringDtype)     # pandas 3
@@ -154,7 +154,7 @@ def test_write_plain_round_trip(tmp_path):
 
 
 def test_write_plain_view(tmp_path):
-    """A view (e.g. a gene subset, as prep_doublets.py writes) is copied and written."""
+    """A view (e.g. a gene subset, as doublets_inputs.py writes) is copied and written."""
     adata = nullable_adata()
     with ad.settings.override(allow_write_nullable_strings=False):
         write_plain(adata[:, ['g0', 'g2']], tmp_path / 'view.h5ad')

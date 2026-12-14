@@ -21,7 +21,7 @@ damage_panel:
   CALR: ER chaperone
   PDIA3: ER chaperone
   CANX: ER chaperone
-resources:              # file names in resources_dir: bin/fetch_resources.py --species human writes the first
+resources:              # file names in resources_dir: bin/helpers/fetch_resources.py --species human writes the first
                         # three; bin/helpers/build_liana_resource.py --species human writes liana
   go_gmt_url: https://download.baderlab.org/EM_Genesets/current_release/Human/symbol/GO/Human_GO_bp_no_GO_iea_symbol.gmt
   go_gmt: Human_GO_bp_no_GO_iea_symbol.gmt
