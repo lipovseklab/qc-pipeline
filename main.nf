@@ -42,7 +42,7 @@ workflow {
     checkProgrammesSelectedK()              // its keys must be scopes
     def code   = checkCodeState()           // stops on uncommitted pipeline code unless allow_dirty
     def stages = stagesToRun()              // start .. stop, with the labels check
-    def (meta, adata_file) = readSamplesheet()
+    def (meta, adata_file) = readSamplesheet(stages)
     checkImages(stages)                     // every container image the stages need
     warnIfNotRelease(code)
 
