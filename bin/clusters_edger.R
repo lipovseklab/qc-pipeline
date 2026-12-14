@@ -34,6 +34,8 @@ suppressPackageStartupMessages({library(edgeR); library(Matrix); library(paralle
 args <- commandArgs(trailingOnly = TRUE)
 mode <- args[1]
 LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(args[4]); MIN_NUCLEI <- as.integer(args[5])
+# a pair that shares no replicate must never be a 'paired' test (the schema also sets minimum 1)
+if (is.na(MIN_REP) || MIN_REP < 1) stop("min_replicates must be at least 1")
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
 SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
 # the test labels of the tables; gep_lib/checks.py TESTS holds the same strings for the report
@@ -153,10 +155,11 @@ if (mode == "pairs") {
       one <- function(i) {
         n <- shared(d, pairs$a[i], pairs$b[i])
         if (n >= MIN_REP) return(test_pair(m, pairs$a[i], pairs$b[i], n, PAIRED))
-        # too few shared replicates: not tested by rule 1, so never merged. With 1 or more shared, the fit compares the
-        # two clusters within the shared replicates (a cluster's samples in its own replicates are absorbed by their
-        # replicate terms): the gene count is reported only, as de_treat_unpaired. With none shared, no comparison is
-        # possible (the fit drops aliased replicate terms and gives a contrast that depends on replicate order): NA.
+        # too few shared replicates: not tested by rule 1, so never merged. With 1 or more shared, the count is the test
+        # rule 1 would make at a lower min_replicates (same fit and contrast): reported only, as de_treat_unpaired.
+        # With none shared, rule 1 cannot test the pair at any minimum, so NA: the fit's contrast would be indirect
+        # (through other clusters' replicate effects, assuming every cluster changes the same way across replicates),
+        # or, with no cluster linking the two, set by which replicate terms are dropped (replicate name order).
         if (n >= 1) return(test_pair(m, pairs$a[i], pairs$b[i], n, ACROSS, unpaired = TRUE))
         row_of(n, ACROSS)
       }

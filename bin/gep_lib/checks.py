@@ -40,7 +40,7 @@ RESOLUTION_COLUMNS = [
      'pairs not tested by rule 1 (1 or more shared replicates, but fewer than the minimum) with 0 genes beyond the '
      'fold change. They would merge at a lower minimum. Reported only: rule 1 does not merge them'),
     (NO_SHARED, 'sum', 'no shared replicate',
-     'pairs whose clusters share no replicate (with enough nuclei): no test can tell cluster from replicate'),
+     'pairs whose clusters share no replicate with enough nuclei in both: rule 1 cannot test them at any minimum'),
 ]
 TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
@@ -113,10 +113,10 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     res = _read(folder, 'splits_summary.csv')
     if res is not None:
         cols = [c for c in RESOLUTION_COLUMNS if c[0] in res and res[c[0]].notna().any()]
-        # the table labels of the two across-replicates columns, quoted by the report's notes (None: no such columns)
-        label = {c[0]: c[2] for c in cols}
-        out['unpaired'] = ({'zero': label[UNPAIRED_ZERO], 'none': label[NO_SHARED]} if UNPAIRED_ZERO in label
-                           else None)
+        # the table labels of the across-replicates columns, quoted by the report's notes (a note for each column there)
+        label_of = {c[0]: c[2] for c in cols}
+        unpaired = {'zero': label_of.get(UNPAIRED_ZERO), 'none': label_of.get(NO_SHARED)}
+        out['unpaired'] = unpaired if any(unpaired.values()) else None
         out['resolution_columns'] = [{'label': label, 'title': title} for _, _, label, title in cols]
         agg = {'sum': lambda x: int(x.sum()), 'median': lambda x: _num([x.median()])[0]}
         out['resolutions'] = [[_num([r])[0]] + [agg[how](g[col]) for col, how, _, _ in cols]

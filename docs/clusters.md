@@ -96,13 +96,15 @@ Rule 1 does not use its test. The cluster DGEs do test it, and label it `across 
 
 The rule 1 step still tests each `across replicates` pair that shares at least 1 replicate, with the same fit as the
 `paired` pairs, and writes its glmTreat gene count to `de_treat_unpaired` (`merge_tests.csv.gz`; empty for every
-other pair). In the fit, such a pair is compared only within the shared replicates. This count is reported only:
-rule 1 reads only `de_treat`, so the clusters do not change. It shows how many pairs would merge at a lower
-`clusters_min_replicates` (`splits_summary.csv` and the report's start-resolution table).
+other pair). This is the test rule 1 would make at a lower `clusters_min_replicates`: the same fit and contrast. The
+count is reported only: rule 1 reads only `de_treat`, so the clusters do not change. It shows how many pairs would
+merge at a lower minimum (`splits_summary.csv` and the report's start-resolution table).
 
-A pair whose clusters share no replicate cannot be tested: every difference between them is also a difference
-between replicates, and the fit has no sample to compare like with like. Its `de_treat_unpaired` is empty, and the
-summary counts it as "sharing no replicate". Marker genes decide these pairs, not a test.
+A pair whose clusters share no replicate (with at least `clusters_min_nuclei` nuclei of each) is never tested by
+rule 1, at any minimum. Its `de_treat_unpaired` is empty, and the summary counts it as "sharing no replicate". The fit
+could still give a number, but it would not be a direct comparison. If other clusters link the two through shared
+replicates, the number is indirect: it assumes every cluster changes the same way across replicates. If no cluster
+links them, it depends on which replicate terms the fit drops. Marker genes decide these pairs, not a test.
 
 A pseudobulk sample with fewer than `clusters_min_nuclei` nuclei is not used. A replicate counts as shared only with
 enough nuclei in both clusters. Without a replicate column, a cluster with fewer than `clusters_min_nuclei` nuclei is
