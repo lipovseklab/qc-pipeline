@@ -73,7 +73,8 @@ def cmd_prepare(args):
     n_clusters = int(adata.obs[clusters].nunique())
     ks = sorted(set(args.k)) if args.k else default_grid(n_clusters, args.k_step, args.k_steps)
     if args.selected_k and args.selected_k not in ks:     # stop now, not after every factorisation has run
-        raise SystemExit(f'programmes_selected_k {args.selected_k} is not in the k grid {ks}: add it to programmes_k')
+        raise SystemExit(f'programmes_selected_k {args.selected_k} for {args.scope or "all"} is not in its k grid '
+                         f'{ks}: change it, or add it to programmes_k')
     if args.hvgs:
         hvgs = [g.strip() for g in Path(args.hvgs).read_text().splitlines() if g.strip()]
         source = f'gene list {Path(args.hvgs).name}'

@@ -19,7 +19,7 @@ process programmes_consensus {
     """
     mkdir run && cp -rs "\$(readlink -f prepared)" run/cnmf
     for f in spectra/*; do ln -s "\$(readlink -f "\$f")" run/cnmf/cnmf_tmp/; done
-    programmes.py consensus --run run ${args} --out consensus
+    programmes.py consensus --run run ${args} --selected-k ${meta.selected_k} --out consensus
     """
 
     stub:

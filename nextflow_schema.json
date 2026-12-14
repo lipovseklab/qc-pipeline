@@ -637,11 +637,14 @@
         },
         "programmes_selected_k": {
           "type": [
-            "integer",
+            "object",
             "null"
           ],
-          "description": "Chosen k; default: the k rule.",
-          "minimum": 2
+          "description": "Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 60, sensory: 30}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 2
+          }
         },
         "programmes_threshold": {
           "type": [

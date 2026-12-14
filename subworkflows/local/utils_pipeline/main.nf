@@ -292,7 +292,27 @@ def goGmt() { speciesResource('go_gmt', 'the clusters stage runs without camera'
 */
 def programmesScopes() {
     clusterScopes().collect { s -> s + [record: s.scope ? "programmes_${s.scope}" : 'programmes',
-                                        folder: s.scope ? "programmes_${s.scope}" : 'programmes'] }
+                                        folder: s.scope ? "programmes_${s.scope}" : 'programmes',
+                                        selected_k: (params.programmes_selected_k ?: [:])[s.subset] ?: 0] }
+}
+
+/*
+* programmes_selected_k, checked at launch with the rules of its schema entry (nf-schema skips it, as it skips subsets:
+* nextflow.config): a map of scope name ('all' or a subset name) to a k of at least 2.
+*/
+def checkProgrammesSelectedK() {
+    def chosen = params.programmes_selected_k
+    if( chosen == null ) return
+    if( !(chosen instanceof Map) )
+        error "programmes_selected_k: expected a k per scope, e.g. {all: 60, sensory: 30}; got '${chosen}'"
+    def names = clusterScopes()*.subset
+    def unknown = chosen.keySet() - names
+    if( unknown )
+        error "programmes_selected_k names ${unknown.join(', ')}, which are not scopes. Use 'all' for the whole data " +
+              "or a subset name: ${names.join(', ')}"
+    def bad = chosen.findAll { _name, k -> !(k instanceof Integer) || k < 2 }
+    if( bad )
+        error "programmes_selected_k: each k must be a whole number of at least 2: ${bad}"
 }
 
 // the number of k values in the grid: the k setting, else k_steps (bin/gep_lib/k_rule.py default_grid)
@@ -306,7 +326,7 @@ def programmesWorkers() {
 // the programmes stage: the grid and the factorisations (bin/programmes.py prepare)
 def programmesPrepareArgs() {
     def named = ['k-step': params.programmes_k_step, 'k-steps': params.programmes_k_steps,
-                 'n-iters': params.programmes_n_iters, 'selected-k': params.programmes_selected_k ?: 0]
+                 'n-iters': params.programmes_n_iters]
     def args = opts(named)
     return params.programmes_k ? "${args} --k ${params.programmes_k.join(' ')}" : args
 }
@@ -314,7 +334,7 @@ def programmesPrepareArgs() {
 // the programmes stage: the k rule and the consensus (bin/programmes.py consensus)
 def programmesConsensusArgs() {
     def named = [cosine: plain(params.programmes_k_rule_cosine), 'n-init': params.programmes_k_rule_n_init,
-                 'selected-k': params.programmes_selected_k ?: 0, threshold: plain(params.programmes_threshold ?: 0)]
+                 threshold: plain(params.programmes_threshold ?: 0)]
     return "${opts(named)} --r ${params.programmes_k_rule_reproducibility.collect { r -> plain(r) }.join(' ')}"
 }
 

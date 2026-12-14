@@ -195,6 +195,7 @@ nextflow_pipeline {
                 stop    = 'programmes'
                 subsets = [[name: 'plate1', column: 'plate', values: ['plate1']]]
                 programmes_n_iters = 20
+                programmes_selected_k = [plate1: 30]     // a k for one scope; the whole data uses the rule
             }
         }
         then {
@@ -207,6 +208,22 @@ nextflow_pipeline {
             }
             // 20 factorisations x 6 k / stride 10 = 12 workers per scope
             assert workflow.trace.tasks().findAll { it.name.contains('programmes_factorize') }.size() == 24
+        }
+    }
+
+    test("programmes_selected_k with a name that is not a scope is refused at launch") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'programmes'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1']]]
+                programmes_selected_k = [all: 60, plate2: 30]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('plate2, which are not scopes') }
         }
     }
 

@@ -18,7 +18,7 @@ process programmes_prepare {
     script:
     """
     programmes.py prepare --adata=${adata} --scope='${meta.scope}' ${hvgs ? "--hvgs=${hvgs}" : ''} ${args} \\
-        --seed ${params.seed}
+        --selected-k ${meta.selected_k} --seed ${params.seed}
     """
 
     stub:
