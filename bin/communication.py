@@ -31,9 +31,9 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.contracts import BLANK, key  # noqa: E402
-from core.plain_strings import plain_strings, write_plain  # noqa: E402
+from core.contracts import BLANK, key
+from core.log import setup_logging
+from core.plain_strings import plain_strings, write_plain
 
 log = logging.getLogger('communication')
 
@@ -565,7 +565,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

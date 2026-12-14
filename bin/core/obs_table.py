@@ -38,7 +38,8 @@ def match_to_obs(values, obs_names, what, allow_extra=False, allow_missing=False
             raise ObsTableError(f'{what}: barcodes occur more than once in {side}, e.g. {dup}')
     missing = obs_names.difference(values.index)
     if len(missing) and not allow_missing:
-        raise ObsTableError(f'{what}: {len(missing):,} of {len(obs_names):,} nuclei have no row, e.g. {list(missing[:3])}')
+        raise ObsTableError(f'{what}: {len(missing):,} of {len(obs_names):,} nuclei have no row, '
+                            f'e.g. {list(missing[:3])}')
     extra = values.index.difference(obs_names)
     if len(extra) and not allow_extra:
         raise ObsTableError(f'{what}: {len(extra):,} barcodes are not in the AnnData, e.g. {list(extra[:3])}')

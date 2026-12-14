@@ -31,7 +31,6 @@ import itertools
 import json
 import logging
 import re
-import sys
 from decimal import ROUND_HALF_UP, Context, Decimal
 from importlib.metadata import version
 from pathlib import Path
@@ -42,12 +41,12 @@ import pandas as pd
 import scipy.io
 import scipy.sparse as sp
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.contracts import key  # noqa: E402
-from core.obs_table import ObsTableError, read_obs_table  # noqa: E402
-from core.plain_strings import write_plain  # noqa: E402
-from core.contracts import counts_of  # noqa: E402
-from core.graph_args import add_graph_args  # noqa: E402
+from core.contracts import key
+from core.contracts import counts_of
+from core.graph_args import add_graph_args
+from core.log import setup_logging
+from core.obs_table import ObsTableError, read_obs_table
+from core.plain_strings import write_plain
 
 log = logging.getLogger('clusters')
 
@@ -711,7 +710,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

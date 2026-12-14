@@ -9,14 +9,12 @@ Writes:
 import argparse
 import json
 import logging
-import sys
-from pathlib import Path
 
 import anndata as ad
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core import outliers  # noqa: E402
-from core.plain_strings import write_plain  # noqa: E402
+from core import outliers
+from core.log import setup_logging
+from core.plain_strings import write_plain
 
 log = logging.getLogger('outliers')
 
@@ -95,7 +93,5 @@ def main():
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

@@ -10,11 +10,15 @@ its limits and its description are written in one place only.
 """
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core import settings  # noqa: E402
+from core.log import setup_logging  # noqa: E402
+
+log = logging.getLogger('build_schema')
 
 OUT = {'schema': settings.ROOT / 'nextflow_schema.json', 'config': settings.ROOT / 'conf' / 'params.config',
        'docs': settings.ROOT / 'docs' / 'parameters.md'}
@@ -32,12 +36,13 @@ def main():
     if args.check:
         if stale:
             sys.exit(f'Out of date (run python bin/helpers/build_schema.py): {", ".join(stale)}')
-        print('schema, params.config and parameters page match assets/settings.yaml')
+        log.info('schema, params.config and parameters page match assets/settings.yaml')
         return
     for k, path in OUT.items():
         path.write_text(text[k])
-    print(f'wrote {", ".join(str(p.relative_to(settings.ROOT)) for p in OUT.values())}')
+    log.info(f'wrote {", ".join(str(p.relative_to(settings.ROOT)) for p in OUT.values())}')
 
 
 if __name__ == '__main__':
+    setup_logging()
     main()

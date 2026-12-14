@@ -14,11 +14,10 @@ import pytest
 import scipy.sparse as sp
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
+from programme_rules import enrich, membership
+from reports import blocks, report, style, summaries
 
-from programme_rules import enrich, membership   # noqa: E402
-from reports import blocks, report, style, summaries   # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_age_colours_unchanged():
@@ -228,11 +227,10 @@ def test_excel_keeps_names_as_text(tmp_path):
 
 
 @pytest.mark.parametrize('species', ['mouse', 'human'])
-def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeypatch, capsys):
+def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeypatch, caplog):
     """fetch_resources.py writes the files the species file names (the names the pipeline looks for), with decoupler's
-    organism set to the species, and prints the ligand-receptor build command for the same species."""
+    organism set to the species, and logs the ligand-receptor build command for the same species."""
     import types
-    sys.path.insert(0, str(ROOT / 'bin' / 'helpers'))
     import fetch_resources
     spec = yaml.safe_load((ROOT / 'assets' / 'species' / f'{species}.yaml').read_text())['resources']
     assert spec['go_gmt_url'].rsplit('/', 1)[1] == spec['go_gmt']          # the GMT URL and its file name agree
@@ -249,14 +247,14 @@ def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeyp
     monkeypatch.setattr(fetch_resources.urllib.request, 'urlretrieve',
                         lambda url, path: asked.append(('gmt', url)) or Path(path).write_text('gmt'))
     monkeypatch.setattr(sys, 'argv', ['fetch_resources.py', '--species', species, '--outdir', str(tmp_path)])
-    fetch_resources.main()
+    with caplog.at_level('INFO'):
+        fetch_resources.main()
     assert sorted(f.name for f in tmp_path.iterdir()) == sorted([spec['go_gmt'], spec['progeny'], spec['collectri']])
     assert ('collectri', species) in asked and ('progeny', species) in asked and ('gmt', spec['go_gmt_url']) in asked
-    assert f'--species {species} --out {tmp_path / spec["liana"]}' in capsys.readouterr().out
+    assert f'--species {species} --out {tmp_path / spec["liana"]}' in caplog.text
 
 
 def test_fetch_writes_atomically(tmp_path):
-    sys.path.insert(0, str(ROOT / 'bin' / 'helpers'))
     import fetch_resources
     target = tmp_path / 'r.parquet'
 

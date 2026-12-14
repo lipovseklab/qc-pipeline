@@ -1,5 +1,5 @@
 // The tabs of the programmes report and of the clusters report (no D.all: no programme tabs).
-// All numbers come from the JSON in #report-data (gep_lib/programmes_page.py, gep_lib/clusters_page.py).
+// All numbers come from the JSON in #report-data (reports/programmes_page.py, reports/clusters_page.py).
 (async () => {
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
@@ -270,7 +270,7 @@
     if (!CC) return;
     if (CC.resolutions && $('resolution-table')) {
       const start = CC.meta['start resolution'];
-      // the columns come with the payload (gep_lib/checks.py RESOLUTION_COLUMNS)
+      // the columns come with the payload (reports/clusters_tables.py RESOLUTION_COLUMNS)
       table('resolution-table', [{label: 'resolution', type: 'num', cls: v => v === start ? 'strong' : ''},
         ...CC.resolution_columns.map(c => ({label: c.label, type: 'num', ...(c.title ? {title: c.title} : {})}))],
         CC.resolutions, {sort: 0, desc: false, name: 'start_resolution'});

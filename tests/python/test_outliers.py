@@ -6,8 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
-from core import outliers  # noqa: E402
+from core import outliers
 
 
 def make(n=200, seed=0):

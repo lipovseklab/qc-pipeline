@@ -16,7 +16,6 @@ uns['cellbender'] holds the tables of the QC report's CellBender tab, per batch:
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
 
 import anndata as ad
@@ -24,8 +23,8 @@ import h5py
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.plain_strings import write_plain  # noqa: E402
+from core.log import setup_logging
+from core.plain_strings import write_plain
 
 log = logging.getLogger('cellbender')
 CURVES = ('train_epoch', 'train_elbo', 'test_epoch', 'test_elbo')  # CellBender's learning curves, in its h5 metadata
@@ -120,7 +119,5 @@ def main():
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

@@ -13,17 +13,15 @@ input .raw is dropped: later stages read .raw before X, and the check did not te
 import argparse
 import json
 import logging
-import sys
-from pathlib import Path
 
 import anndata as ad
 import numpy as np
 import pandas as pd
 import scanpy as sc
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core import species as species_mod  # noqa: E402
-from core.plain_strings import write_plain  # noqa: E402
+from core import species as species_mod
+from core.log import setup_logging
+from core.plain_strings import write_plain
 
 log = logging.getLogger('qc_filter')
 
@@ -115,7 +113,5 @@ def main():
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

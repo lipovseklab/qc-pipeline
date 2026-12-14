@@ -5,10 +5,10 @@ around cNMF's own factorize.
   prepare    the scope's raw counts and cNMF genes (the clusters stage's HVGs, or a given list); the k grid (the
              number of clusters rounded up to --k-step, then --k-steps values); `cnmf prepare` into the folder cnmf/.
   (factorize `cnmf factorize`, one task per worker: modules/local/programmes_factorize)
-  consensus  `cnmf combine`; the k rule over the grid and the density threshold of every k (gep_lib.k_rule); the
+  consensus  `cnmf combine`; the k rule over the grid and the density threshold of every k (programme_rules.k_rule); the
              chosen k; `cnmf consensus` at that k and its threshold; the reliability of each GEP.
   finish     the scope's AnnData (usage, marker and programme scores, gene scores, the record), the long tables (CSV.gz,
-             a subset column in each) and an Excel workbook with one tab per GEP (gep_lib.gep_checks).
+             a subset column in each) and an Excel workbook with one tab per GEP (programme_rules.identity).
 
 cNMF: Kotliar D, Veres A, Nagy MA, et al. (2019). Identifying gene expression programs of cell-type identity and
 cellular activity with single-cell RNA-Seq. eLife 8:e43803. doi:10.7554/eLife.43803
@@ -18,7 +18,6 @@ import json
 import logging
 import re
 import shutil
-import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -27,9 +26,9 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.contracts import BLANK, counts_of, key  # noqa: E402
-from core.plain_strings import plain_strings, write_plain  # noqa: E402
+from core.contracts import BLANK, counts_of, key
+from core.log import setup_logging
+from core.plain_strings import plain_strings, write_plain
 
 log = logging.getLogger('programmes')
 
@@ -219,7 +218,7 @@ def within_enrichment(ranking: dict, databases: dict, pval: float) -> pd.DataFra
 
 
 def cmd_finish(args):
-    from programme_rules import identity as gc
+    from programme_rules import identity
     from core.excel import write_sheets
     from programme_rules.membership import gep_membership, membership_groups
     scope = args.scope
@@ -250,15 +249,15 @@ def cmd_finish(args):
     sub = adata[has]
     u, lab = usage[has], labels[has]
 
-    # identity and state (gep_lib.gep_checks)
-    eta = gc.eta2(u, lab)
-    means = gc.cluster_means(u, lab, args.min_cells)
-    using = gc.using_clusters(means)
+    # identity and state (programme_rules.identity)
+    eta = identity.eta2(u, lab)
+    means = identity.cluster_means(u, lab, args.min_cells)
+    using = identity.using_clusters(means)
     groups = membership_groups(sub.obs, [clusters] + ([args.order] if args.order else []), args.min_cells)
     member = gep_membership(sub, u, scores, groups, args.membership_genes, args.membership_r2, args.membership_rho,
                             min_cells=args.min_cells)
     top = {f'GEP_{g}': list(d.sort_values('rank')['gene']) for g, d in member.groupby('gep')}
-    within, ranking = gc.within_rho(sub.X, sub.var_names, u, lab, using, top)
+    within, ranking = identity.within_rho(sub.X, sub.var_names, u, lab, using, top)
     within['programme'] = within['rho'] > args.programme_rho
     within['against'] = within['rho'] < -args.programme_rho
     within = within.merge(member[['gep', 'gene', 'rank']].assign(gep=lambda d: 'GEP_' + d['gep'].astype(str)),
@@ -270,7 +269,7 @@ def cmd_finish(args):
 
     # per-nucleus scores: markers on every nucleus; programme genes on their cluster's nuclei only
     marker_genes = {g: list(d.loc[d['kept']].sort_values('rank')['gene']) for g, d in member.groupby('gep')}
-    marker = np.column_stack([gc.score(adata, marker_genes.get(int(g.split('_')[1]), []), seed=args.seed)
+    marker = np.column_stack([identity.score(adata, marker_genes.get(int(g.split('_')[1]), []), seed=args.seed)
                               for g in geps])
     prog_genes, prog_cols, prog = {}, [], []
     for (g, c), d in within[within['programme']].groupby(['gep', 'cluster'], sort=False):
@@ -278,7 +277,7 @@ def cmd_finish(args):
         genes = list(d.sort_values('rank')['gene'])
         prog_genes.setdefault(g, {})[safe(c)] = genes     # h5 keys: a '/' in a label would nest
         prog_cols.append(name)
-        prog.append(gc.score(adata, genes, (labels == c).to_numpy(), seed=args.seed))
+        prog.append(identity.score(adata, genes, (labels == c).to_numpy(), seed=args.seed))
 
     # the AnnData: usage in obs (for maps) and obsm; scores in obsm; gene scores in varm
     names = [f'{k_("GEP")}_{g.split("_")[1]}' for g in geps]
@@ -337,7 +336,7 @@ def cmd_finish(args):
             'programme genes': f'the same genes; within-cluster Spearman rho with usage > {args.programme_rho}, in '
                                'each using cluster (knee of the cluster mean usages)',
             'enrichment': 'decoupler ULM; score = on the cNMF gene scores; within cluster = on the within-cluster rho '
-                          f'of every gene detected in >= {gc.MIN_DETECTED:.0%} of the cluster; significant: '
+                          f'of every gene detected in >= {identity.MIN_DETECTED:.0%} of the cluster; significant: '
                           f'BH-adjusted p < {args.pval}', **json.loads(args.settings)}
     write_sheets(f'{k_("programmes")}.xlsx', sheets, info)
 
@@ -357,7 +356,7 @@ def cmd_finish(args):
                     'used_var': k_('cnmf') + '_used', 'order': order_col or ''},
         'rule': {'min_cells': args.min_cells, 'genes': args.membership_genes, 'r2': args.membership_r2,
                  'rho': args.membership_rho, 'programme_rho': args.programme_rho, 'pval': args.pval,
-                 'min_detected': gc.MIN_DETECTED, 'databases': sorted(databases),
+                 'min_detected': identity.MIN_DETECTED, 'databases': sorted(databases),
                  'groups': int(member['n_groups'].max()) if len(member) else 0},
         'settings': json.loads(args.settings),
         'versions': {**meta['versions'], 'scanpy': version('scanpy'), 'anndata': version('anndata'),
@@ -414,7 +413,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

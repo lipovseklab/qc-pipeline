@@ -4,17 +4,15 @@
 Data: simulated here. Merged replicate spectra are written the way cNMF writes them
 (<run>/cnmf_tmp/<run>.spectra.k_<k>.merged.df.npz, rows 'iter<i>_topic<j>'), from a known set of programmes.
 """
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
+from programme_rules import k_rule
 
-from programme_rules import k_rule   # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 N_GENES, N_ITER, TRUE_K = 300, 20, 4
 

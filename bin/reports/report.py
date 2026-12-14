@@ -12,8 +12,8 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+import logging
 import re
-import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -26,6 +26,8 @@ import seaborn as sb
 
 from .summaries import _sorted_categories, colour_limit, gep_number, stored_palette
 from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette  # noqa: F401 - DARKPUR, DEEPPUR: pages
+
+log = logging.getLogger(__name__)
 
 TEMPLATES = Path(__file__).resolve().parent / 'templates'
 # display limits of the report (not analysis thresholds)
@@ -163,7 +165,7 @@ def _optional_tab(name: str, build, *args):
     try:
         return build(*args)
     except Exception as e:                                          # noqa: BLE001 - any failure only drops the tab
-        print(f'WARNING: {name} tab left out of the report: {type(e).__name__}: {e}', file=sys.stderr)
+        log.warning(f'{name} tab left out of the report: {type(e).__name__}: {e}')
         return None
 
 
