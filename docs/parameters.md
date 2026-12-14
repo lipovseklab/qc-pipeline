@@ -14,12 +14,13 @@ What to run, on what, and where the results go.
 | `outdir` | `results` | Folder for all results. |
 | `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again). (one of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |
-| `labels` | – | Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them. |
-| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
+| `labels` | – | Cell-type labels for communication on the whole data: the name of an obs column that holds them, or a CSV (barcode,label or cluster,label; cluster = the whole-data clusters). A subset uses its own labels when its entry has them, else these (an obs column <name>_<subset> first, when present). Nuclei without a label are left out. |
+| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
 | `species` | `mouse` | Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources. |
 | `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches). |
 | `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |
 | `container_dir` | – | Folder holding the apptainer images. |
+| `resources_dir` | – | Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files. |
 | `allow_dirty` | `false` | Run even if the pipeline code has uncommitted changes (test runs only). |
 
 ## CellBender (optional)
@@ -136,15 +137,18 @@ cNMF over a k grid, the k rule, consensus and the GEP analysis.
 
 ## Communication (LIANA+)
 
-Ligand-receptor analysis per labelled group, per replicate where possible. Needs log-normalised counts.
+Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. Needs log-normalised counts in X and labels (the labels setting).
 
 | Parameter | Default | Description |
 |---|---|---|
-| `communication_resource` | – | Ligand-receptor resource (CSV); default: the species file's. |
-| `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express a gene. (≥ 0; ≤ 1) |
+| `communication_resource` | – | Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, in resources_dir (built once with bin/helpers/build_liana_resource.py). |
+| `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express each gene of an interaction. (≥ 0; ≤ 1) |
+| `communication_min_nuclei` | `60` | Smallest group in a replicate's run. 60 with expr_prop 0.05: a gene counts if at least 3 nuclei of the group express it. (≥ 1) |
 | `communication_n_perms` | `1000` | Permutations for the specificity p-values. (≥ 0) |
-| `communication_edges` | `below_tie` | Edge rule: below the tied p = 0 value, or specificity_rank < 0.01. (one of `below_tie`, `rank`) |
-| `communication_adjacency` | – | Optional CSV of which groups touch, for contact-type caveats (tissue-specific). |
+| `communication_edges` | `below_tie` | Edge rule. below_tie: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). rank: specificity_rank below 0.01. (one of `below_tie`, `rank`) |
+| `communication_top_n` | `10` | Interactions per sender-receiver pairing in the report table and dot plots (ties kept). (≥ 1) |
+| `communication_compare_within` | – | Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope. |
+| `communication_adjacency` | – | Optional CSV of which groups touch (group_a, group_b, relation: contact, near, distant or unsure), for caveat labels. Tissue-specific. |
 
 ## Reports
 

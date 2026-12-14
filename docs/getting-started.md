@@ -58,13 +58,26 @@ The script downloads about 16 GB:
 If the script stops, run it again. It keeps the images that are already there. With `--build`, the script builds
 the lab's images from `containers/*.def` instead. A build takes an hour or more.
 
-**Download the reference files.** Only step `analysis` uses them. The download needs internet, so do it on a login
-node. The command runs inside one of the images that you downloaded:
+**Download the reference files** into one folder. The clusters, programmes and communication stages use them. The
+download needs internet, so do it on a login node, once per species. The commands run inside the images that you
+downloaded:
 
 ```bash
 cd ~/Scratch/qc-pipeline
-apptainer exec ~/Scratch/containers/programmes.sif python bin/fetch_resources.py --outdir ~/Scratch/resources
+apptainer exec ~/Scratch/containers/programmes.sif python bin/fetch_resources.py --species mouse \
+    --outdir ~/Scratch/resources
 ```
+
+The ligand-receptor resource (only for the communication stage) is built, not downloaded. It takes about 4 minutes:
+
+```bash
+apptainer exec ~/Scratch/containers/communication.sif python bin/helpers/build_liana_resource.py --species mouse \
+    --out ~/Scratch/resources/cellchat_connectome_mouse.csv.gz
+```
+
+Then give the folder to every run: set `resources_dir` to its full path (for example `/home/<you>/Scratch/resources`;
+`~` is not allowed). A run from GitHub uses its own copy of the pipeline, which has no reference files. See
+[docs/communication.md](communication.md#resource).
 
 ## 2. Test the setup with the test data
 

@@ -8,20 +8,18 @@ include { samplesheetToList } from 'plugin/nf-schema'
 // The stages in run order. A run goes from `start` to `stop`; each stage reads the AnnData of the stage before it.
 def stageOrder() { ['cellbender', 'qc', 'doublets', 'outliers', 'clusters', 'programmes', 'communication'] }
 
-// Stages whose v2 code is not built yet (build steps 4-6). A stub run passes through them so the wiring can be tested;
-// a real run stops before it starts.
-def pendingStages() { [communication: 6] }
-
 /*
 * The stages this run goes through, from params.start to params.stop.
 *   start: default cellbender when cellbender or cellbender_h5 is set, else qc
 *   stop:  default programmes, or communication when labels are given (the one manual stop: labels come from a person)
+*          for the whole data (labels) or a subset (its labels)
 */
 def stagesToRun() {
     def order = stageOrder()
     def cellbender = params.cellbender || params.cellbender_h5
     def start = params.start ?: (cellbender ? 'cellbender' : 'qc')
-    def stop  = params.stop ?: (params.labels ? 'communication' : 'programmes')
+    def labelled = communicationScopes()
+    def stop  = params.stop ?: (labelled ? 'communication' : 'programmes')
     if( order.indexOf(stop) < order.indexOf(start) )
         error "stop (${stop}) comes before start (${start}). Stages run in this order: ${order.join(' → ')}"
     def stages = order.subList(order.indexOf(start), order.indexOf(stop) + 1)
@@ -32,13 +30,18 @@ def stagesToRun() {
         error "Set cellbender (run CellBender) or cellbender_h5 (read the outputs of an earlier run), not both"
     if( start != 'cellbender' && cellbender )
         log.warn "cellbender is set but the run starts at ${start}, so the CellBender stage does not run. Leave out start to run it."
-    if( 'communication' in stages && !params.labels )
+    if( 'communication' in stages && !labelled )
         error "The communication stage needs cell-type labels: set labels to a CSV (barcode or cluster, label) or " +
-              "to an obs column. Without labels the run stops after programmes."
-    def pending = stages.findAll { s -> s in pendingStages() }
-    if( pending && !workflow.stubRun )
-        error "Stage(s) ${pending.join(', ')} are not built yet in this version " +
-              "(v2 build steps ${pending.collect { s -> pendingStages()[s] }.join(', ')}). Set stop to an earlier stage."
+              "to an obs column, or give a subset its own labels. Without labels the run stops after programmes."
+    if( 'communication' in stages ) {
+        communicationResource()                  // stops now if there is none
+        labelled.findAll { s -> s.labels_csv }.each { s ->
+            if( !workflow.stubRun && !file(s.labels).exists() )
+                error "The labels CSV ${s.labels} (${s.scope ?: 'whole data'}) was not found"
+        }
+    }
+    if( stages.any { s -> s in ['clusters', 'programmes', 'communication'] } )
+        log.info "Reference files (resources_dir): ${resourcesDir()}"
     return stages
 }
 
@@ -67,11 +70,8 @@ def metricColumns() {
     [reads: 'mread_count', transcripts: 'tscp_count', genes: 'gene_count'] + (params.outliers_metrics ?: [:])
 }
 
-// labels: a CSV file (joined into obs by the communication stage) or the name of an obs column
-def labelsColumn() {
-    def labels = params.labels?.toString()
-    return labels && !(labels ==~ /.*\.(csv|tsv)(\.gz)?$/) ? labels : 'label'
-}
+// a labels setting that names a table (joined into obs by the communication stage), not an obs column
+def isTable(String labels) { labels ==~ /.*\.(csv|tsv)(\.gz)?$/ }
 
 // shell-quote one value for a task script
 def q(value) { "'" + value.toString().replace("'", "'\\''") + "'" }
@@ -96,7 +96,10 @@ def contractArgs(String stage, Map meta, List stages) {
     if( params.outliers_ambient_column ) named['ambient-column'] = params.outliers_ambient_column
     if( meta.replicate )    named['replicate'] = meta.replicate
     if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
-    if( params.labels )     named['labels'] = labelsColumn()
+    if( stage == 'communication' ) {
+        named['label-columns'] = groovy.json.JsonOutput.toJson(labelColumns())
+        named['labels-inherited'] = groovy.json.JsonOutput.toJson(labelsInherited())
+    }
     if( stage == 'clusters' ) named['settings-obs'] = groovy.json.JsonOutput.toJson(clustersObs())
     if( stage == 'programmes' ) {
         def subsets = (params.subsets ?: []).collect { sub -> sub.name }
@@ -123,6 +126,7 @@ def requiredImages(List stages) {
     if( 'cellbender' in stages && params.cellbender ) images += ['cellbender']
     if( 'clusters' in stages ) images += ['clusters']   // edgeR; the Python steps use qc
     if( 'programmes' in stages ) images += ['programmes']
+    if( 'communication' in stages ) images += ['communication']
     if( 'doublets' in stages ) {
         if( params.doublets_method in ['scdblfinder', 'both'] ) images += ['r-clustering']
         if( params.doublets_method in ['vaeda', 'both'] )       images += ['vaeda']
@@ -191,7 +195,8 @@ def clusterScopes() {
     def scopes = [[scope: '', subset: 'all', record: 'clusters', folder: 'clusters', where: [:]]]
     (params.subsets ?: []).each { s ->
         def where = s.where ?: [(s.column): s.values]
-        scopes << [scope: s.name, subset: s.name, record: "clusters_${s.name}", folder: "clusters_${s.name}", where: where]
+        def name = s.name.toString()            // name: 0 is the subset '0', not the whole data
+        scopes << [scope: name, subset: name, record: "clusters_${name}", folder: "clusters_${name}", where: where]
     }
     return scopes
 }
@@ -207,7 +212,7 @@ def checkSubsets() {
     def names = []
     subsets.eachWithIndex { s, i ->
         if( !(s instanceof Map) ) badSubsets("subset ${i + 1} is not a {name, ...} entry")
-        def extra = s.keySet() - ['name', 'column', 'values', 'where']
+        def extra = s.keySet() - ['name', 'column', 'values', 'where', 'labels']
         if( extra ) badSubsets("subset ${i + 1} has unknown keys ${extra}")
         if( !(s.name ==~ /[A-Za-z0-9_]+/) ) badSubsets("subset ${i + 1}: the name '${s.name ?: ''}' must be letters, digits or _")
         if( s.name == 'all' ) badSubsets("a subset may not be called 'all' (the tables use it for the whole data)")
@@ -217,6 +222,10 @@ def checkSubsets() {
             badSubsets("subset ${s.name}: column must be a column name and values a non-empty list")
         if( !byColumn && !(s.where instanceof Map && s.where) )
             badSubsets("subset ${s.name}: where must be {column: value or [values], ...}")
+        if( s.containsKey('labels') && !(s.labels instanceof CharSequence && s.labels) )
+            badSubsets("subset ${s.name}: labels must be an obs column name or a CSV path")
+        if( s.labels && (s.labels.toString() =~ /[\s'"`;$\\|&<>()*?\[\]{}!#~]/).find() )
+            badSubsets("subset ${s.name}: labels may not contain spaces, quotes or shell characters")
         // the subset goes into a task command as JSON in single quotes
         if( groovy.json.JsonOutput.toJson(s).contains("'") ) badSubsets("subset ${s.name}: values may not contain a single quote")
         names << s.name.toString()          // name: 123 and name: '123' write the same folder
@@ -225,8 +234,8 @@ def checkSubsets() {
 }
 
 def badSubsets(String why) {
-    error "subsets: ${why}. Each subset is {name, column, values} or {name, where}, e.g. " +
-          "{name: coastal, column: habitat, values: [coast, estuary]}"
+    error "subsets: ${why}. Each subset is {name, column, values} or {name, where}, with optional labels, e.g. " +
+          "{name: coastal, column: habitat, values: [coast, estuary], labels: cell_type}"
 }
 
 // the obs columns the clusters settings name: subset columns, and dispersion groups and describe when set
@@ -297,21 +306,36 @@ def clustersSettings() {
     groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' || k in qc }.sort())
 }
 
-// A gene-set resource the species file names (resources: <key>), from assets/resources (bin/fetch_resources.py); null
+// the folder of the reference files: resources_dir, else the pipeline's assets/resources
+def resourcesDir() { params.resources_dir ?: "${projectDir}/assets/resources" }
+
+// the command that writes a missing reference file into resourcesDir(): fetch_resources.py, or for the ligand-receptor
+// resource (liana) the helper in the communication image. A species given as a .yaml file: <species> stands for its name
+def resourceCommand(String key, String name) {
+    def s = params.species.toString()
+    def species = s.endsWith('.yaml') ? '<species>' : s
+    def images = params.container_dir ?: '<container_dir>'
+    key == 'liana' ? "apptainer exec ${images}/communication.sif python bin/helpers/build_liana_resource.py " +
+                     "--species ${species} --out ${resourcesDir()}/${name ?: '<file>'}"
+                   : "apptainer exec ${images}/programmes.sif python bin/fetch_resources.py --species ${species} " +
+                     "--outdir ${resourcesDir()}"
+}
+
+// A gene-set resource the species file names (resources: <key>), from resourcesDir() (bin/fetch_resources.py); null
 // when it is not named or not there, with a warning that says what runs without it.
 def speciesResource(String key, String without) {
     def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
     def name = spec?.resources?.get(key)
-    // a plain file name: the name reaches a task command, and must not leave assets/resources
+    // a plain file name: the name reaches a task command, and must not leave the resources folder
     if( name && !(name ==~ /[A-Za-z0-9][A-Za-z0-9_.+-]*/) )
         error "species file: resources.${key} must be a file name (letters, digits, _ . + -), got '${name}'"
     if( key == 'go_gmt' && name && !name.endsWith('.gmt') )
         error "species file: resources.go_gmt must be a .gmt file, got '${name}'"
-    def f = name ? file("${projectDir}/assets/resources/${name}") : null
+    def f = name ? file("${resourcesDir()}/${name}") : null
     if( f?.exists() ) return f
     if( !workflow.stubRun )
-        log.warn "No ${key} (${name ?: "no ${key} in the species file"} not in assets/resources): ${without}. " +
-                 "Fetch it with bin/fetch_resources.py"
+        log.warn "No ${key} (${name ?: "no ${key} in the species file"}, not in ${resourcesDir()}): ${without}. " +
+                 "Get it with: ${resourceCommand(key, name)}"
     return null
 }
 
@@ -460,4 +484,80 @@ def checkTextSettings() {
     if( !(params.trace_report_suffix.toString() ==~ /[A-Za-z0-9_.-]+/) )
         error "trace_report_suffix may only contain letters, digits, '_', '.' and '-' (it names files): " +
               "'${params.trace_report_suffix}'"
+}
+
+/*
+* The scopes of the communication stage: those of the clusters stage that have labels, with communication record and
+* folder names. The whole data takes `labels`; a subset its own labels, else `labels` (own: false: a CSV's clusters are
+* then the whole data's, and an obs column <labels>_<subset> is used first when present). Extra members:
+*   labels  the setting (column name or CSV path)    labels_csv  true for a CSV    own  the subset's own labels
+*/
+def communicationScopes() {
+    def own = (params.subsets ?: []).findAll { s -> s instanceof Map }.collectEntries { s -> [s.name.toString(), s.labels] }
+    clusterScopes().collect { s ->
+        def given = s.scope ? own[s.scope] : null
+        def labels = (given ?: params.labels)?.toString()
+        labels ? s + [record: s.scope ? "communication_${s.scope}" : 'communication',
+                      folder: s.scope ? "communication_${s.scope}" : 'communication',
+                      labels: labels, labels_csv: isTable(labels), own: given as boolean] : null
+    }.findAll { s -> s != null }
+}
+
+// the contract's labels check at a start from communication: {scope: [obs columns]} for the scopes labelled by a column
+// (the subsets that take the whole data's labels: labelsInherited)
+def labelColumns() {
+    communicationScopes().findAll { s -> !s.labels_csv }.collectEntries { s ->
+        def cols = s.scope && !s.own ? ["${s.labels}_${s.scope}".toString(), s.labels] : [s.labels]
+        [(s.scope ?: 'whole data'): cols]
+    }
+}
+
+// the subsets labelled by a column that take the whole data's labels: the contract only warns when they have none
+// (the stage skips such a subset)
+def labelsInherited() {
+    communicationScopes().findAll { s -> s.scope && !s.own && !s.labels_csv }.collect { s -> s.scope }
+}
+
+// the ligand-receptor resource: communication_resource, else the species file's (resourcesDir()); stops without one
+def communicationResource() {
+    if( params.communication_resource ) {
+        def given = file(params.communication_resource)
+        if( !workflow.stubRun && !given.exists() ) error "communication_resource ${params.communication_resource} was not found"
+        return given
+    }
+    def f = speciesResource('liana', 'the communication stage cannot run')
+    if( f ) return f
+    if( workflow.stubRun ) return speciesFile()      // stub runs stage a file but never read it
+    def name = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)?.resources?.get('liana')
+    error "The communication stage needs a ligand-receptor resource. Build it once, with internet access: " +
+          "${resourceCommand('liana', name)} (docs/communication.md). Or set communication_resource to a CSV " +
+          "with ligand and receptor columns"
+}
+
+// the communication stage: one scope's labelled nuclei and replicates (bin/communication.py prepare)
+def communicationPrepareArgs(Map meta) {
+    def named = [scope: meta.scope, where: meta.scope ? groovy.json.JsonOutput.toJson(meta.where) : '',
+                 replicate: meta.replicate ?: '', 'compare-within': params.communication_compare_within ?: '',
+                 'min-nuclei': params.communication_min_nuclei]
+    named[meta.labels_csv ? 'labels-csv' : 'labels-column'] = meta.labels_csv ? "labels/${file(meta.labels).name}" : meta.labels
+    def args = opts(named)
+    return meta.own ? "${args} --own-labels" : args
+}
+
+// the communication stage: LIANA+ on one replicate (bin/communication.py run)
+def communicationRunArgs(Map meta) {
+    opts('gene-symbols': meta.gene_symbols ?: '', 'expr-prop': plain(params.communication_expr_prop),
+         'min-nuclei': params.communication_min_nuclei, 'n-perms': params.communication_n_perms, seed: params.seed)
+}
+
+// the communication stage: edges, labels, agreement and tables (bin/communication.py finish)
+def communicationFinishArgs(Map meta) {
+    opts(edges: params.communication_edges, 'top-n': params.communication_top_n,
+         'compare-within': params.communication_compare_within ?: '', 'subset-name': meta.subset, record: meta.record,
+         seed: params.seed)
+}
+
+// every communication setting, the labels and the seed, as JSON, for the stage record (uns) and the workbook's info tab
+def communicationSettings() {
+    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('communication_') || k in ['seed', 'labels'] }.sort())
 }
