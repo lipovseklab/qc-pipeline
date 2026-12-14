@@ -34,16 +34,20 @@ PROGRAMME_RHO = 0.2       # default programme cut-off if meta.json does not give
 TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
 # the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
-# A column that is empty for every split (UNPAIRED_ZERO without a replicate column) is left out.
-UNPAIRED_ZERO = 'across-replicates pairs with 0 genes (would merge if tested)'   # written by clusters.py combine
+# A column that is empty for every split (the two across-replicates columns without a replicate column) is left out.
+# The two across-replicates columns are written by clusters.py combine (reported only; rule 1 does not use them):
+UNPAIRED_ZERO = 'across-replicates pairs sharing a replicate, 0 genes (would merge if tested)'
+NO_SHARED = 'across-replicates pairs sharing no replicate (cannot be tested)'
 RESOLUTION_COLUMNS = [
     ('clusters', 'median', 'clusters (median of splits)', ''),
     ('pairs tested', 'sum', 'pairs tested', ''),
     ('pairs merged', 'sum', 'pairs merged', ''),
     ('pairs not tested', 'sum', 'pairs not tested', 'fewer shared replicates than the minimum, or too few nuclei'),
-    (UNPAIRED_ZERO, 'sum', 'across replicates: 0 genes',
-     'pairs not tested by rule 1 (too few shared replicates) with 0 genes beyond the fold change. Reported only: '
-     'rule 1 does not merge them'),
+    (UNPAIRED_ZERO, 'sum', 'shared replicate: 0 genes',
+     'pairs not tested by rule 1 (1 or more shared replicates, but fewer than the minimum) with 0 genes beyond the '
+     'fold change. They would merge at a lower minimum. Reported only: rule 1 does not merge them'),
+    (NO_SHARED, 'sum', 'no shared replicate',
+     'pairs whose clusters share no replicate (with enough nuclei): no test can tell cluster from replicate'),
 ]
 TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 

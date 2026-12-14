@@ -218,11 +218,12 @@ def test_edger_script_writes_its_tables_when_every_sample_is_below_min_nuclei(tm
 
 @pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
 def test_edger_pairs_reports_across_replicates_pairs_only_as_de_treat_unpaired(tmp_path):
-    """Clusters 0 and 1 share 4 replicates (paired); cluster 2 has 2 replicates of its own (across replicates). The
-    across pairs get no de_treat (rule 1 never merges them) but a gene count in de_treat_unpaired, from the same fit:
-    0 for cluster 2 against cluster 0 (same expression), more for cluster 2 against cluster 1."""
+    """Clusters 0 and 1 share 4 replicates (paired). Cluster 2 is in r4 and r5: it shares 1 replicate with each
+    (across replicates). Cluster 3 is in r6 alone: it shares none. The across pairs get no de_treat (rule 1 never
+    merges them). With a shared replicate they get a gene count in de_treat_unpaired, from the same fit: 0 for cluster
+    2 against cluster 0 (same expression), more against cluster 1. With none shared, there is no test (NA)."""
     rng = np.random.default_rng(1)
-    rows = [(c, f'r{i}') for c in '01' for i in range(1, 5)] + [('2', 'r5'), ('2', 'r6')]
+    rows = [(c, f'r{i}') for c in '01' for i in range(1, 5)] + [('2', 'r4'), ('2', 'r5'), ('3', 'r6')]
     table = pd.DataFrame({'sample': [f'{c}|{r}' for c, r in rows], 'cluster': [c for c, _ in rows],
                           'replicate': [r for _, r in rows], 'nuclei': 100})
     n_genes = 300
@@ -233,15 +234,17 @@ def test_edger_pairs_reports_across_replicates_pairs_only_as_de_treat_unpaired(t
                               for c in table['cluster']])
     (tmp_path / 'genes.txt').write_text('\n'.join(f'g{i}' for i in range(n_genes)) + '\n')
     cs.write_test_input(str(tmp_path / 'res0.6'), counts, table)
-    pd.DataFrame({'a': ['0', '0', '1'], 'b': ['1', '2', '2'], 'graph_share': 0.5}).to_csv(tmp_path / 'res0.6_pairs.csv',
-                                                                                           index=False)
+    pd.DataFrame({'a': ['0', '0', '1', '0'], 'b': ['1', '2', '2', '3'], 'graph_share': 0.5}).to_csv(
+        tmp_path / 'res0.6_pairs.csv', index=False)
     script = str(Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R')
     r = subprocess.run(_rscript() + [script, 'pairs', '1', '0.05', '3', '50'], cwd=tmp_path, capture_output=True,
                        text=True)
     assert r.returncode == 0, r.stderr
     e = pd.read_csv(tmp_path / 'res0.6_edger.csv', dtype={'a': str, 'b': str}).set_index(['a', 'b'])
-    assert list(e['test']) == ['paired', 'across replicates', 'across replicates']
+    assert list(e['test']) == ['paired'] + ['across replicates'] * 3
+    assert list(e['replicates']) == [4, 1, 1, 0]
     assert e.loc[('0', '1'), 'de_treat'] > 0 and pd.isna(e.loc[('0', '1'), 'de_treat_unpaired'])
-    across = e.loc[[('0', '2'), ('1', '2')]]
+    across = e.loc[[('0', '2'), ('1', '2'), ('0', '3')]]
     assert across[['de_treat', 'genes_tested', 'de_qlf_lfc']].isna().all().all()    # rule 1 never merges them
     assert across.loc[('0', '2'), 'de_treat_unpaired'] == 0 and across.loc[('1', '2'), 'de_treat_unpaired'] > 0
+    assert pd.isna(across.loc[('0', '3'), 'de_treat_unpaired'])                    # no shared replicate: no test

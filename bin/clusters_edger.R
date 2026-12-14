@@ -7,8 +7,9 @@
 #       (<res>_pairs.csv). Each pair is tested with glmTreat(lfc): the genes significantly beyond the fold change at
 #       FDR < fdr. Writes <res>_edger.csv (a, b, graph_share, replicates, test, genes_tested, de_treat, de_qlf_lfc,
 #       de_treat_unpaired). A pair is merged by bin/clusters.py when de_treat is 0; a pair that was not tested (NA) is
-#       never merged. de_treat_unpaired is reported only: the glmTreat gene count of an 'across replicates' pair, from
-#       the same fit (NA for every other pair). It shows how many untested pairs would merge if tested.
+#       never merged. de_treat_unpaired is reported only: the glmTreat gene count of an 'across replicates' pair that
+#       shares at least 1 replicate, from the same fit (NA for every other pair). It shows how many untested pairs
+#       would merge at a lower min_replicates. A pair that shares no replicate cannot be tested (NA).
 #
 #   dge <lfc> <fdr> <min_replicates> <min_nuclei> <max_nuclei> <seed> [gmt]
 #       The final clusters on the medoid split's half B (dge_counts.mtx.gz, dge_samples.csv, genes.txt): every pair
@@ -20,8 +21,8 @@
 # Samples. With a replicate column, a sample is the half-B counts of one cluster in one replicate (pseudobulk), and
 # one fit covers every cluster: design ~ 0 + cluster + replicate. A pair in >= min_replicates shared replicates is a
 # 'paired' test; fewer, and the test is 'across replicates' (cluster and replicate are confounded); in mode pairs such
-# a pair is not tested, so never merged (its gene count is reported only, as de_treat_unpaired). Samples of fewer than
-# min_nuclei nuclei are left out.
+# a pair is not tested, so never merged (with 1 or more shared replicates, its gene count is reported only, as
+# de_treat_unpaired). Samples of fewer than min_nuclei nuclei are left out.
 # Without one (replicate empty), a sample is one nucleus ('nucleus-level' test): each comparison is its own fit of
 # the nuclei it compares, design ~ 0 + group. The p-values are too small (nuclei of one animal are not independent).
 # The expression filter is filterByExpr in both cases; per nucleus with min.count 1 and min.prop 0.1 (a gene counts
@@ -151,16 +152,21 @@ if (mode == "pairs") {
            else list(fit = NULL)
       one <- function(i) {
         n <- shared(d, pairs$a[i], pairs$b[i])
-        # too few shared replicates: not tested by rule 1, so never merged; the gene count is reported only
-        if (n < MIN_REP) return(test_pair(m, pairs$a[i], pairs$b[i], n, ACROSS, unpaired = TRUE))
-        test_pair(m, pairs$a[i], pairs$b[i], n, PAIRED)
+        if (n >= MIN_REP) return(test_pair(m, pairs$a[i], pairs$b[i], n, PAIRED))
+        # too few shared replicates: not tested by rule 1, so never merged. With 1 or more shared, the fit compares the
+        # two clusters within the shared replicates (a cluster's samples in its own replicates are absorbed by their
+        # replicate terms): the gene count is reported only, as de_treat_unpaired. With none shared, no comparison is
+        # possible (the fit drops aliased replicate terms and gives a contrast that depends on replicate order): NA.
+        if (n >= 1) return(test_pair(m, pairs$a[i], pairs$b[i], n, ACROSS, unpaired = TRUE))
+        row_of(n, ACROSS)
       }
     }
     r <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one, mc.cores = cores)))
     write.csv(cbind(pairs, r), out, row.names = FALSE)
     message(res, ": ", nrow(pairs), " pairs, ", sum(r$de_treat == 0, na.rm = TRUE), " with 0 genes, ",
             sum(is.na(r$de_treat)), " not tested (", sum(r$de_treat_unpaired == 0, na.rm = TRUE),
-            " across replicates with 0 genes, reported only)")
+            " sharing a replicate with 0 genes, reported only; ", sum(r$test == ACROSS & r$replicates == 0, na.rm = TRUE),
+            " sharing no replicate)")
   }
 } else if (mode == "dge") {
   MAX_NUCLEI <- as.integer(args[6]); SEED <- as.integer(args[7])
