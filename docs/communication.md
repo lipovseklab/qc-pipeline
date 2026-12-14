@@ -10,8 +10,9 @@ Like the clusters and programmes stages, it runs on the whole data and on each s
 ## Run it
 
 1. Give the labels (see [Labels](#labels)): set `labels` for the whole data, or `labels` in a subset's entry.
-2. Build the ligand-receptor resource once: `bin/helpers/build_liana_resource.py --species <species>` (see
-   [Resource](#resource)), or set `communication_resource` to your own CSV. Without a resource, the run stops at
+2. Build the ligand-receptor resource once, on a machine with internet access, in the communication image:
+   `apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py --species <species>`
+   (see [Resource](#resource)). Or set `communication_resource` to your own CSV. Without a resource, the run stops at
    launch.
 3. Optional: set `communication_compare_within` to an obs column (for example age) when replicates of different
    conditions must not be compared with each other.
@@ -146,8 +147,8 @@ OmniPath. Build it once with `bin/helpers/build_liana_resource.py --species <spe
 access. It writes `assets/resources/cellchat_connectome_<species>.csv.gz`, the file the species file names, and a JSON
 file next to it with the sources, versions and the sha256 of every input. A first build takes about 4 minutes (most of
 it PubMed queries); a rebuild from the saved downloads (`--cache-dir`, default `assets/resources/build_cache`) takes
-about 15 seconds. The helper needs liana, omnipath, requests and openpyxl, and Rscript (base R) unless
-`--cellchatdb-dir` is given. Other species: `--species` with an HCOP species name (for example chicken); the gene
+about 15 seconds. Everything the helper needs is in the communication image (liana, omnipath, requests, openpyxl and rdata, which
+reads CellChatDB's R data file without R). Other species: `--species` with an HCOP species name (for example chicken); the gene
 names are translated from human with HCOP orthologs.
 
 | column | what |

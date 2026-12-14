@@ -5,10 +5,11 @@
 """Build the ligand-receptor resource that the communication stage reads (run once per species, with internet access).
 
     python bin/helpers/build_liana_resource.py --species mouse [--out FILE] [--cache-dir DIR] [--refetch-missing]
-        [--cellchatdb-dir DIR] [--taxon ID] [--commercial-location-sources]
+        [--taxon ID] [--commercial-location-sources]
 
-Needs liana 2.1, omnipath 1.0 and requests; Rscript (base R only) to export CellChatDB, unless --cellchatdb-dir is
-given; openpyxl to read the connectomeDB2020 supplement.
+Needs liana 2.1, omnipath 1.0, requests, rdata (reads CellChatDB's .rda file; no R needed) and openpyxl (reads the
+connectomeDB2020 supplement): all in the communication image, so it runs as
+    apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py --species mouse
 
 Writes
 - <out> (default assets/resources/cellchat_connectome_<species>.csv.gz): one row per ligand-receptor pair. Columns:
@@ -54,10 +55,9 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess
 import tempfile
 import time
+import warnings
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -174,22 +174,33 @@ def cached_table(path: Path, fetch) -> Path:
 
 # --- inputs
 
-def cellchatdb_tables(db, cache: Path, folder) -> tuple:
-    """CellChatDB's interaction and complex tables: from --cellchatdb-dir, or the pinned .rda exported with R."""
-    if folder:
-        return Path(folder) / 'interaction.csv', Path(folder) / 'complex.csv'
+def r_csv(table: pd.DataFrame, path: Path, row_names: bool) -> None:
+    """Write a table of text columns as R's write.csv does (every value quoted, missing values as NA), so the exported
+    CellChatDB tables are byte for byte what R gives (checked for CellChatDB.mouse and CellChatDB.human)."""
+    def cell(v):
+        return 'NA' if pd.isna(v) else '"' + str(v).replace('"', '""') + '"'
+    lines = [','.join((['""'] if row_names else []) + [cell(c) for c in table.columns])]
+    for name, row in zip(table.index, table.itertuples(index=False, name=None), strict=True):
+        lines.append(','.join(([cell(name)] if row_names else []) + [cell(v) for v in row]))
+    write_atomically(path, lambda tmp: Path(tmp).write_text('\n'.join(lines) + '\n', encoding='utf-8'))
+
+
+def cellchatdb_tables(db, cache: Path) -> tuple:
+    """CellChatDB's interaction and complex tables, exported once from the pinned .rda file (read with rdata)."""
+    import rdata
     rda = cache / 'cellchatdb' / f'CellChatDB.{db}.rda'
     inter, cx = cache / 'cellchatdb' / f'{db}_interaction.csv', cache / 'cellchatdb' / f'{db}_complex.csv'
     if inter.exists() and cx.exists():
         return inter, cx
-    if not shutil.which('Rscript'):
-        raise SystemExit('Rscript not found: install R (base R is enough), or export the interaction and complex '
-                         'tables yourself and pass the folder with --cellchatdb-dir')
     download(CELLCHAT_URL.format(db=db), rda, CELLCHAT_SHA256[db])
-    # the complex table's row names are the complex names; the interaction table has no row names
-    script = ('e <- new.env(); a <- commandArgs(TRUE); load(a[1], envir = e); db <- get(ls(e)[1], envir = e); '
-              'write.csv(db$interaction, a[2], row.names = FALSE); write.csv(db$complex, a[3])')
-    subprocess.run(['Rscript', '-e', script, str(rda), str(inter), str(cx)], check=True)
+    with warnings.catch_warnings():     # its geneInfo table is an R tibble, which rdata reads as a data.frame
+        warnings.filterwarnings('ignore', message='Missing constructor for R class')
+        tables = rdata.read_rda(rda)[f'CellChatDB.{db}']
+    for name in ('interaction', 'complex'):
+        if not all(pd.api.types.is_string_dtype(t) for t in tables[name].dtypes):
+            raise SystemExit(f'CellChatDB.{db} {name}: expected text columns only, got {tables[name].dtypes.to_dict()}')
+    r_csv(tables['interaction'], inter, row_names=False)    # the complex table's row names are the complex names
+    r_csv(tables['complex'], cx, row_names=True)
     log.info(f'CellChatDB.{db} exported to {inter.parent}')
     return inter, cx
 
@@ -418,8 +429,6 @@ def main():
     p.add_argument('--out', help='default assets/resources/cellchat_connectome_<species>.csv.gz')
     p.add_argument('--cache-dir', default='assets/resources/build_cache', help='downloads and the PubMed cache')
     p.add_argument('--refetch-missing', action='store_true', help='ask PubMed again for PMIDs cached as NOT FOUND')
-    p.add_argument('--cellchatdb-dir', help='folder with interaction.csv and complex.csv already exported from '
-                                            'CellChatDB (then R is not needed)')
     p.add_argument('--taxon', type=int, help='NCBI taxon ID of the species, for its own GO annotations '
                                              '(known for mouse and human; without it, human annotations are used)')
     p.add_argument('--commercial-location-sources', action='store_true',
@@ -439,7 +448,7 @@ def main():
     ccdb_name = 'mouse' if species == 'mouse' else 'human'
     translate_ccdb = species not in ('mouse', 'human')
 
-    inter_csv, complex_csv = cellchatdb_tables(ccdb_name, cache, args.cellchatdb_dir)
+    inter_csv, complex_csv = cellchatdb_tables(ccdb_name, cache)
     support_csv, excluded_csv = connectomedb_tables(cache)
     op_files = omnipath_tables(cache)
     go_files = [go_table(t, cache) for t in sorted({TAXON['human'], taxon or TAXON['human']})]
@@ -646,9 +655,8 @@ def main():
                    'Hou et al. 2020)',
         'modified': today,
         'sources': {
-            'CellChatDB': ({'table': f'CellChatDB.{ccdb_name}', 'from': str(args.cellchatdb_dir)} if args.cellchatdb_dir
-                           else {'table': f'CellChatDB.{ccdb_name}', 'url': CELLCHAT_URL.format(db=ccdb_name),
-                                 'commit': CELLCHAT_COMMIT, 'sha256': CELLCHAT_SHA256[ccdb_name]}),
+            'CellChatDB': {'table': f'CellChatDB.{ccdb_name}', 'url': CELLCHAT_URL.format(db=ccdb_name),
+                           'commit': CELLCHAT_COMMIT, 'sha256': CELLCHAT_SHA256[ccdb_name]},
             'connectomeDB2020': {'pairs': f'liana {li.__version__} select_resource("connectomedb2020")',
                                  'supplement': CONNECTOMEDB_URL, 'sha256': CONNECTOMEDB_SHA256},
             'HCOP': None if hcop is None else {'min_evidence': HCOP_MIN_EVIDENCE, 'one_to_many': 1},

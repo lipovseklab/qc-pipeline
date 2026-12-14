@@ -278,6 +278,7 @@ distribute the tool or data (for example a built container image), not when you 
 | TopOMetry, cNMF, vaeda, plotly, openpyxl | 1.0.2, 1.7.1, 0.0.30, 7.2.0, 3.1.5 | MIT | yes | yes | |
 | decoupler | 2.3.1 | BSD-3-Clause | yes | yes | |
 | LIANA+ (liana) | 2.1.2 | BSD-3-Clause | yes | yes | |
+| omnipath (Python client), rdata | 1.0.12, 1.1.0 | MIT | yes | yes | the resource helper (communication image) |
 | scDblFinder | Bioconductor 3.21 | GPL-3.0 | yes | yes | copyleft on distribution |
 | edgeR, limma | Bioconductor 3.22 | GPL-2.0-or-later | yes | yes | copyleft on distribution |
 | python-igraph, leidenalg | 0.11, 0.10 | GPL-2.0-or-later, GPL-3.0-or-later | yes | yes | copyleft on distribution |

@@ -66,6 +66,17 @@ cd ~/Scratch/qc-pipeline
 apptainer exec ~/Scratch/containers/programmes.sif python bin/fetch_resources.py --outdir ~/Scratch/resources
 ```
 
+**Build the ligand-receptor resource** (only for the communication stage). This also needs internet, so do it on a
+login node, once per species. It takes about 4 minutes:
+
+```bash
+cd ~/Scratch/qc-pipeline
+apptainer exec ~/Scratch/containers/communication.sif python bin/helpers/build_liana_resource.py --species mouse
+```
+
+It writes `assets/resources/cellchat_connectome_mouse.csv.gz`. See
+[docs/communication.md](communication.md#resource).
+
 ## 2. Test the setup with the test data
 
 The `test` profile runs steps `qc` and `outliers` on 600 public nuclei that come with the pipeline. The test shows

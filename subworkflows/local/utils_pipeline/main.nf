@@ -304,7 +304,9 @@ def speciesResource(String key, String without) {
     if( f?.exists() ) return f
     if( !workflow.stubRun )
         log.warn "No ${key} (${name ?: "no ${key} in the species file"} not in assets/resources): ${without}. " +
-                 (key == 'liana' ? "Build it with bin/helpers/build_liana_resource.py" : "Fetch it with bin/fetch_resources.py")
+                 (key == 'liana' ? "Build it with apptainer exec ${params.container_dir}/communication.sif python " +
+                                   "bin/helpers/build_liana_resource.py --species ${params.species}"
+                                 : "Fetch it with bin/fetch_resources.py")
     return null
 }
 
@@ -490,9 +492,10 @@ def communicationResource() {
     def f = speciesResource('liana', 'the communication stage cannot run')
     if( f ) return f
     if( workflow.stubRun ) return speciesFile()      // stub runs stage a file but never read it
-    error "The communication stage needs a ligand-receptor resource: build it once with " +
-          "bin/helpers/build_liana_resource.py --species <species> (docs/communication.md), " +
-          "or set communication_resource to a CSV with ligand and receptor columns"
+    error "The communication stage needs a ligand-receptor resource. Build it once, with internet access: " +
+          "apptainer exec ${params.container_dir}/communication.sif python bin/helpers/build_liana_resource.py " +
+          "--species ${params.species} (docs/communication.md). Or set communication_resource to a CSV with " +
+          "ligand and receptor columns"
 }
 
 // the communication stage: one scope's labelled nuclei and replicates (bin/communication.py prepare)

@@ -77,7 +77,8 @@ def main():
         print(f'Wrote {pathways}')
 
     print('The communication stage\'s ligand-receptor resource is not downloaded: build it once with '
-          'bin/helpers/build_liana_resource.py --species <species> (docs/communication.md)')
+          'apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py '
+          '--species <species> (docs/communication.md)')
 
 
 if __name__ == '__main__':
