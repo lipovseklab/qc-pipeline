@@ -242,6 +242,7 @@ def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_
     with pytest.raises(SystemExit, match='no obs column'):
         cs.main(run + ['--dispersion-groups', 'cell_type'])
 
+
 def test_test_labels_match_the_r_script():
     """The report reads the test labels from gep_lib.checks.TESTS; clusters_edger.R writes them: the same strings."""
     from gep_lib.checks import REST, TESTS

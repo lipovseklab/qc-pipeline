@@ -102,14 +102,14 @@ def cmd_prepare(args):
         keep &= select(adata.obs, {c: v if isinstance(v, list) else [v] for c, v in where.items()})
     if not keep.any():
         raise SystemExit(f'scope {args.scope or "whole data"}: no nucleus left (qc_pass, then {where or "no subset"})')
+    if args.dispersion_groups:
+        check_group_column(adata.obs.iloc[np.flatnonzero(keep)], args.dispersion_groups)
     X, genes = counts_of(adata)
     X = sp.csr_matrix(X)[keep]
     check_counts(X, 'the counts')
     detected = np.asarray((X > 0).sum(0)).ravel()
     gene_keep = detected >= args.min_cells
     var = (adata.raw.var if adata.raw is not None and 'counts' not in adata.layers else adata.var).loc[genes]
-    if args.dispersion_groups:
-        check_group_column(adata.obs.iloc[np.flatnonzero(keep)], args.dispersion_groups)
     out = ad.AnnData(X=X[:, gene_keep].astype(np.float32), obs=adata.obs.iloc[np.flatnonzero(keep)].copy(),
                      var=var.iloc[np.flatnonzero(gene_keep)].copy(), uns=dict(adata.uns),
                      obsm={k: np.asarray(v)[keep] for k, v in adata.obsm.items()})

@@ -15,7 +15,7 @@ plotly==7.2.0
 jinja2==3.1.6
 pyyaml==6.0.3
 jsonschema==4.25.1
-# Leiden (scanpy's igraph flavour): bin/clusters.py groups and bin/topometry.py; as in the qc image
+# igraph: Leiden (bin/clusters.py groups, bin/topometry.py); pinned to the qc image's version, which runs them
 igraph==0.11.9
 pytest
 # bin/gep_lib/k_rule.py runs in the programmes image (scikit-learn 1.8)
