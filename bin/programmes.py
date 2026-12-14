@@ -115,8 +115,6 @@ def cmd_consensus(args):
     res = k_rule.grid(run_dir, NAME, ks, args.r, args.cosine, args.n_init, args.threshold or None)
     chosen = k_rule.choose(res['usable'], res['picks'], args.selected_k)
     k = chosen['k']
-    if k not in ks:
-        raise SystemExit(f'programmes_selected_k {k} is not one of the k values run: {ks}')
     steps = res['steps'].set_index('k')
     threshold, method = float(steps.loc[k, 'threshold']), steps.loc[k, 'method']
     if chosen['extend']:

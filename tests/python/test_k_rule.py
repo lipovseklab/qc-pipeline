@@ -64,6 +64,12 @@ def test_grid_suggests_the_true_k(run):
     assert set(steps['method']) == {'programmes_threshold setting'} and set(steps['threshold']) == {2}
 
 
+def test_grid_at_otsu_thresholds_suggests_the_true_k(run):
+    """The default: each k judged at its own threshold (Otsu, or keep all)."""
+    res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8, 0.9], cosine=0.9)
+    assert res['picks'] == {0.8: TRUE_K, 0.9: TRUE_K}
+
+
 def test_grid_with_one_k_picks_nothing(run):
     res = k_rule.grid(run, 'run', [4], [0.8], cosine=0.9, fixed_threshold=2)
     assert res['picks'] == {0.8: None} and res['per_gep'].empty and list(res['steps']['k']) == [4]
@@ -191,3 +197,10 @@ def test_the_rule_judges_each_k_at_its_own_threshold(run, monkeypatch):
     res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8], cosine=0.9)
     assert used == dict(zip(res['steps']['k'], res['steps']['threshold'], strict=True))
     assert set(res['steps']['method']) <= {'otsu', 'keep all (no outlier mode)'}
+
+
+def test_selected_k_must_be_usable():
+    """A selected k that is not in the grid, or that a fixed threshold left with too few components, stops the run."""
+    with pytest.raises(SystemExit, match='programmes_selected_k 40 has no consensus'):
+        k_rule.choose([20, 30], {0.8: 20}, 40)
+    assert k_rule.choose([20, 30], {0.8: 20}, 30) == {'k': 30, 'how': 'selected_k setting', 'extend': False}

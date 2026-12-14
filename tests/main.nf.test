@@ -341,6 +341,23 @@ nextflow_pipeline {
         }
     }
 
+    test("programmes_selected_k outside its scope's grid stops the run before its factorisations") {
+        options "-stub-run"
+        when {
+            params {
+                outdir                = "$outputDir"
+                stop                  = 'programmes'
+                programmes_k          = [3, 4]
+                programmes_selected_k = [all: 5]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('programmes_selected_k 5 for all is not in its k grid [3, 4]') }
+            assert workflow.trace.tasks().every { !it.name.contains('programmes_factorize') }
+        }
+    }
+
     test("start programmes: the contract of the programmes stage is checked, earlier stages do not run") {
         options "-stub-run"
         when {

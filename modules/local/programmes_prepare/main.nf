@@ -21,8 +21,9 @@ process programmes_prepare {
         --seed ${params.seed}
     """
 
-    stub:
+    stub:      // the grid only when programmes_k sets it (else no k: the selected_k check is skipped)
+    def grid = params.programmes_k ? "{\"k\": [${params.programmes_k.join(', ')}]}" : '{}'
     """
-    mkdir -p cnmf/cnmf_tmp && echo '{}' > cnmf/grid.json
+    mkdir -p cnmf/cnmf_tmp && echo '${grid}' > cnmf/grid.json
     """
 }

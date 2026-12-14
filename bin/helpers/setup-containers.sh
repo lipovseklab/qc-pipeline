@@ -33,12 +33,12 @@ all=(cellbender qc clusters programmes communication r-clustering)    # vaeda: b
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
 declare -A tag=(
-    [qc]=v2.0.0-dev.1
+    [qc]=v2.0.0-dev.2
     [clusters]=v2.0.0-dev.1
     [programmes]=v2.0.0-dev.1
 )
 declare -A sha256=(                 # of the images in the registry
-    [qc]=4c416a1867ff4cb8ebdb7c01236afb8bbfae162f6b8a4222d183403e392c9dda
+    [qc]=a83fe910afb9c191a23a4c4e3610da3ccbc2f86ea5cfa609fd8347d792640c29
     [clusters]=ce4eafbafb1b31f62e9d8e77344885a2217db8a1c9b4e894c436016d5977de56
     [programmes]=4fa466388c62cb0b7c6ec98009fa62ed22ec816ef38d1077030783af9655bc82
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab

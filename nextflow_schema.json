@@ -644,7 +644,7 @@
             "object",
             "null"
           ],
-          "description": "Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 60, sensory: 30}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
+          "description": "Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
           "additionalProperties": {
             "type": "integer",
             "minimum": 2
@@ -655,7 +655,8 @@
             "number",
             "null"
           ],
-          "description": "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu)."
+          "description": "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu).",
+          "exclusiveMinimum": 0
         },
         "programmes_k_rule_reproducibility": {
           "type": "array",

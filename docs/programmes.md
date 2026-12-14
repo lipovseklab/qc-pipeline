@@ -46,13 +46,14 @@ factorisations on one core.
    steps to the grid (`programmes_k_steps` or `programmes_k`).
 
 A k is usable when at least k replicate components lie below its threshold. Per-k thresholds always keep enough; with
-`programmes_threshold` set, a k may not, and it is then listed as skipped and never chosen. With one usable k (for example one value in `programmes_k`), the stage uses it
+`programmes_threshold` set, a k may not, and it is then listed as skipped and never chosen (a `programmes_selected_k`
+that is not usable stops the run). With one usable k (for example one value in `programmes_k`), the stage uses it
 without the rule. With none, the stage stops.
 
 `programmes_selected_k` overrides the rule for the scopes it names: `all` for the whole data, else the subset's name,
-e.g. `{all: 60, sensory: 30}`. Each k must be in that scope's grid (the run stops after prepare, before any factorisation, if it is not). A new
-`selected_k` with `-resume` reuses the factorisations: only the consensus and later steps run again. A scope it
-does not name uses the rule. A name that is not a scope stops the run at launch. The rule depends on the
+e.g. `{all: 40, neurons: 20}`. Each k must be in that scope's grid: if it is not, the run stops after that scope's
+prepare, before its factorisations (other scopes may have started theirs). A new `selected_k` with `-resume` reuses
+the factorisations: only the consensus and later steps run again. A scope it does not name uses the rule. A name that is not a scope stops the run at launch. The rule depends on the
 step of the grid: a finer grid stops earlier. Report the step with k.
 
 **Density threshold:** before the consensus, cNMF removes the components that are far from their neighbours. The stage
@@ -165,6 +166,12 @@ A job that stops for memory or time runs once more, with twice the memory and ti
 | `progeny_mouse_top500.parquet` | PROGENy, through OmniPath and decoupler (`dc.op.progeny(organism='mouse', top=500)`) | Apache 2.0 (as OmniPath lists it) |
 | `MOUSE_GO_bp_no_GO_iea_symbol.gmt` | Bader lab gene sets from the Gene Ontology | CC BY 4.0 (Gene Ontology) |
 | `collectri_mouse.parquet` | CollecTRI, through OmniPath and decoupler (`dc.op.collectri(organism='mouse')`) | composite: each source database keeps its own licence (as OmniPath lists them) |
+
+**CollecTRI and commercial use.** The CollecTRI file that decoupler downloads (Zenodo record 8192729) is CC BY 4.0,
+but its source databases keep their own licences. OmniPath marks one of them, GEREDB, as AFL 3.0 for academic use.
+About a fifth of the mouse network's rows cite GEREDB (8,024 of 43,226 in the file of December 2026). decoupler
+2.3.1 does not filter by licence (`dc.op.collectri` ignores its `license` argument). For commercial use, check
+GEREDB's terms, or remove the rows whose sources are GEREDB only.
 
 ## Technical note: gene names and cNMF 1.7.1 usages
 

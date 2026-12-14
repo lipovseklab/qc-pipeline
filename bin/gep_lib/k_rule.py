@@ -192,6 +192,10 @@ def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k:
     """The k the stage uses: `selected_k` if given, else the smallest pick of the rule, else the last usable k (the
     grid should be extended). `usable`: the k values with enough components for a consensus."""
     found = [k for k in picks.values() if k is not None]
+    if selected_k and selected_k not in usable:
+        # not in the grid (prepare's grid, checked at launch), or below programmes_threshold too few components stay
+        raise SystemExit(f'programmes_selected_k {selected_k} has no consensus: it is not a usable k of the grid '
+                         f'{list(usable)}. Check that it is in the grid; with programmes_threshold set, raise it')
     if selected_k:
         return {'k': int(selected_k), 'how': 'selected_k setting', 'extend': False}
     if found:
