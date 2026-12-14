@@ -26,9 +26,9 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from gep_lib import qc  # noqa: E402
-from gep_lib.references import cite  # noqa: E402
-from gep_lib.report import render_page  # noqa: E402
+from reports import qc_page as qc  # noqa: E402
+from reports.references import cite  # noqa: E402
+from reports.report import render_page  # noqa: E402
 
 log = logging.getLogger('qc_report')
 
@@ -182,7 +182,7 @@ def ambient_summary(obs: pd.DataFrame, clusters: str, record: dict):
 
 def fate_colours(obs: pd.DataFrame, rules: list, take: np.ndarray) -> dict:
     """What happened to each sampled nucleus, for colouring the maps: kept, doublet, or the first rule that removed it
-    (colours of gep_lib.qc.RULE_STYLE)."""
+    (colours of reports.qc_page.RULE_STYLE)."""
     first = obs['qc_first_fail'].astype(str).to_numpy()
     fate = np.where(obs['qc_pass'].astype(bool), 'kept', 'doublet').astype(object)
     for r in rules:

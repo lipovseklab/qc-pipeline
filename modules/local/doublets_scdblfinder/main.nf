@@ -16,7 +16,7 @@ process doublets_scdblfinder {
     script:
     def rate = params.doublets_rate == null ? 'NA' : params.doublets_rate
     """
-    run_scDblFinder.R ${adata} ${unit} ${task.cpus} ${params.seed} ${rate}
+    doublets_scdblfinder.R ${adata} ${unit} ${task.cpus} ${params.seed} ${rate}
     """
 
     stub:

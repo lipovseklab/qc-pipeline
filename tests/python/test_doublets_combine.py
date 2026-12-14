@@ -1,4 +1,4 @@
-"""bin/combine_doublets.py: doublet calls are matched to nuclei by barcode, not by row order."""
+"""bin/doublets_combine.py: doublet calls are matched to nuclei by barcode, not by row order."""
 import sys
 from pathlib import Path
 
@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
-from combine_doublets import add_calls   # noqa: E402
-from obs_table import ObsTableError      # noqa: E402
+from doublets_combine import add_calls   # noqa: E402
+from core.obs_table import ObsTableError      # noqa: E402
 
 
 def calls_csv(path, index, calls, column='doublet_vaeda'):
@@ -57,7 +57,7 @@ def test_a_rerun_leaves_no_calls_from_the_earlier_run(tmp_path):
                        index=['c1', 'c2', 'c3'])
     ad.AnnData(X=np.zeros((3, 1)), obs=obs).write_h5ad(tmp_path / 'in.h5ad')
     csv = calls_csv(tmp_path / 's.csv', ['c1', 'c2', 'c3'], ['singlet', 'doublet', 'singlet'], 'doublet_scdblfinder')
-    r = subprocess.run([sys.executable, str(bin_dir / 'combine_doublets.py'), '--adata', str(tmp_path / 'in.h5ad'),
+    r = subprocess.run([sys.executable, str(bin_dir / 'doublets_combine.py'), '--adata', str(tmp_path / 'in.h5ad'),
                         '--scdblfinder-csv', str(csv), '--unit', 'plate'], capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode == 0, r.stderr
     out = ad.read_h5ad(tmp_path / 'adata_doublets.h5ad')

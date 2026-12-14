@@ -1,6 +1,6 @@
 // The TopOMetry tab, shared by the QC report and the analysis (cNMF) report. Helpers: Report.ui (base.js).
 // Usage, after Plotly is loaded: TopoTab.init(D.topometry). Needs the panel from _shared.html.j2 (topometry_panel).
-// Payload: gep_lib.qc.topometry().
+// Payload: reports.qc_page.topometry().
 const TopoTab = (() => {
   const {$, css, esc, bullets, axis, draw, blank, map, catColour, catText, DIV, median, buttons} = Report.ui;
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];

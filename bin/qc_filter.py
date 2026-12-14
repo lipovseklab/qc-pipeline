@@ -23,7 +23,7 @@ import scanpy as sc
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core import species as species_mod  # noqa: E402
-from plain_strings import write_plain  # noqa: E402
+from core.plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('qc_filter')
 

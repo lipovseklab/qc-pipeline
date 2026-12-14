@@ -4,7 +4,7 @@ It uses the page of the cNMF report (templates/report.js, the shared panels in _
 tabs: Overview, Projection, TopOMetry, Explore obs, Clusters, Methods, Provenance, References.
 
 Inputs: the stage's AnnData of the scope (bin/clusters.py finish) and its tables folder
-(gep_lib.checks.cluster_payload).
+(reports.clusters_tables.cluster_payload).
 """
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-from . import checks, qc
+from . import clusters_tables as checks
+from . import qc_page as qc
 from .summaries import _sorted_categories
 from .references import cite
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _optional_tab, classify_obs, clean_label,

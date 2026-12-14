@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # scDblFinder doublet calls within each unit (a batch, or a smaller unit such as a barcode well).
-# Usage: run_scDblFinder.R <adata.h5ad> <unit column> <cpus> <seed> [doublet rate per unit, or NA for scDblFinder's own]
+# Usage: doublets_scdblfinder.R <adata.h5ad> <unit column> <cpus> <seed> [doublet rate per unit, or NA for scDblFinder's own]
 # Writes doublets_scdblfinder.csv (doublet_scdblfinder: singlet / doublet; doublet_scdblfinder_score) and
 # version_scdblfinder.txt.
 library(scDblFinder)

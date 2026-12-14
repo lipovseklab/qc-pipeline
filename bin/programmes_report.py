@@ -17,7 +17,7 @@ from pathlib import Path
 import anndata as ad
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from gep_lib import programmes_page as page  # noqa: E402
+from reports import programmes_page as page  # noqa: E402
 
 log = logging.getLogger('programmes_report')
 

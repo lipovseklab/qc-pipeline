@@ -1,4 +1,4 @@
-# the Python unit tests (bin/gep_lib, bin/core and the stage scripts). Current releases: the images pin their own
+# the Python unit tests (bin/reports, bin/core and the stage scripts). Current releases: the images pin their own
 # versions (envs/*.lock.txt, *.pip.txt; the qc and programmes images have pandas 2.3), and the e2e
 # tests run the code in the images.
 numpy==2.5.5
@@ -18,5 +18,5 @@ jsonschema==4.25.1
 # igraph: Leiden (bin/clusters.py groups, bin/topometry.py); pinned to the qc image's version, which runs them
 igraph==0.11.9
 pytest
-# bin/gep_lib/k_rule.py runs in the programmes image (scikit-learn 1.8)
+# bin/programme_rules/k_rule.py runs in the programmes image (scikit-learn 1.8)
 scikit-learn>=1.6

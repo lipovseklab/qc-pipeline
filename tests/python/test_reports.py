@@ -1,4 +1,4 @@
-"""Tests of bin/gep_lib (report pages, summaries, the membership rule, enrichment): `pytest tests/python`.
+"""Tests of bin/reports (report pages, summaries, the membership rule, enrichment): `pytest tests/python`.
 
 Data: made up here, only to exercise the code. The programmes stage's own steps: test_programmes.py.
 """
@@ -17,7 +17,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bin'))
 
-from gep_lib import blocks, enrich, membership, report, style, summaries   # noqa: E402
+from programme_rules import enrich, membership   # noqa: E402
+from reports import blocks, report, style, summaries   # noqa: E402
 
 
 def test_age_colours_unchanged():
@@ -216,7 +217,7 @@ def test_decoupler_returns_adjusted_p_values():
 
 def test_excel_keeps_names_as_text(tmp_path):
     from openpyxl import load_workbook
-    from gep_lib import excel
+    from core import excel
     table = pd.DataFrame({'geneset': ['=1+1', '@SUM(A1)'], 'score': [1.0, 2.0]})
     excel.write_sheets(tmp_path / 'x.xlsx', {'GEP 1': [table, table]}, {'name': '=test'})
     book = load_workbook(tmp_path / 'x.xlsx')
@@ -231,7 +232,7 @@ def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeyp
     """fetch_resources.py writes the files the species file names (the names the pipeline looks for), with decoupler's
     organism set to the species, and prints the ligand-receptor build command for the same species."""
     import types
-    sys.path.insert(0, str(ROOT / 'bin'))
+    sys.path.insert(0, str(ROOT / 'bin' / 'helpers'))
     import fetch_resources
     spec = yaml.safe_load((ROOT / 'assets' / 'species' / f'{species}.yaml').read_text())['resources']
     assert spec['go_gmt_url'].rsplit('/', 1)[1] == spec['go_gmt']          # the GMT URL and its file name agree
@@ -255,7 +256,7 @@ def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeyp
 
 
 def test_fetch_writes_atomically(tmp_path):
-    sys.path.insert(0, str(ROOT / 'bin'))
+    sys.path.insert(0, str(ROOT / 'bin' / 'helpers'))
     import fetch_resources
     target = tmp_path / 'r.parquet'
 
@@ -319,7 +320,7 @@ def test_labels_are_plain_text():
 
 
 def test_knee_takes_the_clusters_that_use_a_gep():
-    from gep_lib.gep_checks import knee_index
+    from programme_rules.identity import knee_index
     assert knee_index([0.9, 0.1, 0.05, 0.02, 0.01]) == 1          # one cluster uses it
     assert knee_index([0.5, 0.5, 0.48, 0.02, 0.01]) == 3          # stays high, then falls: all three high ones
     assert knee_index([1, 1, 1, 0]) == 3
@@ -356,7 +357,7 @@ def _cluster_tables(folder, final=('0', '0', '1', '1')):
 
 
 def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
-    from gep_lib.checks import cluster_payload
+    from reports.clusters_tables import cluster_payload
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
     logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
                       var=pd.DataFrame(index=['g1', 'g2']))
@@ -380,8 +381,8 @@ def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unp
     splits_summary.csv, so the table leaves them out (and the report has no note on them)."""
     import jinja2
 
-    from gep_lib.checks import NO_SHARED, RESOLUTION_COLUMNS, UNPAIRED_ZERO, cluster_payload
-    from gep_lib.report import TEMPLATES
+    from reports.clusters_tables import NO_SHARED, RESOLUTION_COLUMNS, UNPAIRED_ZERO, cluster_payload
+    from reports.report import TEMPLATES
     assert [c[0] for c in RESOLUTION_COLUMNS[-2:]] == [UNPAIRED_ZERO, NO_SHARED]
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
     logn = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
@@ -411,8 +412,8 @@ def test_cluster_methods_name_the_basis_only_when_it_is_known(tmp_path, basis, t
     """The GEP report calls cluster_payload without the stage settings: its Methods must not guess the basis."""
     import jinja2
 
-    from gep_lib.checks import cluster_payload
-    from gep_lib.report import TEMPLATES
+    from reports.clusters_tables import cluster_payload
+    from reports.report import TEMPLATES
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
     logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
                       var=pd.DataFrame(index=['g1', 'g2']))
@@ -426,7 +427,7 @@ def test_cluster_methods_name_the_basis_only_when_it_is_known(tmp_path, basis, t
 
 def test_clusters_report_helpers():
     import clusters as cs
-    from gep_lib.clusters_page import cluster_names, plain, r_versions
+    from reports.clusters_page import cluster_names, plain, r_versions
     # h5ad gives numpy values back; the payload must be plain JSON
     rec = plain({'combine': {'split seeds': np.array([444, 445]), 'medoid split': np.int64(445),
                              'found': np.bool_(True)}})

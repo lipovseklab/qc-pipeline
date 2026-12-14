@@ -7,7 +7,7 @@ from pathlib import Path
 import anndata as ad
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from plain_strings import write_plain
+from core.plain_strings import write_plain
 
 
 def build_parser():
