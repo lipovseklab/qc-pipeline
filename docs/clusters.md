@@ -148,8 +148,11 @@ p-values are smaller than with replicates, because nuclei of one animal are not 
 
 ### Repeatability
 
-The same settings and seed give the same graph and the same clusters, on any number of cores. The 2-D maps (MAP,
-PaCMAP) can move a little between runs; they are for display only.
+TopOMetry builds its neighbour index (hnswlib) on all cores. The order in which the threads add the nuclei changes the
+index, so the graph and the clusters can differ a little between runs with the same settings and seed. On the test
+data, two runs gave a cluster ARI of 0.84-1.0 across the resolutions, and 1.0 at the chosen resolution. A one-core
+build gives the same graph every time, but on large datasets it is many times slower, so the pipeline does not use
+it. The 2-D maps (MAP, PaCMAP) can also move a little between runs; they are for display only.
 
 ## Outputs
 
