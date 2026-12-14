@@ -65,6 +65,9 @@ class Inputs:
     # communication: {scope: [obs columns]}, the columns each scope may take its labels from (the first one present
     # is used). Scopes labelled by a CSV are left out: the stage joins the CSV into obs after this check.
     label_options: Dict[str, List[str]] = field(default_factory=dict)
+    # communication: the scopes of label_options that take the whole data's labels: no labels there is a warning (the
+    # stage skips such a subset), not a problem
+    labels_inherited: List[str] = field(default_factory=list)
     scope: Optional[str] = None        # subset name; None = the whole data
     subsets: List[str] = field(default_factory=list)   # programmes: the subsets that also run (their own columns)
     hvgs_given: bool = False           # programmes: a gene list is set, so no HVG column is needed
@@ -244,7 +247,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
             r.problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
     r.found.append(f'obs columns needed: {need["obs"] or "none"}')
     if stage == 'communication':
-        r.problems += _label_problems(r, obs, inp.label_options)
+        r.problems += _label_problems(r, obs, inp.label_options, inp.labels_inherited)
     for role in need['unnamed']:
         r.problems.append(f'no column name given for the {role}')
     for c in need['optional']:
@@ -334,15 +337,19 @@ def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: In
     return problems
 
 
-def _label_problems(r: Result, obs: pd.DataFrame, options: Dict[str, List[str]]) -> List[str]:
-    """Each scope's labels: the first of its columns that is present, and not empty for every nucleus."""
+def _label_problems(r: Result, obs: pd.DataFrame, options: Dict[str, List[str]], inherited: List[str]) -> List[str]:
+    """Each scope's labels: the first of its columns that is present, and not empty for every nucleus. For a subset
+    that takes the whole data's labels, none is a warning: the stage skips that subset."""
     problems = []
     for scope, columns in options.items():
         col = next((c for c in columns if c in obs.columns), None)
+        out = problems if scope not in inherited else r.warnings
         if col is None:
-            problems.append(f'{scope}: obs has no labels column {" or ".join(repr(c) for c in columns)}')
+            out.append(f'{scope}: obs has no labels column {" or ".join(repr(c) for c in columns)}'
+                         + (' (this subset is skipped)' if scope in inherited else ''))
         elif _blank(obs[col]).all():
-            problems.append(f"{scope}: obs['{col}'] (labels) is empty for every nucleus")
+            out.append(f"{scope}: obs['{col}'] (labels) is empty for every nucleus"
+                         + (' (this subset is skipped)' if scope in inherited else ''))
         else:
             r.found.append(f'{scope}: labels from obs[{col!r}], {int((~_blank(obs[col])).sum()):,} nuclei labelled')
     return problems

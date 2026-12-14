@@ -41,8 +41,12 @@ ALL = 'all'                 # the replicate name when there is no replicate colu
 RANK_CUTOFF = 0.01          # edges: 'rank' rule
 CONTACT = 'Cell-Cell Contact'   # the resource's contact type (CellChatDB's name)
 KEY = ['source', 'target', 'ligand_complex', 'receptor_complex']
-# names read back from the stage's CSVs as text: labels such as cluster numbers would otherwise come back as numbers
+# how the stage's CSVs are read back: names as text (labels such as cluster numbers would otherwise come back as
+# numbers) and only empty cells as missing (a replicate or group called 'NA' or 'null' keeps its name)
 NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}
+READ = {'dtype': NAMES, 'keep_default_na': False, 'na_values': ['']}
+# columns of the stage's tables, which communication_compare_within may not name
+RESERVED = ('subset', 'replicate', 'source', 'target', 'ligand', 'receptor', 'group')
 RELATIONS = ('contact', 'near', 'distant', 'unsure')
 
 
@@ -187,6 +191,9 @@ def cmd_prepare(args):
         return nothing_to_run(args, f'no replicate has 2 groups with at least {args.min_nuclei} nuclei '
                                     '(communication_min_nuclei)')
     if args.compare_within:
+        if args.compare_within in RESERVED or args.compare_within == replicate:
+            raise SystemExit(f'communication_compare_within {args.compare_within!r}: not the replicate column or one '
+                             f'of the tables\' own columns ({", ".join(RESERVED)})')
         if args.compare_within not in adata.obs.columns:
             raise SystemExit(f'communication_compare_within: obs has no column {args.compare_within!r}')
         per_rep = adata.obs[args.compare_within].astype(str).groupby(reps.to_numpy()).nunique()
@@ -403,7 +410,7 @@ def cmd_finish(args):
     adata = ad.read_h5ad(args.adata)
     prep = dict(adata.uns.pop('communication_prepare'))
     files = sorted(Path(args.runs).glob('liana_*.csv.gz'))
-    runs = pd.concat([pd.read_csv(f, low_memory=False, dtype=NAMES) for f in files], ignore_index=True)
+    runs = pd.concat([pd.read_csv(f, low_memory=False, **READ) for f in files], ignore_index=True)
     res = read_resource(args.resource)
     table = join_resource(runs, res)
     table['edge'], cut = edges(table, args.edges)
@@ -416,7 +423,7 @@ def cmd_finish(args):
     table['global_rank'] = table.groupby('replicate').cumcount() + 1
     table['rank_in_pairing'] = table.groupby(['replicate', 'source', 'target'])['specificity_rank'].rank(
         method='min').astype(int)
-    sizes = pd.read_csv(args.group_sizes, dtype=NAMES)
+    sizes = pd.read_csv(args.group_sizes, **READ)
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']

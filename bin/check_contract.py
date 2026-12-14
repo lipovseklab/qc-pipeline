@@ -36,6 +36,8 @@ def parse_args(argv=None):
     p.add_argument('--ambient-column', default='background_fraction')
     p.add_argument('--label-columns', default='{}',
                    help='communication: JSON {scope: [obs columns]}, the columns each scope may take its labels from')
+    p.add_argument('--labels-inherited', default='[]',
+                   help='communication: JSON list of the subsets that take the whole data\'s labels (none = warning)')
     p.add_argument('--scope', help='subset name; leave out for the whole data')
     p.add_argument('--subsets', default='', help='programmes: comma-separated subset names that also run')
     p.add_argument('--hvgs-given', action='store_true', help='programmes: a gene list is set (no HVG column needed)')
@@ -87,7 +89,8 @@ def main(argv=None):
                            subsets=[s for s in args.subsets.split(',') if s], hvgs_given=args.hvgs_given,
                            gene_symbols=args.gene_symbols, genes_gtf=args.genes_gtf, rrna_max=args.rrna_max,
                            log_max=args.log_max, total_spread=args.total_spread,
-                           settings_obs=json.loads(args.settings_obs), label_options=json.loads(args.label_columns))
+                           settings_obs=json.loads(args.settings_obs), label_options=json.loads(args.label_columns),
+                           labels_inherited=json.loads(args.labels_inherited))
     with h5py.File(args.adata, 'r') as f:
         result = contracts.check(f, args.stage, inp)
     with open(args.out, 'w') as out:

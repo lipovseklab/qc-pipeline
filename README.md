@@ -271,7 +271,7 @@ distribute the tool or data (for example a built container image), not when you 
 
 | Tool/database | Version | Licence | Academic use | Commercial use | Notes |
 |---|---|---|---|---|---|
-| Nextflow, nf-schema | 25.10 | Apache-2.0 | yes | yes | |
+| Nextflow, nf-schema | 25.10, 2.5.1 | Apache-2.0 | yes | yes | |
 | Apptainer | | BSD-3-Clause | yes | yes | |
 | CellBender | 0.3.2 | BSD-3-Clause | yes | yes | |
 | scanpy, anndata, numpy, pandas, scipy, scikit-learn | see each report's Provenance | BSD-3-Clause | yes | yes | |

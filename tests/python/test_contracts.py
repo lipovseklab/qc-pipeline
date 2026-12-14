@@ -227,6 +227,10 @@ def test_communication_labels_per_scope(tmp_path):
     r = check(path, 'communication', label_options={'young': ['cell_type_young', 'missing'], 'other': ['empty']})
     assert r.problems == ["young: obs has no labels column 'cell_type_young' or 'missing'",
                           "other: obs['empty'] (labels) is empty for every nucleus"]
+    # a subset that takes the whole data's labels and has none is skipped by the stage: a warning only
+    r = check(path, 'communication', label_options={'whole data': ['cell_type'], 'other': ['empty']},
+              labels_inherited=['other'])
+    assert r.ok and any('other' in w and 'skipped' in w for w in r.warnings), (r.problems, r.warnings)
 
 
 def test_contract_names_are_in_the_column_glossary():

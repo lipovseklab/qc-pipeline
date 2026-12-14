@@ -99,7 +99,8 @@ def test_labels_csv_by_barcode_and_by_cluster(tmp_path):
     obs = pd.DataFrame({'cluster': ['0', '1', '1', '2']}, index=['a', 'b', 'c', 'd'])
     (tmp_path / 'by_barcode.csv').write_text('barcode,label\na,T\nc,B\nzz,X\n')
     got = cm.read_labels_csv(tmp_path / 'by_barcode.csv', obs, 'cluster')
-    assert got.tolist()[:3] == ['T', None, 'B'] or got.isna().tolist() == [False, True, False, True]
+    assert got.isna().tolist() == [False, True, False, True]
+    assert got[['a', 'c']].tolist() == ['T', 'B']
     (tmp_path / 'by_cluster.tsv').write_text('cluster\tlabel\n0\tT\n1\tB\n')
     got = cm.read_labels_csv(tmp_path / 'by_cluster.tsv', obs, 'cluster')
     assert got.tolist()[:3] == ['T', 'B', 'B'] and pd.isna(got.iloc[3])
@@ -255,6 +256,22 @@ def test_a_numeric_subset_rule_picks_the_same_nuclei_as_the_clusters_stage():
         cm.scope_mask(obs, 'mature', {'stage': ['adult']})
 
 
+def test_names_such_as_na_are_read_back_as_names(tmp_path):
+    """A replicate or group called 'NA' or 'null' keeps its name; only empty cells are missing."""
+    pd.DataFrame({'replicate': ['NA', 'null'], 'source': ['NA', 'B'], 'target': ['C', 'None'],
+                  'specificity_rank': [0.1, None]}).to_csv(tmp_path / 't.csv', index=False)
+    t = pd.read_csv(tmp_path / 't.csv', **cm.READ)
+    assert t['replicate'].tolist() == ['NA', 'null'] and t['source'].tolist() == ['NA', 'B']
+    assert t['target'].tolist() == ['C', 'None'] and pd.isna(t['specificity_rank'].iloc[1])
+
+
+@pytest.mark.parametrize('column', ['plate', 'subset', 'source'])
+def test_compare_within_may_not_name_the_replicate_or_a_table_column(labelled, tmp_path, monkeypatch, column):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match='not the replicate column'):
+        cm.cmd_prepare(prepare_args(labelled, compare_within=column))
+
+
 def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='more than one value'):
@@ -303,6 +320,15 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     tables = {t: pd.read_csv(f'tables/{t}.csv.gz', dtype=cm.NAMES) for t in ('interactions', 'replicates', 'groups')}
     payload = communication_report.page.build_payload(out, tables, communication_report.page.plain(dict(rec)), 5)
     assert all(payload['per'][r]['groups'] == [name(g) for g in GROUPS] for r in payload['replicates'])
+    # made again from the outputs with other display rules (no LIANA re-run)
+    communication_report.main(['--adata', 'out.h5ad', '--tables', 'tables', '--out', 'again.html', '--top-n', '3',
+                               '--top-share', '0.25', '--min-pathway', '1', '--top-pairs', '2'])
+    again = communication_report.page.build_payload(out, tables, communication_report.page.plain(dict(rec)), 3,
+                                                    0.25, 1, 2)
+    assert again['top_share'] == 0.25 and again['min_pathway'] == 1 and Path('again.html').exists()
+    pathways = [p for r in again['replicates'] for p in again['per'][r]['views']['all'].get('pw', {}).values()]
+    assert all(len(p['lr']) <= 2 for p in pathways)
+    assert max(row[again['cols'].index('rank_in_pairing')] for row in again['table']) <= 3
 
 
 def test_databases_come_from_the_resource_columns():

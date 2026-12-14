@@ -19,7 +19,7 @@ import anndata as ad
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from communication import NAMES  # noqa: E402
+from communication import READ  # noqa: E402
 from core.contracts import key  # noqa: E402
 from gep_lib import communication_page as page  # noqa: E402
 from gep_lib.references import cite  # noqa: E402
@@ -37,6 +37,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
     p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
     p.add_argument('--out', default='')
+    # display rules: a report made again from the stage's outputs may change them (no LIANA re-run)
+    p.add_argument('--top-n', type=int, help='rows per sender-receiver pairing in the table (default: the run\'s '
+                                               'communication_top_n; the top_n_in column keeps the run\'s)')
+    p.add_argument('--top-share', type=float, default=page.TOP_SHARE,
+                   help=f'overall network: each sender\'s strongest share of pairings (default {page.TOP_SHARE})')
+    p.add_argument('--min-pathway', type=int, default=page.MIN_PATHWAY,
+                   help=f'pathways listed: at least this many edges (default {page.MIN_PATHWAY})')
+    p.add_argument('--top-pairs', type=int, default=page.TOP_PAIRS,
+                   help=f'ligand-receptor pairs listed under a pathway (default {page.TOP_PAIRS})')
     return p
 
 
@@ -62,10 +71,12 @@ def main(argv=None):
         raise SystemExit(f'{args.adata} has no uns[{record_key!r}]: it is not the communication stage\'s AnnData of '
                          'this scope')
     rec = page.plain(dict(adata.uns[record_key]))
-    tables = {t: pd.read_csv(args.tables / f'{t}.csv.gz', low_memory=False, dtype=NAMES)
+    tables = {t: pd.read_csv(args.tables / f'{t}.csv.gz', low_memory=False, **READ)
               for t in TABLES}
-    top_n = int(rec['settings'].get('communication_top_n', 10))
-    payload = page.build_payload(adata, tables, rec, top_n)
+    if not 0 < args.top_share <= 1:
+        raise SystemExit(f'--top-share must be above 0 and at most 1, got {args.top_share}')
+    top_n = args.top_n or int(rec['settings'].get('communication_top_n', 10))
+    payload = page.build_payload(adata, tables, rec, top_n, args.top_share, args.min_pathway, args.top_pairs)
     payload['facts'] = page.facts(payload, rec)
     payload['methods'] = page.methods(rec, payload)
     payload['scope'] = args.scope or 'whole data'

@@ -18,7 +18,8 @@ from .report import _hex, _numbers
 from .style import categorical_palette
 from .summaries import _sorted_categories, stored_palette
 
-# display rules of the report (not analysis thresholds)
+# display rules of the report (not analysis thresholds); communication_report.py --top-share, --min-pathway, --top-pairs
+# change them when a report is made again from the stage's outputs
 TOP_SHARE = 0.10       # the overall network: each sender's strongest 10% of pairings
 MIN_PATHWAY = 10       # pathways listed: at least this many edges in the replicate shown
 TOP_PAIRS = 8          # ligand-receptor pairs listed under a pathway
@@ -59,7 +60,8 @@ def _matrix(d: pd.DataFrame, groups: List[str]) -> list:
     return m.to_numpy().astype(int).tolist()
 
 
-def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool]) -> dict:
+def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool], min_pathway: int = MIN_PATHWAY,
+         top_pairs: int = TOP_PAIRS) -> dict:
     """Everything the network, heatmap, pathway and uptake tabs need, for one set of interactions of one replicate."""
     sig = rows[rows['edge'] & ~rows['uptake']]
     counts = np.asarray(_matrix(sig, groups), dtype=float).reshape(len(groups), len(groups))
@@ -72,7 +74,7 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool]) -> dict:
         out['uptake'] = _matrix(rows[rows['edge'] & rows['uptake']], groups)
     if has['pathway']:
         by_count = sig['pathway'].value_counts()
-        keep = list(by_count[by_count >= MIN_PATHWAY].index)
+        keep = list(by_count[by_count >= min_pathway].index)
         by_spec = sig[sig['pathway'].isin(keep)].groupby('pathway')['specificity_rank'].median().sort_values()
         pairs = sig.drop_duplicates(['pathway', 'ligand', 'receptor'])['pathway'].value_counts()
         breadth = (by_count[keep] / pairs.reindex(keep)).sort_values(ascending=False)
@@ -83,7 +85,7 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool]) -> dict:
                              cav=sub['caveat'].fillna('') != '')
                   .groupby(['ligand', 'receptor']).agg(n=('source', 'size'), research=('research', 'first'),
                                                          caveat=('cav', 'sum'))
-                  .sort_values('n', ascending=False).head(TOP_PAIRS))
+                  .sort_values('n', ascending=False).head(top_pairs))
             pw[p] = {'m': _matrix(sub, groups), 'n': int(len(sub)), 'median': float(by_spec[p]),
                      'breadth': round(float(breadth[p]), 1),
                      'lr': [[f'{a} → {b} ({x.n})', bool(x.research), int(x.caveat)] for (a, b), x in lr.iterrows()]}
@@ -92,8 +94,10 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool]) -> dict:
     return out
 
 
-def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: int) -> dict:
-    """The report's data. `tables`: the stage's interactions, replicates and groups tables."""
+def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: int, top_share: float = TOP_SHARE,
+                  min_pathway: int = MIN_PATHWAY, top_pairs: int = TOP_PAIRS) -> dict:
+    """The report's data. `tables`: the stage's interactions, replicates and groups tables. top_n: rows per pairing in
+    the table; top_share, min_pathway, top_pairs: the display rules (module constants as defaults)."""
     inter, reps, sizes = tables['interactions'], tables['replicates'], tables['groups']
     inter = inter.assign(edge=inter['edge'].astype(bool), uptake=inter['uptake'].astype(bool))
     has = {c: bool(c in inter.columns and inter[c].notna().any()) for c in ('evidence', 'pathway', 'receptor class')}
@@ -109,9 +113,9 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
         rows = inter[inter['replicate'].astype(str) == rep]
         s = sizes[sizes['replicate'].astype(str) == rep].set_index('group')
         tested = [g for g in groups if g in s.index and bool(s.loc[g, 'tested'])]
-        views = {'all': view(rows, tested, has)}
+        views = {'all': view(rows, tested, has, min_pathway, top_pairs)}
         if has['evidence']:
-            views['research'] = view(rows[rows['evidence'] == RESEARCH], tested, has)
+            views['research'] = view(rows[rows['evidence'] == RESEARCH], tested, has, min_pathway, top_pairs)
         per[rep] = {'groups': tested, 'colour': [colours[groups.index(g)] for g in tested],
                     'size': [int(s.loc[g, 'n_nuclei']) for g in tested], 'views': views}
     cols = [c for c in TABLE_COLUMNS if c in inter.columns]
@@ -132,8 +136,9 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
     group_rows = (sizes.pivot_table(index='group', columns='replicate', values='n_nuclei', fill_value=0)
                   .reindex(groups).astype(int))
     return plain({'groups': groups, 'colours': colours, 'replicates': replicates, 'per': per, 'has': has,
-            'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': TOP_SHARE,
-            'min_pathway': MIN_PATHWAY, 'weak': weak, 'edge_rule': record['settings'].get('communication_edges', ''),
+            'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share,
+            'min_pathway': min_pathway, 'top_pairs': top_pairs, 'weak': weak,
+            'edge_rule': record['settings'].get('communication_edges', ''),
             'rep_table': {'header': list(rep_rows.columns), 'rows': rep_rows.astype(object).where(
                 rep_rows.notna(), '').to_numpy().tolist()},
             'group_table': {'header': ['group', *map(str, group_rows.columns)],
@@ -177,11 +182,17 @@ def methods(record: dict, payload: dict) -> list:
             'Network and heatmap counts leave out uptake receptors (receptor class "uptake"); the Uptake tab shows '
             'them.' if payload['has']['uptake'] else 'Every edge counts in the network and heatmaps.',
             'Observed / expected: edges of a pairing × overall mean / (sender mean × receiver mean).',
-            f'Overall network: each sender\'s strongest {int(TOP_SHARE * 100)}% of pairings.']],
+            'Pathways and uptake receptors: their edges of a pairing / (their total × the sender\'s share × the '
+            'receiver\'s share of the signalling edges). So a pathway is compared with the whole network\'s '
+            'senders and receivers.',
+            f'Overall network: each sender\'s strongest {payload["top_share"] * 100:g}% of pairings.',
+            f'Pathways listed: at least {payload["min_pathway"]} edges; {payload["top_pairs"]} ligand-receptor pairs '
+            'each.']],
         ['Agreement', [
             'edge in n of N: in how many replicates the interaction is an edge. N counts the replicates that tested '
             'both its groups' + (f', with the same {comp}' if comp else '') + '.',
-            'N = 1: labelled "not replicated". Agreement is a label. Nothing is removed for it.']]]
+            'N = 1 (only one replicate tested both groups): labelled "not replicated". Agreement is a label. Nothing '
+            'is removed for it.']]]
     labels = [f'evidence: the strongest kind of paper behind the pair ({RESEARCH} = a research article; '
               'weaker: ' + (', '.join(payload['weak']) or 'none') + ').' if payload['has']['evidence'] else None,
               'caveat: a contact-type interaction between groups that do not touch (adjacency table), a type the '

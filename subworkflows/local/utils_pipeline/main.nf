@@ -94,7 +94,10 @@ def contractArgs(String stage, Map meta, List stages) {
     if( params.outliers_ambient_column ) named['ambient-column'] = params.outliers_ambient_column
     if( meta.replicate )    named['replicate'] = meta.replicate
     if( meta.gene_symbols ) named['gene-symbols'] = meta.gene_symbols
-    if( stage == 'communication' ) named['label-columns'] = groovy.json.JsonOutput.toJson(labelColumns())
+    if( stage == 'communication' ) {
+        named['label-columns'] = groovy.json.JsonOutput.toJson(labelColumns())
+        named['labels-inherited'] = groovy.json.JsonOutput.toJson(labelsInherited())
+    }
     if( stage == 'clusters' ) named['settings-obs'] = groovy.json.JsonOutput.toJson(clustersObs())
     if( stage == 'programmes' ) {
         def subsets = (params.subsets ?: []).collect { sub -> sub.name }
@@ -190,7 +193,8 @@ def clusterScopes() {
     def scopes = [[scope: '', subset: 'all', record: 'clusters', folder: 'clusters', where: [:]]]
     (params.subsets ?: []).each { s ->
         def where = s.where ?: [(s.column): s.values]
-        scopes << [scope: s.name, subset: s.name, record: "clusters_${s.name}", folder: "clusters_${s.name}", where: where]
+        def name = s.name.toString()            // name: 0 is the subset '0', not the whole data
+        scopes << [scope: name, subset: name, record: "clusters_${name}", folder: "clusters_${name}", where: where]
     }
     return scopes
 }
@@ -464,7 +468,7 @@ def checkTextSettings() {
 *   labels  the setting (column name or CSV path)    labels_csv  true for a CSV    own  the subset's own labels
 */
 def communicationScopes() {
-    def own = (params.subsets ?: []).findAll { s -> s instanceof Map }.collectEntries { s -> [s.name, s.labels] }
+    def own = (params.subsets ?: []).findAll { s -> s instanceof Map }.collectEntries { s -> [s.name.toString(), s.labels] }
     clusterScopes().collect { s ->
         def given = s.scope ? own[s.scope] : null
         def labels = (given ?: params.labels)?.toString()
@@ -475,11 +479,18 @@ def communicationScopes() {
 }
 
 // the contract's labels check at a start from communication: {scope: [obs columns]} for the scopes labelled by a column
+// (the subsets that take the whole data's labels: labelsInherited)
 def labelColumns() {
     communicationScopes().findAll { s -> !s.labels_csv }.collectEntries { s ->
         def cols = s.scope && !s.own ? ["${s.labels}_${s.scope}".toString(), s.labels] : [s.labels]
         [(s.scope ?: 'whole data'): cols]
     }
+}
+
+// the subsets labelled by a column that take the whole data's labels: the contract only warns when they have none
+// (the stage skips such a subset)
+def labelsInherited() {
+    communicationScopes().findAll { s -> s.scope && !s.own && !s.labels_csv }.collect { s -> s.scope }
 }
 
 // the ligand-receptor resource: communication_resource, else the species file's (assets/resources); stops without one

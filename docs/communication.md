@@ -123,6 +123,28 @@ subunit LIANA+ took the expression values from.
 The report has these tabs: Overview, Network (circle plot after CellChat), Heatmaps, Pathways (when the resource has a
 `pathway` column), Dot plot, Table, Methods, Provenance and References. A list in the header chooses the replicate.
 
+## Remake the report
+
+The report reads only the stage's outputs: the scope's AnnData (`anndatas/`) and its tables (`tables/`). To change
+its display rules, make it again in the communication image. LIANA+ does not run again, so this takes seconds:
+
+```bash
+apptainer exec <container_dir>/communication.sif python bin/communication_report.py \
+    --adata results/communication/anndatas/adata_communication.h5ad --tables results/communication/tables \
+    --min-pathway 5 --top-pairs 12 --top-share 0.2 --top-n 20
+```
+
+| option | default | what |
+|---|---|---|
+| `--top-n` | the run's `communication_top_n` | rows per sender-receiver pairing in the table (`top_n_in` keeps the run's) |
+| `--top-share` | 0.1 | the overall network: each sender's strongest share of pairings |
+| `--min-pathway` | 10 | pathways listed: at least this many edges |
+| `--top-pairs` | 8 | ligand-receptor pairs listed under a pathway |
+
+For a subset, add `--scope <subset>` and use its folder (`communication_<subset>/`). In a notebook (Python, with the
+pipeline's `bin/` on the path), `gep_lib.communication_page.build_payload(adata, tables, record, top_n, ...)` returns
+every number the plots use, and the tables are plain CSV files.
+
 ## Start at communication
 
 With `start: communication`, the input AnnData must have:

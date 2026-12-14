@@ -103,7 +103,7 @@
       {x: X.map(x => x * 1.17), y: Y.map(y => y * 1.17), text: labels, mode: 'text', type: 'scatter', hoverinfo: 'skip',
        textposition: X.map(x => x > 0.1 ? 'middle right' : x < -0.1 ? 'middle left' : 'middle center')}],
       {annotations: ann, margin: {l: 0, r: 0, t: 0, b: 0}, xaxis: hide, yaxis: Object.assign({scaleanchor: 'x'}, hide), hovermode: 'closest'});
-    const what = {top: `the strongest ${D.top_share * 100}% of each sender's pairings (${sel.length} pairings)`, all: `all ${sel.length} pairings`,
+    const what = {top: `the strongest ${+(D.top_share * 100).toPrecision(3)}% of each sender's pairings (${sel.length} pairings)`, all: `all ${sel.length} pairings`,
       sends: `what ${G[grp]} sends`, receives: `what ${G[grp]} receives`}[net.view];
     bullets('net-note', [`Shown: ${what}. Replicate: ${$('rep').value}.`,
       `Line width: ${ratio ? 'log2 of observed / expected (thinnest = ×1)' : 'number of edges'}. Arrows point from sender to receiver.`,
@@ -139,6 +139,7 @@
     }
     bullets('heat-note', ['Rows send, columns receive.',
       'Observed / expected: edges × overall mean / (sender mean × receiver mean). Heritage blue = fewer than expected, purple = more, white = as expected. Empty = no edge.',
+      HAS.uptake ? 'Uptake observed / expected: uptake edges / (all uptake edges × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no uptake edge, or a group with no signalling edges (no expected value); the uptake count heatmap shows the edges.' : null,
       HAS.uptake ? 'Uptake receptors (receptor class "uptake", e.g. scavenger and cargo receptors) are counted apart: they take up their ligand rather than signal.' : null]);
   });
 
@@ -161,7 +162,9 @@
       if (!p) { bullets('pw-info', [`No pathway with at least ${D.min_pathway} edges for this choice.`]);
         Plotly.purge($('pw-heat')); Plotly.purge($('pw-bar')); $('pw-lr').replaceChildren(); return; }
       bullets('pw-info', [`${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.`,
-        `Pathways listed: at least ${D.min_pathway} edges in this run.`, 'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:']);
+        `Pathways listed: at least ${D.min_pathway} edges in this run.`,
+        'Observed / expected: the pathway\'s edges / (its total × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no edge, or no expected value.',
+        'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:']);
       $('pw-lr').replaceChildren(...p.lr.map(([x, res, cav]) => { const li = document.createElement('li'); li.textContent = x;
         li.className = (res ? '' : 'weak') + (cav ? ' cav' : ''); return li; }));
       const txt = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>${p.m[s][t]} ${esc(name)} edges`));
@@ -241,7 +244,7 @@
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
     bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}. ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',
-      'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups. replication "not replicated" = 1 of 1.',
+      'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when communication_compare_within is set). replication "not replicated": only one replicate tested both groups.',
       HAS.evidence ? 'Faded rows: weaker evidence. Orange: a caveat (hover the caveat cell for the reason).' : 'Orange: a caveat (hover the caveat cell for the reason).']);
   });
 

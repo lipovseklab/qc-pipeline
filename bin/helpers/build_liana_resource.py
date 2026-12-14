@@ -329,7 +329,8 @@ def pubmed_types(want, path: Path, refetch_missing) -> pd.DataFrame:
         # one row per PMID: a merged record can come back under another PMID than the one asked for
         have = pd.concat([have, pd.DataFrame(rows, columns=PM_COLS)], ignore_index=True).drop_duplicates(
             'pmid', keep='last')
-        have.to_csv(path, index=False)   # after every batch, so a failure keeps what was fetched
+        # after every batch, so a failure keeps what was fetched (atomically: a stop mid-write keeps the last one)
+        write_atomically(path, lambda tmp, table=have: table.to_csv(tmp, index=False))
         time.sleep(0.4)   # NCBI: at most 3 requests per second without an API key
     if todo:
         log.info(f'PubMed: {len(todo):,} PMIDs fetched; cache {path}')
