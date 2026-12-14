@@ -128,9 +128,14 @@ def needs(stage: str, inp: Inputs) -> dict:
             obs['rRNA share'] = 'pct_rrna'
         optional.append(inp.ambient_column)
         obsm.append('X_projection_qc')
+    presence_only = []
     if stage == 'clusters':
         optional.append('qc_pass')
         obs.update(inp.settings_obs)
+        # the dispersion groups: blanks outside a scope are allowed, and an empty text is a group name. clusters.py
+        # prepare checks the values within each scope; the launch check needs the column only
+        others = {c for role, c in obs.items() if role != 'dispersion groups'}
+        presence_only = [c for role, c in obs.items() if role == 'dispersion groups' and c and c not in others]
     if stage == 'programmes':
         # cNMF reads the raw counts; the marker and programme genes and the scores read X (log-normalised)
         log_norm = True
@@ -145,8 +150,8 @@ def needs(stage: str, inp: Inputs) -> dict:
         counts, log_norm = None, True       # the labels: _label_problems, per scope
     sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
     return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
-            'optional': [c for c in optional if c], 'obsm': obsm, 'var': var, 'counts': counts,
-            'log_normalised': log_norm, 'species_sets': sets}
+            'presence_only': presence_only, 'optional': [c for c in optional if c], 'obsm': obsm, 'var': var,
+            'counts': counts, 'log_normalised': log_norm, 'species_sets': sets}
 
 
 def _blank(col: pd.Series) -> pd.Series:
@@ -232,7 +237,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         r.problems.append(f'obs has no column {", ".join(repr(c) for c in missing)}. '
                           f'Columns present: {have[:30]}{" ..." if len(have) > 30 else ""}')
     for c in need['obs']:
-        if c not in obs.columns:
+        if c not in obs.columns or c in need['presence_only']:
             continue
         blank = _blank(obs[c])
         # clusters may be empty for nuclei outside the run (not qc_pass, or outside the subset)

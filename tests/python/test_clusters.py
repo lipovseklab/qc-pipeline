@@ -185,6 +185,11 @@ def test_groups_keep_any_group_name_and_name_a_missing_replicate(tmp_path):
              '--out', str(tmp_path / 'out.h5ad')])
     d = ad.read_h5ad(tmp_path / 'out.h5ad').uns['clusters_young']['dispersion']
     assert list(d['group names']) == ['', 'HC/SC'] and [int(v) for v in d['nuclei per group']] == [20, 20]
+    a.obs['dispersion_group_young'] = a.obs['pool']
+    a.write_h5ad(path)
+    with pytest.raises(SystemExit, match='rename the replicate column'):
+        cs.main(['groups', '--adata', str(path), '--scope', 'young', '--replicate', 'dispersion_group_young',
+                 '--out', str(tmp_path / 'out.h5ad')])
     with pytest.raises(SystemExit, match="'animal'"):
         cs.main(['groups', '--adata', str(path), '--scope', 'young', '--replicate', 'animal',
                  '--out', str(tmp_path / 'out.h5ad')])

@@ -128,6 +128,18 @@ def test_clusters_need_no_qc_clusters_but_need_a_named_dispersion_column(tmp_pat
     assert not check(path, 'clusters', settings_obs={'dispersion groups': 'cell_type'}).ok
 
 
+def test_clusters_check_the_dispersion_column_for_presence_only(tmp_path):
+    """Blank values are checked per scope by clusters.py prepare: an empty group name, or no label for a nucleus
+    outside the run, does not stop the launch. A column that another setting also names keeps its value check."""
+    def labels(a):
+        a.obs['qc_pass'] = [False] + [True] * (a.n_obs - 1)
+        a.obs['cell_type'] = [None] + [''] * 5 + ['HC'] * (a.n_obs - 6)
+    path = make(tmp_path, labels)
+    assert check(path, 'clusters', settings_obs={'dispersion groups': 'cell_type'}).ok
+    assert not check(path, 'clusters', settings_obs={'dispersion groups': 'cell_type',
+                                                     'describe column': 'cell_type'}).ok
+
+
 def as_stage_output(a):
     """As the clusters stage writes it: counts in layers['counts'], X log-normalised."""
     a.layers['counts'] = a.X.copy()

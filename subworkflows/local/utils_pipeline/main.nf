@@ -268,6 +268,11 @@ def clustersTopometryArgs() {
 // the clusters stage: the groups the count split estimates the overdispersion within (bin/clusters.py groups): the
 // clusters_dispersion_groups column, else Leiden on the scope's graph with the seed and Leiden settings of the splits
 def clustersGroupsArgs(Map meta) {
+    // the step writes dispersion_group[_<subset>]: a replicate column of that name would lose its replicate IDs
+    def written = clusterScopes().collect { c -> c.scope ? "dispersion_group_${c.scope}".toString() : 'dispersion_group' }
+    if( meta.replicate && meta.replicate in written )
+        error "The samplesheet's replicate column '${meta.replicate}' has the name of a column the clusters stage " +
+              "writes (the dispersion groups). Rename it in the AnnData and the samplesheet."
     opts([replicate: meta.replicate ?: '', column: params.clusters_dispersion_groups ?: '',
           resolution: params.clusters_dispersion_resolution, leiden: params.qc_leiden])
 }

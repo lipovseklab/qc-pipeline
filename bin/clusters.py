@@ -137,6 +137,9 @@ def cmd_groups(args):
     column = key('dispersion_group', args.scope)
     if args.replicate and args.replicate not in adata.obs:
         raise SystemExit(f'{args.adata}: no obs column {args.replicate!r} (the replicate)')
+    if args.replicate == column:
+        raise SystemExit(f'the replicate column {column!r} has the name of the dispersion groups column, '
+                         'which this step writes: rename the replicate column')
     if args.column:
         check_group_column(adata.obs, args.column)
         groups = adata.obs[args.column].astype(str)
