@@ -159,11 +159,14 @@ def plain(value) { new BigDecimal(value.toString()).stripTrailingZeros().toPlain
 
 // TopOMetry's graph settings, shared by the qc and clusters stages (bin/topometry.py, bin/clusters.py split)
 def topometryGraphSettings() {
-    def named = ['n-neighbors': params.qc_n_neighbors,
-                 'id-method': params.qc_id_method, 'id-ks': params.qc_id_ks, 'id-quantile': params.qc_id_quantile,
-                 'id-min-components': params.qc_id_min_components, 'id-max-components': params.qc_id_max_components,
-                 'pca-comps': params.qc_pca_comps, 'pca-npcs': params.qc_pca_npcs]
-    return named
+    qcGraphParams().collectEntries { option, name -> [option, params[name]] }
+}
+
+// option -> qc_* setting of the TopOMetry graph (core/graph_args.py); also listed in the clusters stage record
+def qcGraphParams() {
+    ['n-neighbors': 'qc_n_neighbors', 'id-method': 'qc_id_method', 'id-ks': 'qc_id_ks',
+     'id-quantile': 'qc_id_quantile', 'id-min-components': 'qc_id_min_components',
+     'id-max-components': 'qc_id_max_components', 'pca-comps': 'qc_pca_comps', 'pca-npcs': 'qc_pca_npcs']
 }
 
 // TopOMetry's settings for the qc stage (bin/topometry.py)
@@ -219,7 +222,7 @@ def checkSubsets() {
             badSubsets("subset ${s.name}: labels may not contain spaces, quotes or shell characters")
         // the subset goes into a task command as JSON in single quotes
         if( groovy.json.JsonOutput.toJson(s).contains("'") ) badSubsets("subset ${s.name}: values may not contain a single quote")
-        names << s.name
+        names << s.name.toString()          // name: 123 and name: '123' write the same folder
     }
     if( names.size() != names.unique(false).size() ) badSubsets("names must differ (${names.join(', ')})")
 }
@@ -262,15 +265,29 @@ def clustersSplitArgs(Map meta) {
 
 // the clusters stage: the rules over all splits (bin/clusters.py combine)
 def clustersCombineArgs(Map meta) {
+    // checked here, before any split runs: combine would only fail after every split and test
+    if( params.clusters_min_found > params.clusters_splits )
+        error "clusters_min_found (${params.clusters_min_found}) is more than clusters_splits (${params.clusters_splits})"
+    // a nucleus-level test samples at most max_nuclei per cluster, then leaves out clusters below min_nuclei
+    if( params.clusters_min_nuclei > params.clusters_max_nuclei )
+        error "clusters_min_nuclei (${params.clusters_min_nuclei}) is more than clusters_max_nuclei (${params.clusters_max_nuclei})"
+    // two values must not share a name: the same rule as res_key in bin/clusters.py (6 significant digits, half up)
+    def names = params.clusters_resolutions.collect { r ->
+        def rule = new java.math.MathContext(6, java.math.RoundingMode.HALF_UP)
+        new BigDecimal(r.toString()).round(rule).stripTrailingZeros() }
+    if( names.size() != names.unique(false).size() )
+        error "clusters_resolutions must differ in their first 6 significant digits (${params.clusters_resolutions.join(', ')})"
     opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
           resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
           'min-jaccard': params.clusters_min_jaccard, 'min-found': params.clusters_min_found,
           describe: params.clusters_describe ?: ''])
 }
 
-// every clusters setting and the seed, as JSON, for the stage record (uns) and the workbook's info tab
+// every clusters setting, the qc_* settings the stage also uses (TopOMetry and Leiden, topometryGraphSettings), and the
+// seed, as JSON, for the stage record (uns) and the workbook's info tab
 def clustersSettings() {
-    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' }.sort())
+    def qc = qcGraphParams().values() + ['qc_n_hvgs', 'qc_projections', 'qc_leiden']   // clustersTopometryArgs
+    groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' || k in qc }.sort())
 }
 
 // A gene-set resource the species file names (resources: <key>), from assets/resources (bin/fetch_resources.py); null
@@ -278,6 +295,11 @@ def clustersSettings() {
 def speciesResource(String key, String without) {
     def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
     def name = spec?.resources?.get(key)
+    // a plain file name: the name reaches a task command, and must not leave assets/resources
+    if( name && !(name ==~ /[A-Za-z0-9][A-Za-z0-9_.+-]*/) )
+        error "species file: resources.${key} must be a file name (letters, digits, _ . + -), got '${name}'"
+    if( key == 'go_gmt' && name && !name.endsWith('.gmt') )
+        error "species file: resources.go_gmt must be a .gmt file, got '${name}'"
     def f = name ? file("${projectDir}/assets/resources/${name}") : null
     if( f?.exists() ) return f
     if( !workflow.stubRun )
@@ -298,6 +320,38 @@ def programmesScopes() {
                                         folder: s.scope ? "programmes_${s.scope}" : 'programmes'] }
 }
 
+// the programmes_selected_k of one scope (by subset name, 'all' = the whole data); 0 = the k rule. Kept out of the
+// scope meta, so a new k reuses the cached prepare and factorize tasks (-resume) and only the consensus runs again
+def programmesSelectedK(String subset) { (params.programmes_selected_k ?: [:])[subset] ?: 0 }
+
+// stop before any factorisation if a scope's programmes_selected_k is not in its k grid (prepare's grid.json)
+def checkSelectedKInGrid(Map meta, prepared) {
+    def k = programmesSelectedK(meta.subset)
+    def grid = new groovy.json.JsonSlurper().parse(prepared.resolve('grid.json')).k    // null in a stub run
+    if( k && grid != null && !(k in grid) )
+        error "programmes_selected_k ${k} for ${meta.subset} is not in its k grid ${grid}: change it, or add it to " +
+              "programmes_k"
+}
+
+/*
+* programmes_selected_k, checked at launch with the rules of its schema entry (nf-schema skips it, as it skips subsets:
+* nextflow.config): a map of scope name ('all' or a subset name) to a k of at least 2.
+*/
+def checkProgrammesSelectedK() {
+    def chosen = params.programmes_selected_k
+    if( chosen == null ) return
+    if( !(chosen instanceof Map) )
+        error "programmes_selected_k: expected a k per scope, e.g. {all: 60, sensory: 30}; got '${chosen}'"
+    def names = clusterScopes()*.subset
+    def unknown = chosen.keySet() - names
+    if( unknown )
+        error "programmes_selected_k names ${unknown.join(', ')}, which are not scopes. Use 'all' for the whole data " +
+              "or a subset name: ${names.join(', ')}"
+    def bad = chosen.findAll { _name, k -> !(k instanceof Integer) || k < 2 }
+    if( bad )
+        error "programmes_selected_k: each k must be a whole number of at least 2: ${bad}"
+}
+
 // the number of k values in the grid: the k setting, else k_steps (bin/gep_lib/k_rule.py default_grid)
 def programmesKCount() { params.programmes_k ? params.programmes_k.unique().size() : params.programmes_k_steps }
 
@@ -309,16 +363,15 @@ def programmesWorkers() {
 // the programmes stage: the grid and the factorisations (bin/programmes.py prepare)
 def programmesPrepareArgs() {
     def named = ['k-step': params.programmes_k_step, 'k-steps': params.programmes_k_steps,
-                 'n-iters': params.programmes_n_iters, 'selected-k': params.programmes_selected_k ?: 0]
+                 'n-iters': params.programmes_n_iters]
     def args = opts(named)
     return params.programmes_k ? "${args} --k ${params.programmes_k.join(' ')}" : args
 }
 
 // the programmes stage: the k rule and the consensus (bin/programmes.py consensus)
 def programmesConsensusArgs() {
-    def named = ['rule-threshold': plain(params.programmes_k_rule_threshold),
-                 cosine: plain(params.programmes_k_rule_cosine), 'n-init': params.programmes_k_rule_n_init,
-                 'selected-k': params.programmes_selected_k ?: 0, threshold: plain(params.programmes_threshold ?: 0)]
+    def named = [cosine: plain(params.programmes_k_rule_cosine), 'n-init': params.programmes_k_rule_n_init,
+                 threshold: plain(params.programmes_threshold ?: 0)]
     return "${opts(named)} --r ${params.programmes_k_rule_reproducibility.collect { r -> plain(r) }.join(' ')}"
 }
 

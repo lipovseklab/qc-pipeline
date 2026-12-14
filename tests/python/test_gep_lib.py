@@ -345,13 +345,36 @@ def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
     assert cluster_payload(tmp_path, other, 'cl', str) is None
 
 
+@pytest.mark.parametrize('basis, text', [('pca', 'PCA cosine kNN graph of half A'),
+                                         ('ms_spectral_scaffold', 'TopOMetry graph of half A'),
+                                         (None, 'graph (setting clusters_basis) of half A')])
+def test_cluster_methods_name_the_basis_only_when_it_is_known(tmp_path, basis, text):
+    """The GEP report calls cluster_payload without the stage settings: its Methods must not guess the basis."""
+    import jinja2
+
+    from gep_lib.checks import cluster_payload
+    from gep_lib.report import TEMPLATES
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
+    logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
+                      var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    cc = cluster_payload(tmp_path, logn, 'cl', str, None if basis is None else {'graph basis': basis})
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
+                           ).render(cc=cc)
+    assert text in html
+
+
 def test_clusters_report_helpers():
+    import clusters as cs
     from gep_lib.clusters_page import cluster_names, plain, r_versions
     # h5ad gives numpy values back; the payload must be plain JSON
     rec = plain({'combine': {'split seeds': np.array([444, 445]), 'medoid split': np.int64(445),
                              'found': np.bool_(True)}})
     assert json.dumps(rec) == '{"combine": {"split seeds": [444, 445], "medoid split": 445, "found": true}}'
     obs = pd.DataFrame({'cl': ['0'] * 9 + ['1'], 'kind': ['tide pool'] * 6 + ['reef'] * 3 + ['kelp']})
-    assert cluster_names(obs, 'cl', 'kind') == {'0': '0 · tide pool 67%; reef 33%', '1': '1 · kelp 100%'}
-    assert cluster_names(obs, 'cl', '') == {'0': '0', '1': '1'}
+    names = cs.describe(obs['cl'], obs, 'kind').to_dict()          # what clusters.py finish records
+    assert cluster_names(obs, 'cl', names) == {'0': '0 · tide pool 67%; reef 33%', '1': '1 · kelp 100%'}
+    assert cluster_names(obs, 'cl', None) == {'0': '0', '1': '1'}
+    assert cs.describe(obs['cl'], obs, 'no such column').empty      # a reading aid: a warning, not an error
     assert r_versions('edgeR 4.8.2 limma 3.66.0 R version 4.5.3\ntest: x') == {'edgeR': '4.8.2', 'limma': '3.66.0'}

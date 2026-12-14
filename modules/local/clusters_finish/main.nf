@@ -23,12 +23,13 @@ process clusters_finish {
     """
     clusters.py finish --adata=${adata} --scope='${meta.scope}' --subset-name=${meta.subset} \\
         --clusters ${clusters} --detected ${detected} --combine ${combine} --dge-pairs ${dge_pairs} \\
-        --markers ${markers} --camera ${camera} --pairs ${pairs} --logcpm ${logcpm} --fit-info ${fit_info} \\
+        --markers ${markers} --camera ${camera} --pair-summary ${pairs} --logcpm ${logcpm} --fit-info ${fit_info} \\
         --settings '${settings}' --out adata_${meta.record}.h5ad
     """
 
     stub:
     """
-    touch adata_${meta.record}.h5ad dge_pairs.csv.gz cluster_logcpm.csv.gz ${meta.record}.xlsx
+    touch adata_${meta.record}.h5ad ${meta.record}.xlsx
+    touch dge_pairs.csv.gz dge_markers.csv.gz camera_go.csv.gz pair_summary.csv.gz cluster_logcpm.csv.gz
     """
 }

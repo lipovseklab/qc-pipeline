@@ -31,8 +31,9 @@ args <- commandArgs(trailingOnly = TRUE)
 mode <- args[1]
 LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(args[4]); MIN_NUCLEI <- as.integer(args[5])
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
-SET_MIN <- 15; SET_MAX <- 500
-PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"   # as in bin/clusters.py
+SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
+# the test labels of the tables; gep_lib/checks.py TESTS holds the same strings for the report
+PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
 
 checked <- function(r) {
   bad <- vapply(r, function(x) is.null(x) || inherits(x, "try-error"), NA)
@@ -46,7 +47,9 @@ cluster_order <- function(x) { u <- unique(x); u[order(suppressWarnings(as.integ
 # per nucleus) every nucleus of a cluster below min_nuclei. Either way a pair with such a cluster is not tested, so it
 # is never merged: a cluster of a few nuclei has no power and would merge with all its neighbours.
 read_input <- function(prefix) {
-  samples <- read.csv(paste0(prefix, "_samples.csv"), colClasses = c("character", "character", "character", "integer"))
+  # na.strings: a replicate called "NA" stays a name; an empty field (no replicate) stays ""
+  samples <- read.csv(paste0(prefix, "_samples.csv"), colClasses = c("character", "character", "character", "integer"),
+                      na.strings = character())
   counts <- as(readMM(paste0(prefix, "_counts.mtx.gz")), "CsparseMatrix")
   dimnames(counts) <- list(readLines("genes.txt"), samples$sample)
   samples$replicate[is.na(samples$replicate)] <- ""
@@ -88,13 +91,17 @@ shared <- function(d, a, b) {
   s <- d$samples
   length(intersect(s$replicate[s$cluster == a], s$replicate[s$cluster == b]))
 }
-# the columns of a nucleus-level comparison: every sample of a and of b (b NULL: a seeded sample of the rest,
-# at most max_nuclei, so 'against the rest' has the same size limit as a cluster)
-nucleus_cols <- function(d, a, b, max_nuclei = Inf) {
+# the columns of a nucleus-level comparison: every sample of a and of b (b NULL: a sample of the rest, at most
+# max_nuclei, so 'against the rest' has the same size limit as a cluster). The sample is seeded per cluster (seed +
+# its position), not once for the script: the clusters run in forked workers, whose random streams differ per run.
+nucleus_cols <- function(d, a, b, max_nuclei = Inf, seed = 0L) {
   s <- d$samples
   if (!is.null(b)) return(list(cols = s$sample[s$cluster %in% c(a, b)], group = s$cluster[s$cluster %in% c(a, b)]))
   rest <- s$sample[s$cluster != a]
-  if (length(rest) > max_nuclei) rest <- sort(sample(rest, max_nuclei))
+  if (length(rest) > max_nuclei) {
+    set.seed(seed + match(a, cluster_order(s$cluster)))
+    rest <- sort(sample(rest, max_nuclei))
+  }
   list(cols = c(s$sample[s$cluster == a], rest), group = c(rep(a, sum(s$cluster == a)), rep("rest", length(rest))))
 }
 tables_of <- function(m, con) {
@@ -145,7 +152,7 @@ if (mode == "pairs") {
             sum(is.na(r$de_treat)), " not tested")
   }
 } else if (mode == "dge") {
-  MAX_NUCLEI <- as.integer(args[6]); set.seed(as.integer(args[7]))
+  MAX_NUCLEI <- as.integer(args[6]); SEED <- as.integer(args[7])
   gmt <- if (length(args) > 7) args[8] else ""
   d <- read_input("dge")
   levs <- cluster_order(d$samples$cluster)
@@ -166,19 +173,22 @@ if (mode == "pairs") {
   with_disp <- function(m) { if (!is.null(sets) && !is.null(m$fit)) m$ydisp <- estimateDisp(m$y, m$design); m }
   if (d$nucleus) {
     pair_fit <- function(a, b) { nc <- nucleus_cols(d, a, b, MAX_NUCLEI); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
-    rest_fit <- function(a) { nc <- nucleus_cols(d, a, NULL, MAX_NUCLEI); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
+    rest_fit <- function(a) { nc <- nucleus_cols(d, a, NULL, MAX_NUCLEI, SEED); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
     rest_con <- function(m, a) contrast(m, a, "rest")
   } else {
-    global <- with_disp(fit_of(d, d$samples$sample, d$samples$cluster, TRUE))
+    # one final cluster: no fit (a one-level design), so no pairs and no markers
+    global <- if (length(levs) > 1) with_disp(fit_of(d, d$samples$sample, d$samples$cluster, TRUE))
+              else list(fit = NULL, y = matrix(nrow = 0, ncol = 0), aliased = "")
     pair_fit <- function(a, b) global
     rest_fit <- function(a) global
     rest_con <- function(m, a) contrast(m, a)
   }
   pr <- if (length(levs) > 1) t(combn(levs, 2)) else matrix(character(), 0, 2)
   pairs <- data.frame(group1 = pr[, 1], group2 = pr[, 2])
-  pairs$replicates_shared <- if (d$nucleus) NA_integer_ else
+  # rep(): one final cluster gives no pairs, and a 0-row table takes no length-1 value
+  pairs$replicates_shared <- if (d$nucleus) rep(NA_integer_, nrow(pairs)) else
     vapply(seq_len(nrow(pairs)), function(i) shared(d, pairs$group1[i], pairs$group2[i]), 0L)
-  pairs$test <- if (d$nucleus) NUCLEUS else ifelse(pairs$replicates_shared >= MIN_REP, PAIRED, ACROSS)
+  pairs$test <- if (d$nucleus) rep(NUCLEUS, nrow(pairs)) else ifelse(pairs$replicates_shared >= MIN_REP, PAIRED, ACROSS)
 
   one_pair <- function(i) {
     a <- pairs$group1[i]; b <- pairs$group2[i]; m <- pair_fit(a, b)
@@ -195,7 +205,8 @@ if (mode == "pairs") {
          cam = camera_of(m, con, "vs rest", a, "rest"))
   }
   pr_out <- checked(mclapply(seq_len(nrow(pairs)), one_pair, mc.cores = cores))
-  rest_out <- checked(mclapply(levs, one_rest, mc.cores = cores))
+  # against the rest needs a rest: with one final cluster there are no markers (empty tables)
+  rest_out <- if (length(levs) > 1) checked(mclapply(levs, one_rest, mc.cores = cores)) else list()
   de <- do.call(rbind, lapply(pr_out, `[[`, "de"))
   if (is.null(de)) de <- data.frame(group1 = character(), group2 = character(), test = character(), gene = character(),
                                     logFC = numeric(), logCPM = numeric(), F = numeric(), p = numeric(), FDR = numeric(),
@@ -216,7 +227,7 @@ if (mode == "pairs") {
   if (is.null(mk)) mk <- data.frame(cluster = character(), test = character(), gene = character(), logFC = numeric(),
                                     logCPM = numeric(), F = numeric(), p = numeric(), FDR = numeric(),
                                     p_treat = numeric(), FDR_treat = numeric())
-  mk$unique <- FALSE; mk$min_logFC_vs_others <- NA_real_
+  mk$unique <- rep(FALSE, nrow(mk)); mk$min_logFC_vs_others <- rep(NA_real_, nrow(mk))
   for (c in levs) {
     d1 <- de[de$group1 == c, ]; d1$other <- d1$group2
     d2 <- de[de$group2 == c, ]; d2$other <- d2$group1; d2$logFC <- -d2$logFC
@@ -237,11 +248,14 @@ if (mode == "pairs") {
                                       FDR = numeric())
   gz_csv(cam, "camera_go.csv.gz")
 
-  # mean log2 CPM per cluster (over its samples), for dot plots
-  y <- normLibSizes(DGEList(as.matrix(d$counts)))
-  lc <- cpm(y, log = TRUE, prior.count = 2)
-  cl <- d$samples$cluster[match(colnames(lc), d$samples$sample)]
-  write.csv(round(sapply(levs, function(c) rowMeans(lc[, cl == c, drop = FALSE])), 3), "logcpm.csv")
+  # mean log2 CPM per cluster (over its samples), for dot plots. No sample left (all below min_nuclei): the genes
+  # only, since DGEList refuses an empty matrix
+  if (ncol(d$counts)) {
+    y <- normLibSizes(DGEList(as.matrix(d$counts)))
+    lc <- cpm(y, log = TRUE, prior.count = 2)
+    cl <- d$samples$cluster[match(colnames(lc), d$samples$sample)]
+    write.csv(round(sapply(levs, function(c) rowMeans(lc[, cl == c, drop = FALSE])), 3), "logcpm.csv")
+  } else writeLines(c('""', dQuote(rownames(d$counts), FALSE)), "logcpm.csv")   # write.csv adds a trailing comma
   writeLines(c(paste("edgeR", packageVersion("edgeR"), "limma", packageVersion("limma"), R.version.string),
                paste("test:", if (d$nucleus) NUCLEUS else "pseudobulk (cluster x replicate)"),
                paste("samples", ncol(d$counts), "left out (< min nuclei)", paste(d$small, collapse = ";")),

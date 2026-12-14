@@ -10,10 +10,10 @@ by side, and each writes its own folder.
 
 1. Put the **biological** replicate (animal, pool or donor) in the `replicate` column of the samplesheet. Without it,
    the tests use one sample per nucleus ([see below](#no-replicate-column)).
-2. Optional: add subsets to `run.yaml`. A subset is a name and either `column` + `values`, or `where`:
+2. Set `stop: clusters` in `run.yaml` (the later stages are not built yet).
+3. Optional: add subsets. A subset is a name and either `column` + `values`, or `where`:
 
    ```yaml
-   stop: clusters
    subsets:
      - {name: coastal, column: habitat, values: [coast, estuary]}
      - {name: deep, where: {zone: [abyssal, hadal], season: winter}}
@@ -22,13 +22,13 @@ by side, and each writes its own folder.
    The name goes into column and file names (`cluster_coastal`, `clusters_coastal/`). Use letters, digits and `_`.
    Do not use `all`.
 
-3. Run the pipeline. To start from an earlier run's outliers AnnData, add `--start clusters`:
+4. Run the pipeline. To start from an earlier run's outliers AnnData, add `--start clusters`:
 
    ```bash
    nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
-4. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
+5. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
    The tab **Clusters › Split process** shows which clusters the stage kept and which it merged.
 
 ## How it works
@@ -48,15 +48,16 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 
 1. Split the raw counts into halves A and B. The overdispersion is estimated within each group of
    `clusters_theta_groups` × replicate.
-2. Make the TopOMetry graph of half A on the scope's basis. Make Leiden clusters at each of `clusters_resolutions`.
-3. Find the neighbouring clusters: two clusters are neighbours when at least `clusters_min_share` of the graph weight
+2. Make the TopOMetry graph of half A on the scope's basis, from the genes in at least 3 nuclei of half A. Make
+   Leiden clusters at each of `clusters_resolutions`.
+3. Find the neighbouring clusters: two clusters are neighbours when more than `clusters_min_share` of the graph weight
    of one goes to the other.
 4. Test each neighbour pair on half B with edgeR: glmTreat against a 2^`clusters_lfc`-fold change.
 
 **Combine the splits:**
 
-1. **Start resolution.** The first of `clusters_resolutions` at which the median split merges at least one pair.
-   If none does, the last.
+1. **Start resolution.** The first of `clusters_resolutions` at which the median number of merged pairs over the
+   splits is above 0, i.e. at least half the splits merge a pair. If there is none, the last.
 2. **Rule 1: merge.** In each split, two neighbours with 0 genes beyond the fold change (FDR < `clusters_fdr`) merge.
 3. **Rule 2: medoid.** The stage keeps the split that agrees best with all the others (highest mean adjusted Rand
    index).
@@ -68,10 +69,12 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 **Cluster DGEs (half B of the medoid split):**
 
 - every pair of final clusters;
-- each cluster against the mean of the other clusters (markers), and the genes higher in a cluster than in every other
+- each cluster against the rest (markers): with replicates, the mean of the other clusters; without, the pooled
+  nuclei of the other clusters (one group, so large clusters weigh more). And the genes higher in a cluster than in every other
   cluster (`unique`);
 - camera on GO biological process, for each pair and each cluster against the rest, when the species file gives the
-  GO gene sets (`bin/fetch_resources.py`).
+  GO gene sets (`bin/fetch_resources.py`). Only sets of 15–500 tested genes are used (fixed in
+  `bin/clusters_edger.R`).
 
 **What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ. The cluster DGEs are a new fit on
 the final clusters, after the merges were chosen with the same half B. They are descriptive: a pair that passed by
@@ -89,6 +92,7 @@ Each test has a label in the `test` column of the tables:
 | `nucleus-level` | there is no replicate column | one nucleus | `~ 0 + cluster` |
 
 A pair `across replicates` is not merged by rule 1: its difference can also be a difference between replicates.
+Rule 1 does not test it at all. The cluster DGEs do test it, and label it `across replicates`.
 
 A pseudobulk sample with fewer than `clusters_min_nuclei` nuclei is not used. A replicate counts as shared only with
 enough nuclei in both clusters. Without a replicate column, a cluster with fewer than `clusters_min_nuclei` nuclei is
@@ -98,8 +102,9 @@ has no power, and would otherwise merge with all its neighbours.
 ### No replicate column
 
 Without a replicate, the tests use one sample per nucleus, with the same rules: filterByExpr, the quasi-likelihood fit
-and glmTreat. Each test uses at most `clusters_max_nuclei` random nuclei per cluster (seeded). A gene is tested only
-if at least 10% of the nuclei of the smaller cluster detect it.
+and glmTreat. Each test uses at most `clusters_max_nuclei` random nuclei per cluster (seeded per cluster, so the
+sample does not depend on the number of cores). A gene is tested only if at least 10% of the nuclei of the smaller
+cluster detect it (fixed in `bin/clusters_edger.R`).
 
 p-values are smaller than with replicates, because nuclei of one animal are not independent. The report says so.
 
@@ -128,13 +133,18 @@ Each scope writes a folder: `clusters/` for the whole data, `clusters_<subset>/`
 | `tables/camera_go.csv.gz` | GO sets for each pair and each cluster against the rest |
 | `tables/cluster_logcpm.csv.gz` | the mean log CPM of each gene in each cluster |
 | `topographs/topograph_<subset>.pkl` | the scope's TopOGraph (full counts) |
-| `topographs/topograph_<subset>_split<seed>.pkl` | the medoid split's TopOGraph (half A); every split's with `clusters_save_topographs: all` |
+| `topographs/topograph_<subset>_split<seed>.pkl` | the medoid split's TopOGraph (half A); every split's with `clusters_save_topographs: all`. None with the PCA basis |
 
-Every table has a `subset` column first, so the tables of all scopes can be joined.
+Every long table has a `subset` column first, so the tables of all scopes can be joined. `ari.csv` (split × split)
+and `cluster_logcpm.csv.gz` (gene × cluster) are matrices: they have no `subset` column.
 
 ## Settings
 
 See the Clusters section of [parameters.md](parameters.md). The replicate column comes from the samplesheet.
+
+TopOMetry and Leiden use the QC stage's settings, for the full counts and for every half A: `qc_n_neighbors`,
+`qc_id_*`, `qc_pca_comps`, `qc_pca_npcs`, `qc_n_hvgs`, `qc_projections` and `qc_leiden`. The stage record and the
+workbook's info tab list them with the `clusters_*` settings.
 
 ## Resources
 

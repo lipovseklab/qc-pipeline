@@ -503,7 +503,7 @@
         },
         "clusters_resolutions": {
           "type": "array",
-          "description": "Start resolutions of the half-A clusters, tried in order: the first at which the median split merges at least one pair is used (the last if none does).",
+          "description": "Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is).",
           "default": [
             0.6,
             0.8,
@@ -512,7 +512,8 @@
           "items": {
             "type": "number",
             "exclusiveMinimum": 0
-          }
+          },
+          "minItems": 1
         },
         "clusters_theta_groups": {
           "type": [
@@ -543,7 +544,7 @@
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "A pair in fewer shared replicates is tested across replicates (cluster and replicate confounded) and not merged.",
+          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded).",
           "default": 3,
           "minimum": 1
         },
@@ -556,7 +557,7 @@
         },
         "clusters_min_found": {
           "type": "integer",
-          "description": "A cluster is kept if found in at least this many splits.",
+          "description": "A cluster is kept if found in at least this many splits (at most clusters_splits).",
           "default": 6,
           "minimum": 1
         },
@@ -568,7 +569,7 @@
         },
         "clusters_max_nuclei": {
           "type": "integer",
-          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test.",
+          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei.",
           "default": 1000,
           "minimum": 10
         },
@@ -640,18 +641,21 @@
         },
         "programmes_selected_k": {
           "type": [
-            "integer",
+            "object",
             "null"
           ],
-          "description": "Chosen k; default: the k rule.",
-          "minimum": 2
+          "description": "Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 60, sensory: 30}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 2
+          }
         },
         "programmes_threshold": {
           "type": [
             "number",
             "null"
           ],
-          "description": "Local density threshold for the chosen k; default: per k, the valley of the density histogram (Otsu)."
+          "description": "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu)."
         },
         "programmes_k_rule_reproducibility": {
           "type": "array",
@@ -665,12 +669,6 @@
             "minimum": 0,
             "maximum": 1
           }
-        },
-        "programmes_k_rule_threshold": {
-          "type": "number",
-          "description": "Density threshold of the consensus rebuilt at each k for the k rule.",
-          "default": 0.1,
-          "minimum": 0
         },
         "programmes_k_rule_cosine": {
           "type": "number",
@@ -701,7 +699,7 @@
         },
         "programmes_min_cells_group": {
           "type": "integer",
-          "description": "Smallest group of nuclei summarised (also used by communication).",
+          "description": "Smallest group of nuclei summarised.",
           "default": 20,
           "minimum": 1
         },

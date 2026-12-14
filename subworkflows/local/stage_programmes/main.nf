@@ -16,7 +16,8 @@ include { programmes_consensus } from '../../../modules/local/programmes_consens
 include { programmes_finish }    from '../../../modules/local/programmes_finish/main.nf'
 include { programmes_report }    from '../../../modules/local/programmes_report/main.nf'
 include { programmesScopes; programmesWorkers; programmesPrepareArgs; programmesConsensusArgs; programmesFinishArgs;
-          programmesReportArgs; programmesResources; programmesSettings } from '../utils_pipeline/main.nf'
+          programmesReportArgs; programmesResources; programmesSettings; programmesSelectedK;
+          checkSelectedKInGrid } from '../utils_pipeline/main.nf'
 
 workflow STAGE_PROGRAMMES {
 
@@ -33,7 +34,7 @@ workflow STAGE_PROGRAMMES {
     }
     def hvgs = params.programmes_hvgs ? file(params.programmes_hvgs) : []
     programmes_prepare(scoped, hvgs, programmesPrepareArgs())
-    def prepared = programmes_prepare.out.prepared
+    def prepared = programmes_prepare.out.prepared.map { m, dir -> checkSelectedKInGrid(m, dir); [m, dir] }
 
     def n = programmesWorkers()
     programmes_factorize(prepared.flatMap { m, dir -> (0..<n).collect { i -> [m, dir, i, n] } })
@@ -41,7 +42,7 @@ workflow STAGE_PROGRAMMES {
     // every worker's spectra of a scope together, by subset name (size: each scope goes on when its workers are done)
     def consensus_in = prepared.map { m, dir -> [m.subset, m, dir] }
         .join(programmes_factorize.out.spectra.map { m, files -> [m.subset, files] }.groupTuple(size: n))
-        .map { _subset, m, dir, files -> [m, dir, files.flatten()] }
+        .map { _subset, m, dir, files -> [m, dir, files.flatten(), programmesSelectedK(m.subset)] }
     programmes_consensus(consensus_in, programmesConsensusArgs())
 
     def finish_in = scoped.map { m, f -> [m.subset, m, f] }

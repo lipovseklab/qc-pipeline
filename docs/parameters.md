@@ -96,16 +96,16 @@ Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole d
 | `clusters_min_cells` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
 | `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. auto = the winner of TopOMetry's geometry-preservation comparison on the full counts. (one of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, `pca`) |
 | `clusters_splits` | `10` | Count splits. (≥ 2) |
-| `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order: the first at which the median split merges at least one pair is used (the last if none does). |
+| `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is). |
 | `clusters_theta_groups` | – | obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters (cluster_qc) if present. |
 | `clusters_min_share` | `0.02` | Neighbouring clusters: share of half-A graph weight to the other. (≥ 0; ≤ 1) |
 | `clusters_lfc` | `1` | Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ... (≥ 0) |
 | `clusters_fdr` | `0.05` | ... at this FDR; a pair with none is merged. (≥ 0; ≤ 1) |
-| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is tested across replicates (cluster and replicate confounded) and not merged. (≥ 1) |
+| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). (≥ 1) |
 | `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (≥ 0; ≤ 1) |
-| `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits. (≥ 1) |
+| `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits (at most clusters_splits). (≥ 1) |
 | `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged. (≥ 1) |
-| `clusters_max_nuclei` | `1000` | No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. (≥ 10) |
+| `clusters_max_nuclei` | `1000` | No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei. (≥ 10) |
 | `clusters_describe` | – | Optional obs column shown next to the clusters (its two most common values per cluster). |
 | `clusters_save_topographs` | `selected` | Keep the TopOGraph of the selected split only, or of every split (large). (one of `selected`, `all`) |
 
@@ -121,15 +121,14 @@ cNMF over a k grid, the k rule, consensus and the GEP analysis.
 | `programmes_n_iters` | `100` | Factorisations per k. (≥ 1) |
 | `programmes_stride` | `10` | Factorisations per task (each task runs one cNMF worker). (≥ 1) |
 | `programmes_hvgs` | – | Optional gene list for cNMF; default: the clusters stage's HVGs. |
-| `programmes_selected_k` | – | Chosen k; default: the k rule. (≥ 2) |
-| `programmes_threshold` | – | Local density threshold for the chosen k; default: per k, the valley of the density histogram (Otsu). |
+| `programmes_selected_k` | – | Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 60, sensory: 30}. A scope not named here uses the k rule. Each k must be in that scope's grid. |
+| `programmes_threshold` | – | One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu). |
 | `programmes_k_rule_reproducibility` | `[0.8, 0.9]` | A GEP is reliable if found in at least this share of the runs. |
-| `programmes_k_rule_threshold` | `0.1` | Density threshold of the consensus rebuilt at each k for the k rule. (≥ 0) |
 | `programmes_k_rule_cosine` | `0.9` | Cosine at which two GEPs count as the same. (≥ 0; ≤ 1) |
 | `programmes_k_rule_n_init` | `10` | KMeans restarts in the k rule. (≥ 1) |
 | `programmes_group` | – | Optional obs column that splits the heatmap rows into blocks (e.g. tissue). |
 | `programmes_order` | – | Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups. |
-| `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised (also used by communication). (≥ 1) |
+| `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised. (≥ 1) |
 | `programmes_membership_genes` | `200` | Top genes per GEP tested with the membership rule. (≥ 1) |
 | `programmes_membership_r2` | `0.5` | Membership rule: R² of group-mean expression on group-mean usage. (≥ 0; ≤ 1) |
 | `programmes_membership_rho` | `0.5` | Membership rule: Spearman correlation of the same values. (≥ 0; ≤ 1) |

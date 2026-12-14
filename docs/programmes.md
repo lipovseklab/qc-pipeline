@@ -35,7 +35,8 @@ factorisations on one core.
 
 **Choose k (the k rule):**
 
-1. For each k, rebuild the consensus at a density threshold of `programmes_k_rule_threshold`.
+1. For each k, rebuild the consensus at the density threshold of that k (below). The rule judges the GEPs the stage
+   would keep at that k, so a reliable GEP is also clean of outlier components.
 2. The **reproducibility** of a GEP is the share of runs with a component at cosine ≥ `programmes_k_rule_cosine` to it.
    A GEP is **reliable** at a cut-off r when its reproducibility is at least r (`programmes_k_rule_reproducibility`).
 3. A reliable GEP is **new** at k when no GEP of the previous k of the grid matches it (cosine ≥
@@ -44,12 +45,14 @@ factorisations on one core.
 5. The stage uses the smallest pick. If no step stops the rule, the stage uses the last usable k and says so: add
    steps to the grid (`programmes_k_steps` or `programmes_k`).
 
-A k is usable when enough replicate components lie below `programmes_k_rule_threshold` for a consensus; the others are
-listed as skipped and never chosen. With one usable k (for example one value in `programmes_k`), the stage uses it
+A k is usable when at least k replicate components lie below its threshold. Per-k thresholds always keep enough; with
+`programmes_threshold` set, a k may not, and it is then listed as skipped and never chosen. With one usable k (for example one value in `programmes_k`), the stage uses it
 without the rule. With none, the stage stops.
 
-`programmes_selected_k` overrides the rule. It is one value for every scope, and must be in the grid of each scope
-(the stage stops at prepare if it is not): with subsets, set the grid with `programmes_k`. The rule depends on the
+`programmes_selected_k` overrides the rule for the scopes it names: `all` for the whole data, else the subset's name,
+e.g. `{all: 60, sensory: 30}`. Each k must be in that scope's grid (the run stops after prepare, before any factorisation, if it is not). A new
+`selected_k` with `-resume` reuses the factorisations: only the consensus and later steps run again. A scope it
+does not name uses the rule. A name that is not a scope stops the run at launch. The rule depends on the
 step of the grid: a finer grid stops earlier. Report the step with k.
 
 **Density threshold:** before the consensus, cNMF removes the components that are far from their neighbours. The stage
@@ -60,7 +63,7 @@ finds the threshold for each k from the histogram of local densities of that k:
 - When the cut would remove half of the components or more, or keep fewer than k, there is no outlier mode. The stage
   then keeps every component (threshold 2.0).
 
-`programmes_threshold` overrides the threshold of the chosen k.
+`programmes_threshold` replaces the per-k threshold with one value for every k, in the rule and in the consensus.
 
 **Consensus:** cNMF makes the consensus GEPs of the chosen k at its threshold. The stage also records the
 reproducibility of each GEP, and its best match at the k below and above.

@@ -126,8 +126,8 @@ def made_up_consensus(folder: Path, adata, clusters):
         'k': [2, 3, 4], 'grid': 'programmes_k setting', 'k_step': 1, 'clusters': 4, 'grid steps': [1],
         'chosen': {'k': K, 'how': 'k rule (smallest pick over r)', 'extend': False}, 'threshold': 0.12,
         'threshold method': 'otsu', 'picks': {'0.8': 3}, 'skipped': {}, 'genes': len(genes),
-        'genes_from': "var['highly_variable']", 'rule': {'reproducibility': [0.8], 'rule threshold': 0.1,
-                                                          'cosine': 0.9, 'n_init': 10},
+        'genes_from': "var['highly_variable']", 'rule': {'reproducibility': [0.8], 'cosine': 0.9,
+                                                          'n_init': 10},
         'histograms': hist, 'versions': {'cnmf': '1.7.1'}}))
     # gene sets: each GEP's top genes plus filler (sets need more than 15 genes)
     lines = [f'SET {g}%GOBP%GO:000000{g}\tx\t' + '\t'.join(list(scores.iloc[g - 1].nlargest(25).index))
