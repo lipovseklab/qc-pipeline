@@ -70,8 +70,9 @@ def ulm(mat: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.DataFram
         est, padj = dc.mt.ulm(mat, net=net, verbose=False)
     except AssertionError as e:
         raise ValueError(' '.join(str(e).split())) from e
+    # decoupler gives float32: as float64, so the cut at `pval` and the tables carry no float32 noise
     long = pd.DataFrame({'case': est.index.repeat(est.shape[1]), 'geneset': list(est.columns) * est.shape[0],
-                         'score': est.to_numpy().ravel(), 'padj': padj.to_numpy().ravel()})
+                         'score': est.to_numpy().ravel(), 'padj': padj.to_numpy(dtype=float).ravel()})
     long['significant'] = long['padj'] < pval      # NaN compares False
     return long
 

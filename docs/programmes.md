@@ -108,7 +108,7 @@ Each scope writes a folder: `programmes/` for the whole data, `programmes_<subse
 | `tables/gene_scores.csv.gz` | the top genes of each GEP: rank, cNMF score, TPM, R², Spearman, marker or not |
 | `tables/programme_genes.csv.gz` | each GEP × using cluster × gene: within-cluster rho, programme or against |
 | `tables/usage_summary.csv.gz` | mean usage of each GEP per cluster (× order × replicate) |
-| `tables/enrichment.csv.gz` | every gene set of both enrichments, with p-values and `significant` |
+| `tables/enrichment.csv.gz` | every gene set of both enrichments, with adjusted p-values (`padj`, Benjamini-Hochberg by decoupler) and `significant` |
 | `tables/k_rule_steps.csv.gz`, `k_rule_geps.csv.gz` | the k rule: each k of the grid (new reliable GEPs per r, threshold) and each of its GEPs |
 
 Every table has a `subset` column first, so the tables of all scopes can be joined.
@@ -140,6 +140,9 @@ And for each scope (the whole data and each subset):
 
 One AnnData holds every scope. The contract check names anything that is missing before a task runs. A re-run of the
 stage on an AnnData that has programmes columns for a scope replaces that scope's columns only.
+
+The report names the clusters as the clusters stage did (`clusters_describe`, from its record in `uns`). An
+AnnData without that record gives the cluster labels only.
 
 ## Settings
 

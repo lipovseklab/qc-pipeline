@@ -201,15 +201,16 @@ def test_decoupler_returns_adjusted_p_values():
     from scipy.stats import t as t_dist
     rng = np.random.default_rng(0)
     genes = [f'g{i}' for i in range(200)]
-    mat = pd.DataFrame(rng.normal(size=(1, 200)), index=['GEP_1'], columns=genes)
-    mat.iloc[0, :20] += 2
+    mat = pd.DataFrame(rng.normal(size=(2, 200)), index=['GEP_1', 'GEP_2'], columns=genes)
+    mat.iloc[0, :20] += 2                     # GEP_1: one strong set; GEP_2: noise, so a matrix-wide BH would differ
     net = pd.DataFrame([(f's{j}', g, 1.0) for j in range(4) for g in genes[j * 15:(j + 1) * 15 + 5]],
                        columns=['source', 'target', 'weight'])
     table = enrich.ulm(mat, net)
-    raw = 2 * t_dist.sf(np.abs(table['score'].to_numpy()), 200 - 2)
-    order = np.argsort(raw)
-    bh = np.minimum.accumulate((raw[order] * len(raw) / np.arange(1, len(raw) + 1))[::-1])[::-1]
-    assert table['padj'].to_numpy()[order] == pytest.approx(bh, rel=1e-5)
+    for _, case in table.groupby('case'):
+        raw = 2 * t_dist.sf(np.abs(case['score'].to_numpy()), 200 - 2)
+        order = np.argsort(raw)
+        bh = np.minimum.accumulate((raw[order] * len(raw) / np.arange(1, len(raw) + 1))[::-1])[::-1].clip(max=1)
+        assert case['padj'].to_numpy()[order] == pytest.approx(bh, rel=1e-5)
 
 
 def test_excel_keeps_names_as_text(tmp_path):

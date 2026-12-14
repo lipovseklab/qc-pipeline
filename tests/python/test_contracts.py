@@ -301,10 +301,10 @@ def test_equal_values_in_every_gene_leave_the_base_unconfirmed():
     assert not problems and 'cannot be confirmed' in warnings[0]
 
 
-def test_a_sample_without_counts_is_not_called_raw_counts():
-    """The first rows read hold only zeros: a warning (not checked), not "raw counts"."""
-    problems, warnings, found = contracts.log_normalised_problems(np.zeros((5, 40)))
-    assert not problems and 'not checked' in warnings[0] and found == 'X: not checked'
+def test_an_empty_x_is_not_called_raw_counts():
+    """X with no values (e.g. counts only in a layer): "looks empty", not "raw counts"."""
+    problems, _, _ = contracts.log_normalised_problems(np.zeros((5, 40)))
+    assert len(problems) == 1 and 'looks empty' in problems[0]
 
 
 def test_log_thresholds_are_settings():
