@@ -648,7 +648,7 @@
             "number",
             "null"
           ],
-          "description": "Local density threshold for the chosen k; default: per k, the valley of the density histogram (Otsu)."
+          "description": "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu)."
         },
         "programmes_k_rule_reproducibility": {
           "type": "array",
@@ -662,12 +662,6 @@
             "minimum": 0,
             "maximum": 1
           }
-        },
-        "programmes_k_rule_threshold": {
-          "type": "number",
-          "description": "Density threshold of the consensus rebuilt at each k for the k rule.",
-          "default": 0.1,
-          "minimum": 0
         },
         "programmes_k_rule_cosine": {
           "type": "number",

@@ -4,7 +4,8 @@ Everything here reads cNMF's merged replicate spectra (<run>/cnmf_tmp/<name>.spe
 replicate component, rows 'iter<i>_topic<j>', one column per gene).
 
 Consensus GEPs are rebuilt the way cnmf.consensus() builds them: L2-normalise the replicate components, drop those with
-local density >= the threshold, KMeans(k, random_state=1), median per cluster. Then:
+local density >= the threshold of that k, KMeans(k, random_state=1), median per cluster. The rule judges each k on the
+consensus the stage would keep at that k (its own threshold, below), so a reliable GEP is also a clean one. Then:
 - A GEP's reproducibility is the share of the replicate runs that have a component at cosine >= `cosine` to it.
 - A GEP is reliable if its reproducibility is >= r.
 - A reliable GEP is new at k if no GEP at the previous k of the grid matches it at cosine >= `cosine`.
@@ -15,7 +16,8 @@ local density >= the threshold, KMeans(k, random_state=1), median per cluster. T
 
 Density threshold per k (the consensus that is kept): the valley between the two modes of the local density histogram
 (Otsu's method). If the upper side would hold half of the components or more, there is no outlier mode, so nothing is
-dropped (threshold 2.0, the largest distance between unit vectors).
+dropped (threshold 2.0, the largest distance between unit vectors). The same happens when fewer than k components
+would stay. A fixed threshold (programmes_threshold) replaces Otsu at every k.
 See docs/programmes.md, "Choosing k".
 """
 from __future__ import annotations
@@ -78,8 +80,9 @@ def otsu(values: np.ndarray, bins: int = 256) -> float:
         between = (w0 * w1 * (m0 / w0 - (m0[-1] - m0) / w1) ** 2)[:-1]
     if not np.isfinite(between).any() or np.nanmax(between) <= 0:
         return float('nan')            # one value only (all components equally dense): no cut
-    # across an empty gap every cut scores the same: take the middle of the first run of best cuts, not its first bin
-    # (which sits at the edge of the main mode and would cut off its tail)
+    # across an empty gap every cut scores the same and keeps the same components. Take the middle of the gap: a cut
+    # at either end sits on a component, so rounding the threshold (3 decimals) can drop the top of the main mode or
+    # keep the first outlier
     best = np.flatnonzero(between >= np.nanmax(between) * (1 - 1e-9))
     run = best[:np.argmax(np.diff(np.r_[best, best[-1] + 2]) > 1) + 1]
     return float(edges[int(run[len(run) // 2]) + 1])
@@ -149,9 +152,10 @@ def pick_k(table: pd.DataFrame, r: float, cosine: float) -> Optional[int]:
     return None
 
 
-def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], rule_threshold: float, cosine: float,
-         n_init: int = 10) -> dict:
-    """The k rule over the grid and the density threshold of every k. Returns
+def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], cosine: float, n_init: int = 10,
+         fixed_threshold: Optional[float] = None) -> dict:
+    """The density threshold of every k (Otsu, or `fixed_threshold` if given) and the k rule over the consensus
+    built at it. Returns
     {'per_gep': table, 'steps': table (k, new reliable per r, threshold, method, kept), 'picks': {r: k or None},
      'histograms': {k: {'edges', 'counts'}}, 'skipped': {k: why}, 'usable': the k values with a consensus}."""
     repro, cons, steps, hists, skipped = {}, {}, [], {}, {}
@@ -160,12 +164,14 @@ def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], rule_thresh
         density = local_density(unit(reps.to_numpy()), k)
         counts, edges = np.histogram(density, bins=HIST_BINS)
         hists[k] = {'edges': edges.round(4).tolist(), 'counts': counts.tolist()}
-        steps.append({'k': k, 'components': len(reps), **density_threshold(density, k)})
+        th = (density_threshold(density, k) if fixed_threshold is None else
+              {'threshold': fixed_threshold, 'method': 'programmes_threshold setting',
+               'kept': float((density < fixed_threshold).mean())})
+        steps.append({'k': k, 'components': len(reps), **th})
         try:
-            cons[k], kept = build_consensus(reps, k, rule_threshold, n_init, density)
+            cons[k], _ = build_consensus(reps, k, th['threshold'], n_init, density)
             repro[k] = reproducibility(reps, cons[k], cosine)
-            log.info(f'k = {k}: {kept:.1%} of components below the rule threshold {rule_threshold}; '
-                     f'threshold {steps[-1]["threshold"]} ({steps[-1]["method"]})')
+            log.info(f'k = {k}: threshold {th["threshold"]} ({th["method"]}) keeps {th["kept"]:.1%} of components')
         except TooFewComponents as e:
             log.warning(f'{e}: left out of the k rule')
             skipped[k] = str(e)
@@ -191,23 +197,23 @@ def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k:
     if found:
         return {'k': int(min(found)), 'how': 'k rule (smallest pick over r)', 'extend': False}
     if not usable:
-        raise SystemExit('no k of the grid has enough replicate components below the k rule threshold: raise '
-                         'programmes_k_rule_threshold or programmes_n_iters, or set programmes_selected_k')
+        # only with a fixed threshold: per k, Otsu keeps every component when fewer than k would stay
+        raise SystemExit('no k of the grid keeps k replicate components below programmes_threshold: raise it, or '
+                         'leave it unset (threshold per k by Otsu)')
     if len(usable) == 1:            # one k: no step for the rule to judge
         return {'k': int(usable[0]), 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
     return {'k': int(max(usable)), 'how': 'last usable k: every step added a new reliable GEP', 'extend': True}
 
 
-def reliability(run_dir, name: str, k: int, threshold: float, consensus_file, ks: Sequence[int],
-                neighbour_threshold: float, cosine: float, n_init: int = 10,
-                match_cosine: float = 0.99) -> pd.DataFrame:
+def reliability(run_dir, name: str, k: int, thresholds: Dict[int, float], consensus_file, ks: Sequence[int],
+                cosine: float, n_init: int = 10, match_cosine: float = 0.99) -> pd.DataFrame:
     """One row per GEP of k, numbered as cNMF numbers them (matched to its consensus spectra): reproducibility, the
-    match to cNMF's spectra, and the best cosine at the nearest usable k below and above (rebuilt at the k rule's
-    threshold, as the grid builds them)."""
+    match to cNMF's spectra, and the best cosine at the nearest usable k below and above. `thresholds`: the density
+    threshold of each k, as the grid found it, so each consensus is rebuilt as the k rule built it."""
     from scipy.optimize import linear_sum_assignment
     stored = pd.read_csv(consensus_file, sep='\t', index_col=0)
     reps = merged_spectra(run_dir, name, k)
-    cons, _ = build_consensus(reps, k, threshold, n_init)
+    cons, _ = build_consensus(reps, k, thresholds[k], n_init)
     genes = cons.columns.intersection(stored.columns)
     sim = unit(stored[genes].to_numpy()) @ unit(cons[genes].to_numpy()).T
     row, col = linear_sum_assignment(-sim)
@@ -221,7 +227,7 @@ def reliability(run_dir, name: str, k: int, threshold: float, consensus_file, ks
     for label, side in (('previous', [x for x in reversed(others) if x < k]), ('next', [x for x in others if x > k])):
         for other in side:
             try:
-                oc, _ = build_consensus(merged_spectra(run_dir, name, other), other, neighbour_threshold, n_init)
+                oc, _ = build_consensus(merged_spectra(run_dir, name, other), other, thresholds[other], n_init)
             except TooFewComponents as e:
                 log.warning(f'{e}: passed over')
                 continue

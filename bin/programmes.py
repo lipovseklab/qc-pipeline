@@ -123,14 +123,13 @@ def cmd_consensus(args):
     ks = grid['k']
     cnmf = cNMF(output_dir=args.run, name=NAME)
     cnmf.combine(components=ks)
-    res = k_rule.grid(run_dir, NAME, ks, args.r, args.rule_threshold, args.cosine, args.n_init)
+    res = k_rule.grid(run_dir, NAME, ks, args.r, args.cosine, args.n_init, args.threshold or None)
     chosen = k_rule.choose(res['usable'], res['picks'], args.selected_k)
     k = chosen['k']
     if k not in ks:
         raise SystemExit(f'programmes_selected_k {k} is not one of the k values run: {ks}')
     steps = res['steps'].set_index('k')
-    threshold = args.threshold if args.threshold else float(steps.loc[k, 'threshold'])
-    method = 'programmes_threshold setting' if args.threshold else steps.loc[k, 'method']
+    threshold, method = float(steps.loc[k, 'threshold']), steps.loc[k, 'method']
     if chosen['extend']:
         log.warning(f'every step of the grid {ks} added a new reliable GEP: k = {k} (the last usable). Extend the grid '
                     f'(programmes_k, or programmes_k_steps) to let the rule stop')
@@ -145,8 +144,8 @@ def cmd_consensus(args):
                        ('tpm', f'{NAME}.gene_spectra_tpm.k_{k}.dt_{dt}.txt')):
         shutil.copy(run_dir / name, out / f'{stem}.txt')
     shutil.copy(run_dir / f'{NAME}.overdispersed_genes.txt', out / 'genes.txt')
-    rel = k_rule.reliability(run_dir, NAME, k, threshold, run_dir / f'{NAME}.spectra.k_{k}.dt_{dt}.consensus.txt', ks,
-                             args.rule_threshold, args.cosine, args.n_init)
+    rel = k_rule.reliability(run_dir, NAME, k, steps['threshold'].to_dict(),
+                             run_dir / f'{NAME}.spectra.k_{k}.dt_{dt}.consensus.txt', ks, args.cosine, args.n_init)
     rel.round(4).to_csv(out / 'reliability.csv', index=False)
     res['steps'].round(4).to_csv(out / 'k_rule_steps.csv', index=False)
     res['per_gep'].round(4).to_csv(out / 'k_rule_geps.csv.gz', index=False)
@@ -156,7 +155,7 @@ def cmd_consensus(args):
         'picks': {str(r): p for r, p in res['picks'].items()},
         'skipped': {str(a): b for a, b in res['skipped'].items()},
         'histograms': {str(a): b for a, b in res['histograms'].items()},
-        'rule': {'reproducibility': args.r, 'rule threshold': args.rule_threshold, 'cosine': args.cosine,
+        'rule': {'reproducibility': args.r, 'cosine': args.cosine,
                  'n_init': args.n_init},
         'versions': {'cnmf': version('cnmf'), 'scikit-learn': version('scikit-learn')}}, indent=1) + '\n')
 
@@ -399,11 +398,10 @@ def build_parser():
     c = sub.add_parser('consensus', help='cnmf combine, the k rule, cnmf consensus at the chosen k')
     c.add_argument('--run', required=True, help='folder holding cnmf/ (prepare plus every factorize result)')
     c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')
-    c.add_argument('--rule-threshold', type=float, default=0.1)
     c.add_argument('--cosine', type=float, default=0.9)
     c.add_argument('--n-init', type=int, default=10)
     c.add_argument('--selected-k', type=int, default=0, help='0 = the k rule')
-    c.add_argument('--threshold', type=float, default=0, help='0 = per k (Otsu)')
+    c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (Otsu)')
     c.add_argument('--out', required=True)
     f = sub.add_parser('finish', help='the AnnData, tables and Excel')
     f.add_argument('--adata', required=True)

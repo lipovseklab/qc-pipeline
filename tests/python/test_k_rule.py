@@ -55,17 +55,17 @@ def run(tmp_path):
 
 
 def test_grid_suggests_the_true_k(run):
-    res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8, 0.9], rule_threshold=2, cosine=0.9)
+    res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8, 0.9], cosine=0.9, fixed_threshold=2)
     assert res['picks'] == {0.8: TRUE_K, 0.9: TRUE_K}
     steps = res['steps'].set_index('k')
     assert steps.loc[5, 'new reliable (r >= 0.8)'] == 0          # the split components are not reproducible
     assert len(res['per_gep']) == 2 + 3 + 4 + 5 + 6
     assert set(res['histograms']) == {2, 3, 4, 5, 6} and sum(res['histograms'][4]['counts']) == 4 * N_ITER
-    assert set(steps['method']) <= {'otsu', 'keep all (no outlier mode)'}
+    assert set(steps['method']) == {'programmes_threshold setting'} and set(steps['threshold']) == {2}
 
 
 def test_grid_with_one_k_picks_nothing(run):
-    res = k_rule.grid(run, 'run', [4], [0.8], rule_threshold=2, cosine=0.9)
+    res = k_rule.grid(run, 'run', [4], [0.8], cosine=0.9, fixed_threshold=2)
     assert res['picks'] == {0.8: None} and res['per_gep'].empty and list(res['steps']['k']) == [4]
 
 
@@ -114,7 +114,7 @@ def test_reliability_uses_cnmf_numbers(run):
     stored = cons.iloc[[2, 0, 3, 1]].copy()
     stored.index = [1, 2, 3, 4]
     stored.to_csv(run / 'consensus.txt', sep='\t')
-    rel = k_rule.reliability(run, 'run', 4, 2, run / 'consensus.txt', [2, 3, 4, 5, 6], 2, 0.9)
+    rel = k_rule.reliability(run, 'run', 4, {k: 2 for k in range(2, 7)}, run / 'consensus.txt', [2, 3, 4, 5, 6], 0.9)
     assert rel['gep'].tolist() == [1, 2, 3, 4]
     assert (rel['cosine to cNMF consensus'] > 0.999).all()
     assert (rel['reproducibility'] == 1).all()
@@ -123,7 +123,7 @@ def test_reliability_uses_cnmf_numbers(run):
 
 def test_missing_k_is_reported(run):
     with pytest.raises(SystemExit, match='did cnmf combine run for k = 9'):
-        k_rule.grid(run, 'run', [4, 9], [0.8], rule_threshold=2, cosine=0.9)
+        k_rule.grid(run, 'run', [4, 9], [0.8], cosine=0.9, fixed_threshold=2)
 
 
 def test_a_k_with_too_few_components_is_left_out(run, monkeypatch):
@@ -135,7 +135,7 @@ def test_a_k_with_too_few_components_is_left_out(run, monkeypatch):
         return real(reps, k, threshold, n_init, density)
 
     monkeypatch.setattr(k_rule, 'build_consensus', strict)
-    res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8], rule_threshold=2, cosine=0.9)
+    res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8], cosine=0.9, fixed_threshold=2)
     assert 6 in res['skipped'] and res['picks'][0.8] == TRUE_K
 
 
@@ -153,7 +153,7 @@ def test_reliability_neighbours_pass_over_unusable_k(run, monkeypatch):
     monkeypatch.setattr(k_rule, 'build_consensus', strict)
     # k 3 is unusable and k 5 has no merged spectra: the neighbours are 2 (previous) and 6 (next)
     (run / 'cnmf_tmp' / 'run.spectra.k_5.merged.df.npz').unlink()
-    rel = k_rule.reliability(run, 'run', 4, 2, run / 'consensus.txt', [2, 3, 4, 6], 2, 0.9)
+    rel = k_rule.reliability(run, 'run', 4, {k: 2 for k in range(2, 7)}, run / 'consensus.txt', [2, 3, 4, 6], 0.9)
     assert rel['previous k'].eq(2).all() and rel['next k'].eq(6).all()
 
 
@@ -161,7 +161,7 @@ def test_reliability_at_the_edge_of_the_grid(run):
     reps = k_rule.merged_spectra(run, 'run', 2)
     cons, _ = k_rule.build_consensus(reps, 2, 2)
     cons.to_csv(run / 'consensus.txt', sep='\t')
-    rel = k_rule.reliability(run, 'run', 2, 2, run / 'consensus.txt', [2, 3], 2, 0.9)
+    rel = k_rule.reliability(run, 'run', 2, {k: 2 for k in range(2, 7)}, run / 'consensus.txt', [2, 3], 0.9)
     assert 'cosine at previous k' not in rel and rel['next k'].eq(3).all()
 
 
@@ -177,3 +177,17 @@ def test_one_usable_k_is_used_without_the_rule():
     chosen = k_rule.choose([30], {0.8: None, 0.9: None}, None)
     assert chosen == {'k': 30, 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
     assert k_rule.choose([20, 30], {0.8: None}, None)['k'] == 30         # a skipped k (40) is never chosen
+
+
+def test_the_rule_judges_each_k_at_its_own_threshold(run, monkeypatch):
+    """Without a fixed threshold, each k's consensus for the rule is built at that k's Otsu threshold."""
+    used = {}
+    build = k_rule.build_consensus
+
+    def spy(reps, k, threshold, *a, **kw):
+        used[k] = threshold
+        return build(reps, k, threshold, *a, **kw)
+    monkeypatch.setattr(k_rule, 'build_consensus', spy)
+    res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8], cosine=0.9)
+    assert used == dict(zip(res['steps']['k'], res['steps']['threshold'], strict=True))
+    assert set(res['steps']['method']) <= {'otsu', 'keep all (no outlier mode)'}
