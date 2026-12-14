@@ -3,7 +3,7 @@
 #   setup-containers.sh [--build] [--force] [--dest DIR] [image ...]
 # --dest: where the .sif images go (default: the clone's containers/). Use the folder the profile's container_dir
 #   points to, e.g. on Myriad: setup-containers.sh --dest ~/Scratch/containers
-#   images: cellbender qc clusters programmes r-clustering vaeda (default: all but vaeda, which
+#   images: cellbender qc clusters programmes communication r-clustering vaeda (default: all but vaeda, which
 #   only `doublets: vaeda` or `both` needs: add it by name, e.g. setup-containers.sh --dest ~/Scratch/containers vaeda)
 # By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
 # against its sha256 below, the others from their public registries. --build builds ours from containers/*.def instead
@@ -27,8 +27,9 @@ declare -A how=(
     [r-clustering]="build containers/r-clustering.def"                          # scDblFinder (doublets)
     [vaeda]="build containers/vaeda.def"                                        # vaeda (optional doublets)
     [programmes]="build containers/programmes.def"                              # programmes (cNMF, GEP analysis, report)
+    [communication]="build containers/communication.def"                        # communication (LIANA+, report)
 )
-all=(cellbender qc clusters programmes r-clustering)    # vaeda: by name only
+all=(cellbender qc clusters programmes communication r-clustering)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
 declare -A tag=(

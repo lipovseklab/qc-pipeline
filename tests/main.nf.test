@@ -159,7 +159,61 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert path("$outputDir/communication/anndatas/adata_communication.h5ad").exists()
+            assert path("$outputDir/communication/tables/interactions.csv.gz").exists()
+            assert path("$outputDir/communication/tables/communication.xlsx").exists()
+            assert path("$outputDir/communication/reports/communication_report.html").exists()
             assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['clusters', 'programmes', 'communication']
+        }
+    }
+
+    test("a subset with its own labels: only that subset runs communication") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                start   = 'programmes'
+                stop    = null
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1'], labels: 'cell_type']]
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/communication_plate1/anndatas/adata_communication_plate1.h5ad").exists()
+            assert path("$outputDir/communication_plate1/reports/communication_report_plate1.html").exists()
+            assert !path("$outputDir/communication").exists()
+        }
+    }
+
+    test("a start from communication with labels as a column") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                start  = 'communication'
+                stop   = null
+                labels = 'cell_type'
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/pipeline_info/contract_check_communication.txt").exists()
+            assert path("$outputDir/communication/tables/interactions.csv.gz").exists()
+            assert !path("$outputDir/programmes").exists()
+        }
+    }
+
+    test("a subset's labels must be a name or a path") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'clusters'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1'], labels: 3]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('labels must be an obs column name or a CSV path') }
         }
     }
 

@@ -205,6 +205,23 @@ def test_communication_needs_a_labels_column(tmp_path):
     assert "'cell_type'" in ' '.join(check(path, 'communication', labels='cell_type').problems)
 
 
+def test_communication_labels_per_scope(tmp_path):
+    """Each labelled scope needs one of its columns: a subset's own column first, then the whole data's."""
+    def labelled(a):
+        log_norm(a)
+        a.obs['cell_type'] = 'A'
+        a.obs['cell_type_mature'] = ['M', ''] * (len(a) // 2)
+        a.obs['empty'] = ''
+    path = make(tmp_path, labelled)
+    r = check(path, 'communication', label_options={'whole data': ['cell_type'],
+                                                     'mature': ['cell_type_mature', 'cell_type']})
+    assert r.ok, r.problems
+    assert any("mature: labels from obs['cell_type_mature'], 6 nuclei" in line for line in r.found)
+    r = check(path, 'communication', label_options={'young': ['cell_type_young', 'missing'], 'other': ['empty']})
+    assert r.problems == ["young: obs has no labels column 'cell_type_young' or 'missing'",
+                          "other: obs['empty'] (labels) is empty for every nucleus"]
+
+
 def test_contract_names_are_in_the_column_glossary():
     """Every column the contracts name is described in assets/columns.yaml (the docs glossary)."""
     glossary = yaml.safe_load((ROOT / 'assets' / 'columns.yaml').read_text())

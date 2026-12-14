@@ -480,18 +480,15 @@ def labelColumns() {
 // the ligand-receptor resource: communication_resource, else the species file's (assets/resources); stops without one
 def communicationResource() {
     if( params.communication_resource ) {
-        def f = file(params.communication_resource)
-        if( !workflow.stubRun && !f.exists() ) error "communication_resource ${params.communication_resource} was not found"
-        return f
+        def given = file(params.communication_resource)
+        if( !workflow.stubRun && !given.exists() ) error "communication_resource ${params.communication_resource} was not found"
+        return given
     }
-    def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
-    def name = spec?.resources?.liana
-    def f = name ? file("${projectDir}/assets/resources/${name}") : null
-    if( f?.exists() || (f && workflow.stubRun) ) return f
-    error "The communication stage needs a ligand-receptor resource: " +
-          (name ? "${name} is not in assets/resources (get it with bin/fetch_resources.py)"
-                : "the species file names none (resources: liana)") +
-          ", or set communication_resource to a CSV with ligand and receptor columns"
+    def f = speciesResource('liana', 'the communication stage cannot run')
+    if( f ) return f
+    if( workflow.stubRun ) return speciesFile()      // stub runs stage a file but never read it
+    error "The communication stage needs a ligand-receptor resource: get the species file's with " +
+          "bin/fetch_resources.py, or set communication_resource to a CSV with ligand and receptor columns"
 }
 
 // the communication stage: one scope's labelled nuclei and replicates (bin/communication.py prepare)
@@ -499,7 +496,7 @@ def communicationPrepareArgs(Map meta) {
     def named = [scope: meta.scope, where: meta.scope ? groovy.json.JsonOutput.toJson(meta.where) : '',
                  replicate: meta.replicate ?: '', 'compare-within': params.communication_compare_within ?: '',
                  'min-nuclei': params.communication_min_nuclei]
-    named[meta.labels_csv ? 'labels-csv' : 'labels-column'] = meta.labels_csv ? 'labels/labels.csv' : meta.labels
+    named[meta.labels_csv ? 'labels-csv' : 'labels-column'] = meta.labels_csv ? "labels/${file(meta.labels).name}" : meta.labels
     def args = opts(named)
     return meta.own ? "${args} --own-labels" : args
 }

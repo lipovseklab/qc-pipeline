@@ -56,7 +56,46 @@
   > Tsukahara, T. et al. A transcriptional rheostat couples past activity to
   > future sensory responses. Cell 184, 6326–6343 (2021). doi:10.1016/j.cell.2021.11.022
 
-## Reference data (downloaded by `bin/fetch_resources.py`; licences in docs/programmes.md)
+- [LIANA+](https://doi.org/10.1038/s41556-024-01469-w) (communication stage)
+  > Dimitrov, D. et al. LIANA+ provides an all-in-one framework for cell-cell
+  > communication inference. Nat Cell Biol 26, 1613–1622 (2024).
+
+  The methods LIANA+ combines (`rank_aggregate`):
+
+  > Efremova, M. et al. CellPhoneDB: inferring cell-cell communication from combined
+  > expression of multi-subunit ligand-receptor complexes. Nat Protoc 15, 1484–1506 (2020).
+  > doi:10.1038/s41596-020-0292-x
+
+  > Raredon, M. S. B. et al. Computation and visualization of cell-cell signaling
+  > topologies in single-cell systems data using Connectome. Sci Rep 12, 4187 (2022).
+  > doi:10.1038/s41598-022-07959-x
+
+  > Hou, R. et al. Predicting cell-to-cell communication networks using NATMI.
+  > Nat Commun 11, 5011 (2020). doi:10.1038/s41467-020-18873-z
+
+  > Cabello-Aguilar, S. et al. SingleCellSignalR: inference of intercellular networks
+  > from single-cell transcriptomics. Nucleic Acids Res 48, e55 (2020). doi:10.1093/nar/gkaa183
+
+  > Kolde, R. et al. Robust rank aggregation for gene list integration and
+  > meta-analysis. Bioinformatics 28, 573–580 (2012). doi:10.1093/bioinformatics/btr709
+
+- [CellChat circle plot](https://doi.org/10.1038/s41467-021-21246-9) (the report's network plot follows it)
+  > Jin, S. et al. Inference and analysis of cell-cell communication using
+  > CellChat. Nat Commun 12, 1088 (2021).
+
+## Reference data (downloaded by `bin/fetch_resources.py`; licences in the README)
+
+- [CellChatDB v2](https://doi.org/10.1038/s41596-024-01045-4) (GPL-3.0), in the communication resource
+  > Jin, S., Plikus, M. V. & Nie, Q. CellChat for systematic analysis of cell-cell
+  > communication from single-cell transcriptomics. Nat Protoc 20, 180–219 (2025).
+
+- [connectomeDB2020](https://doi.org/10.1038/s41467-020-18873-z) (CC BY 4.0), in the communication resource
+  > Hou, R. et al. Predicting cell-to-cell communication networks using NATMI.
+  > Nat Commun 11, 5011 (2020).
+
+- [HCOP](https://doi.org/10.1093/bib/bbab155) (CC0), orthologs for resources of other species
+  > Yates, B. et al. Updates to HCOP: the HGNC comparison of orthology
+  > predictions tool. Brief Bioinform 22, bbab155 (2021).
 
 - [PROGENy](https://doi.org/10.1038/s41467-017-02391-6) (Apache 2.0)
   > Schubert, M. et al. Perturbation-response genes reveal signaling

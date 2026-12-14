@@ -23,7 +23,7 @@ import json
 import logging
 import re
 import sys
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import anndata as ad
@@ -56,6 +56,14 @@ def complex_key(ligand, receptor) -> str:
     return f'{sort(ligand)}|{sort(receptor)}'
 
 
+def installed(package: str) -> str:
+    """The version of an installed package, for the record ('not installed' outside the stage's image)."""
+    try:
+        return version(package)
+    except PackageNotFoundError:
+        return 'not installed'
+
+
 # ---- prepare ---------------------------------------------------------------------------------------------------
 def scope_mask(obs: pd.DataFrame, scope: str, where: dict) -> np.ndarray:
     """The scope's nuclei: those with a cluster label of the scope when the column is there (an AnnData written by
@@ -79,7 +87,8 @@ def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str) -> pd.Series:
     table = pd.read_csv(path, sep=None, engine='python', dtype=str, keep_default_na=False)
     table.columns = [c.strip().lower() for c in table.columns]
     if 'label' not in table.columns or not {'barcode', 'cluster'} & set(table.columns):
-        raise SystemExit(f'{path.name}: needs a label column and a barcode or cluster column; found {list(table.columns)}')
+        raise SystemExit(f'{path.name}: needs a label column and a barcode or cluster column; '
+                         f'found {list(table.columns)}')
     by = 'barcode' if 'barcode' in table.columns else 'cluster'
     table = table[~blank(table['label'])]
     dup = table[by][table[by].duplicated()]
@@ -115,6 +124,18 @@ def find_labels(obs: pd.DataFrame, args) -> tuple:
     raise SystemExit(f'obs has no labels column {" or ".join(repr(c) for c in tried)}')
 
 
+def nothing_to_run(args, why: str):
+    """Stop the scope. A subset that takes the whole data's labels may have too few labelled nuclei: it is skipped
+    with a warning (no replicate to run); for labels given for this scope, it is an error."""
+    if args.scope and not args.own_labels:
+        log.warning(f'subset {args.scope}: {why}. No communication results for this subset')
+        Path('scope.h5ad').touch()
+        Path('group_sizes.csv').write_text('group,replicate,n_nuclei,tested\n')
+        Path('replicates.txt').write_text('')
+        return
+    raise SystemExit(why)
+
+
 def cmd_prepare(args):
     adata = ad.read_h5ad(args.adata)
     plain_strings(adata)
@@ -128,7 +149,7 @@ def cmd_prepare(args):
     column = column or source.removeprefix('obs column ')
     n_labelled = int(labels.notna().sum())
     if not n_labelled:
-        raise SystemExit(f'no nucleus of the scope has a label ({source})')
+        return nothing_to_run(args, f'no nucleus of the scope has a label ({source})')
     replicate = args.replicate if args.replicate and args.replicate in adata.obs.columns else ''
     if args.replicate and not replicate:
         log.warning(f'obs has no replicate column {args.replicate!r}: one LIANA run on every labelled nucleus')
@@ -141,7 +162,8 @@ def cmd_prepare(args):
         if r not in runs:
             log.warning(f'replicate {r}: fewer than 2 groups with {args.min_nuclei} nuclei: no LIANA run')
     if not runs:
-        raise SystemExit(f'no replicate has 2 groups with at least {args.min_nuclei} nuclei (communication_min_nuclei)')
+        return nothing_to_run(args, f'no replicate has 2 groups with at least {args.min_nuclei} nuclei '
+                                    '(communication_min_nuclei)')
     if args.compare_within:
         if args.compare_within not in adata.obs.columns:
             raise SystemExit(f'communication_compare_within: obs has no column {args.compare_within!r}')
@@ -162,12 +184,26 @@ def cmd_prepare(args):
 
 
 # ---- run -------------------------------------------------------------------------------------------------------
+def databases(res: pd.DataFrame) -> list:
+    """The databases a resource names, for the report's References: the values of its 'in' column ('; ' between
+    names), 'OmniPath' when a 'location source' column is filled, and 'HCOP' when an 'orthologs' column is.
+    A resource without these columns names none."""
+    names = set()
+    if 'in' in res.columns:
+        names |= {n.strip() for v in res['in'] for n in str(v).split(';') if n.strip()}
+    for column, name in (('location source', 'OmniPath'), ('orthologs', 'HCOP')):
+        if column in res.columns and (res[column].astype(str).str.strip() != '').any():
+            names.add(name)
+    return sorted(names)
+
+
 def read_resource(path) -> pd.DataFrame:
     res = pd.read_csv(path, low_memory=False, dtype=str, keep_default_na=False)
     res.columns = [c.strip() for c in res.columns]
     missing = {'ligand', 'receptor'} - set(res.columns)
     if missing:
-        raise SystemExit(f'{Path(path).name}: the resource needs columns ligand and receptor (missing: {sorted(missing)})')
+        raise SystemExit(f'{Path(path).name}: the resource needs columns ligand and receptor '
+                         f'(missing: {sorted(missing)})')
     res = res[~blank(res['ligand']) & ~blank(res['receptor'])].replace('', np.nan)
     if res.empty:
         raise SystemExit(f'{Path(path).name}: no ligand-receptor pairs')
@@ -196,8 +232,10 @@ def cmd_run(args):
     found = set(sub.var_names)
     genes = {g for pair in res[['ligand', 'receptor']].itertuples(index=False) for x in pair for g in x.split('_')}
     if not genes & found:
-        raise SystemExit(f'none of the resource\'s {len(genes):,} genes is in the data (e.g. data {list(sub.var_names[:3])},'
-                         f' resource {sorted(genes)[:3]}): is the species right, and are var_names gene symbols?')
+        raise SystemExit(f'none of the resource\'s {len(genes):,} genes is in the data '
+                         f'(e.g. data {list(sub.var_names[:3])}, resource {sorted(genes)[:3]}): '
+                         f'is the species right, and are '
+                         f'var_names gene symbols?')
     log.info(f'replicate {args.replicate}: {sub.n_obs:,} nuclei in {len(groups)} groups; '
              f'{len(genes & found):,} of {len(genes):,} resource genes in the data')
     li.mt.rank_aggregate(sub, groupby='_group', resource=res[['ligand', 'receptor']], expr_prop=args.expr_prop,
@@ -236,9 +274,10 @@ def edges(runs: pd.DataFrame, rule: str) -> tuple:
 
 def join_resource(runs: pd.DataFrame, res: pd.DataFrame) -> pd.DataFrame:
     """The resource's label columns on every interaction, matched by ligand and receptor whatever the subunit order."""
-    labels = res.assign(_key=[complex_key(a, b) for a, b in zip(res['ligand'], res['receptor'])])
+    labels = res.assign(_key=[complex_key(a, b) for a, b in zip(res['ligand'], res['receptor'], strict=True)])
     labels = labels.drop(columns=['ligand', 'receptor']).drop_duplicates('_key')
-    out = runs.assign(_key=[complex_key(a, b) for a, b in zip(runs['ligand_complex'], runs['receptor_complex'])])
+    pairs = zip(runs['ligand_complex'], runs['receptor_complex'], strict=True)
+    out = runs.assign(_key=[complex_key(a, b) for a, b in pairs])
     taken = set(out.columns) - {'_key'}
     labels = labels.rename(columns={c: f'resource {c}' for c in labels.columns if c in taken})
     return out.merge(labels, on='_key', how='left').drop(columns='_key')
@@ -249,7 +288,8 @@ def read_adjacency(path) -> dict:
     adj = pd.read_csv(path, dtype=str, keep_default_na=False)
     missing = {'group_a', 'group_b', 'relation'} - set(adj.columns)
     if missing:
-        raise SystemExit(f'{Path(path).name}: the adjacency table needs group_a, group_b, relation (missing {sorted(missing)})')
+        raise SystemExit(f'{Path(path).name}: the adjacency table needs group_a, group_b, relation '
+                         f'(missing {sorted(missing)})')
     bad = sorted(set(adj['relation']) - set(RELATIONS) - {''})
     if bad:
         raise SystemExit(f'{Path(path).name}: relation must be one of {", ".join(RELATIONS)}; found {bad}')
@@ -271,7 +311,7 @@ def caveats(table: pd.DataFrame, relation: dict) -> tuple:
     detail = np.select(conds, ['contact-type interaction between groups that do not touch (adjacency table)',
                                'the databases disagree on whether this is a contact or a secreted interaction',
                                'connectomeDB2020 excluded it after reading the paper: '
-                               + rejected.fillna('').astype(str).to_numpy()], default='')
+                               + rejected.astype(object).fillna('').astype(str).to_numpy()], default='')
     return caveat, detail
 
 
@@ -279,10 +319,11 @@ def agreement(table: pd.DataFrame, tested: pd.DataFrame, compare: dict, top_n: i
     """Per interaction and replicate: in how many replicates (of the same compare value) it is an edge and in its
     pairing's top N, out of the replicates that tested both its groups. 1 of 1 = 'not replicated'."""
     ran = set(table['replicate'])
-    tested_groups = tested[tested['tested'] & tested['replicate'].isin(ran)].groupby('replicate')['group'].agg(set).to_dict()
+    tested = tested[tested['tested'] & tested['replicate'].isin(ran)]
+    tested_groups = tested.groupby('replicate')['group'].agg(set).to_dict()
     value = lambda r: compare.get(r, ALL)   # noqa: E731
     out = []
-    for cval, reps in pd.Series({r: value(r) for r in tested_groups}).groupby(lambda r: value(r)):
+    for _value, reps in pd.Series({r: value(r) for r in tested_groups}).groupby(lambda r: value(r)):
         reps = list(reps.index)
         part = table[table['replicate'].isin(reps)]
         by = part.groupby(KEY)
@@ -347,7 +388,7 @@ def cmd_finish(args):
     rc = table['receptor class'] if 'receptor class' in table.columns else pd.Series('', index=table.index)
     table['uptake'] = rc.fillna('').eq('uptake')
     relation = read_adjacency(args.adjacency) if args.adjacency else {}
-    table['relation'] = [relation.get(p) for p in zip(table['source'], table['target'])]
+    table['relation'] = [relation.get(p) for p in zip(table['source'], table['target'], strict=True)]
     table['caveat'], table['caveat_detail'] = caveats(table, relation)
     table = table.sort_values(['replicate', 'specificity_rank', 'magnitude_rank'], kind='stable')
     table['global_rank'] = table.groupby('replicate').cumcount() + 1
@@ -377,7 +418,8 @@ def cmd_finish(args):
     table.to_csv('interactions.csv.gz', index=False)
     pairings.insert(0, 'subset', args.subset_name)
     pairings.to_csv('pairings.csv.gz', index=False)
-    reps = pd.DataFrame([{'replicate': r, 'edge_rule': c['rule'], 'edge_cutoff': c['value'], 'tied_at_cutoff': c['tied'],
+    reps = pd.DataFrame([{'replicate': r, 'edge_rule': c['rule'], 'edge_cutoff': c['value'],
+                          'tied_at_cutoff': c['tied'],
                           'interactions': int((table['replicate'] == r).sum()),
                           'edges': int(table.loc[table['replicate'] == r, 'edge'].sum()),
                           'groups_tested': int(sizes[(sizes['replicate'] == r) & sizes['tested']].shape[0])}
@@ -390,14 +432,16 @@ def cmd_finish(args):
     sizes.to_csv('groups.csv.gz', index=False)
 
     settings = json.loads(args.settings)
-    info = {'subset': args.subset_name, 'labels': prep['labels_source'], 'replicate column': prep['replicate'] or 'none',
+    info = {'subset': args.subset_name, 'labels': prep['labels_source'],
+            'replicate column': prep['replicate'] or 'none',
             'resource': f'{Path(args.resource).name} ({len(res):,} pairs)', 'edge rule': args.edges,
             **{k: v for k, v in settings.items()}}
     sheets = {}
     names = sheet_names(sorted(table['source'].unique()))
     keep = [c for c in table.columns if c not in ('subset', 'edge')]
     for sender, name in names.items():
-        part = table[(table['source'] == sender) & table['edge']].sort_values(['replicate', 'target', 'rank_in_pairing'])
+        part = table[(table['source'] == sender) & table['edge']]
+        part = part.sort_values(['replicate', 'target', 'rank_in_pairing'])
         sheets[name] = [part[keep]]
     write_sheets(f'{args.record}.xlsx', sheets, info)
 
@@ -406,11 +450,13 @@ def cmd_finish(args):
         'replicate': prep['replicate'], 'compare_within': args.compare_within or '',
         'n_labelled': int(prep['n_labelled']), 'resource': Path(args.resource).name, 'resource_pairs': len(res),
         'resource_columns': [c for c in res.columns if c not in ('ligand', 'receptor')],
+        'databases': databases(res),
         'replicates': reps.drop(columns='subset').to_dict(orient='list'),
         'edges': int(table['edge'].sum()), 'interactions': len(table), 'settings': settings, 'seed': args.seed,
-        'tables': ['interactions.csv.gz', 'pairings.csv.gz', 'replicates.csv.gz', 'groups.csv.gz', f'{args.record}.xlsx'],
-        'versions': {'liana': version('liana'), 'scanpy': version('scanpy'), 'anndata': version('anndata'),
-                     'pandas': version('pandas'), 'python': sys.version.split()[0]}}
+        'tables': ['interactions.csv.gz', 'pairings.csv.gz', 'replicates.csv.gz', 'groups.csv.gz',
+                   f'{args.record}.xlsx'],
+        'versions': {**{p: installed(p) for p in ('liana', 'scanpy', 'anndata', 'pandas')},
+                     'python': sys.version.split()[0]}}
     write_plain(adata, args.out)
     log.info(f'{len(table):,} interactions in {len(cut)} replicate(s); {int(table["edge"].sum()):,} edges')
 
@@ -422,7 +468,8 @@ def build_parser():
     pre = sub.add_parser('prepare', help='the scope\'s labelled nuclei and its replicates')
     pre.add_argument('--adata', required=True)
     pre.add_argument('--scope', default='', help='subset name; empty for the whole data')
-    pre.add_argument('--where', default='', help='the subset\'s rule as JSON {column: [values]} (used without clusters)')
+    pre.add_argument('--where', default='',
+                     help='the subset\'s rule as JSON {column: [values]} (used without clusters)')
     pre.add_argument('--labels-column', default='', help='obs column with the labels')
     pre.add_argument('--labels-csv', default='', help='CSV: barcode,label or cluster,label')
     pre.add_argument('--own-labels', action='store_true',
