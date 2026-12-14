@@ -2,7 +2,7 @@
 # Licence: this script is MIT, like the rest of the repository. The resource it writes is derived from CellChatDB v2
 # (GPL-3) and connectomeDB2020 (CC BY 4.0, Hou et al. 2020), so the built CSV is GPL-3.0-or-later, not MIT. Ship it
 # with the GPL-3 text and its sidecar JSON (which records that it was changed, and when).
-"""Build the ligand-receptor resource that the communication stage reads (maintainer helper, run once per species).
+"""Build the ligand-receptor resource that the communication stage reads (run once per species, with internet access).
 
     python bin/helpers/build_liana_resource.py --species mouse [--out FILE] [--cache-dir DIR] [--refetch-missing]
         [--cellchatdb-dir DIR] [--taxon ID] [--commercial-location-sources]

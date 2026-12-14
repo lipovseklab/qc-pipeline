@@ -40,9 +40,6 @@ log = logging.getLogger('communication')
 ALL = 'all'                 # the replicate name when there is no replicate column (one run)
 RANK_CUTOFF = 0.01          # edges: 'rank' rule
 CONTACT = 'Cell-Cell Contact'   # the resource's contact type (CellChatDB's name)
-# resource columns the stage reads when present (all optional; others are carried along as labels)
-OPTIONAL = ('pathway', 'type', 'type check', 'evidence', 'receptor class', 'connectomedb rejected',
-            'connectomedb rejected subunit pair')
 KEY = ['source', 'target', 'ligand_complex', 'receptor_complex']
 # names read back from the stage's CSVs as text: labels such as cluster numbers would otherwise come back as numbers
 NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}

@@ -139,7 +139,7 @@ Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. 
 
 | Parameter | Default | Description |
 |---|---|---|
-| `communication_resource` | – | Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's (bin/fetch_resources.py). |
+| `communication_resource` | – | Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, built once with bin/helpers/build_liana_resource.py. |
 | `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express each gene of an interaction. (≥ 0; ≤ 1) |
 | `communication_min_nuclei` | `60` | Smallest group in a replicate's run. 60 with expr_prop 0.05: a gene counts if at least 3 nuclei of the group express it. (≥ 1) |
 | `communication_n_perms` | `1000` | Permutations for the specificity p-values. (≥ 0) |

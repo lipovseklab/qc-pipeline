@@ -737,7 +737,7 @@
             "string",
             "null"
           ],
-          "description": "Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's (bin/fetch_resources.py).",
+          "description": "Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, built once with bin/helpers/build_liana_resource.py.",
           "format": "file-path"
         },
         "communication_expr_prop": {

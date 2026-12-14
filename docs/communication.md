@@ -10,9 +10,9 @@ Like the clusters and programmes stages, it runs on the whole data and on each s
 ## Run it
 
 1. Give the labels (see [Labels](#labels)): set `labels` for the whole data, or `labels` in a subset's entry.
-2. Get the ligand-receptor resource: `bin/fetch_resources.py --species <species>` where a release file exists, else
-   build it with `bin/helpers/build_liana_resource.py --species <species>`, or set `communication_resource` to your
-   own CSV (see [Resource](#resource)). Without a resource, the run stops at launch.
+2. Build the ligand-receptor resource once: `bin/helpers/build_liana_resource.py --species <species>` (see
+   [Resource](#resource)), or set `communication_resource` to your own CSV. Without a resource, the run stops at
+   launch.
 3. Optional: set `communication_compare_within` to an obs column (for example age) when replicates of different
    conditions must not be compared with each other.
 4. Optional: set `communication_adjacency` to a CSV of which groups touch, for caveat labels.
@@ -142,8 +142,13 @@ The stage needs a CSV with `ligand` and `receptor` columns. Complex subunits are
 `Tgfbr1_Tgfbr2`). Every other column is an optional label: it is copied into the tables and the report.
 
 The pipeline's resource joins CellChatDB v2 and connectomeDB2020 (duplicates removed), with location labels from
-OmniPath. `bin/helpers/build_liana_resource.py` builds it for mouse and human. `bin/fetch_resources.py` downloads the
-built file from the pipeline's release files, when there is one for the species, and checks its sha256.
+OmniPath. Build it once with `bin/helpers/build_liana_resource.py --species <species>`, on a machine with internet
+access. It writes `assets/resources/cellchat_connectome_<species>.csv.gz`, the file the species file names, and a JSON
+file next to it with the sources, versions and the sha256 of every input. A first build takes about 4 minutes (most of
+it PubMed queries); a rebuild from the saved downloads (`--cache-dir`, default `assets/resources/build_cache`) takes
+about 15 seconds. The helper needs liana, omnipath, requests and openpyxl, and Rscript (base R) unless
+`--cellchatdb-dir` is given. Other species: `--species` with an HCOP species name (for example chicken); the gene
+names are translated from human with HCOP orthologs.
 
 | column | what |
 |---|---|
