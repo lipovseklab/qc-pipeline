@@ -59,7 +59,7 @@ QC metrics, minimal filter, TopOMetry and QC clusters.
 | `qc_id_max_components` | `1024` | Most components the basis keeps. (≥ 2) |
 | `qc_pca_comps` | `100` | PCA baseline: components computed. (≥ 2) |
 | `qc_pca_npcs` | `40` | PCA baseline: components used for its graph and map. (≥ 2) |
-| `qc_n_jobs` | – | TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset. (≥ 1) |
+| `qc_n_jobs` | – | Threads for TopOMetry in the qc stage; default: all the task's cores. With more than one thread, the graph, the QC clusters and the 2-D maps can differ slightly between runs (the maps more so). 1 builds the neighbour index on one core, so the QC graph is expected to be the same between runs, but this is not tested and is much slower. The clusters stage always uses all its cores. (≥ 1) |
 
 ## Doublets
 
