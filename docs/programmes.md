@@ -166,6 +166,12 @@ A job that stops for memory or time runs once more, with twice the memory and ti
 | `MOUSE_GO_bp_no_GO_iea_symbol.gmt` | Bader lab gene sets from the Gene Ontology | CC BY 4.0 (Gene Ontology) |
 | `collectri_mouse.parquet` | CollecTRI, through OmniPath and decoupler (`dc.op.collectri(organism='mouse')`) | composite: each source database keeps its own licence (as OmniPath lists them) |
 
+**CollecTRI and commercial use.** The CollecTRI file that decoupler downloads (Zenodo record 8192729) is CC BY 4.0,
+but its source databases keep their own licences. OmniPath marks one of them, GEREDB, as AFL 3.0 for academic use.
+About a fifth of the mouse network's rows cite GEREDB (8,024 of 43,226 in the file of December 2026). decoupler
+2.3.1 does not filter by licence (`dc.op.collectri` ignores its `license` argument). For commercial use, check
+GEREDB's terms, or remove the rows whose sources are GEREDB only.
+
 ## Technical note: gene names and cNMF 1.7.1 usages
 
 At the end of `consensus`, cNMF 1.7.1 aligns two gene tables by name. If the input stores gene names in the pandas
