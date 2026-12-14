@@ -92,7 +92,13 @@ Each test has a label in the `test` column of the tables:
 | `nucleus-level` | there is no replicate column | one nucleus | `~ 0 + cluster` |
 
 A pair `across replicates` is not merged by rule 1: its difference can also be a difference between replicates.
-Rule 1 does not test it at all. The cluster DGEs do test it, and label it `across replicates`.
+Rule 1 does not use its test. The cluster DGEs do test it, and label it `across replicates`.
+
+The rule 1 step still fits each `across replicates` pair, with the same fit as the `paired` pairs, and writes its
+glmTreat gene count to `de_treat_unpaired` (`merge_tests.csv.gz`; empty for every other pair). This count is reported
+only: rule 1 reads only `de_treat`, so the clusters do not change. It shows how many untested pairs would merge if
+they were tested (`splits_summary.csv` and the report's start-resolution table). When the two clusters share no
+replicate, the count also holds the replicate difference, so a pair with genes can still be one cell type.
 
 A pseudobulk sample with fewer than `clusters_min_nuclei` nuclei is not used. A replicate counts as shared only with
 enough nuclei in both clusters. Without a replicate column, a cluster with fewer than `clusters_min_nuclei` nuclei is
@@ -125,9 +131,9 @@ Each scope writes a folder: `clusters/` for the whole data, `clusters_<subset>/`
 | `tables/<record>.xlsx` | one tab per cluster: its markers and GO sets against the rest; an info tab |
 | `tables/lineage.csv` | each start cluster of the medoid split, through rule 1 and rule 3, to its final cluster |
 | `tables/clusters_summary.csv` | each cluster after rule 1: nuclei, median best Jaccard, splits found in, kept or merged |
-| `tables/splits_summary.csv` | for each split and resolution: clusters, pairs tested, merged and not tested |
+| `tables/splits_summary.csv` | for each split and resolution: clusters, pairs tested, merged and not tested, and the `across replicates` pairs with 0 genes (would merge if tested; reported only, empty without a replicate column) |
 | `tables/ari.csv`, `splits.csv.gz` | the adjusted Rand index between splits; each nucleus's clusters in each split |
-| `tables/merge_tests.csv.gz` | every rule 1 test of every split and resolution, and whether it merged its pair |
+| `tables/merge_tests.csv.gz` | every rule 1 test of every split and resolution, and whether it merged its pair; `de_treat_unpaired` for the `across replicates` pairs (reported only) |
 | `tables/dge_pairs.csv.gz`, `pair_summary.csv.gz` | the cluster DGEs for each pair of final clusters, and the gene counts per pair |
 | `tables/dge_markers.csv.gz` | each cluster against the rest, with `unique`, `pct_in` and `pct_out` |
 | `tables/camera_go.csv.gz` | GO sets for each pair and each cluster against the rest |

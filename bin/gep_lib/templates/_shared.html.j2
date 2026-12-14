@@ -135,6 +135,7 @@
     <ul class="note">
       <li>One row = one Leiden resolution, over all {{ cc.meta.get('splits', '') }} splits.</li>
       <li>The start resolution is the first at which at least half the splits merge a pair (rule 1; median merged pairs above 0). If there is none, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
+      {% if cc.unpaired %}<li>Across replicates, 0 genes: pairs that rule 1 does not test (fewer than {{ cc.meta['min replicates'] }} shared {{ rep }}s), but that have 0 genes beyond {{ cc.fold }}-fold in the same fit. They would merge if tested. Reported only: the clusters do not change.</li>{% endif %}
     </ul>
     <div class="table-wrap" id="resolution-table"></div>
     {% endif %}
@@ -190,7 +191,7 @@
         {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
         {% if lab.paired in tests or lab.across in tests %}
         <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta['min replicates'] }} {{ rep }}s, and the model holds the {{ rep }}.</li>
-        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.</li>
+        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1. Their gene count is reported only (start-resolution table: "across replicates: 0 genes").</li>
         {% endif %}
         {% if lab.nucleus in tests %}
         <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta['max nuclei'] }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>

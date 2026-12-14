@@ -270,10 +270,9 @@
     if (!CC) return;
     if (CC.resolutions && $('resolution-table')) {
       const start = CC.meta['start resolution'];
+      // the columns come with the payload (gep_lib/checks.py RESOLUTION_COLUMNS)
       table('resolution-table', [{label: 'resolution', type: 'num', cls: v => v === start ? 'strong' : ''},
-        {label: 'clusters (median of splits)', type: 'num'}, {label: 'pairs tested', type: 'num'},
-        {label: 'pairs merged', type: 'num'}, {label: 'pairs not tested', type: 'num',
-          title: 'fewer shared replicates than the minimum, or too few nuclei'}],
+        ...CC.resolution_columns.map(c => ({label: c.label, type: 'num', ...(c.title ? {title: c.title} : {})}))],
         CC.resolutions, {sort: 0, desc: false, name: 'start_resolution'});
     }
     if (CC.lineage && $('lineage-table')) {

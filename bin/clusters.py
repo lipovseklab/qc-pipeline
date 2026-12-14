@@ -56,6 +56,9 @@ PSEUDOBULK = 'pseudobulk'               # the nuclei of one cluster in one repli
 NUCLEUS = 'nucleus-level'               # no replicate column: one sample per nucleus (p-values too small)
 SEP = '|'                               # separates cluster and replicate in a pseudobulk sample name
 NO_GMT = 'GO BP sets in the GMT 0'      # clusters_edger.R's fit_info line when no GMT was given
+# splits_summary.csv: across-replicates pairs (not tested by rule 1) whose reported gene count (de_treat_unpaired) is 0.
+# Reported only; gep_lib.checks.RESOLUTION_COLUMNS reads the same column name.
+UNPAIRED_ZERO = 'across-replicates pairs with 0 genes (would merge if tested)'
 DESCRIBE_MIN = 0.1                      # a cluster's name lists the describe values with at least this share
 
 
@@ -409,6 +412,8 @@ def cmd_combine(args):
                   'clusters': read_clusters(folders[s])[res_key(r)].nunique(),
                   'pairs tested': int(t['de_treat'].notna().sum()), 'pairs merged': int((t['de_treat'] == 0).sum()),
                   'pairs not tested': int(t['de_treat'].isna().sum()),
+                  # no replicate column: no pair is across replicates, so empty (not 0)
+                  UNPAIRED_ZERO: int((t['de_treat_unpaired'] == 0).sum()) if args.replicate else None,
                   'clusters after merging': lab[s].nunique() if r == start else None,
                   'mean ARI to the other splits': round(float(mean_ari[s]), 3) if r == start else None,
                   'medoid': s == medoid and r == start}

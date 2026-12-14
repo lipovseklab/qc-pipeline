@@ -33,6 +33,18 @@ PROGRAMME_RHO = 0.2       # default programme cut-off if meta.json does not give
 # them from the payload, so the page has no copy of its own
 TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
+# the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
+# A column that is empty for every split (UNPAIRED_ZERO without a replicate column) is left out.
+UNPAIRED_ZERO = 'across-replicates pairs with 0 genes (would merge if tested)'   # clusters.py writes the same name
+RESOLUTION_COLUMNS = [
+    ('clusters', 'median', 'clusters (median of splits)', ''),
+    ('pairs tested', 'sum', 'pairs tested', ''),
+    ('pairs merged', 'sum', 'pairs merged', ''),
+    ('pairs not tested', 'sum', 'pairs not tested', 'fewer shared replicates than the minimum, or too few nuclei'),
+    (UNPAIRED_ZERO, 'sum', 'across replicates: 0 genes',
+     'pairs not tested by rule 1 (too few shared replicates) with 0 genes beyond the fold change. Reported only: '
+     'rule 1 does not merge them'),
+]
 TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
 
@@ -119,9 +131,12 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                            r['final cluster']] for _, r in lin.iterrows()]
     res = _read(folder, 'splits_summary.csv')
     if res is not None:
-        by = res.groupby('resolution')
-        out['resolutions'] = [[_num([r])[0], _num([g['clusters'].median()])[0], int(g['pairs tested'].sum()),
-                               int(g['pairs merged'].sum()), int(g['pairs not tested'].sum())] for r, g in by]
+        cols = [c for c in RESOLUTION_COLUMNS if c[0] in res and res[c[0]].notna().any()]
+        out['unpaired'] = any(c[0] == UNPAIRED_ZERO for c in cols)   # the report's note on the reported-only count
+        out['resolution_columns'] = [{'label': label, 'title': title} for _, _, label, title in cols]
+        agg = {'sum': lambda x: int(x.sum()), 'median': lambda x: _num([x.median()])[0]}
+        out['resolutions'] = [[_num([r])[0]] + [agg[how](g[col]) for col, how, _, _ in cols]
+                              for r, g in res.groupby('resolution')]
     pairs = _read(folder, 'pair_summary.csv.gz', dtype=text)
     dge = _read(folder, 'dge_pairs.csv.gz', dtype=text)
     if pairs is None or dge is None:
