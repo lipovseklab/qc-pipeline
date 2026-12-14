@@ -17,20 +17,23 @@ run:
     stop:         {type: string, default: null, enum: [cellbender, outliers, clusters, programmes, communication],
                    description: "Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc."}
     labels:       {type: string, default: null,
-                   description: "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."}
+                   description: "Cell-type labels for communication on the whole data: the name of an obs column that holds them, or a CSV (barcode,label or cluster,label; cluster = the whole-data clusters). A subset uses its own labels when its entry has them, else these (an obs column <name>_<subset> first, when present). Nuclei without a label are left out."}
     subsets:      {type: array, default: null,
                    items: {type: object, required: [name], additionalProperties: false,
                            oneOf: [{required: [column, values], not: {required: [where]}},
                                    {required: [where], not: {anyOf: [{required: [column]}, {required: [values]}]}}],
                            properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
-                                        values: {type: array, minItems: 1}, where: {type: object, minProperties: 1}}},
-                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
+                                        values: {type: array, minItems: 1}, where: {type: object, minProperties: 1},
+                                        labels: {type: string}}},
+                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
     species:      {type: string, default: mouse,
                    description: "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
                    description: "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches)."}
     seed:         {type: integer, default: 444, minimum: 0, description: "One seed for every random step; each stage records it."}
     container_dir: {type: string, format: directory-path, default: null, description: "Folder holding the apptainer images."}
+    resources_dir: {type: string, format: directory-path, default: null,
+                    description: "Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files."}
     allow_dirty:  {type: boolean, default: false, description: "Run even if the pipeline code has uncommitted changes (test runs only)."}
 
 cellbender:
@@ -145,13 +148,21 @@ programmes:
 
 communication:
   title: Communication (LIANA+)
-  description: Ligand-receptor analysis per labelled group, per replicate where possible. Needs log-normalised counts.
+  description: Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. Needs log-normalised counts in X and labels (the labels setting).
   settings:
-    resource:            {type: string, format: file-path, default: null, description: "Ligand-receptor resource (CSV); default: the species file's."}
-    expr_prop:           {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Share of a group's nuclei that must express a gene."}
+    resource:            {type: string, format: file-path, default: null,
+                          description: "Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, in resources_dir (built once with bin/helpers/build_liana_resource.py)."}
+    expr_prop:           {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Share of a group's nuclei that must express each gene of an interaction."}
+    min_nuclei:          {type: integer, default: 60, minimum: 1,
+                          description: "Smallest group in a replicate's run. 60 with expr_prop 0.05: a gene counts if at least 3 nuclei of the group express it."}
     n_perms:             {type: integer, default: 1000, minimum: 0, description: "Permutations for the specificity p-values."}
-    edges:               {type: string, default: below_tie, enum: [below_tie, rank], description: "Edge rule: below the tied p = 0 value, or specificity_rank < 0.01."}
-    adjacency:           {type: string, format: file-path, default: null, description: "Optional CSV of which groups touch, for contact-type caveats (tissue-specific)."}
+    edges:               {type: string, default: below_tie, enum: [below_tie, rank],
+                          description: "Edge rule. below_tie: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). rank: specificity_rank below 0.01."}
+    top_n:               {type: integer, default: 10, minimum: 1, description: "Interactions per sender-receiver pairing in the report table and dot plots (ties kept)."}
+    compare_within:      {type: string, default: null,
+                          description: "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope."}
+    adjacency:           {type: string, format: file-path, default: null,
+                          description: "Optional CSV of which groups touch (group_a, group_b, relation: contact, near, distant or unsure), for caveat labels. Tissue-specific."}
 
 report:
   title: Reports

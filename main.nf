@@ -24,7 +24,7 @@ include { STAGE_OUTLIERS } from './subworkflows/local/stage_outliers/main.nf'
 include { STAGE_CLUSTERS } from './subworkflows/local/stage_clusters/main.nf'
 include { STAGE_PROGRAMMES } from './subworkflows/local/stage_programmes/main.nf'
 include { qc_report }      from './modules/local/qc_report/main.nf'
-include { stage_pending as stage_communication } from './modules/local/stage_pending/main.nf'
+include { STAGE_COMMUNICATION } from './subworkflows/local/stage_communication/main.nf'
 
 workflow {
 
@@ -107,10 +107,9 @@ workflow {
         adata = STAGE_PROGRAMMES.out.adata
         published = published.mix(STAGE_PROGRAMMES.out.published)
     }
-    // communication: a stand-in in stub runs until build step 6
     if( 'communication' in stages ) {
-        adata = stage_communication(adata, 'communication').adata
-        published = published.mix(adata.map { _meta, f -> ['communication/anndatas', f] })
+        STAGE_COMMUNICATION(adata)
+        published = published.mix(STAGE_COMMUNICATION.out.published)
     }
 
     publish:

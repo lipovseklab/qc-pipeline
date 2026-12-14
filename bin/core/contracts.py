@@ -11,7 +11,7 @@ must match it (tests/python/test_contracts.py checks this).
 | outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
 | programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
-| communication | log-normalised (natural log) counts in X; obs: labels | replicate |
+| communication | log-normalised (natural log) counts in X; obs: each column-labelled scope's labels | replicate |
 """
 from __future__ import annotations
 
@@ -62,8 +62,12 @@ class Inputs:
     doublet_unit: Optional[str] = None  # obs column the doublets are called within; None = the batch
     qc_clusters: str = 'cluster_qc'
     ambient_column: Optional[str] = 'background_fraction'
-    labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
-                                       # joined into obs by the stage before this check)
+    # communication: {scope: [obs columns]}, the columns each scope may take its labels from (the first one present
+    # is used). Scopes labelled by a CSV are left out: the stage joins the CSV into obs after this check.
+    label_options: Dict[str, List[str]] = field(default_factory=dict)
+    # communication: the scopes of label_options that take the whole data's labels: no labels there is a warning (the
+    # stage skips such a subset), not a problem
+    labels_inherited: List[str] = field(default_factory=list)
     scope: Optional[str] = None        # subset name; None = the whole data
     subsets: List[str] = field(default_factory=list)   # programmes: the subsets that also run (their own columns)
     hvgs_given: bool = False           # programmes: a gene list is set, so no HVG column is needed
@@ -140,8 +144,7 @@ def needs(stage: str, inp: Inputs) -> dict:
             if not inp.hvgs_given:
                 var.append(key('highly_variable', s))
     if stage == 'communication':
-        counts, log_norm = None, True
-        obs['labels'] = inp.labels
+        counts, log_norm = None, True       # the labels: _label_problems, per scope
     sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
     return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
             'optional': [c for c in optional if c], 'obsm': obsm, 'var': var, 'counts': counts,
@@ -234,8 +237,8 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         if c not in obs.columns:
             continue
         blank = _blank(obs[c])
-        # clusters and labels may be empty for nuclei outside the run (not qc_pass, or outside the subset)
-        partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]} | {inp.labels}
+        # clusters may be empty for nuclei outside the run (not qc_pass, or outside the subset)
+        partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]}
         if blank.all():
             r.problems.append(f"obs['{c}'] is empty for every nucleus")
         elif blank.any() and partial_ok:
@@ -243,6 +246,8 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         elif blank.any():
             r.problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
     r.found.append(f'obs columns needed: {need["obs"] or "none"}')
+    if stage == 'communication':
+        r.problems += _label_problems(r, obs, inp.label_options, inp.labels_inherited)
     for role in need['unnamed']:
         r.problems.append(f'no column name given for the {role}')
     for c in need['optional']:
@@ -329,6 +334,24 @@ def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: In
     for name in sorted(set(rep) - set(required)):
         if rep[name]['n'] == 0:
             r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')
+    return problems
+
+
+def _label_problems(r: Result, obs: pd.DataFrame, options: Dict[str, List[str]], inherited: List[str]) -> List[str]:
+    """Each scope's labels: the first of its columns that is present, and not empty for every nucleus. For a subset
+    that takes the whole data's labels, none is a warning: the stage skips that subset."""
+    problems = []
+    for scope, columns in options.items():
+        col = next((c for c in columns if c in obs.columns), None)
+        out = problems if scope not in inherited else r.warnings
+        if col is None:
+            out.append(f'{scope}: obs has no labels column {" or ".join(repr(c) for c in columns)}'
+                         + (' (this subset is skipped)' if scope in inherited else ''))
+        elif _blank(obs[col]).all():
+            out.append(f"{scope}: obs['{col}'] (labels) is empty for every nucleus"
+                         + (' (this subset is skipped)' if scope in inherited else ''))
+        else:
+            r.found.append(f'{scope}: labels from obs[{col!r}], {int((~_blank(obs[col])).sum()):,} nuclei labelled')
     return problems
 
 

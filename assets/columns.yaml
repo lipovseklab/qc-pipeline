@@ -236,4 +236,16 @@ communication:
     where: obs
     written_by: input
     type: category
-    meaning: "Cell-type labels for communication. Named by the labels setting (a column name, or a CSV joined in)."
+    meaning: "Cell-type labels for communication, one column per scope. Named by the labels setting (whole data) or a subset's own labels. A subset without its own labels uses <labels>_<subset> when it exists, else <labels>."
+    na: "The nucleus has no label: it is left out of communication."
+  label{scope}:
+    where: obs
+    written_by: communication
+    type: category
+    meaning: "The labels read from a labels CSV (barcode,label or cluster,label), written to the scope's communication AnnData."
+    na: "The CSV gives the nucleus (or its cluster) no label."
+  communication{scope}:
+    where: uns
+    written_by: communication
+    type: record
+    meaning: "The run: the labels column and its source, the replicates and their edge cut-offs, the resource and the databases it names, the number of interactions and edges, the tables written, the settings and the versions."

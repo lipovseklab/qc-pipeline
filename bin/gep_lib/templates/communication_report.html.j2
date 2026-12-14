@@ -1,0 +1,115 @@
+{% extends "base.html.j2" %}
+{# The communication report (gep_lib/communication_page.py, communication_report.js). Tabs that need a resource label
+   (pathway, uptake) appear only when the resource has it. #}
+{% import "_shared.html.j2" as shared %}
+{% set has = payload.has %}
+{% set tabs = [('overview', 'Overview'), ('network', 'Network'), ('heatmaps', 'Heatmaps')] +
+              ([('pathways', 'Pathways')] if has.pathway else []) + [('dot', 'Dot plot'), ('table', 'Table'),
+              ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
+
+{% block sub %}
+<div class="note">{{ payload.scope }} · one LIANA+ run per replicate · hover for values, drag to zoom, double-click to reset</div>
+<dl class="facts">
+{% for value, label in payload.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+<div class="controls">
+  <label>Replicate <select id="rep"></select></label>
+  {% if has.evidence %}<span class="note">Show</span>
+  <div class="segmented" id="evidence"><button type="button" data-value="all" aria-pressed="true">all interactions</button><button type="button" data-value="research" aria-pressed="false">research-backed only</button></div>{% endif %}
+</div>
+{% endblock %}
+
+{% block panels %}
+<section role="tabpanel" id="panel-overview" class="scroll">
+  <ul class="note" id="ov-note"></ul>
+  <div class="row">
+    <div class="card"><h2>Replicates</h2><div class="table-wrap" id="ov-reps" data-name="communication_replicates"></div></div>
+    <div class="card"><h2>Nuclei per group and replicate</h2><ul class="note" id="ov-groups-note"></ul><div class="table-wrap tall" id="ov-groups" data-name="communication_groups"></div></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-network" class="page" hidden>
+  <div class="controls">
+    <span class="note">Show</span>
+    <div class="segmented" id="net-view"><button type="button" data-value="top" aria-pressed="true">strongest pairings</button><button type="button" data-value="all" aria-pressed="false">all pairings</button><button type="button" data-value="sends" aria-pressed="false">what a group sends</button><button type="button" data-value="receives" aria-pressed="false">what a group receives</button></div>
+    <label>Group <select id="net-group"></select></label>
+    <span class="note">Weight</span>
+    <div class="segmented" id="net-weight"><button type="button" data-value="both" aria-pressed="true">observed / expected</button><button type="button" data-value="count" aria-pressed="false">edges</button></div>
+  </div>
+  <div id="net" style="height:760px"></div>
+  <ul class="note" id="net-note"></ul>
+</section>
+
+<section role="tabpanel" id="panel-heatmaps" class="page" hidden>
+  <div class="row">
+    <div class="card"><div id="heat-both" style="height:620px"></div></div>
+    <div class="card"><div id="heat-count" style="height:620px"></div></div>
+  </div>
+  {% if has.uptake %}
+  <div class="row">
+    <div class="card"><div id="heat-up-both" style="height:620px"></div></div>
+    <div class="card"><div id="heat-up" style="height:620px"></div></div>
+  </div>{% endif %}
+  <ul class="note" id="heat-note"></ul>
+</section>
+
+{% if has.pathway %}
+<section role="tabpanel" id="panel-pathways" class="page" hidden>
+  <div class="controls">
+    <label>Group <select id="pw-group"></select></label>
+    <div class="segmented" id="pw-dir"><button type="button" data-value="sends" aria-pressed="true">sends</button><button type="button" data-value="receives" aria-pressed="false">receives</button></div>
+    <label>Order <select id="pw-order"><option value="specificity">specificity (median rank)</option><option value="size">edges</option><option value="breadth">edges per ligand-receptor pair</option></select></label>
+    <label>Pathway <select id="pw"></select></label>
+    <div class="segmented" id="pw-scale"><button type="button" data-value="both" aria-pressed="true">observed / expected</button><button type="button" data-value="count" aria-pressed="false">edges</button></div>
+  </div>
+  <div class="row">
+    <div class="card"><div id="pw-heat" style="height:620px"></div></div>
+    <div class="card" style="flex:0.6"><ul class="note" id="pw-info"></ul><ul class="lr" id="pw-lr"></ul><div id="pw-bar" style="height:420px"></div></div>
+  </div>
+</section>
+{% endif %}
+
+<section role="tabpanel" id="panel-dot" class="page" hidden>
+  <div class="controls">
+    <label>Group <select id="dot-group"></select></label>
+    <div class="segmented" id="dot-dir"><button type="button" data-value="sends" aria-pressed="true">sends</button><button type="button" data-value="receives" aria-pressed="false">receives</button></div>
+    <label>Pairs <select id="dot-n"><option>15</option><option selected>25</option><option>40</option></select></label>
+  </div>
+  <div class="legend" id="dot-legend"></div>
+  <div id="dot" style="height:720px"></div>
+  <ul class="note" id="dot-note"></ul>
+</section>
+
+<section role="tabpanel" id="panel-table" class="page" hidden>
+  <div class="controls">
+    <label>Sender <select id="t-source"></select></label>
+    <label>Receiver <select id="t-target"></select></label>
+    {% if has.pathway %}<label>Pathway <select id="t-pathway"></select></label>{% endif %}
+    <label><input type="checkbox" id="t-edges"> edges only</label>
+  </div>
+  <ul class="note" id="t-note"></ul>
+  <div class="table-wrap resizable" id="t-table" data-name="communication_top"></div>
+</section>
+
+<section role="tabpanel" id="panel-methods" class="page" hidden>
+  <div class="prose">
+  <h2>This file</h2>
+  <ul>
+    <li>Made {{ created }}. Provenance gives the command, settings and inputs.</li>
+    <li>It holds results per group, not per nucleus. The full tables are the stage's CSV files.</li>
+  </ul>
+  {% for section in payload.methods %}
+  <h2>{{ section[0] }}</h2><ul>{% for item in section[1] %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% endfor %}
+  </div>
+</section>
+{{ shared.provenance(record, created, [] if ref_tab else references) }}
+{% if ref_tab %}{{ shared.references_tab(references) }}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script type="text/plain" id="report-data">{{ data }}</script>
+<script>
+{{ report_js | safe }}
+</script>
+{% endblock %}

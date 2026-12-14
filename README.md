@@ -24,6 +24,7 @@ The layout follows nf-core conventions (`main.nf`, `subworkflows/local/`, `modul
 | [docs/getting-started.md](docs/getting-started.md) | you use the pipeline for the first time |
 | [docs/clusters.md](docs/clusters.md) | you check clusters by count splitting (step `cluster_checks`) |
 | [docs/programmes.md](docs/programmes.md) | you run the programmes stage (cNMF), look up its outputs, or write a methods section |
+| [docs/communication.md](docs/communication.md) | you run the communication stage (LIANA+), give labels, or choose a ligand-receptor resource |
 | This README | you look up a QC setting, a profile or the tests |
 
 ## Running
@@ -262,4 +263,31 @@ need no containers or data. CI runs both checks on every pull request (`.github/
 
 ## License
 
-Released under the standard MIT license.
+The pipeline code is released under the standard MIT license.
+
+The pipeline runs other tools in containers and reads reference data that it downloads. These keep their own
+licences. The table below says what each allows; it is not legal advice. Copyleft (GPL) terms apply when you
+distribute the tool or data (for example a built container image), not when you run it.
+
+| Tool/database | Version | Licence | Academic use | Commercial use | Notes |
+|---|---|---|---|---|---|
+| Nextflow, nf-schema | 25.10, 2.5.1 | Apache-2.0 | yes | yes | |
+| Apptainer | | BSD-3-Clause | yes | yes | |
+| CellBender | 0.3.2 | BSD-3-Clause | yes | yes | |
+| scanpy, anndata, numpy, pandas, scipy, scikit-learn | see each report's Provenance | BSD-3-Clause | yes | yes | |
+| TopOMetry, cNMF, vaeda, plotly, openpyxl | 1.0.2, 1.7.1, 0.0.30, 7.2.0, 3.1.5 | MIT | yes | yes | |
+| decoupler | 2.3.1 | BSD-3-Clause | yes | yes | |
+| LIANA+ (liana) | 2.1.2 | BSD-3-Clause | yes | yes | |
+| omnipath (Python client), rdata | 1.0.12, 1.1.0 | MIT | yes | yes | the resource helper (communication image) |
+| scDblFinder | Bioconductor 3.21 | GPL-3.0 | yes | yes | copyleft on distribution |
+| edgeR, limma | Bioconductor 3.22 | GPL-2.0-or-later | yes | yes | copyleft on distribution |
+| python-igraph, leidenalg | 0.11, 0.10 | GPL-2.0-or-later, GPL-3.0-or-later | yes | yes | copyleft on distribution |
+| R | 4.5 | GPL-2 or GPL-3 | yes | yes | |
+| Gene Ontology (Bader lab GMT) | release in the file name | CC BY 4.0 (GO) | yes | yes | the GMT itself states no licence: download it, do not commit it |
+| PROGENy | via decoupler | Apache-2.0 | yes | yes | |
+| CollecTRI | via decoupler | composite (CC BY 4.0 file) | yes | unclear | one source (GEREDB, about 1 in 5 rows) is marked academic-only by OmniPath |
+| CellChatDB v2 | CellChat 2 | GPL-3.0 | yes | yes | the communication resource is a modified copy, so it is released under GPL-3.0 |
+| connectomeDB2020 | Hou et al. 2020 | CC BY 4.0 | yes | yes | cite Hou et al. 2020 |
+| OmniPath (location labels) | | each source keeps its own licence | yes | no, by default | the resource uses every source; 5 are CC BY-NC and 1 has no licence. `build_liana_resource.py --commercial-location-sources` leaves them out; see [docs/communication.md](docs/communication.md#reference-data-and-licences) |
+| HCOP orthologs | | CC0 (HGNC data) | yes | yes | for resources of other species |
+| Test data (Parse mouse lymph node nuclei) | | CC BY 4.0 | yes | yes | see `test/README.md` |

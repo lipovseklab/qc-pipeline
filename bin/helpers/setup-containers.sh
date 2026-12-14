@@ -3,7 +3,7 @@
 #   setup-containers.sh [--build] [--force] [--dest DIR] [image ...]
 # --dest: where the .sif images go (default: the clone's containers/). Use the folder the profile's container_dir
 #   points to, e.g. on Myriad: setup-containers.sh --dest ~/Scratch/containers
-#   images: cellbender qc clusters programmes r-clustering vaeda (default: all but vaeda, which
+#   images: cellbender qc clusters programmes communication r-clustering vaeda (default: all but vaeda, which
 #   only `doublets: vaeda` or `both` needs: add it by name, e.g. setup-containers.sh --dest ~/Scratch/containers vaeda)
 # By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
 # against its sha256 below, the others from their public registries. --build builds ours from containers/*.def instead
@@ -27,19 +27,22 @@ declare -A how=(
     [r-clustering]="build containers/r-clustering.def"                          # scDblFinder (doublets)
     [vaeda]="build containers/vaeda.def"                                        # vaeda (optional doublets)
     [programmes]="build containers/programmes.def"                              # programmes (cNMF, GEP analysis, report)
+    [communication]="build containers/communication.def"                        # communication (LIANA+, report)
 )
-all=(cellbender qc clusters programmes r-clustering)    # vaeda: by name only
+all=(cellbender qc clusters programmes communication r-clustering)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/qc-pipeline
 REGISTRY_TAG=v1.1.0                 # the tag of every image not listed in `tag`
 declare -A tag=(
     [qc]=v2.0.0-dev.2
     [clusters]=v2.0.0-dev.1
     [programmes]=v2.0.0-dev.1
+    [communication]=v2.0.0-dev.2
 )
 declare -A sha256=(                 # of the images in the registry
     [qc]=a83fe910afb9c191a23a4c4e3610da3ccbc2f86ea5cfa609fd8347d792640c29
     [clusters]=ce4eafbafb1b31f62e9d8e77344885a2217db8a1c9b4e894c436016d5977de56
     [programmes]=4fa466388c62cb0b7c6ec98009fa62ed22ec816ef38d1077030783af9655bc82
+    [communication]=909f90b4a57a50786fd6611806154fbf1c0559aa62c09904580469e0e4c060bf
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
     [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
 )

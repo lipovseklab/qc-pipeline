@@ -18,6 +18,7 @@ from core import contracts, species  # noqa: E402
 
 SCRIPT = ROOT / 'bin' / 'check_contract.py'
 GENES = ['mt-Co1', 'mt-Nd1', 'Rn45s', 'Rpl3', 'Hba-a1'] + [f'Gene{i}' for i in range(15)]
+CELL_TYPE = {'whole data': ['cell_type']}     # communication: the whole data labelled by obs['cell_type']
 
 
 def make(tmp_path, spoil=None, n=12):
@@ -184,7 +185,7 @@ def log_norm(a, base=None):
 
 def test_communication_accepts_natural_log_counts(tmp_path):
     path = make(tmp_path, lambda a: (log_norm(a), a.obs.__setitem__('cell_type', 'A')))
-    r = check(path, 'communication', labels='cell_type')
+    r = check(path, 'communication', label_options=CELL_TYPE)
     assert r.ok, r.problems
     assert any('natural log1p' in line and '10,000' in line for line in r.found)
 
@@ -196,20 +197,47 @@ def test_communication_accepts_natural_log_counts(tmp_path):
 ])
 def test_communication_refuses_other_scales(tmp_path, spoil, message):
     path = make(tmp_path, lambda a: (spoil(a), a.obs.__setitem__('cell_type', 'A')))
-    r = check(path, 'communication', labels='cell_type')
+    r = check(path, 'communication', label_options=CELL_TYPE)
     assert any(message in p for p in r.problems), r.problems
 
 
 def test_communication_needs_a_labels_column(tmp_path):
     path = make(tmp_path, log_norm)
-    assert "'cell_type'" in ' '.join(check(path, 'communication', labels='cell_type').problems)
+    assert "'cell_type'" in ' '.join(check(path, 'communication', label_options=CELL_TYPE).problems)
+
+
+def test_communication_with_csv_labels_only(tmp_path):
+    """Labels from CSVs only (no column-labelled scope): the stage joins them in later; the contract asks for none."""
+    r = check(make(tmp_path, log_norm), 'communication', label_options={})
+    assert r.ok, r.problems
+
+
+def test_communication_labels_per_scope(tmp_path):
+    """Each labelled scope needs one of its columns: a subset's own column first, then the whole data's."""
+    def labelled(a):
+        log_norm(a)
+        a.obs['cell_type'] = 'A'
+        a.obs['cell_type_mature'] = ['M', ''] * (len(a) // 2)
+        a.obs['empty'] = ''
+    path = make(tmp_path, labelled)
+    r = check(path, 'communication', label_options={'whole data': ['cell_type'],
+                                                     'mature': ['cell_type_mature', 'cell_type']})
+    assert r.ok, r.problems
+    assert any("mature: labels from obs['cell_type_mature'], 6 nuclei" in line for line in r.found)
+    r = check(path, 'communication', label_options={'young': ['cell_type_young', 'missing'], 'other': ['empty']})
+    assert r.problems == ["young: obs has no labels column 'cell_type_young' or 'missing'",
+                          "other: obs['empty'] (labels) is empty for every nucleus"]
+    # a subset that takes the whole data's labels and has none is skipped by the stage: a warning only
+    r = check(path, 'communication', label_options={'whole data': ['cell_type'], 'other': ['empty']},
+              labels_inherited=['other'])
+    assert r.ok and any('other' in w and 'skipped' in w for w in r.warnings), (r.problems, r.warnings)
 
 
 def test_contract_names_are_in_the_column_glossary():
     """Every column the contracts name is described in assets/columns.yaml (the docs glossary)."""
     glossary = yaml.safe_load((ROOT / 'assets' / 'columns.yaml').read_text())
     known = {name.replace('{scope}', '') for group in glossary.values() for name in group}
-    inp = contracts.Inputs(batch='batch', sample='sample', replicate='replicate', labels='labels',
+    inp = contracts.Inputs(batch='batch', sample='sample', replicate='replicate',
                            metrics={'reads': 'reads', 'transcripts': 'transcripts', 'genes': 'genes'},
                            ambient_column='background_fraction')
     for stage in contracts.STAGES:
@@ -245,7 +273,7 @@ def test_a_missing_symbols_column_is_one_problem(tmp_path):
 def test_log1p_of_raw_counts_is_refused(tmp_path):
     path = make(tmp_path, lambda a: (setattr(a, 'X', sp.csr_matrix(np.log1p(a.X.toarray()))),
                                      a.obs.__setitem__('cell_type', 'A')))
-    assert any('not normalised' in p for p in check(path, 'communication', labels='cell_type').problems)
+    assert any('not normalised' in p for p in check(path, 'communication', label_options=CELL_TYPE).problems)
 
 
 def test_duplicate_gene_names_are_found_for_communication(tmp_path):
@@ -253,7 +281,7 @@ def test_duplicate_gene_names_are_found_for_communication(tmp_path):
         log_norm(a)
         a.obs['cell_type'] = 'A'
         a.var_names = ['Gm1', 'Gm1'] + list(a.var_names[2:])
-    r = check(make(tmp_path, spoil), 'communication', labels='cell_type')
+    r = check(make(tmp_path, spoil), 'communication', label_options=CELL_TYPE)
     assert any('more than once' in p for p in r.problems)
 
 
@@ -284,7 +312,6 @@ def test_gtf_and_symbol_column_problems_are_listed_together(tmp_path):
 
 def test_required_names_that_were_not_given_are_problems(tmp_path):
     path = make(tmp_path, log_norm)
-    assert 'no column name given for the labels' in check(path, 'communication').problems
     assert 'no column name given for the batch' in check(path, 'outliers', batch=None).problems
     assert any('reads metric' in p for p in check(path, 'outliers', metrics={'genes': 'gene_count'}).problems)
 
@@ -335,4 +362,4 @@ def test_gtf_matches_through_the_symbols_column(tmp_path):
 
 def test_later_stages_need_no_batch_or_sample(tmp_path):
     path = make(tmp_path, lambda a: (log_norm(a), a.obs.__setitem__('cell_type', 'A')))
-    assert check(path, 'communication', batch=None, sample=None, labels='cell_type').ok
+    assert check(path, 'communication', batch=None, sample=None, label_options=CELL_TYPE).ok
