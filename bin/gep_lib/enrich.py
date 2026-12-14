@@ -8,7 +8,6 @@ from __future__ import annotations
 from itertools import chain, repeat
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 
@@ -60,34 +59,20 @@ def load_progeny(path: str | Path) -> pd.DataFrame:
     return net[['source', 'target', 'weight']]
 
 
-def _bh(p: np.ndarray) -> np.ndarray:
-    """Benjamini-Hochberg adjusted p-values over the finite p-values; a missing p-value stays missing (and does not
-    count as a test)."""
-    p = np.asarray(p, dtype=float)
-    out = np.full(len(p), np.nan)
-    finite = np.flatnonzero(np.isfinite(p))
-    n = len(finite)
-    if not n:
-        return out
-    order = finite[np.argsort(p[finite])]
-    ranked = p[order] * n / np.arange(1, n + 1)
-    out[order] = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1)
-    return out
-
-
 def ulm(mat: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.DataFrame:
     """decoupler ULM of every row of `mat` (cases x genes) against the gene sets of `net`. Returns a long table: case,
-    geneset, score, pval, padj (Benjamini-Hochberg within each case), significant (padj < `pval`). ValueError when no
-    gene set has enough genes in `mat` (decoupler stops with an AssertionError)."""
+    geneset, score, padj, significant (padj < `pval`). decoupler 2.3 returns Benjamini-Hochberg adjusted p-values
+    (within each case), not raw ones, so they are used as they are. ValueError when no gene set has enough genes in
+    `mat` (decoupler stops with an AssertionError)."""
     import decoupler as dc
 
     try:
-        est, pvals = dc.mt.ulm(mat, net=net, verbose=False)
+        est, padj = dc.mt.ulm(mat, net=net, verbose=False)
     except AssertionError as e:
         raise ValueError(' '.join(str(e).split())) from e
+    # decoupler gives float32: as float64, so the cut at `pval` and the tables carry no float32 noise
     long = pd.DataFrame({'case': est.index.repeat(est.shape[1]), 'geneset': list(est.columns) * est.shape[0],
-                         'score': est.to_numpy().ravel(), 'pval': pvals.to_numpy().ravel()})
-    long['padj'] = long.groupby('case')['pval'].transform(lambda p: _bh(p.to_numpy()))
+                         'score': est.to_numpy().ravel(), 'padj': padj.to_numpy(dtype=float).ravel()})
     long['significant'] = long['padj'] < pval      # NaN compares False
     return long
 
@@ -96,7 +81,7 @@ def run_ulm(scores: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.D
     """Score every gene set for every GEP at once (ULM on the cNMF gene scores).
 
     `scores` is genes x GEPs (columns 'GEP_1'...); `net` a source/target(/weight) table (`load_progeny`, `load_gobp`
-    or `load_collectri`). Returns gep, geneset, score, pval, padj (Benjamini-Hochberg within each GEP) and
+    or `load_collectri`). Returns gep, geneset, score, padj (Benjamini-Hochberg within each GEP) and
     significant, ordered by GEP number, then score (highest first).
     """
     long = ulm(scores.dropna(axis='index').T, net, pval).rename(columns={'case': 'gep'})

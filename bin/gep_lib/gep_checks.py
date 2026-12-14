@@ -123,14 +123,17 @@ def within_rho(X, genes: Sequence[str], usage: pd.DataFrame, labels: pd.Series, 
 def score(adata, genes: Sequence[str], mask: np.ndarray | None = None, seed: int = 0) -> np.ndarray:
     """scanpy.tl.score_genes of `genes` on X (log-normalised), on the nuclei of `mask` (all if None); NaN outside it
     and when no gene is given."""
+    import anndata as ad
     import scanpy as sc
     out = np.full(adata.n_obs, np.nan)
     genes = [g for g in genes if g in adata.var_names]
     if not genes:
         return out
     idx = np.arange(adata.n_obs) if mask is None else np.flatnonzero(mask)
-    sub = adata[idx].copy() if mask is not None else adata
-    sc.tl.score_genes(sub, genes, score_name='_score', random_state=seed, copy=False)
+    # a mask: an X-only AnnData of its nuclei (every gene stays, for the control genes), not a copy of the whole subset
+    sub = adata if mask is None else ad.AnnData(X=adata.X[idx], var=pd.DataFrame(index=adata.var_names))
+    # use_raw=False: scanpy uses .raw when it exists, and .raw may hold counts (the programmes contract allows it)
+    sc.tl.score_genes(sub, genes, score_name='_score', random_state=seed, copy=False, use_raw=False)
     out[idx] = sub.obs['_score'].to_numpy()
     if mask is None:
         del adata.obs['_score']

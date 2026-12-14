@@ -40,7 +40,7 @@ def _format_sheet(ws, number_formats: Dict[str, str] | None = None) -> None:
                 row[0].number_format = fmt
 
 
-NUMBER_FORMATS = {'score': '0.000', 'pval': '0.00E+00', 'padj': '0.00E+00', 'r2': '0.000', 'spearman': '0.000',
+NUMBER_FORMATS = {'score': '0.000', 'padj': '0.00E+00', 'r2': '0.000', 'spearman': '0.000',
                   'logFC': '0.000', 'logCPM': '0.00', 'p': '0.00E+00', 'FDR': '0.00E+00', 'p_treat': '0.00E+00',
                   'FDR_treat': '0.00E+00', 'pct_in': '0.000', 'pct_out': '0.000'}
 

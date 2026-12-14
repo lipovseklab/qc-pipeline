@@ -136,7 +136,6 @@ programmes:
     threshold:           {type: number, default: null, exclusiveMinimum: 0, description: "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu)."}
     k_rule_reproducibility: {type: array, items: {type: number, minimum: 0, maximum: 1}, default: [0.8, 0.9], description: "A GEP is reliable if found in at least this share of the runs."}
     k_rule_cosine:       {type: number, default: 0.9, minimum: 0, maximum: 1, description: "Cosine at which two GEPs count as the same."}
-    k_rule_n_init:       {type: integer, default: 10, minimum: 1, description: "KMeans restarts in the k rule."}
     group:               {type: string, default: null, description: "Optional obs column that splits the heatmap rows into blocks (e.g. tissue)."}
     order:               {type: string, default: null, description: "Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups."}
     min_cells_group:     {type: integer, default: 20, minimum: 1, description: "Smallest group of nuclei summarised."}

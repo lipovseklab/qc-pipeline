@@ -135,10 +135,10 @@ def test_missing_k_is_reported(run):
 def test_a_k_with_too_few_components_is_left_out(run, monkeypatch):
     real = k_rule.build_consensus
 
-    def strict(reps, k, threshold, n_init=10, density=None):
+    def strict(reps, k, threshold, density=None):
         if k == 6:
             raise k_rule.TooFewComponents('k = 6: only 3 replicate components below density threshold 2')
-        return real(reps, k, threshold, n_init, density)
+        return real(reps, k, threshold, density)
 
     monkeypatch.setattr(k_rule, 'build_consensus', strict)
     res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8], cosine=0.9, fixed_threshold=2)
@@ -151,10 +151,10 @@ def test_reliability_neighbours_pass_over_unusable_k(run, monkeypatch):
     cons.to_csv(run / 'consensus.txt', sep='\t')
     real = k_rule.build_consensus
 
-    def strict(reps, k, threshold, n_init=10, density=None):
+    def strict(reps, k, threshold, density=None):
         if k == 3:
             raise k_rule.TooFewComponents('k = 3: only 2 replicate components below density threshold 2')
-        return real(reps, k, threshold, n_init, density)
+        return real(reps, k, threshold, density)
 
     monkeypatch.setattr(k_rule, 'build_consensus', strict)
     # k 3 is unusable and k 5 has no merged spectra: the neighbours are 2 (previous) and 6 (next)

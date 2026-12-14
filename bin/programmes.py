@@ -112,7 +112,7 @@ def cmd_consensus(args):
     ks = grid['k']
     cnmf = cNMF(output_dir=args.run, name=NAME)
     cnmf.combine(components=ks)
-    res = k_rule.grid(run_dir, NAME, ks, args.r, args.cosine, args.n_init, args.threshold or None)
+    res = k_rule.grid(run_dir, NAME, ks, args.r, args.cosine, args.threshold or None)
     chosen = k_rule.choose(res['usable'], res['picks'], args.selected_k)
     k = chosen['k']
     steps = res['steps'].set_index('k')
@@ -132,7 +132,7 @@ def cmd_consensus(args):
         shutil.copy(run_dir / name, out / f'{stem}.txt')
     shutil.copy(run_dir / f'{NAME}.overdispersed_genes.txt', out / 'genes.txt')
     rel = k_rule.reliability(run_dir, NAME, k, steps['threshold'].to_dict(),
-                             run_dir / f'{NAME}.spectra.k_{k}.dt_{dt}.consensus.txt', ks, args.cosine, args.n_init)
+                             run_dir / f'{NAME}.spectra.k_{k}.dt_{dt}.consensus.txt', ks, args.cosine)
     rel.round(4).to_csv(out / 'reliability.csv', index=False)
     res['steps'].round(4).to_csv(out / 'k_rule_steps.csv', index=False)
     res['per_gep'].round(4).to_csv(out / 'k_rule_geps.csv.gz', index=False)
@@ -142,8 +142,7 @@ def cmd_consensus(args):
         'picks': {str(r): p for r, p in res['picks'].items()},
         'skipped': {str(a): b for a, b in res['skipped'].items()},
         'histograms': {str(a): b for a, b in res['histograms'].items()},
-        'rule': {'reproducibility': args.r, 'cosine': args.cosine,
-                 'n_init': args.n_init},
+        'rule': {'reproducibility': args.r, 'cosine': args.cosine},
         'versions': {'cnmf': version('cnmf'), 'scikit-learn': version('scikit-learn')}}, indent=1) + '\n')
 
 
@@ -181,7 +180,7 @@ def nets(args) -> dict:
     return out
 
 
-ENRICH_COLUMNS = ['gep', 'cluster', 'database', 'geneset', 'score', 'pval', 'padj', 'significant']
+ENRICH_COLUMNS = ['gep', 'cluster', 'database', 'geneset', 'score', 'padj', 'significant']
 
 
 def score_enrichment(scores: pd.DataFrame, databases: dict, pval: float) -> pd.DataFrame:
@@ -385,7 +384,6 @@ def build_parser():
     c.add_argument('--run', required=True, help='folder holding cnmf/ (prepare plus every factorize result)')
     c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')
     c.add_argument('--cosine', type=float, default=0.9)
-    c.add_argument('--n-init', type=int, default=10)
     c.add_argument('--selected-k', type=int, default=0, help='0 = the k rule')
     c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (Otsu)')
     c.add_argument('--out', required=True)

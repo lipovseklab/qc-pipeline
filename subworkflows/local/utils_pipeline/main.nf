@@ -322,7 +322,10 @@ def programmesScopes() {
 
 // the programmes_selected_k of one scope (by subset name, 'all' = the whole data); 0 = the k rule. Kept out of the
 // scope meta, so a new k reuses the cached prepare and factorize tasks (-resume) and only the consensus runs again
-def programmesSelectedK(String subset) { (params.programmes_selected_k ?: [:])[subset] ?: 0 }
+// Names compared as text: a subset may be called 123, which YAML reads as a number
+def programmesSelectedK(subset) {
+    (params.programmes_selected_k ?: [:]).find { name, _k -> name.toString() == subset.toString() }?.value ?: 0
+}
 
 // stop before any factorisation if a scope's programmes_selected_k is not in its k grid (prepare's grid.json)
 def checkSelectedKInGrid(Map meta, prepared) {
@@ -342,8 +345,8 @@ def checkProgrammesSelectedK() {
     if( chosen == null ) return
     if( !(chosen instanceof Map) )
         error "programmes_selected_k: expected a k per scope, e.g. {all: 40, neurons: 20}; got '${chosen}'"
-    def names = clusterScopes()*.subset
-    def unknown = chosen.keySet() - names
+    def names = clusterScopes()*.subset*.toString()
+    def unknown = chosen.keySet()*.toString() - names
     if( unknown )
         error "programmes_selected_k names ${unknown.join(', ')}, which are not scopes. Use 'all' for the whole data " +
               "or a subset name: ${names.join(', ')}"
@@ -370,7 +373,7 @@ def programmesPrepareArgs() {
 
 // the programmes stage: the k rule and the consensus (bin/programmes.py consensus)
 def programmesConsensusArgs() {
-    def named = [cosine: plain(params.programmes_k_rule_cosine), 'n-init': params.programmes_k_rule_n_init,
+    def named = [cosine: plain(params.programmes_k_rule_cosine),
                  threshold: plain(params.programmes_threshold ?: 0)]
     return "${opts(named)} --r ${params.programmes_k_rule_reproducibility.collect { r -> plain(r) }.join(' ')}"
 }
@@ -388,7 +391,7 @@ def programmesFinishArgs(Map resources) {
 
 // the programmes report (bin/programmes_report.py)
 def programmesReportArgs() {
-    opts(group: params.programmes_group ?: '', describe: params.clusters_describe ?: '')
+    opts(group: params.programmes_group ?: '')     // cluster names: the clusters stage's record (clusters_describe)
 }
 
 // the gene-set resources of the GEP analysis that are present, by role: [go_gmt: file, progeny: file, collectri: file]

@@ -678,12 +678,6 @@
           "maximum": 1,
           "minimum": 0
         },
-        "programmes_k_rule_n_init": {
-          "type": "integer",
-          "description": "KMeans restarts in the k rule.",
-          "default": 10,
-          "minimum": 1
-        },
         "programmes_group": {
           "type": [
             "string",

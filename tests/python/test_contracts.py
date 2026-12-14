@@ -318,6 +318,12 @@ def test_equal_values_in_every_gene_leave_the_base_unconfirmed():
     assert not problems and 'cannot be confirmed' in warnings[0]
 
 
+def test_an_empty_x_is_not_called_raw_counts():
+    """X with no values (e.g. counts only in a layer): "looks empty", not "raw counts"."""
+    problems, _, _ = contracts.log_normalised_problems(np.zeros((5, 40)))
+    assert len(problems) == 1 and 'looks empty' in problems[0]
+
+
 def test_log_thresholds_are_settings():
     rows = np.log1p(np.random.default_rng(0).poisson(3, (50, 40)) / 120 * 1e4)
     assert contracts.log_normalised_problems(rows, log_max=20)[0] == []
