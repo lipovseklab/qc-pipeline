@@ -481,30 +481,43 @@
           "default": 3,
           "minimum": 0
         },
+        "clusters_basis": {
+          "type": "string",
+          "description": "Basis whose graph is clustered, for the full counts and every half A. auto = the winner of TopOMetry's geometry-preservation comparison on the full counts.",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "ms_spectral_scaffold",
+            "spectral_scaffold",
+            "pca"
+          ]
+        },
         "clusters_splits": {
           "type": "integer",
           "description": "Count splits.",
           "default": 10,
           "minimum": 2
         },
-        "clusters_start_resolution": {
-          "type": "number",
-          "description": "Start resolution of the half-A clusters.",
-          "default": 0.6,
-          "minimum": 0
-        },
-        "clusters_max_start_resolution": {
-          "type": "number",
-          "description": "Highest start resolution tried while no split merges any pair.",
-          "default": 1.0,
-          "minimum": 0
+        "clusters_resolutions": {
+          "type": "array",
+          "description": "Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is).",
+          "default": [
+            0.6,
+            0.8,
+            1.0
+          ],
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 1
         },
         "clusters_theta_groups": {
           "type": [
             "string",
             "null"
           ],
-          "description": "obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters."
+          "description": "obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters (cluster_qc) if present."
         },
         "clusters_min_share": {
           "type": "number",
@@ -528,7 +541,7 @@
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "Pairs in fewer shared replicates are tested as 'cell type + condition' and not merged.",
+          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded).",
           "default": 3,
           "minimum": 1
         },
@@ -541,22 +554,28 @@
         },
         "clusters_min_found": {
           "type": "integer",
-          "description": "A cluster is kept if found in at least this many splits.",
+          "description": "A cluster is kept if found in at least this many splits (at most clusters_splits).",
           "default": 6,
           "minimum": 1
         },
         "clusters_min_nuclei": {
           "type": "integer",
-          "description": "Pseudobulk samples with fewer nuclei are dropped from the tests.",
+          "description": "Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged.",
           "default": 10,
           "minimum": 1
+        },
+        "clusters_max_nuclei": {
+          "type": "integer",
+          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei.",
+          "default": 1000,
+          "minimum": 10
         },
         "clusters_describe": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Optional obs column shown next to the clusters in the comparison plots."
+          "description": "Optional obs column shown next to the clusters (its two most common values per cluster)."
         },
         "clusters_save_topographs": {
           "type": "string",

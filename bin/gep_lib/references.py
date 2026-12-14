@@ -9,6 +9,8 @@ DOIs were checked against PubMed (10 Dec 2026) unless marked otherwise.
 REFERENCES = {
     'anndata': ('Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. anndata: Access and store annotated data '
                 'matrices. J Open Source Softw 9, 4371 (2024)', '10.21105/joss.04371'),
+    'camera': ('Wu D, Smyth GK. Camera: a competitive gene set test accounting for inter-gene correlation. Nucleic '
+               'Acids Res 40, e133 (2012)', '10.1093/nar/gks461'),
     'CellBender': ('Fleming SJ et al. Unsupervised removal of systematic background noise from droplet-based '
                    'single-cell experiments using CellBender. Nat Methods 20, 1323-1335 (2023)',
                    '10.1038/s41592-023-01943-7'),
@@ -16,11 +18,18 @@ REFERENCES = {
                  'resolutions. GigaScience 7, giy083 (2018)', '10.1093/gigascience/giy083'),
     'cNMF': ('Kotliar D et al. Identifying gene expression programs of cell-type identity and cellular activity with '
              'single-cell RNA-Seq. eLife 8, e43803 (2019)', '10.7554/eLife.43803'),
+    'count splitting': ('Neufeld A, Gao LL, Popp J, Battle A, Witten D. Inference after latent variable estimation '
+                        'for single-cell RNA sequencing data. Biostatistics 25, 270-287 (2023); Neufeld A, Popp J, '
+                        'Gao LL, Battle A, Witten D. Negative binomial count splitting for single-cell RNA sequencing '
+                        'data. arXiv:2307.12985 (2023, not on PubMed)', '10.1093/biostatistics/kxac047'),
     'CollecTRI': ('Müller-Dott S et al. Expanding the coverage of regulons from high-confidence prior knowledge for '
                   'accurate estimation of transcription factor activities. Nucleic Acids Res 51, 10934-10949 (2023)',
                   '10.1093/nar/gkad841'),
     'decoupler': ('Badia-i-Mompel P et al. decoupleR: ensemble of computational methods to infer biological activities '
                   'from omics data. Bioinform Adv 2, vbac016 (2022)', '10.1093/bioadv/vbac016'),
+    'edgeR': ('Chen Y, Chen L, Lun ATL, Baldoni PL, Smyth GK. edgeR v4: powerful differential analysis of sequencing '
+              'data with expanded functionality and improved support for small counts and larger datasets. Nucleic '
+              'Acids Res 53, gkaf018 (2025)', '10.1093/nar/gkaf018'),
     'GEP membership rule': ('Tsukahara T et al. A transcriptional rheostat couples past activity to future sensory '
                             'responses. Cell 184, 6326-6343 (2021); Brann DH et al. A spatial code governs olfactory '
                             'receptor choice and aligns sensory maps in the nose and brain. Cell 189, 3358-3379 (2026)',
@@ -44,6 +53,8 @@ REFERENCES = {
                     'F1000Research 10, 979 (2021)', '10.12688/f1000research.73600.2'),
     'TopOMetry': ('Sidarta-Oliveira D, Domingos AI, Velloso LA. TopoMetry systematically learns and evaluates '
                   'the latent geometry of single-cell data. eLife 13, 100361 (2026)', '10.7554/eLife.100361'),
+    'TREAT': ('McCarthy DJ, Smyth GK. Testing significance relative to a fold-change threshold is a TREAT. '
+              'Bioinformatics 25, 765-771 (2009)', '10.1093/bioinformatics/btp053'),
     'vaeda': ('Schriever H, Kostka D. Vaeda computationally annotates doublets in single-cell RNA sequencing data. '
               'Bioinformatics 39, btac720 (2023)', '10.1093/bioinformatics/btac720'),
 }

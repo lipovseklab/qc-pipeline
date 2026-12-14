@@ -25,8 +25,8 @@ The command for each step:
 nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
 ```
 
-Step `cluster_checks` is optional. It finds the clusters that the data supports, so that you do not choose a
-resolution by eye. [clusters.md](clusters.md) tells you how to run it and how it works.
+Step `cluster_checks` is gone in v2: the clusters stage ([clusters.md](clusters.md)) finds the clusters that the data
+supports. This page is rewritten with the programmes stage.
 
 You can start at step `cnmf`. It then runs TopOMetry itself. But step `cluster` shows you which values of `k` to
 try. [conventions.md](conventions.md) tells you how to read each plot and which rules the analysis follows.

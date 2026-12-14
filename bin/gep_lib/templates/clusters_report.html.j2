@@ -1,0 +1,46 @@
+{% extends "base.html.j2" %}
+{# The clusters report (gep_lib/clusters_page.py): the cNMF report's page without the programme tabs. #}
+{% set cc = payload.cluster_checks %}
+{% set tabs = [('overview', 'Overview'), ('projection', 'Projection')] + ([('topometry', 'TopOMetry')] if payload.topometry else []) +
+              [('explore', 'Explore obs')] + ([('clusters', 'Clusters')] if cc else []) +
+              [('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
+
+{% from "_shared.html.j2" import table %}
+{% import "_shared.html.j2" as shared %}
+
+{% block panels %}
+{{ shared.overview_panel(payload) }}
+{{ shared.projection_panel(payload) }}
+{% if payload.topometry %}{{ shared.topometry_panel() }}{% endif %}
+{{ shared.explore_panel() }}
+{% if cc %}{{ shared.clusters_panel(cc, payload) }}{% endif %}
+
+<section role="tabpanel" id="panel-methods" class="scroll" hidden>
+  <div class="prose">
+  <h2>This file</h2>
+  <ul>
+    <li>Made {{ created }}. Provenance gives the command, settings and inputs.</li>
+    <li>It holds values per nucleus{% if payload.subsampled %} for a sample of the nuclei (every cluster kept){% endif %}. It holds no barcodes.</li>
+    <li>Treat it as data when you share it.</li>
+    <li>Tables and dot plots use every nucleus. Maps use the nuclei in this file.</li>
+  </ul>
+  <h2>Rules for every plot</h2>
+  <ul>
+    <li>Maps show the value of each nucleus. Nothing is smoothed.</li>
+    <li>Map draw order: highest values on top by default. This can hide low values. "Random order" shows them.</li>
+  </ul>
+  {% if cc %}{{ shared.clusters_methods(cc) }}{% endif %}
+  <h2>obs columns not in Explore obs</h2>
+  {{ table(['column', 'why'], payload.excluded) }}
+  </div>
+</section>
+{{ shared.provenance(record, created, [] if ref_tab else references) }}
+{% if ref_tab %}{{ shared.references_tab(references) }}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script type="text/plain" id="report-data">{{ data }}</script>
+<script>
+{{ report_js | safe }}
+</script>
+{% endblock %}

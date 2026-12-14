@@ -1,5 +1,5 @@
 /*
-* Stand-in for a stage that is not built yet (clusters, programmes, communication: v2 build steps 4-6). Used only in
+* Stand-in for a stage that is not built yet (programmes, communication: v2 build steps 5-6). Used only in
 * stub runs, so the order of the stages can be tested end to end; a real run stops before it starts
 * (utils_pipeline: stagesToRun).
 */
@@ -14,7 +14,7 @@ process stage_pending {
     val stage
 
     output:
-    tuple val(meta), path("adata_${stage}.h5ad"), emit: adata
+    tuple val(meta), path("adata_${stage}${meta.scope ? '_' + meta.scope : ''}.h5ad"), emit: adata
 
     script:
     """
@@ -24,6 +24,6 @@ process stage_pending {
 
     stub:
     """
-    touch adata_${stage}.h5ad
+    touch adata_${stage}${meta.scope ? '_' + meta.scope : ''}.h5ad
     """
 }

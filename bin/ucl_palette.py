@@ -1,5 +1,5 @@
-"""UCL colour palettes for groups without fixed colours, shared by the QC cluster plots (bin/cluster_series.py) and
-the cNMF analysis figures (bin/gep_lib/style.py). Needs only numpy, pandas, matplotlib and scikit-learn, so it loads in
+"""UCL colour palettes for groups without fixed colours, shared by the clusters stage (bin/clusters.py) and the
+cNMF analysis figures (bin/gep_lib/style.py). Needs only numpy, pandas, matplotlib and scikit-learn, so it loads in
 every image.
 
 The functions are the same as in our paper's `src/utricle/palettes.py`; keep the two in sync.

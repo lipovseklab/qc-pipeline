@@ -21,6 +21,7 @@ workflow STAGE_QC {
     qc_topometry(qc_filter.out.adata, topometryArgs())
 
     published = qc_topometry.out.adata.map { _meta, f -> ['qc/anndatas', f] }
+        .mix(qc_topometry.out.topograph.map { _meta, f -> ['qc/topographs', f] })
 
     emit:
     adata     = qc_topometry.out.adata      // [meta, AnnData]

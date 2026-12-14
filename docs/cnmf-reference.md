@@ -8,7 +8,8 @@ Use this page to look up a setting or an output. To run the cNMF steps, start wi
 4. [Outputs](#outputs)
 5. [Containers and resources](#containers)
 
-Step `cluster_checks` has its own page: [clusters.md](clusters.md).
+Step `cluster_checks` is gone in v2: the clusters stage replaces it ([clusters.md](clusters.md)). This page is
+rewritten with the programmes stage.
 
 A [technical note for maintainers](#technical-note-for-maintainers-gene-names-and-cnmf-171-usages) is at the end.
 

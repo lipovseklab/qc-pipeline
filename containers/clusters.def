@@ -1,0 +1,21 @@
+Bootstrap: docker
+From: mambaorg/micromamba:1.5.10-bookworm-slim
+
+%help
+    The clusters stage's edgeR steps: merge tests, cluster DGEs, camera (envs/clusters.yml).
+
+%files
+    envs/clusters.yml /opt/env.yml
+
+%environment
+    export PATH="/opt/env/bin:$PATH"
+    export CONDA_PREFIX="/opt/env"
+
+%post
+    apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
+    micromamba create -q -y -f /opt/env.yml -p /opt/env
+    micromamba env export -p /opt/env --explicit > /opt/env.lock.txt
+    micromamba clean -aqy
+
+%runscript
+    exec "$@"
