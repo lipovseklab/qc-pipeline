@@ -3,7 +3,7 @@
 TopOMetry, Explore obs, Clusters, Methods, Provenance, References.
 
 Reads the scope's AnnData (bin/clusters.py finish: clusters, support, maps, uns['clusters…']) and the scope's tables
-folder (combine and DGE tables). gep_lib/clusters_page.py builds the payload; the page is the cNMF report's page
+folder (combine and DGE tables). reports/clusters_page.py builds the payload; the page is the cNMF report's page
 without the programme tabs.
 
 Writes clusters_report[_<scope>].html in the current directory.
@@ -18,8 +18,8 @@ from pathlib import Path
 import anndata as ad
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from reports import clusters_page  # noqa: E402
+from core.log import setup_logging
+from reports import clusters_page
 
 log = logging.getLogger('clusters_report')
 
@@ -64,7 +64,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

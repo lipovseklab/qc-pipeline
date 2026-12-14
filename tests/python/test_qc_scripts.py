@@ -163,7 +163,6 @@ def test_cellbender_join_leaves_out_files_that_are_not_batches(tmp_path):
 
 
 def test_report_reads_limits_and_shared_metric_columns():
-    sys.path.insert(0, str(BIN))
     import qc_report
     limits = pd.DataFrame({'cluster': ['0', '1'], 'reads_low': [100.0, np.nan], 'reads_high': [9e4, np.nan],
                            'genes_low': [50.0, np.nan], 'genes_high': [5e3, np.nan]})
@@ -194,7 +193,6 @@ def test_damage_panel_sums_gene_ids_that_share_a_symbol(tmp_path):
 
 
 def test_report_steps_keep_a_batch_the_minimal_filter_emptied():
-    sys.path.insert(0, str(BIN))
     import qc_report
     one = lambda n: {'nuclei': n, 'reads': 10 * n, 'median_genes': 5.0, 'median_transcripts': 8.0}   # noqa: E731
     steps = [{'step': 'input', 'all': one(5), 'batches': {'A': one(2), 'B': one(3)}},

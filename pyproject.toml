@@ -1,0 +1,12 @@
+# Settings for the Python tools only (the pipeline is not a Python package):
+# - pytest runs tests/python with bin/ and bin/helpers/ importable, as the scripts see them when Nextflow runs them.
+# - ruff checks bin/ and tests/ (CI runs `ruff check .`).
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+pythonpath = ["bin", "bin/helpers"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]

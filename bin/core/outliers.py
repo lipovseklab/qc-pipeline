@@ -8,8 +8,11 @@ Every nucleus gets one result per rule, in this order:
   reads_max  more than reads_max reads (0 = rule off)
   mito       mitochondrial share above mito_max (%)
   rrna       nuclear rRNA share above rrna_max (%; 0 = rule off)
-A result is 'pass', 'fail' or 'not tested'. 'not tested' means the rule is off, the reads column is missing, or the
-cluster has too few singlets for a median and MAD.
+A result is 'pass', 'fail' or 'not tested'. 'not tested' means one of:
+- the rule is off;
+- the run has no reads column (reads and reads_max only; the genes rule then uses all singlets);
+- the cluster has fewer than min_nuclei singlets for a median and MAD (for genes: singlets that pass the reads rule
+  and the reads cap).
 The limits of each cluster come from its singlets. They apply to every nucleus of the cluster, so a doublet also gets
 the results of the other rules. qc_pass is True when no rule failed. qc_first_fail names the first rule that failed.
 

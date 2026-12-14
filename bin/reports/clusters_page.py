@@ -14,15 +14,15 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-from . import clusters_tables as checks
-from . import qc_page as qc
+from . import clusters_tables
+from . import qc_page
 from .summaries import _sorted_categories
 from .references import cite
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _optional_tab, classify_obs, clean_label,
                      render_page, subsample)
 
 def key(thing: str, scope: str) -> str:
-    """<thing>_<scope>, or <thing> for the whole data (core.contracts.key; repeated so gep_lib has no core import)."""
+    """<thing>_<scope>, or <thing> for the whole data (core.contracts.key; repeated so reports has no core import)."""
     return f'{thing}_{scope}' if scope else thing
 
 
@@ -56,17 +56,18 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
              ['Medoid split (mean ARI)', f'{meta.get("medoid split", "")} ({meta.get("medoid mean ARI", "")})'],
              ['Tests', ', '.join(cc['tests']) if cc and cc.get('tests') else meta.get('test', '')]]
     warnings = []
-    if meta.get('test') == checks.TESTS['nucleus']:
+    if meta.get('test') == clusters_tables.TESTS['nucleus']:
         warnings.append('No replicate column: the cluster tests use one sample per nucleus. p-values are smaller than '
                         'with replicates, because nuclei of one animal are not independent.')
     if meta.get('start resolution found') is False:
         warnings.append(f'At no resolution tried ({meta.get("resolutions tried")}) did half the splits merge a pair: '
                         'the last resolution is used. Try higher resolutions.')
     if cc and cc.get('de'):
-        across = sum(1 for p in cc['de']['pairs'] if p[4] == checks.TESTS['across'])
+        across = sum(1 for p in cc['de']['pairs'] if p[4] == clusters_tables.TESTS['across'])
         if across:
             warnings.append(f'{across} cluster pairs share fewer than {cc["meta"]["min replicates"]} replicates: '
-                            f'their differences can also be replicate differences ("{checks.TESTS["across"]}").')
+                            'their differences can also be replicate differences '
+                            f'("{clusters_tables.TESTS["across"]}").')
     if cc is not None and 'camera' not in cc:
         warnings.append('No GO results: the run had no GO gene sets, or none of 15-500 tested genes.')
     sizes = lab.value_counts()
@@ -100,8 +101,8 @@ def topometry(adata, rec: dict, scope: str, clusters: str, take) -> Optional[dic
     embeds = {m: np.asarray(adata.obsm[key(f'X_{m}', scope)]) for m in np.atleast_1d(rec.get('maps', []))
               if key(f'X_{m}', scope) in adata.obsm}
     local = rec.get('local_id') or None
-    colour = qc._cat(adata.obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
-    out = qc.topometry(ev, json.loads(rec.get('global_id') or '{}'),
+    colour = qc_page._cat(adata.obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
+    out = qc_page.topometry(ev, json.loads(rec.get('global_id') or '{}'),
                        adata.obs[local] if local and local in adata.obs else None, embeds, take, colour)
     out.update(basis=rec.get('basis'), projection=rec.get('projection'))
     return out
@@ -121,7 +122,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', max_ce
     columns, excluded = classify_obs(adata.obs, (replicate,))
     projection = cols.get('projection', key('X_projection', scope))
     summary = [c for c in (clusters, replicate) if c and c in columns]
-    cc = checks.cluster_payload(tables, adata, clusters, clean_label, meta)
+    cc = clusters_tables.cluster_payload(tables, adata, clusters, clean_label, meta)
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
         'projection_columns': summary, 'cluster_column': clusters,

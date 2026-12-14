@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """One batch of an AnnData, for its CellBender run: writes adata_split_<batch>.h5ad (X only)."""
 import argparse
-import sys
-from pathlib import Path
+import logging
 
 import anndata as ad
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from core.log import setup_logging
 from core.plain_strings import write_plain
+
+log = logging.getLogger('cellbender_split')
 
 
 def build_parser():
@@ -29,7 +30,9 @@ def main():
         del adata.layers[layer]
     bdata = adata[adata.obs[args.batch_col].astype(str) == args.batch].copy()
     write_plain(bdata, f'adata_split_{args.batch}.h5ad')
+    log.info(f'{args.batch}: {bdata.n_obs:,} nuclei')
 
 
 if __name__ == '__main__':
+    setup_logging()
     main()

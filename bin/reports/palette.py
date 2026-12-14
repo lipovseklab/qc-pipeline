@@ -9,16 +9,19 @@ The functions are the same as in our paper's `src/utricle/palettes.py`; keep the
     store_palette(adata, col, palette)          write them to adata.uns['<col>_colors'] (scanpy's convention)
 """
 import itertools
+import logging
 import re
 
 import matplotlib as mpl
 import numpy as np
 import pandas as pd
 
+log = logging.getLogger(__name__)
+
 # UCL colour scheme: bright purple, orange, teal, blue, fuchsia, heritage blue, dark purple, dark orange, dark teal,
 # dark blue, dark fuchsia, mid purple, light purple
 UCL_BASE = ['#993bff', '#E36C2A', '#57b444', '#5487ff', '#ED367D', '#30d6ff', '#361a54', '#781c1c', '#005e5c',
-            '#002ea6', '#9e1a54', '#ba82ff', '#ddbdff']   # bright purple, orange, teal, blue, fuchsia, heritage blue, ...
+            '#002ea6', '#9e1a54', '#ba82ff', '#ddbdff']
 
 _AGE = re.compile(r'^([EP])(\d+)$')   # embryonic (E14) before postnatal (P0, P4, P119)
 
@@ -35,7 +38,7 @@ def sorted_categories(values: pd.Series) -> list:
         pass
     matches = [_AGE.match(str(c)) for c in cats]
     if all(matches):
-        return [c for _, c in sorted(zip([(m.group(1) == 'P', int(m.group(2))) for m in matches], cats))]
+        return [c for _, c in sorted(zip([(m.group(1) == 'P', int(m.group(2))) for m in matches], cats, strict=True))]
     return cats
 
 MIN_LIGHTNESS = 20   # CIELAB L*: leave out near-black ...
@@ -61,9 +64,21 @@ def _mix(colour: str, other: str, amount: float) -> str:
 
 # Colour-vision deficiency simulation (Machado, Oliveira & Fernandes 2009, severity 1.0), applied in linear RGB
 _CVD = {
-    'deuteranopia': np.array([[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]),
-    'protanopia': np.array([[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]),
-    'tritanopia': np.array([[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]]),
+    'deuteranopia': np.array([
+        [0.367322, 0.860646, -0.227968],
+        [0.280085, 0.672501, 0.047413],
+        [-0.011820, 0.042940, 0.968881],
+    ]),
+    'protanopia': np.array([
+        [0.152286, 1.052583, -0.204868],
+        [0.114503, 0.786281, 0.099216],
+        [-0.003882, -0.048116, 1.051998],
+    ]),
+    'tritanopia': np.array([
+        [1.255528, -0.076749, -0.178779],
+        [-0.078411, 0.930809, 0.147602],
+        [0.004733, 0.691367, 0.303900],
+    ]),
 }
 
 
@@ -84,7 +99,7 @@ def _ucl_pool() -> list:
         pool += [_mix(c, '#ffffff', amount) for c in UCL_BASE] + [_mix(c, '#000000', amount) for c in UCL_BASE]
     pool = list(dict.fromkeys(pool))
     lightness = _srgb_to_lab(np.array([mpl.colors.to_rgb(c) for c in pool]))[:, 0]
-    return [c for c, l in zip(pool, lightness) if MIN_LIGHTNESS <= l <= MAX_LIGHTNESS]
+    return [c for c, light in zip(pool, lightness, strict=True) if MIN_LIGHTNESS <= light <= MAX_LIGHTNESS]
 
 
 def ucl_palette(n: int, min_distance: float = 12.0) -> list:
@@ -115,7 +130,7 @@ def ucl_palette(n: int, min_distance: float = 12.0) -> list:
         lab = views[0]
         closest = min(np.linalg.norm(lab[i] - lab[j]) for i, j in itertools.combinations(chosen, 2))
         if closest < min_distance:
-            print(f'WARNING: {n} colours requested; the closest two are only {closest:.1f} apart in CIELAB')
+            log.warning(f'{n} colours requested; the closest two are only {closest:.1f} apart in CIELAB')
     return [candidates[i] for i in chosen]
 
 

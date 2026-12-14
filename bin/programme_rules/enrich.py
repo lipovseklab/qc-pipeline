@@ -5,10 +5,13 @@ Every gene set is scored against each GEP's gene scores. The tables keep every s
 the set's genes score high in the GEP; negative: low)."""
 from __future__ import annotations
 
+import logging
 from itertools import chain, repeat
 from pathlib import Path
 
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 
 def gmt_to_df(path: str | Path) -> pd.DataFrame:
@@ -38,7 +41,7 @@ def filter_gene_set_sizes(net: pd.DataFrame, min_size: int = 15, max_size: int =
     """
     size = net.groupby('source').size()
     keep = size.index[(size > min_size) & (size < max_size)]
-    print(f'{(size <= min_size).sum():,} small and {(size >= max_size).sum():,} large gene sets removed; '
+    log.info(f'{(size <= min_size).sum():,} small and {(size >= max_size).sum():,} large gene sets removed; '
           f'{len(keep):,} remain')
     return net[net['source'].isin(keep)]
 

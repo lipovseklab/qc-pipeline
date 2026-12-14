@@ -1,4 +1,4 @@
-// The QC report. All numbers come from the JSON in #report-data (bin/qc_report.py, gep_lib/qc.py).
+// The QC report. All numbers come from the JSON in #report-data (bin/qc_report.py, reports/qc_page.py).
 // Words for the data come from D.labels: the batch column's name, the doublet unit and the QC map.
 // Shared helpers: Report.ui (base.js).
 (async () => {
@@ -159,7 +159,7 @@
 
   // --- Outliers ------------------------------------------------------------------------------------------------------
   // Dots coloured by the first rule that removes the nucleus. Sub-tabs: limits per cluster, scatter, map, table.
-  // O.rules: [{key, label, colour}] in rule order; O.metrics: [{column, label, log}]; both from gep_lib/qc.py
+  // O.rules: [{key, label, colour}] in rule order; O.metrics: [{column, label, log}]; both from reports/qc_page.py
   const O = D.outliers, P = O.points, T0 = O.totals, MED = O.medians;
   const LOW = '#1f6fd1';
   const SYM = ['circle-open', 'square-open', 'diamond-open', 'triangle-up-open', 'x-thin-open', 'star-open'];

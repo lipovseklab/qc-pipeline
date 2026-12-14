@@ -3,7 +3,6 @@
 import os
 import shlex
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,11 +10,10 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
 
-import anndata as ad   # noqa: E402
+import anndata as ad
 
-import clusters as cs   # noqa: E402
+import clusters as cs
 
 
 def test_res_key_names_a_start_resolution():

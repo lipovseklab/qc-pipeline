@@ -55,6 +55,7 @@ import json
 import logging
 import os
 import re
+import sys
 import tempfile
 import time
 import warnings
@@ -64,6 +65,9 @@ from pathlib import Path
 import liana as li
 import pandas as pd
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # bin/, for core
+from core.log import setup_logging  # noqa: E402
 
 CELLCHAT_COMMIT = '75253cd0c9e68410e6e721a6d3a0419a1d7e358f'   # jinworks/CellChat HEAD; both .rda files from 592ba49
 CELLCHAT_URL = f'https://raw.githubusercontent.com/jinworks/CellChat/{CELLCHAT_COMMIT}/data/CellChatDB.{{db}}.rda'
@@ -442,11 +446,7 @@ def main():
     species = args.species
     if species not in ('human', *HCOP_SPECIES):
         p.error(f'--species: human or one of {", ".join(HCOP_SPECIES)}')
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    log.addHandler(handler)
-    log.setLevel(logging.INFO)
-    log.propagate = False   # a library may have set up the root logger too: log each line once
+    setup_logging()     # replaces any handler a library set up first, so each line is logged once
     cache = Path(args.cache_dir)
     out = Path(args.out or f'assets/resources/cellchat_connectome_{species}.csv.gz')
     taxon = args.taxon or TAXON.get(species)

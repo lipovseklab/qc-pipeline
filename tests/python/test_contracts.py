@@ -12,9 +12,9 @@ import pytest
 import scipy.sparse as sp
 import yaml
 
+from core import contracts, species
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
-from core import contracts, species  # noqa: E402
 
 SCRIPT = ROOT / 'bin' / 'check_contract.py'
 GENES = ['mt-Co1', 'mt-Nd1', 'Rn45s', 'Rpl3', 'Hba-a1'] + [f'Gene{i}' for i in range(15)]
@@ -360,7 +360,6 @@ def test_log_thresholds_are_settings():
 
 
 def test_metrics_option_merges_and_checks():
-    sys.path.insert(0, str(ROOT / 'bin'))
     import check_contract
     assert check_contract.parse_metrics('{"reads": "n_reads"}')['genes'] == 'gene_count'
     for bad in ('[]', '{"reads": ""}', '{"umis": "x"}', 'not json'):

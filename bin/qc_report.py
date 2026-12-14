@@ -8,7 +8,7 @@ The script reads everything from the AnnData:
 - the doublet calls: obs doublet*, uns['doublets']
 - the outlier labels and limits: obs qc_<rule> and qc_first_fail, uns['outliers']
 - TopOMetry's choices and scores: uns['qc']
-The page shows the run's own column names. gep_lib/qc.py builds the payload parts and holds the label and colour of
+The page shows the run's own column names. reports/qc_page.py builds the payload parts and holds the label and colour of
 each outlier rule.
 
 Writes qc_report.html in the current directory.
@@ -25,10 +25,10 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from reports import qc_page as qc  # noqa: E402
-from reports.references import cite  # noqa: E402
-from reports.report import render_page  # noqa: E402
+from core.log import setup_logging
+from reports import qc_page
+from reports.references import cite
+from reports.report import render_page
 
 log = logging.getLogger('qc_report')
 
@@ -67,7 +67,7 @@ def doublet_rule(doublets: dict, batch: str, column: str) -> str:
 
 
 def label(rule: str) -> str:
-    return qc.RULE_STYLE[rule][0]
+    return qc_page.RULE_STYLE[rule][0]
 
 
 def rule_text(rule: str, s: dict) -> str:
@@ -82,7 +82,7 @@ def rule_text(rule: str, s: dict) -> str:
 
 def rules_run(obs: pd.DataFrame) -> list:
     """The outlier rules that tested at least one nucleus, in rule order (the doublet rule aside)."""
-    return [r for r in qc.RULE_STYLE if f'qc_{r}' in obs and (obs[f'qc_{r}'] != 'not tested').any()]
+    return [r for r in qc_page.RULE_STYLE if f'qc_{r}' in obs and (obs[f'qc_{r}'] != 'not tested').any()]
 
 
 def plotted_metrics(metrics: dict, rules: list, settings: dict, limits: pd.DataFrame) -> list:
@@ -176,7 +176,7 @@ def ambient_summary(obs: pd.DataFrame, clusters: str, record: dict):
     passed = obs['qc_pass'].astype(bool)
     med = obs.loc[passed, a['column']].groupby(obs.loc[passed, clusters].astype(str)).median()
     return {'column': a['column'], 'max_median': float(a['max_median']),
-            'medians': {c: qc._num(v) for c, v in med.items()},
+            'medians': {c: qc_page._num(v) for c, v in med.items()},
             'flagged': [str(c) for c in np.atleast_1d(a['clusters'])], 'n': int(a['nuclei_passing'])}
 
 
@@ -188,7 +188,7 @@ def fate_colours(obs: pd.DataFrame, rules: list, take: np.ndarray) -> dict:
     for r in rules:
         fate[first == r] = f'removed: {label(r)}'
     cats = ['kept', 'doublet'] + [f'removed: {label(r)}' for r in rules]
-    colours = [qc.KEPT_COLOUR, qc.DOUBLET_COLOUR] + [qc.RULE_STYLE[r][1] for r in rules]
+    colours = [qc_page.KEPT_COLOUR, qc_page.DOUBLET_COLOUR] + [qc_page.RULE_STYLE[r][1] for r in rules]
     return {'codes': pd.Categorical(fate[take], categories=cats).codes.tolist(), 'categories': cats,
             'colours': colours}
 
@@ -206,15 +206,15 @@ def main():
     settings = dict(record['settings'])
     obs, U, batch, clusters = adata.obs, adata.uns['qc'], args.batch, settings['clusters']
     emb = adata.obsm[f'X_{U["projection"]}_qc']
-    take = qc._sample(obs['cluster_qc'], args.max_cells)        # the QC clusters and map, from the qc stage
-    cl_colour = qc._cat(obs['cluster_qc'].iloc[take], adata.uns.get('cluster_qc_colors'))
+    take = qc_page._sample(obs['cluster_qc'], args.max_cells)        # the QC clusters and map, from the qc stage
+    cl_colour = qc_page._cat(obs['cluster_qc'].iloc[take], adata.uns.get('cluster_qc_colors'))
 
     # --- outliers
     limits = record['limits'] if isinstance(record['limits'], pd.DataFrame) else pd.DataFrame(record['limits'])
     rules = rules_run(obs)
     ambient = ambient_summary(obs, clusters, record)
-    outl = qc.outliers(obs, clusters, rules, plotted_metrics(metrics, rules, settings, limits), group=batch, emb=emb,
-                       ambient=ambient)
+    outl = qc_page.outliers(obs, clusters, rules, plotted_metrics(metrics, rules, settings, limits), group=batch,
+                            emb=emb, ambient=ambient)
 
     # --- steps: all nuclei and each batch
     # every batch of the step records too: a batch the minimal filter emptied is not in obs
@@ -242,7 +242,7 @@ def main():
         extra = (pd.DataFrame({'median ambient share': by_batch['background_fraction'].median()})
                  if 'background_fraction' in obs else None)
         metrics_cb = metrics_cb.apply(pd.to_numeric, errors='coerce')
-        cellbender = qc.cellbender(CB['knee'], json.loads(CB['curves']), metrics_cb, fate_b.astype(int), extra)
+        cellbender = qc_page.cellbender(CB['knee'], json.loads(CB['curves']), metrics_cb, fate_b.astype(int), extra)
         cellbender['min_probability'] = float(CB['min_probability'])
 
     # --- doublets
@@ -251,12 +251,12 @@ def main():
     # the doublet unit: the setting, else the unit the doublets stage saved (a restart at outliers has no setting)
     unit = args.well or str(adata.uns.get('doublets', {}).get('unit') or '')
     well = unit if unit != batch else ''
-    dbl = qc.doublets(obs, calls, batch, well, emb, take, shown)
+    dbl = qc_page.doublets(obs, calls, batch, well, emb, take, shown)
 
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}
     local = U.get('local_id') or None
-    topo = qc.topometry(U.get('evaluation'), json.loads(U.get('global_id', '{}')),
+    topo = qc_page.topometry(U.get('evaluation'), json.loads(U.get('global_id', '{}')),
                         obs[local] if local and local in obs else None, embeds, take, cl_colour,
                         removed=fate_colours(obs, rules, take))
     topo.update(basis=U['basis'], projection=U['projection'])
@@ -267,9 +267,9 @@ def main():
     resolution = f'{float(U["resolution"]):g}'
     colour_by = {f'QC cluster (res {resolution})': cl_colour}
     for c in [batch, args.sample] + [c for c in args.colour_by.split(',') if c and c in obs]:
-        colour_by[c] = qc._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
+        colour_by[c] = qc_page._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
     resolutions = [f'cluster_qc_res{float(r):g}' for r in np.atleast_1d(U['resolutions'])]
-    clus = qc.clusters(obs, resolutions, emb, take, colour_by)
+    clus = qc_page.clusters(obs, resolutions, emb, take, colour_by)
     clus['chosen'] = f'cluster_qc_res{resolution}'
 
     # --- header, methods, provenance
@@ -363,7 +363,5 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

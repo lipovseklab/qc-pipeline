@@ -16,6 +16,7 @@ import sys
 import h5py
 
 from core import contracts, species
+from core.log import setup_logging
 
 log = logging.getLogger('check_contract')
 
@@ -72,7 +73,7 @@ def parse_metrics(text: str) -> dict:
 
 
 def main(argv=None):
-    logging.basicConfig(level=logging.INFO, format='{asctime} {levelname} {message}', style='{')
+    setup_logging()
     args = parse_args(argv)
     try:
         if not args.log_max > 0 or not 0 < args.total_spread < 1:     # written so NaN fails too
@@ -98,9 +99,9 @@ def main(argv=None):
     for w in result.warnings:
         log.warning(w)
     if not result.ok:
-        print(f'The AnnData {args.adata} is not ready for the {args.stage} stage:', file=sys.stderr)
+        log.error(f'The AnnData {args.adata} is not ready for the {args.stage} stage:')
         for x in result.problems:
-            print(f'  - {x}', file=sys.stderr)
+            log.error(f'  - {x}')
         sys.exit(1)
     log.info(f'contract check passed: {args.adata} is ready for the {args.stage} stage')
 

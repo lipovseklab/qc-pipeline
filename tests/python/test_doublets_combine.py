@@ -7,9 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
-from doublets_combine import add_calls   # noqa: E402
-from core.obs_table import ObsTableError      # noqa: E402
+from doublets_combine import add_calls
+from core.obs_table import ObsTableError
 
 
 def calls_csv(path, index, calls, column='doublet_vaeda'):

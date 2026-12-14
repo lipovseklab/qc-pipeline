@@ -31,7 +31,7 @@ REFERENCES = {
     'cNMF': ('Kotliar D et al. Identifying gene expression programs of cell-type identity and cellular activity with '
              'single-cell RNA-Seq. eLife 8, e43803 (2019)', '10.7554/eLife.43803'),
     'count splitting': ('Neufeld A, Gao LL, Popp J, Battle A, Witten D. Inference after latent variable estimation '
-                        'for single-cell RNA sequencing data. Biostatistics 25, 270-287 (2023); Neufeld A, Popp J, '
+                        'for single-cell RNA sequencing data. Biostatistics 25, 270-287 (2024); Neufeld A, Popp J, '
                         'Gao LL, Battle A, Witten D. Negative binomial count splitting for single-cell RNA sequencing '
                         'data. arXiv:2307.12985 (2023, not on PubMed)', '10.1093/biostatistics/kxac047'),
     'CollecTRI': ('Müller-Dott S et al. Expanding the coverage of regulons from high-confidence prior knowledge for '

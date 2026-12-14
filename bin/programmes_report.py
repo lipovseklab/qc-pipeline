@@ -4,7 +4,7 @@ Explore obs, Programmes (Choosing k, Overview, GEP explorer, Within a cluster, U
 References.
 
 Reads the scope's AnnData (bin/programmes.py finish: usage, uns['programmes…']) and the folder with the scope's
-tables (CSV.gz). gep_lib/programmes_page.py builds the payload.
+tables (CSV.gz). reports/programmes_page.py builds the payload.
 
 Writes programmes_report[_<scope>].html in the current directory.
 """
@@ -16,8 +16,8 @@ from pathlib import Path
 
 import anndata as ad
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from reports import programmes_page as page  # noqa: E402
+from core.log import setup_logging
+from reports import programmes_page as page
 
 log = logging.getLogger('programmes_report')
 
@@ -57,7 +57,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()
