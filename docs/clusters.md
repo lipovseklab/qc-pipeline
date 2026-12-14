@@ -43,11 +43,14 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 2. Remove genes detected in fewer than `clusters_min_cells` of these nuclei.
 3. Run TopOMetry on the full counts: the basis, the graph and the 2-D maps of the scope. With `clusters_basis: auto`,
    the basis is the winner of TopOMetry's geometry-preservation scores.
+4. Make the dispersion groups ([see below](#dispersion-groups)): Leiden at `clusters_dispersion_resolution` on the
+   scope's graph (seed `seed`, `qc_leiden`), or the obs column `clusters_dispersion_groups`. They go into
+   `dispersion_group[_<subset>]`.
 
 **Each split (`clusters_splits` splits, seeds `seed`, `seed` + 1, …):**
 
-1. Split the raw counts into halves A and B. The overdispersion is estimated within each group of
-   `clusters_theta_groups` × replicate.
+1. Split the raw counts into halves A and B. Each gene's overdispersion is estimated within each dispersion group ×
+   replicate (the group alone without a replicate column).
 2. Make the TopOMetry graph of half A on the scope's basis, from the genes in at least 3 nuclei of half A. Make
    Leiden clusters at each of `clusters_resolutions`.
 3. Find the neighbouring clusters: two clusters are neighbours when more than `clusters_min_share` of the graph weight
@@ -111,6 +114,29 @@ enough nuclei in both clusters. Without a replicate column, a cluster with fewer
 not used. A pair that loses a cluster this way is not tested, so rule 1 does not merge it: a cluster of a few nuclei
 has no power, and would otherwise merge with all its neighbours.
 
+### Dispersion groups
+
+The split needs each gene's overdispersion: how much more its counts vary than chance alone gives. The stage
+estimates it around an expected count for each nucleus: the rate of the nucleus's group in its replicate × the
+nucleus's size factor (method of moments). The groups decide what counts as noise:
+
+- **Too coarse** (the replicate only): differences between cell types count as noise. The overdispersion is too high,
+  the halves become negatively correlated, and real differences shrink in half B. Rule 1 then merges too often.
+- **Too fine**: part of a real difference goes into the group rates. The overdispersion is a little low, the halves
+  share some signal, and rule 1 merges a little less (more clusters that are not real).
+
+Near the cell-type level both errors are small. A little too coarse leans towards merging, the safer side; only a
+grouping far too coarse, such as the replicate alone, makes rule 1 merge real clusters.
+
+The default is Leiden at `clusters_dispersion_resolution` (0.4) on the scope's own graph: about the level of the main
+cell types. Set `clusters_dispersion_groups` to an obs column (e.g. your cell-type labels) to use it instead. The
+groups only set the split. They are not clusters: they are never merged or kept. The record
+(`uns['<record>']['dispersion']`) and the Methods tab give the number of groups and their sizes. A small group has
+little weight, because the overdispersion is one value per gene over all nuclei.
+
+The QC stage's clusters (`cluster_qc`) are not used: they are made on every nucleus before the outlier filter and,
+for a subset, on the whole data.
+
 ### No replicate column
 
 Without a replicate, the tests use one sample per nucleus, with the same rules: filterByExpr, the quasi-likelihood fit
@@ -132,7 +158,7 @@ Each scope writes a folder: `clusters/` for the whole data, `clusters_<subset>/`
 
 | file | what |
 |---|---|
-| `anndatas/adata_<record>.h5ad` | the scope's nuclei and genes: log-normalised `X`, raw counts in `layers['counts']`, the final cluster (`cluster[_<subset>]`) and its support (the share of splits that found it), the TopOMetry basis, graph and maps, and the record `uns['<record>']` |
+| `anndatas/adata_<record>.h5ad` | the scope's nuclei and genes: log-normalised `X`, raw counts in `layers['counts']`, the final cluster (`cluster[_<subset>]`) and its support (the share of splits that found it), the dispersion groups (`dispersion_group[_<subset>]`), the TopOMetry basis, graph and maps, and the record `uns['<record>']` |
 | `reports/clusters_report[_<subset>].html` | the clusters report: one self-contained page |
 | `tables/<record>.xlsx` | one tab per cluster: its markers and GO sets against the rest; an info tab |
 | `tables/lineage.csv` | each start cluster of the medoid split, through rule 1 and rule 3, to its final cluster |

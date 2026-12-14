@@ -161,6 +161,12 @@ clusters:
     type: number
     meaning: "Share of the splits in which the nucleus's cluster was found (0-1)."
     na: "As for the clusters."
+  dispersion_group{scope}:
+    where: obs
+    written_by: clusters
+    type: category
+    meaning: "The groups the count split estimates each gene's overdispersion within (with the replicate): Leiden at clusters_dispersion_resolution on the scope's graph, or the clusters_dispersion_groups column. Not clusters: they are never merged or kept."
+    na: "As for the clusters."
   X_basis{scope}:
     where: obsm
     written_by: clusters

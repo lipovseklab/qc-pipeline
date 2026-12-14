@@ -9,7 +9,7 @@ must match it (tests/python/test_contracts.py checks this).
 | cellbender, qc | raw counts in X; obs: batch, sample, metrics; mito genes (rRNA genes if rrna_max > 0) | replicate |
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
-| clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
+| clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate |
 | programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
 | communication | log-normalised (natural log) counts in X; obs: each column-labelled scope's labels | replicate |
 """
@@ -128,11 +128,14 @@ def needs(stage: str, inp: Inputs) -> dict:
             obs['rRNA share'] = 'pct_rrna'
         optional.append(inp.ambient_column)
         obsm.append('X_projection_qc')
+    presence_only = []
     if stage == 'clusters':
         optional.append('qc_pass')
-        if 'theta groups' not in inp.settings_obs:
-            optional.append('cluster_qc')            # the default theta groups (clusters_theta_groups not set)
         obs.update(inp.settings_obs)
+        # the dispersion groups: blanks outside a scope are allowed, and an empty text is a group name. clusters.py
+        # prepare checks the values within each scope; the launch check needs the column only
+        others = {c for role, c in obs.items() if role != 'dispersion groups'}
+        presence_only = [c for role, c in obs.items() if role == 'dispersion groups' and c and c not in others]
     if stage == 'programmes':
         # cNMF reads the raw counts; the marker and programme genes and the scores read X (log-normalised)
         log_norm = True
@@ -147,8 +150,8 @@ def needs(stage: str, inp: Inputs) -> dict:
         counts, log_norm = None, True       # the labels: _label_problems, per scope
     sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
     return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
-            'optional': [c for c in optional if c], 'obsm': obsm, 'var': var, 'counts': counts,
-            'log_normalised': log_norm, 'species_sets': sets}
+            'presence_only': presence_only, 'optional': [c for c in optional if c], 'obsm': obsm, 'var': var,
+            'counts': counts, 'log_normalised': log_norm, 'species_sets': sets}
 
 
 def _blank(col: pd.Series) -> pd.Series:
@@ -234,7 +237,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         r.problems.append(f'obs has no column {", ".join(repr(c) for c in missing)}. '
                           f'Columns present: {have[:30]}{" ..." if len(have) > 30 else ""}')
     for c in need['obs']:
-        if c not in obs.columns:
+        if c not in obs.columns or c in need['presence_only']:
             continue
         blank = _blank(obs[c])
         # clusters may be empty for nuclei outside the run (not qc_pass, or outside the subset)
@@ -358,9 +361,6 @@ def _label_problems(r: Result, obs: pd.DataFrame, options: Dict[str, List[str]],
 def _optional_note(column: str, stage: str, inp: Inputs) -> str:
     if column == 'qc_pass':
         return 'obs has no qc_pass column: every nucleus is used'
-    if column == 'cluster_qc' and stage == 'clusters':
-        return ('obs has no cluster_qc column: the count split estimates overdispersion within each replicate only '
-                '(set clusters_theta_groups to use another grouping)')
     if column == inp.ambient_column:
         return f'obs has no {column!r} column: no ambient label (run CellBender, or set outliers_ambient_column)'
     if column == inp.replicate:

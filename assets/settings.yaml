@@ -112,7 +112,8 @@ clusters:
     splits:              {type: integer, default: 10, minimum: 2, description: "Count splits."}
     resolutions:         {type: array, items: {type: number, exclusiveMinimum: 0}, minItems: 1, default: [0.6, 0.8, 1.0],
                           description: "Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is)."}
-    theta_groups:        {type: string, default: null, description: "obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters (cluster_qc) if present."}
+    dispersion_resolution: {type: number, default: 0.4, exclusiveMinimum: 0, description: "Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's overdispersion within dispersion group x replicate, so the groups should separate the cell types."}
+    dispersion_groups:   {type: string, default: null, description: "Optional obs column to use as the dispersion groups instead of Leiden (no missing values in the scope)."}
     min_share:           {type: number, default: 0.02, minimum: 0, maximum: 1, description: "Neighbouring clusters: share of half-A graph weight to the other."}
     lfc:                 {type: number, default: 1, minimum: 0, description: "Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ..."}
     fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "... at this FDR; a pair with none is merged."}

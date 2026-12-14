@@ -186,6 +186,9 @@
   <h2>Clusters</h2>
   <ul>
     <li>Count splitting: the counts of each nucleus are split into two halves, A and B, by negative binomial thinning. The clusters come from half A. The tests use half B, so a test does not reuse the data that made the clusters.</li>
+    {% set dg = cc.meta.get('dispersion') or {} %}{% if dg %}
+    <li>Overdispersion: estimated for each gene within groups of nuclei{% if cc.meta.get('replicate') %} × {{ rep }}{% endif %} (method of moments), then used for the split. Groups: {% if dg.get('source') == 'Leiden' %}Leiden at resolution {{ dg.get('resolution') }} on the scope's graph{% else %}the obs column {{ dg.get('column') }}{% endif %}, {{ dg.get('groups') }} group{{ '' if dg.get('groups') == 1 else 's' }}{% set n = dg.get('nuclei per group') or [] %}{% if n %} ({{ n | min }} to {{ n | max }} nuclei){% endif %}{% if dg.get('smallest group x replicate') %}; the smallest group × {{ rep }} has {{ dg.get('smallest group x replicate') }} nuclei{% endif %}. Without groups that separate the cell types, cell-type differences count as noise: the overdispersion is too high, the halves become dependent, and real differences shrink in half B.</li>
+    {% endif %}
     <li>Clusters: {% set basis = cc.meta.get('graph basis') %}{{ 'PCA cosine kNN graph' if basis == 'pca' else 'TopOMetry graph' if basis else 'graph (setting clusters_basis)' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
     <li>Tests: edgeR quasi-likelihood fit, glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}.
       <ul>
