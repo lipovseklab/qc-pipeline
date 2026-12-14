@@ -128,7 +128,7 @@ cNMF over a k grid, the k rule, consensus and the GEP analysis.
 | `programmes_k_rule_n_init` | `10` | KMeans restarts in the k rule. (≥ 1) |
 | `programmes_group` | – | Optional obs column that splits the heatmap rows into blocks (e.g. tissue). |
 | `programmes_order` | – | Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups. |
-| `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised (also used by communication). (≥ 1) |
+| `programmes_min_cells_group` | `20` | Smallest group of nuclei summarised. (≥ 1) |
 | `programmes_membership_genes` | `200` | Top genes per GEP tested with the membership rule. (≥ 1) |
 | `programmes_membership_r2` | `0.5` | Membership rule: R² of group-mean expression on group-mean usage. (≥ 0; ≤ 1) |
 | `programmes_membership_rho` | `0.5` | Membership rule: Spearman correlation of the same values. (≥ 0; ≤ 1) |

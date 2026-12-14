@@ -696,7 +696,7 @@
         },
         "programmes_min_cells_group": {
           "type": "integer",
-          "description": "Smallest group of nuclei summarised (also used by communication).",
+          "description": "Smallest group of nuclei summarised.",
           "default": 20,
           "minimum": 1
         },
