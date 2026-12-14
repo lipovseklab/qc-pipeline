@@ -9,7 +9,7 @@ must match it (tests/python/test_contracts.py checks this).
 | cellbender, qc | raw counts in X; obs: batch, sample, metrics; mito genes (rRNA genes if rrna_max > 0) | replicate |
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
-| clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
+| clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate |
 | programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
 | communication | log-normalised (natural log) counts in X; obs: labels | replicate |
 """
@@ -126,8 +126,6 @@ def needs(stage: str, inp: Inputs) -> dict:
         obsm.append('X_projection_qc')
     if stage == 'clusters':
         optional.append('qc_pass')
-        if 'theta groups' not in inp.settings_obs:
-            optional.append('cluster_qc')            # the default theta groups (clusters_theta_groups not set)
         obs.update(inp.settings_obs)
     if stage == 'programmes':
         # cNMF reads the raw counts; the marker and programme genes and the scores read X (log-normalised)
@@ -335,9 +333,6 @@ def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: In
 def _optional_note(column: str, stage: str, inp: Inputs) -> str:
     if column == 'qc_pass':
         return 'obs has no qc_pass column: every nucleus is used'
-    if column == 'cluster_qc' and stage == 'clusters':
-        return ('obs has no cluster_qc column: the count split estimates overdispersion within each replicate only '
-                '(set clusters_theta_groups to use another grouping)')
     if column == inp.ambient_column:
         return f'obs has no {column!r} column: no ambient label (run CellBender, or set outliers_ambient_column)'
     if column == inp.replicate:

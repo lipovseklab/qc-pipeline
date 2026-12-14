@@ -512,12 +512,18 @@
           },
           "minItems": 1
         },
-        "clusters_theta_groups": {
+        "clusters_dispersion_resolution": {
+          "type": "number",
+          "description": "Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's overdispersion within dispersion group x replicate, so the groups should separate the cell types.",
+          "default": 0.4,
+          "exclusiveMinimum": 0
+        },
+        "clusters_dispersion_groups": {
           "type": [
             "string",
             "null"
           ],
-          "description": "obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters (cluster_qc) if present."
+          "description": "Optional obs column to use as the dispersion groups instead of Leiden (no missing values in the scope)."
         },
         "clusters_min_share": {
           "type": "number",

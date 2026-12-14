@@ -40,7 +40,7 @@ def parse_args(argv=None):
     p.add_argument('--hvgs-given', action='store_true', help='programmes: a gene list is set (no HVG column needed)')
     p.add_argument('--settings-obs', default='{}',
                    help='clusters, programmes: JSON {role: obs column} of the columns the settings name '
-                        '(subsets, theta groups, order, group)')
+                        '(subsets, dispersion groups, order, group)')
     p.add_argument('--species', help='species name (assets/species/<name>.yaml) or a species file')
     p.add_argument('--gene-symbols', help='var column with the gene names, if var_names are gene IDs')
     p.add_argument('--genes-gtf', help='GTF adding chromosome and biotype to the genes')

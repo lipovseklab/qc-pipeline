@@ -120,6 +120,13 @@ def test_clusters_without_qc_pass_uses_every_nucleus(tmp_path):
     assert any('qc_pass' in w for w in r.warnings)
 
 
+def test_clusters_need_no_qc_clusters_but_need_a_named_dispersion_column(tmp_path):
+    path = make(tmp_path, lambda a: a.obs.drop(columns=['cluster_qc'], inplace=True))
+    r = check(path, 'clusters')
+    assert r.ok and not any('cluster_qc' in w for w in r.warnings)    # the stage makes its own dispersion groups
+    assert not check(path, 'clusters', settings_obs={'dispersion groups': 'cell_type'}).ok
+
+
 def as_stage_output(a):
     """As the clusters stage writes it: counts in layers['counts'], X log-normalised."""
     a.layers['counts'] = a.X.copy()

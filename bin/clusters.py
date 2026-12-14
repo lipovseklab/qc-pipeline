@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Clusters stage: count-split clustering of one scope (the whole data, or a subset), in four steps.
+"""Clusters stage: count-split clustering of one scope (the whole data, or a subset), in five steps.
 
 Each count is split into two halves by negative binomial count splitting (Neufeld et al.): clusters are found on
 half A and tested on half B, so the tests do not reuse the counts that made the clusters.
 
   prepare  the scope's nuclei (qc_pass, then the subset) and genes (detected in >= --min-cells of them); raw counts in
            X. bin/topometry.py then builds the scope's basis, graph and map on these full counts.
+  groups   the dispersion groups: Leiden on the scope's graph, or a column the user names (see dispersion_codes).
   split    one split (one seed): split the counts; TopOMetry on half A with the scope's basis (bin/topometry.py
            fit_graph); Leiden at each start resolution; for each, the neighbouring cluster pairs and the half-B counts
            the edgeR merge test needs (bin/clusters_edger.R pairs).
@@ -108,6 +109,50 @@ def cmd_prepare(args):
     write_plain(out, args.out)
 
 
+# ---- groups ----------------------------------------------------------------------------------------------------
+def group_order(values) -> list:
+    """Group names in a readable order: Leiden numbers by number, other names by length, then text."""
+    return sorted(pd.unique(values), key=lambda x: (len(x), x))
+
+
+def cmd_groups(args):
+    """The dispersion groups of the scope, into obs dispersion_group[_<scope>], with their sizes in the record.
+
+    Default: Leiden at --resolution on the scope's own graph (the filtered nuclei and genes, from topometry.py), with
+    the seed and Leiden settings the splits use. With --column, that obs column instead (no Leiden). The groups only
+    set the overdispersion of the count split: they are never merged or kept as clusters."""
+    adata = ad.read_h5ad(args.adata)
+    column = key('dispersion_group', args.scope)
+    if args.column:
+        if args.column not in adata.obs:
+            raise SystemExit(f'no obs column {args.column!r} (clusters_dispersion_groups)')
+        if adata.obs[args.column].isna().any():
+            raise SystemExit(f'obs column {args.column!r} (clusters_dispersion_groups) has '
+                             f'{int(adata.obs[args.column].isna().sum()):,} missing values in this scope')
+        groups = adata.obs[args.column].astype(str)
+        source = {'source': 'obs column', 'column': args.column}
+    else:
+        import topometry as topo_script
+        graph = adata.obsp[key('connectivities', args.scope)]
+        tmp = ad.AnnData(obs=pd.DataFrame(index=adata.obs_names))
+        cols = topo_script.leiden(tmp, graph, [args.resolution], args.leiden, args.seed, 'group')
+        groups = tmp.obs[cols[0]].astype(str)
+        source = {'source': 'Leiden', 'resolution': args.resolution, 'leiden': args.leiden, 'seed': args.seed}
+    order = group_order(groups)
+    adata.obs[column] = pd.Categorical(groups, categories=order)
+    sizes = groups.value_counts().reindex(order)
+    info = {**source, 'obs column': column, 'groups': len(order),
+            'nuclei per group': {g: int(n) for g, n in sizes.items()}}
+    if args.replicate:
+        cells = pd.crosstab(groups, adata.obs[args.replicate].astype(str)).to_numpy()
+        info['group x replicate (with nuclei)'] = int((cells > 0).sum())
+        info['smallest group x replicate'] = int(cells[cells > 0].min())
+    record = key('clusters', args.scope)
+    adata.uns[record] = {**dict(adata.uns.get(record, {})), 'dispersion': info}
+    log.info(f'dispersion groups ({source["source"]}): {len(order)}, {sizes.min():,} to {sizes.max():,} nuclei')
+    write_plain(adata, args.out)
+
+
 # ---- split -----------------------------------------------------------------------------------------------------
 THETA_MIN = 0.01        # floor of the NB size estimate: a numerical guard (tiny theta = extreme Beta draws), not a rule
 
@@ -152,11 +197,12 @@ def nb_split(X, theta, rng):
     return A, B
 
 
-def theta_codes(obs: pd.DataFrame, theta_groups: str, replicate: str) -> np.ndarray:
-    """The groups the overdispersion is estimated within: theta groups x replicate, as far as both exist."""
-    cols = [c for c in (theta_groups, replicate) if c and c in obs]
-    if not cols:
-        return np.zeros(len(obs), int)
+def dispersion_codes(obs: pd.DataFrame, scope: str, replicate: str) -> np.ndarray:
+    """The groups the overdispersion is estimated within: dispersion group x replicate (the group alone without a
+    replicate). Each nucleus's expected count is its group's rate x its size factor, so the groups must separate the
+    cell types: with the replicate alone, cell-type differences count as noise, the overdispersion is too high, the
+    halves are negatively correlated, and real differences shrink in half B (more merges; Neufeld et al. 2023)."""
+    cols = [key('dispersion_group', scope)] + ([replicate] if replicate else [])
     return pd.Categorical(obs[cols].astype(str).agg(SEP.join, axis=1)).codes
 
 
@@ -216,13 +262,13 @@ def neighbour_pairs(labels, G, min_share):
                          if max(share[i, j], share[j, i]) > min_share], columns=['a', 'b', 'graph_share'])
 
 
-def read_scope(path, replicate: str, theta_groups: str) -> tuple:
-    """The scope's counts (X), obs, genes and record (from prepare + topometry.py)."""
+def read_scope(path, replicate: str, scope: str) -> tuple:
+    """The scope's counts (X), obs, genes and record (from prepare, topometry.py and groups)."""
     a = ad.read_h5ad(path)
     if replicate and replicate not in a.obs:
         raise SystemExit(f'{path}: no obs column {replicate!r} (the replicate)')
-    if theta_groups and theta_groups not in a.obs:
-        log.warning(f'no obs column {theta_groups!r}: overdispersion estimated within each replicate only')
+    if key('dispersion_group', scope) not in a.obs:
+        raise SystemExit(f'{path}: no obs column {key("dispersion_group", scope)!r} (clusters.py groups writes it)')
     if replicate and a.obs[replicate].astype(str).str.contains(SEP, regex=False).any():
         raise SystemExit(f'values of {replicate!r} must not contain "{SEP}" (it separates cluster and replicate)')
     X = sp.csr_matrix(a.X).astype(np.int64)
@@ -236,10 +282,10 @@ def topometry_args(args, n_hvgs: int):
 
 def cmd_split(args):
     import topometry as topo_script
-    X, obs, genes, uns = read_scope(args.adata, args.replicate, args.theta_groups)
+    X, obs, genes, uns = read_scope(args.adata, args.replicate, args.scope)
     record = uns[key('clusters', args.scope)]
     basis = record['basis']
-    A, B = split_counts(X, theta_codes(obs, args.theta_groups, args.replicate), args.split_seed)
+    A, B = split_counts(X, dispersion_codes(obs, args.scope, args.replicate), args.split_seed)
     half = ad.AnnData(X=A.astype(np.float32), obs=pd.DataFrame(index=obs.index), var=pd.DataFrame(index=genes))
     prepped, graph, tg = topo_script.fit_graph(half, basis, topometry_args(args, int(record['settings']['n_hvgs'])))
     out = Path(f'split_{args.split_seed}')
@@ -420,7 +466,7 @@ def cmd_combine(args):
                for s in seeds]).to_csv('splits.csv.gz', index=False)
 
     # one row per medoid cluster after rule 1, and the lineage of every starting cluster of the medoid split
-    X, obs_all, genes, _ = read_scope(args.adata, args.replicate, args.theta_groups)
+    X, obs_all, genes, _ = read_scope(args.adata, args.replicate, args.scope)
     desc = describe(med, obs_all, args.describe)
     summary = pd.DataFrame({'nuclei': med.value_counts(), 'median best Jaccard': js.median(1).round(2),
                             'found in': found, 'kept': pd.Series({c: c == target[c] for c in found.index}),
@@ -443,7 +489,7 @@ def cmd_combine(args):
         {names[c]: support[c] for c in set(target.values())})}).rename_axis('barcode').to_csv('clusters.csv')
 
     # the medoid split's half B again (same seed, same split), as test samples of the final clusters
-    _, B = split_counts(X, theta_codes(obs_all, args.theta_groups, args.replicate), medoid)
+    _, B = split_counts(X, dispersion_codes(obs_all, args.scope, args.replicate), medoid)
     pos = obs_all.index.get_indexer(idx)
     if (pos < 0).any():
         raise SystemExit(f'{int((pos < 0).sum())} nuclei of the splits are not in {args.adata}')
@@ -592,16 +638,24 @@ def build_parser():
     pr.add_argument('--where', default='', help='JSON {column: value or [values]}; empty for the whole data')
     pr.add_argument('--min-cells', type=int, default=3)
     pr.add_argument('--out', required=True)
+    g = sub.add_parser('groups', help='the dispersion groups of the count split')
+    g.add_argument('--adata', required=True, help='the scope\'s AnnData (prepare + topometry.py)')
+    g.add_argument('--scope', default='')
+    g.add_argument('--replicate', default='', help='obs column of the replicate (for the group sizes in the record)')
+    g.add_argument('--column', default='', help='obs column of the groups; empty = Leiden at --resolution')
+    g.add_argument('--resolution', type=float, default=0.4)
+    g.add_argument('--leiden', choices=('igraph', 'leidenalg'), default='igraph')
+    g.add_argument('--seed', type=int, default=444)
+    g.add_argument('--out', required=True)
     for name in ('split', 'combine'):
         s = sub.add_parser(name)
-        s.add_argument('--adata', required=True, help='the scope\'s AnnData (prepare + topometry.py)')
+        s.add_argument('--adata', required=True, help='the scope\'s AnnData (prepare, topometry.py and groups)')
+        s.add_argument('--scope', default='', help='subset name; empty for the whole data')
         s.add_argument('--replicate', default='', help='obs column of the replicate; empty = nucleus-level tests')
-        s.add_argument('--theta-groups', default='', help='obs column the overdispersion is estimated within')
         s.add_argument('--resolutions', required=True, help='start resolutions, comma-separated, in order')
         s.add_argument('--max-nuclei', type=int, default=1000)
         s.add_argument('--seed', type=int, default=444)
     sp_ = sub.choices['split']
-    sp_.add_argument('--scope', default='')
     sp_.add_argument('--split-seed', type=int, required=True)
     sp_.add_argument('--min-share', type=float, default=0.02)
     sp_.add_argument('--leiden', choices=('igraph', 'leidenalg'), default='igraph')
@@ -628,7 +682,9 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    {'prepare': cmd_prepare, 'split': cmd_split, 'combine': cmd_combine, 'finish': cmd_finish}[args.command](args)
+    commands = {'prepare': cmd_prepare, 'groups': cmd_groups, 'split': cmd_split, 'combine': cmd_combine,
+                'finish': cmd_finish}
+    commands[args.command](args)
 
 
 if __name__ == '__main__':

@@ -123,11 +123,56 @@ def test_test_samples_per_nucleus_caps_each_cluster_and_repeats():
     assert (t1['replicate'] == '').all() and c1.shape == (2, 15)
 
 
-def test_theta_codes_use_what_exists():
-    obs = pd.DataFrame({'g': ['a', 'a', 'b'], 'r': ['x', 'y', 'x']})
-    assert len(set(cs.theta_codes(obs, 'g', 'r'))) == 3
-    assert len(set(cs.theta_codes(obs, 'missing', 'r'))) == 2
-    assert len(set(cs.theta_codes(obs, '', ''))) == 1
+def test_dispersion_codes_are_group_by_replicate_or_the_group_alone():
+    obs = pd.DataFrame({'dispersion_group_young': ['a', 'a', 'b'], 'r': ['x', 'y', 'x']})
+    assert len(set(cs.dispersion_codes(obs, 'young', 'r'))) == 3
+    assert len(set(cs.dispersion_codes(obs, 'young', ''))) == 2
+    with pytest.raises(KeyError):
+        cs.dispersion_codes(obs, '', 'r')                 # the whole data's column is dispersion_group
+
+
+def _two_blocks(tmp_path, n=40):
+    """A scope AnnData as topometry.py leaves it: two cliques with no edge between them, and a replicate."""
+    block = np.ones((n // 2, n // 2)) - np.eye(n // 2)
+    graph = sp.csr_matrix(sp.block_diag([block, block]))
+    obs = pd.DataFrame({'pool': ['p1', 'p2'] * (n // 2), 'label': ['x'] * (n // 2) + ['y'] * (n // 2)},
+                       index=[f'n{i}' for i in range(n)])
+    a = ad.AnnData(X=sp.csr_matrix(np.ones((n, 3), dtype=np.float32)), obs=obs, var=pd.DataFrame(index=list('abc')))
+    a.obsp['connectivities_young'] = graph
+    a.uns['clusters_young'] = {'scope': 'young'}
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    return tmp_path / 'in.h5ad'
+
+
+def test_groups_leiden_on_the_scope_graph_with_sizes_in_the_record(tmp_path):
+    path = _two_blocks(tmp_path)
+    cs.main(['groups', '--adata', str(path), '--scope', 'young', '--replicate', 'pool', '--resolution', '0.4',
+             '--out', str(tmp_path / 'out.h5ad')])
+    out = ad.read_h5ad(tmp_path / 'out.h5ad')
+    groups = out.obs['dispersion_group_young']
+    assert groups.nunique() == 2 and (groups.iloc[:20] == groups.iloc[0]).all()    # one group per clique
+    rec = out.uns['clusters_young']
+    assert rec['scope'] == 'young'                         # the record prepare started is kept
+    d = rec['dispersion']
+    assert d['source'] == 'Leiden' and d['groups'] == 2 and float(d['resolution']) == 0.4
+    assert sorted(int(v) for v in d['nuclei per group'].values()) == [20, 20]
+    assert d['group x replicate (with nuclei)'] == 4 and d['smallest group x replicate'] == 10
+
+
+def test_groups_from_a_column_and_refuse_missing_values(tmp_path):
+    path = _two_blocks(tmp_path)
+    cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label',
+             '--out', str(tmp_path / 'out.h5ad')])
+    out = ad.read_h5ad(tmp_path / 'out.h5ad')
+    assert out.obs['dispersion_group_young'].astype(str).tolist() == out.obs['label'].tolist()
+    d = out.uns['clusters_young']['dispersion']
+    assert d['source'] == 'obs column' and d['column'] == 'label' and 'smallest group x replicate' not in d
+    a = ad.read_h5ad(path)
+    a.obs.loc['n0', 'label'] = None
+    a.write_h5ad(path)
+    with pytest.raises(SystemExit, match='missing values'):
+        cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label',
+                 '--out', str(tmp_path / 'out.h5ad')])
 
 
 def test_renumber_by_size():

@@ -229,21 +229,18 @@ def badSubsets(String why) {
           "{name: coastal, column: habitat, values: [coast, estuary]}"
 }
 
-// the obs columns the clusters settings name: subset columns, and theta groups and describe when set
+// the obs columns the clusters settings name: subset columns, and dispersion groups and describe when set
 def clustersObs() {
     def cols = [:]
     (params.subsets ?: []).each { s ->
         (s.where ? s.where.keySet() : [s.column]).each { c -> cols["subset ${s.name} column ${c}".toString()] = c }
     }
-    if( params.clusters_theta_groups ) cols['theta groups'] = params.clusters_theta_groups
+    if( params.clusters_dispersion_groups ) cols['dispersion groups'] = params.clusters_dispersion_groups
     if( params.clusters_describe )     cols['describe column'] = params.clusters_describe
     return cols
 }
 
 def resolutionList(values) { values.collect { r -> plain(r) }.join(',') }
-
-// the column the overdispersion is estimated within (with the replicate): the setting, else the QC clusters
-def thetaGroups() { params.clusters_theta_groups ?: 'cluster_qc' }
 
 // the clusters stage: TopOMetry on the full counts of a scope (no Leiden: the clusters come from the splits)
 def clustersTopometryArgs() {
@@ -253,9 +250,16 @@ def clustersTopometryArgs() {
     return opts(named)
 }
 
+// the clusters stage: the groups the count split estimates the overdispersion within (bin/clusters.py groups): the
+// clusters_dispersion_groups column, else Leiden on the scope's graph with the seed and Leiden settings of the splits
+def clustersGroupsArgs(Map meta) {
+    opts([replicate: meta.replicate ?: '', column: params.clusters_dispersion_groups ?: '',
+          resolution: params.clusters_dispersion_resolution, leiden: params.qc_leiden])
+}
+
 // the clusters stage: one count split (bin/clusters.py split)
 def clustersSplitArgs(Map meta) {
-    opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
+    opts([replicate: meta.replicate ?: '',
           resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
           'min-share': params.clusters_min_share, leiden: params.qc_leiden] + topometryGraphSettings())
 }
@@ -274,7 +278,7 @@ def clustersCombineArgs(Map meta) {
         new BigDecimal(r.toString()).round(rule).stripTrailingZeros() }
     if( names.size() != names.unique(false).size() )
         error "clusters_resolutions must differ in their first 6 significant digits (${params.clusters_resolutions.join(', ')})"
-    opts([replicate: meta.replicate ?: '', 'theta-groups': thetaGroups(),
+    opts([replicate: meta.replicate ?: '',
           resolutions: resolutionList(params.clusters_resolutions), 'max-nuclei': params.clusters_max_nuclei,
           'min-jaccard': params.clusters_min_jaccard, 'min-found': params.clusters_min_found,
           describe: params.clusters_describe ?: ''])

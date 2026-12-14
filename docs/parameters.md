@@ -97,7 +97,8 @@ Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole d
 | `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. auto = the winner of TopOMetry's geometry-preservation comparison on the full counts. (one of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, `pca`) |
 | `clusters_splits` | `10` | Count splits. (≥ 2) |
 | `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is). |
-| `clusters_theta_groups` | – | obs column within which the overdispersion is estimated (with the replicate); default: the QC clusters (cluster_qc) if present. |
+| `clusters_dispersion_resolution` | `0.4` | Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's overdispersion within dispersion group x replicate, so the groups should separate the cell types. (> 0) |
+| `clusters_dispersion_groups` | – | Optional obs column to use as the dispersion groups instead of Leiden (no missing values in the scope). |
 | `clusters_min_share` | `0.02` | Neighbouring clusters: share of half-A graph weight to the other. (≥ 0; ≤ 1) |
 | `clusters_lfc` | `1` | Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ... (≥ 0) |
 | `clusters_fdr` | `0.05` | ... at this FDR; a pair with none is merged. (≥ 0; ≤ 1) |
