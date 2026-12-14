@@ -68,6 +68,16 @@ def res_key(r: float) -> str:
 
 
 # ---- prepare ---------------------------------------------------------------------------------------------------
+def check_group_column(obs: pd.DataFrame, column: str):
+    """Stop unless the clusters_dispersion_groups column is in obs with no missing values in this scope. prepare
+    checks it before TopOMetry, so a bad column stops the task before the long fit; groups checks it again."""
+    if column not in obs:
+        raise SystemExit(f'no obs column {column!r} (clusters_dispersion_groups)')
+    if obs[column].isna().any():
+        raise SystemExit(f'obs column {column!r} (clusters_dispersion_groups) has '
+                         f'{int(obs[column].isna().sum()):,} missing values in this scope')
+
+
 def check_counts(X, what: str):
     """Stop unless every stored value is a finite, non-negative whole number (checked in chunks: X may be large)."""
     data = X.data if sp.issparse(X) else np.asarray(X).ravel()
@@ -98,6 +108,8 @@ def cmd_prepare(args):
     detected = np.asarray((X > 0).sum(0)).ravel()
     gene_keep = detected >= args.min_cells
     var = (adata.raw.var if adata.raw is not None and 'counts' not in adata.layers else adata.var).loc[genes]
+    if args.dispersion_groups:
+        check_group_column(adata.obs.iloc[np.flatnonzero(keep)], args.dispersion_groups)
     out = ad.AnnData(X=X[:, gene_keep].astype(np.float32), obs=adata.obs.iloc[np.flatnonzero(keep)].copy(),
                      var=var.iloc[np.flatnonzero(gene_keep)].copy(), uns=dict(adata.uns),
                      obsm={k: np.asarray(v)[keep] for k, v in adata.obsm.items()})
@@ -123,12 +135,10 @@ def cmd_groups(args):
     set the overdispersion of the count split: they are never merged or kept as clusters."""
     adata = ad.read_h5ad(args.adata)
     column = key('dispersion_group', args.scope)
+    if args.replicate and args.replicate not in adata.obs:
+        raise SystemExit(f'{args.adata}: no obs column {args.replicate!r} (the replicate)')
     if args.column:
-        if args.column not in adata.obs:
-            raise SystemExit(f'no obs column {args.column!r} (clusters_dispersion_groups)')
-        if adata.obs[args.column].isna().any():
-            raise SystemExit(f'obs column {args.column!r} (clusters_dispersion_groups) has '
-                             f'{int(adata.obs[args.column].isna().sum()):,} missing values in this scope')
+        check_group_column(adata.obs, args.column)
         groups = adata.obs[args.column].astype(str)
         source = {'source': 'obs column', 'column': args.column}
     else:
@@ -141,8 +151,9 @@ def cmd_groups(args):
     order = group_order(groups)
     adata.obs[column] = pd.Categorical(groups, categories=order)
     sizes = groups.value_counts().reindex(order)
-    info = {**source, 'obs column': column, 'groups': len(order),
-            'nuclei per group': {g: int(n) for g, n in sizes.items()}}
+    # names and sizes as two lists, not a dict: a user's group name can hold '/' or be empty, which h5ad keys cannot
+    info = {**source, 'obs column': column, 'groups': len(order), 'group names': [str(g) for g in order],
+            'nuclei per group': [int(n) for n in sizes]}
     if args.replicate:
         cells = pd.crosstab(groups, adata.obs[args.replicate].astype(str)).to_numpy()
         info['group x replicate (with nuclei)'] = int((cells > 0).sum())
@@ -644,6 +655,8 @@ def build_parser():
     pr.add_argument('--scope', default='', help='subset name; empty for the whole data')
     pr.add_argument('--where', default='', help='JSON {column: value or [values]}; empty for the whole data')
     pr.add_argument('--min-cells', type=int, default=3)
+    pr.add_argument('--dispersion-groups', default='',
+                    help='clusters_dispersion_groups column, checked here before TopOMetry')
     pr.add_argument('--out', required=True)
     g = sub.add_parser('groups', help='the dispersion groups of the count split')
     g.add_argument('--adata', required=True, help='the scope\'s AnnData (prepare + topometry.py)')

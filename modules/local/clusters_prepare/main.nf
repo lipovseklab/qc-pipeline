@@ -11,6 +11,7 @@ process clusters_prepare {
 
     input:
     tuple val(meta), path(adata, stageAs: 'input/*')
+    val prepare_args    // nuclei and genes settings (utils_pipeline: clustersPrepareArgs)
     val args            // TopOMetry settings (utils_pipeline: clustersTopometryArgs)
     val groups_args     // dispersion groups settings (utils_pipeline: clustersGroupsArgs)
 
@@ -21,8 +22,8 @@ process clusters_prepare {
     script:
     def where = groovy.json.JsonOutput.toJson(meta.where ?: [:])
     """
-    clusters.py prepare --adata=${adata} --scope='${meta.scope}' --where='${where}' \\
-        --min-cells ${params.clusters_min_cells} --out prepared.h5ad
+    clusters.py prepare --adata=${adata} --scope='${meta.scope}' --where='${where}' ${prepare_args} \\
+        --out prepared.h5ad
     topometry.py --adata=prepared.h5ad --scope='${meta.scope}' --uns-key=${meta.record} --resolutions='' ${args} \\
         --n-jobs ${task.cpus} --seed ${params.seed} --save-topograph topograph_${meta.subset}.pkl \\
         --out topometry.h5ad

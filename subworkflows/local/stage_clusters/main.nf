@@ -16,7 +16,7 @@ include { clusters_combine } from '../../../modules/local/clusters_combine/main.
 include { clusters_dge }     from '../../../modules/local/clusters_dge/main.nf'
 include { clusters_finish }  from '../../../modules/local/clusters_finish/main.nf'
 include { clusters_report }  from '../../../modules/local/clusters_report/main.nf'
-include { clusterScopes; clustersTopometryArgs; clustersGroupsArgs; clustersSplitArgs; clustersCombineArgs; clustersSettings; goGmt } from '../utils_pipeline/main.nf'
+include { clusterScopes; clustersPrepareArgs; clustersTopometryArgs; clustersGroupsArgs; clustersSplitArgs; clustersCombineArgs; clustersSettings; goGmt } from '../utils_pipeline/main.nf'
 
 workflow STAGE_CLUSTERS {
 
@@ -27,7 +27,7 @@ workflow STAGE_CLUSTERS {
     main:
     def n = params.clusters_splits
     def scoped = adata.flatMap { m, f -> clusterScopes().collect { s -> [m + s, f] } }
-    clusters_prepare(scoped, clustersTopometryArgs(), clustersGroupsArgs(meta))
+    clusters_prepare(scoped, clustersPrepareArgs(), clustersTopometryArgs(), clustersGroupsArgs(meta))
     def prepared = clusters_prepare.out.adata
 
     clusters_split(prepared.flatMap { m, f -> (0..<n).collect { i -> [m, f, params.seed + i] } },

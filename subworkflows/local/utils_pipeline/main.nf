@@ -242,6 +242,12 @@ def clustersObs() {
 
 def resolutionList(values) { values.collect { r -> plain(r) }.join(',') }
 
+// the clusters stage: the scope's nuclei and genes (bin/clusters.py prepare); the clusters_dispersion_groups column is
+// checked there, before the TopOMetry fit
+def clustersPrepareArgs() {
+    opts(['min-cells': params.clusters_min_cells, 'dispersion-groups': params.clusters_dispersion_groups ?: ''])
+}
+
 // the clusters stage: TopOMetry on the full counts of a scope (no Leiden: the clusters come from the splits)
 def clustersTopometryArgs() {
     def named = [basis: params.clusters_basis, leiden: params.qc_leiden, projections: params.qc_projections.join(',')] +

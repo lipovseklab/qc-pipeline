@@ -155,7 +155,7 @@ def test_groups_leiden_on_the_scope_graph_with_sizes_in_the_record(tmp_path):
     assert rec['scope'] == 'young'                         # the record prepare started is kept
     d = rec['dispersion']
     assert d['source'] == 'Leiden' and d['groups'] == 2 and float(d['resolution']) == 0.4
-    assert sorted(int(v) for v in d['nuclei per group'].values()) == [20, 20]
+    assert list(d['group names']) == ['0', '1'] and [int(v) for v in d['nuclei per group']] == [20, 20]
     assert d['group x replicate (with nuclei)'] == 4 and d['smallest group x replicate'] == 10
 
 
@@ -172,6 +172,21 @@ def test_groups_from_a_column_and_refuse_missing_values(tmp_path):
     a.write_h5ad(path)
     with pytest.raises(SystemExit, match='missing values'):
         cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label',
+                 '--out', str(tmp_path / 'out.h5ad')])
+
+
+def test_groups_keep_any_group_name_and_name_a_missing_replicate(tmp_path):
+    """Names and sizes are two lists in the record: a name with '/' or an empty name cannot be an h5ad key."""
+    path = _two_blocks(tmp_path)
+    a = ad.read_h5ad(path)
+    a.obs['label'] = ['HC/SC'] * 20 + [''] * 20
+    a.write_h5ad(path)
+    cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label', '--replicate', 'pool',
+             '--out', str(tmp_path / 'out.h5ad')])
+    d = ad.read_h5ad(tmp_path / 'out.h5ad').uns['clusters_young']['dispersion']
+    assert list(d['group names']) == ['', 'HC/SC'] and [int(v) for v in d['nuclei per group']] == [20, 20]
+    with pytest.raises(SystemExit, match="'animal'"):
+        cs.main(['groups', '--adata', str(path), '--scope', 'young', '--replicate', 'animal',
                  '--out', str(tmp_path / 'out.h5ad')])
 
 
@@ -214,6 +229,18 @@ def test_prepare_keeps_qc_pass_and_the_subset_and_refilters_genes(tmp_path):
     assert list(out.var_names) == ['g0', 'g2']             # g1 is seen only in n3
     assert out.uns['clusters_young']['nuclei'] == {'input': 4, 'qc_pass': 3, 'scope': 2}
 
+
+def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_path):
+    X = sp.csr_matrix(np.ones((3, 2), dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'age': ['a', 'a', 'b'], 'label': ['x', 'y', None]},
+                                         index=['n0', 'n1', 'n2']), var=pd.DataFrame(index=['g0', 'g1']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    run = ['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')]
+    cs.main(run + ['--where', '{"age": "a"}', '--dispersion-groups', 'label'])     # the missing value is outside
+    with pytest.raises(SystemExit, match='missing values'):
+        cs.main(run + ['--dispersion-groups', 'label'])
+    with pytest.raises(SystemExit, match='no obs column'):
+        cs.main(run + ['--dispersion-groups', 'cell_type'])
 
 def test_test_labels_match_the_r_script():
     """The report reads the test labels from gep_lib.checks.TESTS; clusters_edger.R writes them: the same strings."""
