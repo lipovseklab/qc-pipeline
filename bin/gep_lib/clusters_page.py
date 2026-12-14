@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from . import checks, qc
-from .figures import _sorted_categories
+from .summaries import _sorted_categories
 from .references import cite
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _optional_tab, classify_obs, clean_label,
                      render_page, subsample)

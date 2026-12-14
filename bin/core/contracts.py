@@ -10,7 +10,7 @@ must match it (tests/python/test_contracts.py checks this).
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate, cluster_qc |
-| programmes | + obs: clusters; obsm: basis and map | replicate |
+| programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
 | communication | log-normalised (natural log) counts in X; obs: labels | replicate |
 """
 from __future__ import annotations
@@ -28,6 +28,8 @@ from core.h5 import counts_matrix, counts_problems, names, read_table
 
 STAGES = ('cellbender', 'qc', 'doublets', 'outliers', 'clusters', 'programmes', 'communication')
 BLANK = ['', 'nan', 'NaN', 'None', '<NA>']   # empty text as plain-string writes store it
+# what the programmes and communication stages read in X
+LOG_NORM = 'log-normalised counts in X (normalise_total, then natural log1p)'
 N_ROWS = 500                                  # nuclei read for the log-normalisation check (dense: keep it small)
 SPECIES_STAGES = ('cellbender', 'qc')         # the gene sets are used where the QC metrics are computed
 METRICS = ('reads', 'transcripts', 'genes')  # the QC metrics the outlier rules read, by their role
@@ -63,7 +65,10 @@ class Inputs:
     labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
                                        # joined into obs by the stage before this check)
     scope: Optional[str] = None        # subset name; None = the whole data
-    clusters_obs: Dict[str, str] = field(default_factory=dict)   # clusters: {role: column} the settings name
+    subsets: List[str] = field(default_factory=list)   # programmes: the subsets that also run (their own columns)
+    hvgs_given: bool = False           # programmes: a gene list is set, so no HVG column is needed
+    # clusters, programmes: {role: obs column} of the columns the settings name
+    settings_obs: Dict[str, str] = field(default_factory=dict)
     species: Optional[dict] = None     # a loaded species file (core.species.load)
     gene_symbols: Optional[str] = None  # var column with gene names, if var_names are IDs
     genes_gtf: Optional[str] = None     # GTF adding chromosome and biotype to the genes
@@ -121,12 +126,19 @@ def needs(stage: str, inp: Inputs) -> dict:
         obsm.append('X_projection_qc')
     if stage == 'clusters':
         optional.append('qc_pass')
-        if 'theta groups' not in inp.clusters_obs:
+        if 'theta groups' not in inp.settings_obs:
             optional.append('cluster_qc')            # the default theta groups (clusters_theta_groups not set)
-        obs.update(inp.clusters_obs)
+        obs.update(inp.settings_obs)
     if stage == 'programmes':
-        obs['clusters'] = key('cluster', inp.scope)
-        obsm += [key('X_basis', inp.scope), key('X_projection', inp.scope)]
+        # cNMF reads the raw counts; the marker and programme genes and the scores read X (log-normalised)
+        log_norm = True
+        obs.update(inp.settings_obs)                  # the order and group columns, when set
+        # every scope that runs: its clusters, maps and (without a gene list) its HVGs
+        for s in [inp.scope, *inp.subsets]:
+            obs[f'clusters ({s or "whole data"})'] = key('cluster', s)
+            obsm += [key('X_basis', s), key('X_projection', s)]
+            if not inp.hvgs_given:
+                var.append(key('highly_variable', s))
     if stage == 'communication':
         counts, log_norm = None, True
         obs['labels'] = inp.labels
@@ -161,14 +173,15 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X', log_max: float
     if not np.isfinite(v).all():
         return [f'{where} has values that are not finite (NaN or infinite)'], [], ''
     if (v < 0).any():
-        return [f'{where} has negative values: it looks scaled or centred. Communication needs log-normalised counts '
-                f'(normalise_total, then natural log1p)'], [], ''
+        return [f'{where} has negative values: it looks scaled or centred. This stage needs {LOG_NORM}'], [], ''
+    if not v.any():           # zeros are whole numbers too: without this, an empty X would read as raw counts
+        return [f'{where} holds no values in the first {len(v)} nuclei: it looks empty. This stage needs {LOG_NORM}'], \
+            [], ''
     if (v == np.round(v)).all():
-        return [f'{where} holds whole numbers only: it looks like raw counts. Communication needs log-normalised '
-                f'counts (normalise_total, then natural log1p) in X'], [], ''
+        return [f'{where} holds whole numbers only: it looks like raw counts. This stage needs {LOG_NORM}'], [], ''
     if v.max() > log_max:
-        return [f'{where} has values up to {v.max():.0f}: too large for log-normalised counts. Communication needs '
-                f'normalise_total, then natural log1p'], [], ''
+        return [f'{where} has values up to {v.max():.0f}: too large for log-normalised counts. This stage needs '
+                f'{LOG_NORM}'], [], ''
     rows = v[v.sum(axis=1) > 0]
 
     def spread(totals):
@@ -182,15 +195,14 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X', log_max: float
         return [], [], f'{where}: natural log1p of counts normalised to {total:,.0f} per nucleus'
     if len(fits) > 1 and 'natural log' in fits:   # e.g. the same value in every gene: the base can't be told
         return [], [f'{where}: the totals per nucleus are the same with {", ".join(fits)}, so the log base cannot be '
-                    f'confirmed. LIANA+ assumes the natural log'], f'{where}: base not confirmed'
+                    f'confirmed. The pipeline assumes the natural log'], f'{where}: base not confirmed'
     if fits:
-        return [f'{where} looks like {fits[0]}(x + 1) counts. LIANA+ assumes the natural log: use np.log1p, or '
+        return [f'{where} looks like {fits[0]}(x + 1) counts. The pipeline assumes the natural log: use np.log1p, or '
                 f'sc.pp.log1p without base'], [], ''
     # no base gives equal totals: raw counts under log1p undo to whole numbers; anything else may be a gene subset
     stored = np.expm1(rows[rows > 0])                 # non-zero values only: small, and enough to tell
     if np.allclose(stored, np.round(stored), rtol=1e-4, atol=1e-3):
-        return [f'{where} looks like log1p of raw counts, not normalised. Communication needs normalise_total, then '
-                f'natural log1p'], [], ''
+        return [f'{where} looks like log1p of raw counts, not normalised. This stage needs {LOG_NORM}'], [], ''
     note = (f'{where}: cannot confirm natural-log normalisation (the totals per nucleus vary). Fine if X holds a gene '
             f'subset; otherwise check that X is normalise_total, then natural log1p')
     return [], [note], f'{where}: not confirmed'
@@ -223,7 +235,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
             continue
         blank = _blank(obs[c])
         # clusters and labels may be empty for nuclei outside the run (not qc_pass, or outside the subset)
-        partial_ok = c in (key('cluster', inp.scope), inp.labels)
+        partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]} | {inp.labels}
         if blank.all():
             r.problems.append(f"obs['{c}'] is empty for every nucleus")
         elif blank.any() and partial_ok:
@@ -247,7 +259,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
     var_cols = set(read_table(f, 'var').columns) if need['var'] else set()
     absent = [c for c in need['var'] if c not in var_cols]
     if absent:
-        r.problems.append(f'var has no column {", ".join(repr(c) for c in absent)} (written by the qc stage)')
+        r.problems.append(f'var has no column {", ".join(repr(c) for c in absent)} (written by an earlier stage)')
 
     # counts
     if need['counts']:
@@ -256,8 +268,12 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         if X is None:
             r.problems.append('the AnnData has no count matrix (X is empty, and there is no .raw or layer to read)')
         elif len(obs):
-            r.problems += counts_problems(X, len(obs), where)
-            if where == 'X' and stage not in ('cellbender', 'qc', 'doublets'):
+            if where == 'X' and need['log_normalised']:      # X holds the log-normalised values, not the counts
+                r.problems.append(f"the {stage} stage reads raw counts from layers['counts'] or .raw, and "
+                                  f"{LOG_NORM}: put the raw counts in layers['counts']")
+            else:
+                r.problems += counts_problems(X, len(obs), where)
+            if where == 'X' and not need['log_normalised'] and stage not in ('cellbender', 'qc', 'doublets'):
                 r.warnings.append("raw counts read from X; later stages write them to layers['counts']")
     else:
         genes, where = var_names, 'var_names'
@@ -267,7 +283,7 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
                           f'e.g. {list(dup.unique()[:3])}. Make them unique (adata.var_names_make_unique())')
     if need['log_normalised']:
         if f.get('X') is None:
-            r.problems.append('X is empty: communication needs log-normalised counts in X')
+            r.problems.append(f'X is empty: the {stage} stage needs {LOG_NORM}')
         elif len(obs):
             problems, warnings, what = log_normalised_problems(_head_rows(f['X'], N_ROWS), log_max=inp.log_max,
                                                                total_spread=inp.total_spread)

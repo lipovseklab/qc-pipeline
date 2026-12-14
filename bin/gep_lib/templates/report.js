@@ -1,5 +1,5 @@
-// The tabs of the cNMF report and of the clusters report (no D.all: no programme tabs).
-// All numbers come from the JSON in #report-data (see gep_lib/report.py, gep_lib/checks.py).
+// The tabs of the programmes report and of the clusters report (no D.all: no programme tabs).
+// All numbers come from the JSON in #report-data (gep_lib/programmes_page.py, gep_lib/clusters_page.py).
 (async () => {
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
@@ -100,7 +100,7 @@
   const pointSize = el => Math.max(2, Math.min(6, Math.sqrt(el.clientWidth * el.clientHeight / C.x.length) * 0.9));
 
   // continuous values: 'value' order draws low first (high values on top), 'random' keeps the (random) cell order.
-  // `limit` ends the colour scale (genes: gep_lib.panels.colour_limit over every cell); higher values get the top colour.
+  // `limit` ends the colour scale (genes: gep_lib.summaries.colour_limit over every cell); higher values get the top colour.
   function numericTrace(x, y, values, el, label, limit, order = 'value', hover) {
     let idx = values.map((v, i) => i).filter(i => values[i] !== null && x[i] !== null && y[i] !== null);
     const sorted = [...idx].sort((a, b) => values[a] - values[b]);
@@ -400,6 +400,8 @@
   const gepPicker = Report.picker($('pick-gep'), D.all.map(g => ({value: g, label: `GEP ${g}`})), gep, v => { setGep(v); });
   function setGep(g) { gep = g; gepPicker.set(g); (progDrawers[sub.programmes] || (() => {}))(); }
   const row = g => (P && P.rows[g]) || {};
+  const gepCol = g => `${D.gep_prefix || 'GEP'}_${g}`;        // the obs column of a GEP's usage (scope-aware)
+  const ORDER = D.order || '';                                  // the order column (e.g. age); '' = none
   const usingNames = g => (row(g).using || []).map(name).join('; ');
 
   // overview table + knee plot
@@ -478,7 +480,7 @@
     const rel = r.reliability ? Object.entries(r.reliability).map(([k, v]) => `${k} ${v === null ? '–' : v.toFixed(2)}`).join(', ') : null;
     bullets('gep-note', [`GEP ${gep}. Mean usage ${fmt(info.mean)}.` + (r.eta2 !== undefined ? ` η² ${fmt(r.eta2)}.` : '') + (rel ? ` Reliability: ${rel}.` : ''),
       `Used by ${(r.using || []).length} cluster(s): ${usingNames(gep) || 'none'}.`]);
-    map($('gep-map'), `GEP_${gep}`, `GEP ${gep} usage`, false, drawOrder.gep);
+    map($('gep-map'), gepCol(gep), `GEP ${gep} usage`, false, drawOrder.gep);
     [0, 1, 2].forEach(i => {
       const el = $(`gep-gene-${i}`);
       const gene = info.panel[i];
@@ -493,7 +495,7 @@
     const W = P && P.genes[gep];
     if (W && W.rows.length) {
       const cut = P.cut;
-      bullets('within-note', [`The top ${R.genes} genes by score. ρ: Spearman correlation of expression and usage across the cells of each using cluster.`,
+      bullets('within-note', [`The top ${R.genes} genes by score. ρ: Spearman correlation of expression and usage across the nuclei of each using cluster.`,
         `Bold: |ρ| above ${cut}. Above ${cut}: programme gene. Below −${cut}: against the programme.`,
         `This GEP: ${r.programme ?? 0} programme genes, ${r.against ?? 0} against.`]);
       const cls = v => v === null ? '' : Math.abs(v) > cut ? 'strong' : 'weak';
@@ -507,8 +509,8 @@
     }
     // genes by score (across clusters)
     bullets('score-note', info.fallback ? [`No gene passes the rule across clusters (R² > ${R.r2}, ρ > ${R.rho}).`, 'The table shows the top genes by score.']
-      : [`${info.kept} of the top ${R.genes} genes by score follow usage across cluster × age groups (R² > ${R.r2}, ρ > ${R.rho}).`,
-         'These are marker genes of the cells that use the GEP.']);
+      : [`${info.kept} of the top ${R.genes} genes by score follow usage across ${ORDER ? `cluster × ${ORDER}` : 'cluster'} groups (R² > ${R.r2}, ρ > ${R.rho}).`,
+         'These are marker genes of the nuclei that use the GEP.']);
     table('score-table', [{label: 'rank', type: 'num'}, {label: 'gene', type: 'gene'}, {label: 'score', type: 'num', fmt},
       {label: 'R²', type: 'num', fmt}, {label: 'ρ', type: 'num', fmt}, {label: '% detected', type: 'num'}],
       info.genes.map(g => [g[1], g[0], g[2], g[3], g[4], g[5]]), {sort: 0, desc: false, name: `score_genes_GEP${gep}`});
@@ -523,7 +525,7 @@
     if (!T) { bullets('enrich-note', ['No enrichment results.']); Plotly.purge(heat); clearTable(tab); return; }
     const sources = [['by gene score', T.score || []], ...Object.entries(T.within || {}).map(([c, rows]) => [`within ${name(c)}`, rows])];
     bullets('enrich-note', [`Method: ULM. Adjusted p < ${D.rule.pval}.`,
-      'By gene score: tested on the cNMF gene scores. It shows what sets the using cells apart.',
+      'By gene score: tested on the cNMF gene scores. It shows what sets the using nuclei apart.',
       'Within: tested on the ρ inside a cluster of every detected gene. It shows what changes with usage inside the cluster.',
       enrichView === 'heatmap' && 'Rows: the 12 strongest sets of each column. Colour: the score, scaled to the strongest set of the column. Blank: not significant, or not kept in this file.']);
     if (enrichView === 'table') {
@@ -553,7 +555,7 @@
   Report.segmented($('enrich-view'), v => { enrichView = v; drawEnrichment(); });
 
   // usage by cluster x age: one row per cluster (every cluster; grey: clusters that do not use the GEP), decile boxes
-  // (boxen) from every cell, a marker per replicate. Rows share the page height (at least 30 px each).
+  // (boxen) from every nucleus, a marker per replicate. Rows share the page height (at least 30 px each).
   function drawUsage() {
     const U = P && P.usage, el = $('usage-plot');
     if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
@@ -564,9 +566,9 @@
     const ax = Object.fromEntries(ages.map((a, i) => [a, i]));
     const top = Math.max(0.02, ...U.groups.map((g, k) => Math.max(data[k][8], ...data[k][10].map(r => r[1])))) * 1.08;
     // the note first: its height changes the space left for the plot
-    bullets('usage-note', [`GEP ${gep}. One row = one cluster. One column = one age. Purple rows: clusters that use the GEP (${rows.filter(c => used.has(c)).length}). Grey rows: the other clusters.`,
-      'Bands: the deciles of the usage of every cell, from the 10th to the 90th percentile. Bands get wider and darker towards the median. Line: the median.',
-      `◆: the mean of each ${U.replicate || 'replicate'}. Every row has the same y scale. Groups with fewer than ${D.min_cells} cells are left out.`]);
+    bullets('usage-note', [`GEP ${gep}. One row = one cluster.${ORDER ? ` One column = one ${ORDER} value.` : ''} Purple rows: clusters that use the GEP (${rows.filter(c => used.has(c)).length}). Grey rows: the other clusters.`,
+      'Bands: the deciles of the usage of every nucleus, from the 10th to the 90th percentile. Bands get wider and darker towards the median. Line: the median.',
+      `◆: the mean of each ${U.replicate || 'replicate'}. Every row has the same y scale. Groups with fewer than ${D.min_cells} nuclei are left out.`]);
     const M = {t: 10, b: 50}, gap = 6;
     const height = Math.max(el.parentElement.clientHeight - 4, rows.length * 30 + M.t + M.b);
     const rowH = (height - M.t - M.b) / rows.length - gap;
@@ -580,7 +582,7 @@
     const mixer = hex => { const [ar, ag, ab] = rgb(hex);
       return t => `rgb(${[ar * t + br * (1 - t), ag * t + bg * (1 - t), ab * t + bb * (1 - t)].map(Math.round).join(',')})`; };
     // boxen as in seaborn.boxenplot: one band between each pair of neighbouring deciles (10-20, ..., 80-90); bands
-    // nearer the median are wider and darker. Width is proportional to the share of cells outside the band's box
+    // nearer the median are wider and darker. Width is proportional to the share of nuclei outside the band's box
     // (40-60: 40% each side, 30-70: 30%, 20-80: 20%, 10-90: 10%), as seaborn's 'exponential' widths are for letter
     // values; colour strength follows seaborn's 2^((exponent + 2) / 3).
     const HALF = 0.26;                                              // half-width of the central bands (x units)
@@ -601,9 +603,9 @@
           y0: d[lo], y1: d[hi], fillcolor: mix(b.a), line: {color: css('--bg'), width: 0.6}, layer: 'below'}); });
         shapes.push({type: 'line', xref: 'x', yref: yname, x0: x - HALF, x1: x + HALF, y0: d[4], y1: d[4], line: {color: on ? css('--text') : css('--muted'), width: 1.2}});
         traces.push({type: 'scatter', mode: 'markers', x: [x], y: [d[4]], yaxis: yname, marker: {size: 18, opacity: 0}, hoverinfo: 'text',
-          text: [`${esc(name(c))}${on ? ' (uses this GEP)' : ''}, ${esc(g[1])}: ${d[9].toLocaleString()} cells<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
+          text: [`${esc(name(c))}${on ? ' (uses this GEP)' : ''}, ${esc(g[1])}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
         const stepR = Math.min(0.05, 0.3 / Math.max(d[10].length - 1, 1));   // all replicates stay inside the age's slot
-        d[10].forEach((r, j) => { pts.x.push(x + HALF + 0.08 + j * stepR); pts.y.push(r[1]); pts.text.push(`${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} cells)`); });
+        d[10].forEach((r, j) => { pts.x.push(x + HALF + 0.08 + j * stepR); pts.y.push(r[1]); pts.text.push(`${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} nuclei)`); });
       });
       traces.push({type: 'scatter', mode: 'markers', x: pts.x, y: pts.y, yaxis: yname, text: pts.text, hoverinfo: 'text',
         marker: {size: 5, color: on ? css('--text') : css('--muted'), symbol: 'diamond'}});
@@ -614,7 +616,7 @@
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------
   const H = D.heatmaps;
-  let view = 'cluster_age';
+  let view = H.cluster_order ? 'cluster_order' : 'by_cluster';
   const grey = () => D.missing[Report.theme()];
   function spaced(blocks, gapSize = 0.5) {
     let offset = 0;
@@ -642,7 +644,7 @@
     host.append(el);
     const ys = spaced(data.blocks), xs = data.geps.map(g => `GEP ${g}`);
     const hover = data.z.map((r, i) => r.map((v, j) => `${data.blocks[i]} ${data.rows[i]}<br>${xs[j]}: ` +
-      (v === null ? `fewer than ${D.min_cells} cells` : `mean usage ${fmt(v)}`)));
+      (v === null ? `fewer than ${D.min_cells} nuclei` : `mean usage ${fmt(v)}`)));
     const labels = data.rows.map((r, i) => data.blocks[i] && (!i || data.blocks[i] !== data.blocks[i - 1]) ? `${data.blocks[i]} · ${r}` : r);
     const strip = data.colours ? data.rows.map((r, i) => ({type: 'rect', xref: 'paper', yref: 'y', x0: -0.012, x1: -0.002,
       y0: ys[i] - 0.5, y1: ys[i] + 0.5, line: {width: 0}, fillcolor: data.colours[i] || grey()})) : [];
@@ -657,16 +659,16 @@
     host.replaceChildren();
     singleHeatmap(host, H[view]);
     bullets('heatmap-note', ['One cell = the mean GEP usage of one group. Scale 0–1. No cut-off. Every GEP.',
-      `Grey: fewer than ${D.min_cells} cells.`, view === 'cluster_age' && 'One block of rows per cluster, one row per age. The strip shows the age colour.']);
+      `Grey: fewer than ${D.min_cells} nuclei.`, view === 'cluster_order' && `One block of rows per cluster, one row per ${ORDER} value. The strip shows the ${ORDER} colour.`]);
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
 
   // --- Programmes: within a cluster ------------------------------------------------------------------------------
-  // Which GEPs split a cluster: per GEP, the mean and spread (standard deviation) of usage over the cluster's cells in
+  // Which GEPs split a cluster: per GEP, the mean and spread (standard deviation) of usage over the cluster's nuclei in
   // the report's sample; usage histograms of two GEPs; and the share A / (A + B), as used to split a cluster in two.
   // No usage cut-off and no GEP left out (conventions: mean usage, every GEP).
   const CL = (C.columns[D.cluster_column] || {}).type === 'cat' ? C.columns[D.cluster_column] : null;   // categories only
-  const usageOf = g => (C.columns[`GEP_${g}`] || {}).values || [];
+  const usageOf = g => (C.columns[gepCol(g)] || {}).values || [];
   // W.code (category index) identifies the cluster: two raw labels can clean to the same text
   const W = {code: CL ? Math.max(0, CL.categories.findIndex((_, k) => CL.codes.includes(k))) : -1, cluster: null, a: null, b: null, stats: null};
   const clusterCells = code => { const idx = [];
@@ -677,7 +679,7 @@
       const u = usageOf(g), v = idx.map(i => u[i]).filter(finite), n = v.length;
       const mean = n ? v.reduce((s, x) => s + x, 0) / n : null;
       const sd = n > 1 ? Math.sqrt(v.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : null;
-      const K = P && P.curves[g];          // mean usage per cluster over every cell (the knee curves)
+      const K = P && P.curves[g];          // mean usage per cluster over every nucleus (the knee curves)
       let other = null, otherName = '';
       if (K) K.clusters.forEach((c, i) => { if (clean(c) !== W.cluster && (other === null || K.means[i] > other)) { other = K.means[i]; otherName = clean(c); } });
       return {g, mean, sd, other, otherName};
@@ -694,7 +696,7 @@
   }
   function hist(values, colour, label) {
     return {type: 'histogram', x: values, name: label, histnorm: 'percent', xbins: {start: 0, end: 1.0001, size: 0.02},
-      marker: {color: colour, line: {width: 0}}, opacity: 0.75, hovertemplate: `${label}<br>usage %{x}<br>%{y:.1f}% of cells<extra></extra>`};
+      marker: {color: colour, line: {width: 0}}, opacity: 0.75, hovertemplate: `${label}<br>usage %{x}<br>%{y:.1f}% of nuclei<extra></extra>`};
   }
   function drawWithin() {
     if (!CL) { bullets('within-cluster-note', ['No categorical cluster column in this report.']); return; }
@@ -706,11 +708,11 @@
     if (W.a === null) W.a = bySpread[0] ? bySpread[0].g : D.all[0];
     if (W.b === null) W.b = (bySpread.find(r => r.g !== W.a) || {g: D.all.find(g => g !== W.a) ?? W.a}).g;
     wPickers.cluster.set(String(W.code)); wPickers.a.set(W.a); wPickers.b.set(W.b);
-    bullets('within-cluster-note', [`Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} cells in the sample of this report. Every GEP is listed.`,
+    bullets('within-cluster-note', [`Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} nuclei in the sample of this report. Every GEP is listed.`,
       'A GEP with a high spread and a low mean is used by part of the cluster only. It can mark a subtype or a state.']);
     if (!W.table) {
       const cols = [{label: 'GEP', type: 'num'}, {label: 'mean usage', type: 'num', fmt}, {label: 'spread (SD)', type: 'num', fmt},
-        {label: 'highest mean, other cluster', type: 'num', fmt, title: 'mean usage of the other cluster that uses this GEP most (every cell)'},
+        {label: 'highest mean, other cluster', type: 'num', fmt, title: 'mean usage of the other cluster that uses this GEP most (every nucleus)'},
         {label: 'that cluster', type: 'text', clip: v => name(v)}, {label: 'using clusters', type: 'text', clip: (v, r) => usingNames(r[0])}];
       W.table = table('within-cluster-table', cols, rows.map(r => [Number(r.g), r.mean, r.sd, r.other, r.otherName, (row(r.g).using || []).join(', ')]),
         {sort: 2, desc: true, name: `geps_in_cluster_${W.cluster}`, onClick: r => { W.a = D.all.find(g => Number(g) === r[0]) ?? W.a; drawWithin(); },
@@ -719,24 +721,69 @@
     const A = usageOf(W.a), B = usageOf(W.b), a = idx.map(i => A[i]), b = idx.map(i => B[i]);
     const sa = rows.find(r => r.g === W.a) || {}, sb = rows.find(r => r.g === W.b) || {};
     $('wa-title').textContent = `Usage: GEP ${W.a} (A), GEP ${W.b} (B)`;
-    bullets('wa-note', ['One bar = the % of the cells of the cluster in a usage bin of 0.02.',
+    bullets('wa-note', ['One bar = the % of the nuclei of the cluster in a usage bin of 0.02.',
       `GEP ${W.a}: mean ${fmt(sa.mean)}, spread ${fmt(sa.sd)}. GEP ${W.b}: mean ${fmt(sb.mean)}, spread ${fmt(sb.sd)}.`,
       'Two peaks: part of the cluster uses the GEP, and part does not.']);
     draw('wa-hist', [hist(a.filter(finite), css('--accent'), `GEP ${W.a}`), hist(b.filter(finite), D.missing[Report.theme()], `GEP ${W.b}`)],
       {barmode: 'overlay', showlegend: true, legend: {orientation: 'h', x: 1, xanchor: 'right', y: 1.02, yanchor: 'bottom'}, margin: {l: 55, r: 10, t: 24, b: 45},
-       xaxis: axis({title: {text: 'usage'}, range: [0, 1]}), yaxis: axis({title: {text: '% of cells'}})});
+       xaxis: axis({title: {text: 'usage'}, range: [0, 1]}), yaxis: axis({title: {text: '% of nuclei'}})});
     const share = [], none = [];
     a.forEach((x, i) => { const y = b[i]; if (!finite(x) || !finite(y)) return; if (x + y > 0) share.push(x / (x + y)); else none.push(i); });
     $('share-title').textContent = `Share A / (A + B)`;
-    bullets('share-note', [`One value per cell. 1: the cell uses only GEP ${W.a} of the two. 0: only GEP ${W.b}.`,
-      `${share.length.toLocaleString()} cells. ${none.length.toLocaleString()} cells use neither and are left out.`,
+    bullets('share-note', [`One value per nucleus. 1: the nucleus uses only GEP ${W.a} of the two. 0: only GEP ${W.b}.`,
+      `${share.length.toLocaleString()} nuclei. ${none.length.toLocaleString()} nuclei use neither and are left out.`,
       'Two peaks with a gap suggest two subtypes; the gap is a place to cut. One wide peak suggests a gradient.']);
     draw('share-hist', share.length ? [hist(share, css('--accent'), 'share')] : [],
       {margin: {l: 55, r: 10, t: 10, b: 45}, xaxis: axis({title: {text: `GEP ${W.a} / (GEP ${W.a} + GEP ${W.b})`}, range: [0, 1]}),
-       yaxis: axis({title: {text: '% of cells'}})});
+       yaxis: axis({title: {text: '% of nuclei'}})});
   }
 
-  const progDrawers = {summary: () => { drawSummary(); drawKneeGrid(); }, explorer: drawGep, within: drawWithin, usage: drawUsage, heatmaps: drawHeatmaps};
+  // --- Programmes: choosing k ------------------------------------------------------------------------------------
+  // New reliable GEPs per k (one line per reproducibility cut-off r), the chosen k, and the local-density histogram
+  // of every k with its threshold.
+  function drawKrule() {
+    const K = D.k_rule;
+    if (!K) return;
+    const chosen = K.chosen.k, rs = Object.keys(K.new);
+    bullets('krule-note', [`k grid: ${K.k.join(', ')}. Chosen: k = ${chosen} (${K.chosen.how}).`,
+      'Reliable GEP: the share of runs with a spectrum at cosine ≥ ' + (K.rule.cosine ?? 0.9) + ' is at least r. New: no match at the previous k.',
+      'The rule picks the k before the first step that adds no new reliable GEP. When the cut-offs pick different k, the smaller k is used.',
+      K.chosen.extend && 'The rule did not stop in the grid. Extend the grid and run again.']);
+    const shades = [css('--accent'), css('--muted'), css('--text')];
+    const top = Math.max(1, ...rs.flatMap(r => K.new[r].filter(v => v !== null)));
+    draw('krule-new', [...rs.map((r, i) => ({type: 'scatter', mode: 'lines+markers', name: r, x: K.k, y: K.new[r],
+      line: {color: shades[i % shades.length], width: 1.5}, marker: {size: 6},
+      hovertemplate: `${r}<br>k %{x}: %{y} new reliable GEPs<extra></extra>`})),
+      {type: 'scatter', mode: 'lines', x: [chosen, chosen], y: [0, top * 1.1], name: `chosen k = ${chosen}`, hoverinfo: 'skip',
+       line: {color: css('--text'), width: 1, dash: 'dot'}}],
+      {showlegend: true, legend: {orientation: 'h', x: 1, xanchor: 'right', y: 1.02, yanchor: 'bottom'},
+       xaxis: axis({title: {text: 'k'}, tickvals: K.k}), yaxis: axis({title: {text: 'new reliable GEPs'}, rangemode: 'tozero', dtick: 1})});
+    // density histograms: small multiples, one per k
+    const el = $('krule-hist'), ks = Object.keys(K.histograms).map(Number).sort((a, b) => a - b);
+    const ncol = Math.min(ks.length, Math.max(2, Math.floor(el.clientWidth / 220))), nrow = Math.ceil(ks.length / ncol);
+    el.style.height = `${nrow * 150 + 40}px`;
+    const traces = [], lay = {annotations: [], shapes: [], margin: {l: 40, r: 10, t: 24, b: 30}};
+    ks.forEach((k, i) => {
+      const h = K.histograms[k], ax = i ? i + 1 : '', r = Math.floor(i / ncol), c = i % ncol;
+      const x0 = c / ncol + 0.02, x1 = (c + 1) / ncol - 0.02, y1 = 1 - r / nrow - 0.06, y0 = 1 - (r + 1) / nrow + 0.04;
+      const mids = h.counts.map((_, j) => (h.edges[j] + h.edges[j + 1]) / 2);
+      lay[`xaxis${ax}`] = axis({domain: [x0, x1], anchor: `y${ax}`, tickfont: {size: 9}});
+      lay[`yaxis${ax}`] = axis({domain: [y0, y1], anchor: `x${ax}`, tickfont: {size: 9}, type: 'log', dtick: 1});
+      traces.push({type: 'bar', x: mids, y: h.counts.map(v => v || null), xaxis: `x${ax}`, yaxis: `y${ax}`,
+        marker: {color: k === chosen ? css('--accent') : D.missing[Report.theme()]},
+        hovertemplate: `k ${k}<br>local density %{x:.3f}: %{y} components<extra></extra>`});
+      if (h.threshold !== null && h.threshold !== undefined && h.threshold <= Math.max(...h.edges))
+        lay.shapes.push({type: 'line', xref: `x${ax}`, yref: `y${ax} domain`, x0: h.threshold, x1: h.threshold, y0: 0, y1: 1,
+          line: {color: css('--text'), width: 1, dash: 'dot'}});
+      lay.annotations.push({xref: 'paper', yref: 'paper', x: x0, y: y1, xanchor: 'left', yanchor: 'bottom', showarrow: false,
+        text: `<b>k = ${k}</b> · threshold ${h.threshold ?? '–'}`, font: {size: 10.5, color: k === chosen ? css('--accent') : css('--text')}});
+    });
+    draw(el, traces, Object.assign(lay, {showlegend: false, bargap: 0}));
+    const cols = K.steps.header.map(h => ({label: h, type: h === 'method' ? 'text' : 'num', fmt: v => v === null ? '' : String(v)}));
+    table('krule-table', cols, K.steps.rows, {sort: 0, desc: false, name: 'k_rule_steps', selected: r => r[0] === chosen});
+  }
+
+  const progDrawers = {krule: drawKrule, summary: () => { drawSummary(); drawKneeGrid(); }, explorer: drawGep, within: drawWithin, usage: drawUsage, heatmaps: drawHeatmaps};
   const showPicker = () => document.querySelectorAll('.gep-only').forEach(e => { e.hidden = sub.programmes !== 'usage'; });
   subtabs('programmes', Object.fromEntries(Object.entries(progDrawers).map(([k, f]) => [k, () => { showPicker(); f(); }])));
 

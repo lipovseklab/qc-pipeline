@@ -1,14 +1,13 @@
-"""Gene set enrichment of each GEP with decoupler's univariate linear model (ULM): PROGENy pathways, GO biological process
-and CollecTRI transcription factors.
+"""Gene set enrichment of each GEP with decoupler's univariate linear model (ULM): PROGENy pathways, GO biological
+process and CollecTRI transcription factors.
 
 Every gene set is scored against each GEP's gene scores. The tables keep every set in both directions (positive score:
-the set's genes score high in the GEP; negative: low); the plots show enriched sets only (`top_terms`)."""
+the set's genes score high in the GEP; negative: low)."""
 from __future__ import annotations
 
 from itertools import chain, repeat
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 
@@ -60,59 +59,31 @@ def load_progeny(path: str | Path) -> pd.DataFrame:
     return net[['source', 'target', 'weight']]
 
 
-def _bh(p: np.ndarray) -> np.ndarray:
-    """Benjamini-Hochberg adjusted p-values over the finite p-values; a missing p-value stays missing (and does not
-    count as a test)."""
-    p = np.asarray(p, dtype=float)
-    out = np.full(len(p), np.nan)
-    finite = np.flatnonzero(np.isfinite(p))
-    n = len(finite)
-    if not n:
-        return out
-    order = finite[np.argsort(p[finite])]
-    ranked = p[order] * n / np.arange(1, n + 1)
-    out[order] = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1)
-    return out
+def ulm(mat: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.DataFrame:
+    """decoupler ULM of every row of `mat` (cases x genes) against the gene sets of `net`. Returns a long table: case,
+    geneset, score, padj, significant (padj < `pval`). decoupler 2.3 returns Benjamini-Hochberg adjusted p-values
+    (within each case), not raw ones, so they are used as they are. ValueError when no gene set has enough genes in
+    `mat` (decoupler stops with an AssertionError)."""
+    import decoupler as dc
+
+    try:
+        est, padj = dc.mt.ulm(mat, net=net, verbose=False)
+    except AssertionError as e:
+        raise ValueError(' '.join(str(e).split())) from e
+    # decoupler gives float32: as float64, so the cut at `pval` and the tables carry no float32 noise
+    long = pd.DataFrame({'case': est.index.repeat(est.shape[1]), 'geneset': list(est.columns) * est.shape[0],
+                         'score': est.to_numpy().ravel(), 'padj': padj.to_numpy(dtype=float).ravel()})
+    long['significant'] = long['padj'] < pval      # NaN compares False
+    return long
 
 
 def run_ulm(scores: pd.DataFrame, net: pd.DataFrame, pval: float = 0.05) -> pd.DataFrame:
-    """Score every gene set for every GEP at once.
+    """Score every gene set for every GEP at once (ULM on the cNMF gene scores).
 
-    Parameters
-    ----------
-    scores : genes x GEPs gene scores (columns 'GEP_1'...)
-    net : gene sets as a source/target(/weight) table (`load_progeny`, `load_gobp` or `load_collectri`)
-    pval : gene sets with an adjusted p (Benjamini-Hochberg within the GEP) below this are marked `significant`
-
-    Returns a long table of every gene set and GEP, with columns gep, geneset, score, pval, padj (Benjamini-Hochberg
-    within each GEP) and significant, ordered by GEP number, then score (highest first).
+    `scores` is genes x GEPs (columns 'GEP_1'...); `net` a source/target(/weight) table (`load_progeny`, `load_gobp`
+    or `load_collectri`). Returns gep, geneset, score, padj (Benjamini-Hochberg within each GEP) and
+    significant, ordered by GEP number, then score (highest first).
     """
-    import decoupler as dc
-
-    mat = scores.dropna(axis='index').T          # GEPs x genes, as decoupler expects
-    est, pvals = dc.mt.ulm(mat, net=net)
-
-    long = pd.DataFrame({
-        'gep': est.index.repeat(est.shape[1]),
-        'geneset': list(est.columns) * est.shape[0],
-        'score': est.to_numpy().ravel(),
-        'pval': pvals.to_numpy().ravel(),
-    })
+    long = ulm(scores.dropna(axis='index').T, net, pval).rename(columns={'case': 'gep'})
     long['gep'] = long['gep'].map(lambda g: int(str(g).split('_')[-1]))
-    long['padj'] = long.groupby('gep')['pval'].transform(lambda p: _bh(p.to_numpy()))
-    long['significant'] = long['padj'] < pval      # NaN compares False
     return long.sort_values(['gep', 'score'], ascending=[True, False]).reset_index(drop=True)
-
-
-def enriched(results: pd.DataFrame, gep: int) -> pd.DataFrame:
-    """The enriched gene sets of one GEP: significant (if marked) and with a positive score, highest score first."""
-    sub = results[(results['gep'] == gep) & (results['score'] > 0)]
-    if 'significant' in sub:
-        sub = sub[sub['significant']]
-    return sub.sort_values('score', ascending=False)
-
-
-def top_terms(results: pd.DataFrame, gep: int, n: int = 10) -> pd.DataFrame:
-    """The `n` most enriched gene sets (`enriched`) for one GEP, as a one-row frame (columns = gene sets)."""
-    sub = enriched(results, gep).head(n)
-    return sub.set_index('geneset')['score'].to_frame(name=str(gep)).T
