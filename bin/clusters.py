@@ -365,6 +365,9 @@ def renumber(final: pd.Series) -> dict:
 
 
 def cmd_combine(args):
+    # splits_summary.csv columns on the across-replicates pairs (not tested by rule 1; reported only). The names are
+    # defined once, with the report table that reads them
+    from gep_lib.checks import NO_SHARED, UNPAIRED_ZERO
     folders = {int(p.name.split('_')[1]): p for p in args.splits}
     test_folders = {int(p.name.split('_')[1]): p for p in args.tests}
     seeds = sorted(folders)
@@ -409,6 +412,10 @@ def cmd_combine(args):
                   'clusters': read_clusters(folders[s])[res_key(r)].nunique(),
                   'pairs tested': int(t['de_treat'].notna().sum()), 'pairs merged': int((t['de_treat'] == 0).sum()),
                   'pairs not tested': int(t['de_treat'].isna().sum()),
+                  # no replicate column: no pair is across replicates, so empty (not 0)
+                  UNPAIRED_ZERO: int((t['de_treat_unpaired'] == 0).sum()) if args.replicate else None,
+                  # 0 shared replicates is always below clusters_min_replicates (minimum 1), so always across
+                  NO_SHARED: int((t['replicates'] == 0).sum()) if args.replicate else None,
                   'clusters after merging': lab[s].nunique() if r == start else None,
                   'mean ARI to the other splits': round(float(mean_ari[s]), 3) if r == start else None,
                   'medoid': s == medoid and r == start}

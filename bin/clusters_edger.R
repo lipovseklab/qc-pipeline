@@ -5,8 +5,11 @@
 #       In the working folder (one count split), for each start resolution <res>: the half-B counts
 #       (<res>_counts.mtx.gz, genes x samples; <res>_samples.csv; genes.txt) and the neighbouring pairs
 #       (<res>_pairs.csv). Each pair is tested with glmTreat(lfc): the genes significantly beyond the fold change at
-#       FDR < fdr. Writes <res>_edger.csv (a, b, graph_share, replicates, test, genes_tested, de_treat, de_qlf_lfc).
-#       A pair is merged by bin/clusters.py when de_treat is 0; a pair that was not tested (NA) is never merged.
+#       FDR < fdr. Writes <res>_edger.csv (a, b, graph_share, replicates, test, genes_tested, de_treat, de_qlf_lfc,
+#       de_treat_unpaired). A pair is merged by bin/clusters.py when de_treat is 0; a pair that was not tested (NA) is
+#       never merged. de_treat_unpaired is reported only: the glmTreat gene count of an 'across replicates' pair that
+#       shares at least 1 replicate, from the same fit (NA for every other pair). It shows how many untested pairs
+#       would merge at a lower min_replicates. A pair that shares no replicate cannot be tested (NA).
 #
 #   dge <lfc> <fdr> <min_replicates> <min_nuclei> <max_nuclei> <seed> [gmt]
 #       The final clusters on the medoid split's half B (dge_counts.mtx.gz, dge_samples.csv, genes.txt): every pair
@@ -18,7 +21,8 @@
 # Samples. With a replicate column, a sample is the half-B counts of one cluster in one replicate (pseudobulk), and
 # one fit covers every cluster: design ~ 0 + cluster + replicate. A pair in >= min_replicates shared replicates is a
 # 'paired' test; fewer, and the test is 'across replicates' (cluster and replicate are confounded); in mode pairs such
-# a pair is not tested, so never merged. Samples of fewer than min_nuclei nuclei are left out.
+# a pair is not tested, so never merged (with 1 or more shared replicates, its gene count is reported only, as
+# de_treat_unpaired). Samples of fewer than min_nuclei nuclei are left out.
 # Without one (replicate empty), a sample is one nucleus ('nucleus-level' test): each comparison is its own fit of
 # the nuclei it compares, design ~ 0 + group. The p-values are too small (nuclei of one animal are not independent).
 # The expression filter is filterByExpr in both cases; per nucleus with min.count 1 and min.prop 0.1 (a gene counts
@@ -30,6 +34,8 @@ suppressPackageStartupMessages({library(edgeR); library(Matrix); library(paralle
 args <- commandArgs(trailingOnly = TRUE)
 mode <- args[1]
 LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(args[4]); MIN_NUCLEI <- as.integer(args[5])
+# a pair that shares no replicate must never be a 'paired' test (the schema also sets minimum 1)
+if (is.na(MIN_REP) || MIN_REP < 1) stop("min_replicates must be at least 1")
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
 SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
 # the test labels of the tables; gep_lib/checks.py TESTS holds the same strings for the report
@@ -112,44 +118,58 @@ tables_of <- function(m, con) {
 }
 
 if (mode == "pairs") {
+  # one row of <res>_edger.csv; the one list of its columns (NA: not tested)
+  row_of <- function(n = NA, test = NA, tested = NA, treat = NA, qlf = NA, unpaired = NA)
+    data.frame(replicates = as.integer(n), test = as.character(test), genes_tested = as.integer(tested),
+               de_treat = as.integer(treat), de_qlf_lfc = as.integer(qlf), de_treat_unpaired = as.integer(unpaired))
   for (f in list.files(".", pattern = "_pairs\\.csv$")) {
     res <- sub("_pairs\\.csv$", "", f)
     pairs <- read.csv(f, colClasses = c("character", "character", "numeric"))
     out <- paste0(res, "_edger.csv")
-    empty <- function(n) data.frame(replicates = rep(NA_integer_, n), test = rep(NA_character_, n),
-                                    genes_tested = rep(NA_integer_, n), de_treat = rep(NA_integer_, n),
-                                    de_qlf_lfc = rep(NA_integer_, n))
-    if (nrow(pairs) == 0) { write.csv(cbind(pairs, empty(0)), out, row.names = FALSE); next }
+    if (nrow(pairs) == 0) { write.csv(cbind(pairs, row_of()[0, ]), out, row.names = FALSE); next }
     d <- read_input(res)
     if (length(d$small)) message(res, ": ", length(d$small), if (d$nucleus) " nuclei of clusters" else " samples",
                                  " below ", MIN_NUCLEI, " nuclei left out")
-    test_pair <- function(m, a, b, n, test) {
-      if (is.null(m$fit) || !all(paste0("g", c(a, b)) %in% colnames(m$design)))
-        return(data.frame(replicates = n, test = test, genes_tested = NA, de_treat = NA, de_qlf_lfc = NA))
-      t <- tables_of(m, contrast(m, a, b))
-      data.frame(replicates = n, test = test, genes_tested = nrow(t), de_treat = sum(t$FDR_treat < FDR),
-                 de_qlf_lfc = sum(t$FDR < FDR & abs(t$logFC) > LFC))
+    # a pair of an 'across replicates' test (unpaired) keeps only the glmTreat count, as de_treat_unpaired, so only
+    # glmTreat runs (BH, as topTags in tables_of)
+    test_pair <- function(m, a, b, n, test, unpaired = FALSE) {
+      if (is.null(m$fit) || !all(paste0("g", c(a, b)) %in% colnames(m$design))) return(row_of(n, test))
+      con <- contrast(m, a, b)
+      if (unpaired)
+        return(row_of(n, test, unpaired = sum(p.adjust(glmTreat(m$fit, contrast = con, lfc = LFC)$table$PValue,
+                                                        "BH") < FDR)))
+      t <- tables_of(m, con)
+      row_of(n, test, nrow(t), sum(t$FDR_treat < FDR), sum(t$FDR < FDR & abs(t$logFC) > LFC))
     }
     if (d$nucleus) {
       one <- function(i) {
         if (!all(c(pairs$a[i], pairs$b[i]) %in% d$samples$cluster))    # a cluster below min_nuclei: not tested
-          return(data.frame(replicates = NA, test = NUCLEUS, genes_tested = NA, de_treat = NA, de_qlf_lfc = NA))
+          return(row_of(NA, NUCLEUS))
         nc <- nucleus_cols(d, pairs$a[i], pairs$b[i])
         test_pair(fit_of(d, nc$cols, nc$group, FALSE), pairs$a[i], pairs$b[i], NA, NUCLEUS)
       }
     } else {
-      m <- if (length(unique(d$samples$cluster)) > 1) fit_of(d, d$samples$sample, d$samples$cluster, TRUE) else NULL
+      # one cluster left: no fit (test_pair gives NA)
+      m <- if (length(unique(d$samples$cluster)) > 1) fit_of(d, d$samples$sample, d$samples$cluster, TRUE)
+           else list(fit = NULL)
       one <- function(i) {
         n <- shared(d, pairs$a[i], pairs$b[i])
-        if (n < MIN_REP || is.null(m))       # too few shared replicates: not tested, so never merged
-          return(data.frame(replicates = n, test = ACROSS, genes_tested = NA, de_treat = NA, de_qlf_lfc = NA))
-        test_pair(m, pairs$a[i], pairs$b[i], n, PAIRED)
+        if (n >= MIN_REP) return(test_pair(m, pairs$a[i], pairs$b[i], n, PAIRED))
+        # too few shared replicates: not tested by rule 1, so never merged. With 1 or more shared, the count is the test
+        # rule 1 would make at a lower min_replicates (same fit and contrast): reported only, as de_treat_unpaired.
+        # With none shared, rule 1 cannot test the pair at any minimum, so NA: the fit's contrast would be indirect
+        # (through other clusters' replicate effects, assuming every cluster changes the same way across replicates),
+        # or, with no cluster linking the two, set by which replicate terms are dropped (replicate name order).
+        if (n >= 1) return(test_pair(m, pairs$a[i], pairs$b[i], n, ACROSS, unpaired = TRUE))
+        row_of(n, ACROSS)
       }
     }
     r <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one, mc.cores = cores)))
     write.csv(cbind(pairs, r), out, row.names = FALSE)
     message(res, ": ", nrow(pairs), " pairs, ", sum(r$de_treat == 0, na.rm = TRUE), " with 0 genes, ",
-            sum(is.na(r$de_treat)), " not tested")
+            sum(is.na(r$de_treat)), " not tested (", sum(r$de_treat_unpaired == 0, na.rm = TRUE),
+            " sharing a replicate with 0 genes, reported only; ", sum(r$test == ACROSS & r$replicates == 0, na.rm = TRUE),
+            " sharing no replicate)")
   }
 } else if (mode == "dge") {
   MAX_NUCLEI <- as.integer(args[6]); SEED <- as.integer(args[7])
