@@ -287,6 +287,6 @@ distribute the tool or data (for example a built container image), not when you 
 | CollecTRI | via decoupler | composite (CC BY 4.0 file) | yes | unclear | one source (GEREDB, about 1 in 5 rows) is marked academic-only by OmniPath |
 | CellChatDB v2 | CellChat 2 | GPL-3.0 | yes | yes | the communication resource is a modified copy, so it is released under GPL-3.0 |
 | connectomeDB2020 | Hou et al. 2020 | CC BY 4.0 | yes | yes | cite Hou et al. 2020 |
-| OmniPath (location labels) | | each source keeps its own licence | yes | commercial sources only | some sources are CC BY-NC; see [docs/communication.md](docs/communication.md#resource) |
+| OmniPath (location labels) | | each source keeps its own licence | yes | no, by default | the resource uses every source; 5 are CC BY-NC and 1 has no licence. `build_liana_resource.py --commercial-location-sources` leaves them out; see [docs/communication.md](docs/communication.md#reference-data-and-licences) |
 | HCOP orthologs | | CC0 (HGNC data) | yes | yes | for resources of other species |
 | Test data (Parse mouse lymph node nuclei) | | CC BY 4.0 | yes | yes | see `test/README.md` |

@@ -170,8 +170,9 @@ The resource file is not part of this repository. It is built from:
 |---|---|---|---|
 | CellChatDB v2 | GPL-3.0 | yes | yes |
 | connectomeDB2020 | CC BY 4.0 | yes | yes |
-| OmniPath location labels | each source keeps its own licence | yes | only sources marked commercial |
+| OmniPath location labels | each source keeps its own licence | yes | not all: 5 sources are CC BY-NC, 1 has no licence |
 | HCOP (other species) | CC0 (HGNC data) | yes | yes |
 
 The built file is a modified copy of CellChatDB, so it is released under GPL-3.0, with the date and the build
-script. The pipeline code stays MIT. See the licence table in the [README](../README.md#license).
+script. Its location labels use every OmniPath source, some of which do not allow commercial use. For a
+commercial-use resource, build it with `bin/helpers/build_liana_resource.py --commercial-location-sources`. The pipeline code stays MIT. See the licence table in the [README](../README.md#license).

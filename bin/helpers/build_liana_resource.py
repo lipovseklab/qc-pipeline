@@ -5,7 +5,7 @@
 """Build the ligand-receptor resource that the communication stage reads (maintainer helper, run once per species).
 
     python bin/helpers/build_liana_resource.py --species mouse [--out FILE] [--cache-dir DIR] [--refetch-missing]
-        [--cellchatdb-dir DIR] [--taxon ID] [--all-location-sources]
+        [--cellchatdb-dir DIR] [--taxon ID] [--commercial-location-sources]
 
 Needs liana 2.1, omnipath 1.0 and requests; Rscript (base R only) to export CellChatDB, unless --cellchatdb-dir is
 given; openpyxl to read the connectomeDB2020 supplement.
@@ -32,8 +32,8 @@ Labels
 - type, type source, type check: CellChatDB's type, else from the ligand location; 'disputed' when CellChatDB says
   contact but the ligand is secreted only, or the reverse.
 - ligand location, receptor location, location source: OmniPath intercell locational annotations (Türei et al. 2021):
-  secreted in >= 3 sources; membrane = transmembrane in >= 3 sources or any plasma-membrane record. By default,
-  sources with a non-commercial licence are left out (see NON_COMMERCIAL); --all-location-sources keeps them.
+  secreted in >= 3 sources; membrane = transmembrane in >= 3 sources or any plasma-membrane record. Every source is
+  used by default; --commercial-location-sources leaves out sources with a non-commercial licence (NON_COMMERCIAL).
 - location check: 'fails' for a connectomeDB2020 pair whose ligand is not secreted or at the surface, or whose
   receptor is not at the surface (a label only).
 - receptor class: GO molecular function, is_a descendants (QuickGO); a complex only if all subunits have the class.
@@ -355,7 +355,7 @@ def evidence(pmids, kind: pd.Series) -> str:
 
 # --- labels
 
-def gene_locations(path, to_species, all_sources) -> tuple:
+def gene_locations(path, to_species, commercial_only) -> tuple:
     """secreted / membrane / both / unknown per gene, and the OmniPath source databases used and left out.
 
     OmniPath's consensus_score counts every source, so after leaving sources out it must be counted again. The count
@@ -368,7 +368,7 @@ def gene_locations(path, to_species, all_sources) -> tuple:
     """
     ic = pd.read_csv(path, usecols=['category', 'parent', 'database', 'source', 'uniprot', 'genesymbol'])
     ic = ic[ic['source'] == 'resource_specific']
-    excluded = sorted(set(ic['database']) & set(NON_COMMERCIAL)) if not all_sources else []
+    excluded = sorted(set(ic['database']) & set(NON_COMMERCIAL)) if commercial_only else []
     ic = ic[~ic['database'].isin(excluded)]
     direct = ic[(ic['category'] == ic['parent']) & ic['category'].isin(LOCATION_CATEGORIES)]
     predicted = ic[ic['parent'] == PREDICTED]
@@ -422,8 +422,8 @@ def main():
                                             'CellChatDB (then R is not needed)')
     p.add_argument('--taxon', type=int, help='NCBI taxon ID of the species, for its own GO annotations '
                                              '(known for mouse and human; without it, human annotations are used)')
-    p.add_argument('--all-location-sources', action='store_true',
-                   help='also use OmniPath location sources with a non-commercial licence')
+    p.add_argument('--commercial-location-sources', action='store_true',
+                   help='leave out OmniPath location sources with a non-commercial licence (default: use all)')
     args = p.parse_args()
     species = args.species
     if species not in ('human', *HCOP_SPECIES):
@@ -580,7 +580,7 @@ def main():
              f'complex containing an excluded pair {res["connectomedb rejected subunit pair"].notna().sum():,}')
 
     # --- locations and receptor classes
-    loc, loc_used, loc_excluded = gene_locations(op_files['locational'], to_species, args.all_location_sources)
+    loc, loc_used, loc_excluded = gene_locations(op_files['locational'], to_species, args.commercial_location_sources)
     log.info(f'location sources used: {", ".join(loc_used)}')
     log.info(f'location sources left out (non-commercial licence): {", ".join(loc_excluded) or "none"}')
     res['ligand location'] = res['ligand'].map(lambda v: complex_location(v, loc))
