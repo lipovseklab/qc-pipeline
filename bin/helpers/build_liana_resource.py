@@ -312,7 +312,7 @@ def pubmed_types(want, path: Path, refetch_missing) -> pd.DataFrame:
             try:
                 resp = requests.post('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',
                                      data={'db': 'pubmed', 'id': ','.join(batch), 'retmode': 'xml',
-                                           'tool': 'qc-pipeline-liana-resource'}, timeout=300)
+                                           'tool': 'sn-analysis-liana-resource'}, timeout=300)
                 resp.raise_for_status()
                 root = ET.fromstring(resp.content)
                 if not [*root.iter('PubmedArticle'), *root.iter('PubmedBookArticle')]:

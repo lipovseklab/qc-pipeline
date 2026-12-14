@@ -1,4 +1,4 @@
-# utricleqc: Citations
+# lipovseklab/sn-analysis: Citations
 
 ## Pipeline tools
 

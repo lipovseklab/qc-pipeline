@@ -1,6 +1,6 @@
 #!/usr/bin/env nextflow
 /*
-* lipovseklab/qc-pipeline: single-nucleus RNA-seq in stages.
+* lipovseklab/sn-analysis: single-nucleus RNA-seq in stages.
 *
 *   cellbender (optional) → qc → doublets → outliers → clusters → programmes ──(cell-type labels)──→ communication
 *
@@ -8,7 +8,7 @@
 * run or elsewhere: the first stage's input is checked against its contract (bin/core/contracts.py) before anything
 * runs. Without labels a run stops after programmes; add labels and run again from communication.
 *
-*   nextflow run lipovseklab/qc-pipeline -r <version> -profile <local|slurm|ucl_myriad> -params-file params.yaml
+*   nextflow run lipovseklab/sn-analysis -r <version> -profile <local|slurm|ucl_myriad> -params-file params.yaml
 *
 * Every setting, with its default and meaning: docs/parameters.md (built from assets/settings.yaml).
 */
