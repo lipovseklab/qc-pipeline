@@ -26,6 +26,22 @@ CLOSEST_GENES = 6         # genes per direction in a closest-cluster dot plot
 # them from the payload, so the page has no copy of its own
 TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
+# the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
+# A column that is empty for every split (the two across-replicates columns without a replicate column) is left out.
+# The two across-replicates columns are written by clusters.py combine (reported only; rule 1 does not use them):
+UNPAIRED_ZERO = 'across-replicates pairs sharing a replicate, 0 genes (would merge if tested)'
+NO_SHARED = 'across-replicates pairs sharing no replicate (cannot be tested)'
+RESOLUTION_COLUMNS = [
+    ('clusters', 'median', 'clusters (median of splits)', ''),
+    ('pairs tested', 'sum', 'pairs tested', ''),
+    ('pairs merged', 'sum', 'pairs merged', ''),
+    ('pairs not tested', 'sum', 'pairs not tested', 'fewer shared replicates than the minimum, or too few nuclei'),
+    (UNPAIRED_ZERO, 'sum', 'shared replicate: 0 genes',
+     'pairs not tested by rule 1 (1 or more shared replicates, but fewer than the minimum) with 0 genes beyond the '
+     'fold change. They would merge at a lower minimum. Reported only: rule 1 does not merge them'),
+    (NO_SHARED, 'sum', 'no shared replicate',
+     'pairs whose clusters share no replicate with enough nuclei in both: rule 1 cannot test them at any minimum'),
+]
 TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
 
@@ -96,9 +112,15 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                            r['final cluster']] for _, r in lin.iterrows()]
     res = _read(folder, 'splits_summary.csv')
     if res is not None:
-        by = res.groupby('resolution')
-        out['resolutions'] = [[_num([r])[0], _num([g['clusters'].median()])[0], int(g['pairs tested'].sum()),
-                               int(g['pairs merged'].sum()), int(g['pairs not tested'].sum())] for r, g in by]
+        cols = [c for c in RESOLUTION_COLUMNS if c[0] in res and res[c[0]].notna().any()]
+        # the table labels of the across-replicates columns, quoted by the report's notes (a note for each column there)
+        label_of = {c[0]: c[2] for c in cols}
+        unpaired = {'zero': label_of.get(UNPAIRED_ZERO), 'none': label_of.get(NO_SHARED)}
+        out['unpaired'] = unpaired if any(unpaired.values()) else None
+        out['resolution_columns'] = [{'label': label, 'title': title} for _, _, label, title in cols]
+        agg = {'sum': lambda x: int(x.sum()), 'median': lambda x: _num([x.median()])[0]}
+        out['resolutions'] = [[_num([r])[0]] + [agg[how](g[col]) for col, how, _, _ in cols]
+                              for r, g in res.groupby('resolution')]
     pairs = _read(folder, 'pair_summary.csv.gz', dtype=text)
     dge = _read(folder, 'dge_pairs.csv.gz', dtype=text)
     if pairs is None or dge is None:

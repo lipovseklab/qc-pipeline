@@ -345,6 +345,36 @@ def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
     assert cluster_payload(tmp_path, other, 'cl', str) is None
 
 
+@pytest.mark.parametrize('unpaired, no_shared', [([0, 2, 1, 1], [3, 0, 0, 1]), ([None] * 4, [None] * 4)])
+def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unpaired, no_shared):
+    """The two across-replicates counts are summed per resolution; without a replicate column they are empty in
+    splits_summary.csv, so the table leaves them out (and the report has no note on them)."""
+    import jinja2
+
+    from gep_lib.checks import NO_SHARED, RESOLUTION_COLUMNS, UNPAIRED_ZERO, cluster_payload
+    from gep_lib.report import TEMPLATES
+    assert [c[0] for c in RESOLUTION_COLUMNS[-2:]] == [UNPAIRED_ZERO, NO_SHARED]
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
+    logn = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    pd.DataFrame({'subset': 'all', 'split': [0, 1, 0, 1], 'resolution': [0.6, 0.6, 0.8, 0.8], 'clusters': [4, 6, 7, 8],
+                  'pairs tested': [3, 5, 6, 700], 'pairs merged': [0, 1, 2, 600], 'pairs not tested': [1, 2, 1, 1],
+                  UNPAIRED_ZERO: unpaired, NO_SHARED: no_shared}).to_csv(tmp_path / 'splits_summary.csv', index=False)
+    out = cluster_payload(tmp_path, logn, 'cl', str, {'splits': 2})
+    labels = [c['label'] for c in out['resolution_columns']]
+    if unpaired[0] is None:
+        assert len(labels) == len(RESOLUTION_COLUMNS) - 2 and not out['unpaired']
+        assert out['resolutions'] == [[0.6, 5.0, 8, 1, 3], [0.8, 7.5, 706, 602, 2]]
+    else:
+        assert labels[-2:] == [c[2] for c in RESOLUTION_COLUMNS[-2:]] and out['unpaired']
+        assert out['resolutions'] == [[0.6, 5.0, 8, 1, 3, 2, 3], [0.8, 7.5, 706, 602, 2, 2, 1]]   # sums stay exact
+    # the Methods note on across-replicates pairs points to the column only when the column is there
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
+                           ).render(cc=out)
+    assert ('shared replicate: 0 genes' in html) == ('no shared replicate' in html) == bool(out['unpaired'])
+
+
 @pytest.mark.parametrize('basis, text', [('pca', 'PCA cosine kNN graph of half A'),
                                          ('ms_spectral_scaffold', 'TopOMetry graph of half A'),
                                          (None, 'graph (setting clusters_basis) of half A')])
