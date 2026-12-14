@@ -58,14 +58,14 @@
             "string",
             "null"
           ],
-          "description": "Cell-type labels for communication: a CSV (barcode or cluster, label) or the name of an obs column that already holds them."
+          "description": "Cell-type labels for communication on the whole data: the name of an obs column that holds them, or a CSV (barcode,label or cluster,label; cluster = the whole-data clusters). A subset uses its own labels when its entry has them, else these (an obs column <name>_<subset> first, when present). Nuclei without a label are left out."
         },
         "subsets": {
           "type": [
             "array",
             "null"
           ],
-          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}. The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`.",
+          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`.",
           "items": {
             "type": "object",
             "required": [
@@ -119,6 +119,9 @@
               "where": {
                 "type": "object",
                 "minProperties": 1
+              },
+              "labels": {
+                "type": "string"
               }
             }
           }
@@ -734,22 +737,28 @@
     "communication": {
       "title": "Communication (LIANA+)",
       "type": "object",
-      "description": "Ligand-receptor analysis per labelled group, per replicate where possible. Needs log-normalised counts.",
+      "description": "Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. Needs log-normalised counts in X and labels (the labels setting).",
       "properties": {
         "communication_resource": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Ligand-receptor resource (CSV); default: the species file's.",
+          "description": "Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's (bin/fetch_resources.py).",
           "format": "file-path"
         },
         "communication_expr_prop": {
           "type": "number",
-          "description": "Share of a group's nuclei that must express a gene.",
+          "description": "Share of a group's nuclei that must express each gene of an interaction.",
           "default": 0.05,
           "maximum": 1,
           "minimum": 0
+        },
+        "communication_min_nuclei": {
+          "type": "integer",
+          "description": "Smallest group in a replicate's run. 60 with expr_prop 0.05: a gene counts if at least 3 nuclei of the group express it.",
+          "default": 60,
+          "minimum": 1
         },
         "communication_n_perms": {
           "type": "integer",
@@ -759,19 +768,32 @@
         },
         "communication_edges": {
           "type": "string",
-          "description": "Edge rule: below the tied p = 0 value, or specificity_rank < 0.01.",
+          "description": "Edge rule. below_tie: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). rank: specificity_rank below 0.01.",
           "default": "below_tie",
           "enum": [
             "below_tie",
             "rank"
           ]
         },
+        "communication_top_n": {
+          "type": "integer",
+          "description": "Interactions per sender-receiver pairing in the report table and dot plots (ties kept).",
+          "default": 10,
+          "minimum": 1
+        },
+        "communication_compare_within": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope."
+        },
         "communication_adjacency": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Optional CSV of which groups touch, for contact-type caveats (tissue-specific).",
+          "description": "Optional CSV of which groups touch (group_a, group_b, relation: contact, near, distant or unsure), for caveat labels. Tissue-specific.",
           "format": "file-path"
         }
       }

@@ -1,0 +1,22 @@
+name: communication
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.12                # liana 2.1.2 is tested up to 3.12
+  - anndata=0.12.10
+  - scanpy=1.12
+  - numpy=2.4.2
+  - pandas=2.3.3
+  - scipy=1.17.1
+  - h5py=3.15.1
+  - pyyaml=6.0.3
+  - matplotlib-base=3.10.8     # scanpy imports it; no GUI
+  - plotly=7.2.0               # the communication report
+  - jinja2=3.1.6
+  - seaborn-base=0.13.2        # imported by gep_lib (the shared report code)
+  - openpyxl=3.1.5             # the Excel workbook per sender group
+  - pip
+  - pip:
+      - liana==2.1.2           # LIANA+ (BSD-3-Clause); rank_aggregate

@@ -53,7 +53,10 @@ class Inputs:
     qc_clusters: str = 'cluster_qc'
     ambient_column: Optional[str] = 'background_fraction'
     labels: Optional[str] = None       # obs column with the cell-type labels (communication; a labels CSV is
-                                       # joined into obs by the stage before this check)
+                                       # joined into obs by the stage, after this check)
+    # communication: {scope: [obs columns]}, the columns each scope may take its labels from (the first one present
+    # is used); replaces `labels` when given. Scopes labelled by a CSV are left out: the stage checks those.
+    label_options: Dict[str, List[str]] = field(default_factory=dict)
     scope: Optional[str] = None        # subset name; None = the whole data
     subsets: List[str] = field(default_factory=list)   # programmes: the subsets that also run (their own columns)
     hvgs_given: bool = False           # programmes: a gene list is set, so no HVG column is needed
@@ -129,7 +132,8 @@ def needs(stage: str, inp: Inputs) -> dict:
                 var.append(key('highly_variable', s))
     if stage == 'communication':
         counts, log_norm = None, True
-        obs['labels'] = inp.labels
+        if not inp.label_options:
+            obs['labels'] = inp.labels
     sets = ['mito'] + (['rrna'] if inp.rrna_max > 0 else []) if stage in SPECIES_STAGES else []
     return {'obs': [c for c in obs.values() if c], 'unnamed': [role for role, c in obs.items() if not c],
             'optional': [c for c in optional if c], 'obsm': obsm, 'var': var, 'counts': counts,
@@ -228,6 +232,8 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
         elif blank.any():
             r.problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
     r.found.append(f'obs columns needed: {need["obs"] or "none"}')
+    if stage == 'communication':
+        r.problems += _label_problems(r, obs, inp.label_options)
     for role in need['unnamed']:
         r.problems.append(f'no column name given for the {role}')
     for c in need['optional']:
@@ -314,6 +320,20 @@ def _species_problems(r: Result, var: pd.DataFrame, required: List[str], inp: In
     for name in sorted(set(rep) - set(required)):
         if rep[name]['n'] == 0:
             r.warnings.append(f'no {name} genes found: pct_{name} will be 0 for every nucleus')
+    return problems
+
+
+def _label_problems(r: Result, obs: pd.DataFrame, options: Dict[str, List[str]]) -> List[str]:
+    """Each scope's labels: the first of its columns that is present, and not empty for every nucleus."""
+    problems = []
+    for scope, columns in options.items():
+        col = next((c for c in columns if c in obs.columns), None)
+        if col is None:
+            problems.append(f'{scope}: obs has no labels column {" or ".join(repr(c) for c in columns)}')
+        elif _blank(obs[col]).all():
+            problems.append(f"{scope}: obs['{col}'] (labels) is empty for every nucleus")
+        else:
+            r.found.append(f'{scope}: labels from obs[{col!r}], {int((~_blank(obs[col])).sum()):,} nuclei labelled')
     return problems
 
 
