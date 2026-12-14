@@ -39,7 +39,7 @@
       <li>One panel = one k. One bar = the number of components (k × runs) in a bin of local density. Log scale.</li>
       <li>Local density: the mean distance of a component to its nearest neighbours. High values are outliers.</li>
       <li>Dotted line: the threshold. Components above it are left out of the consensus. Purple: the chosen k.</li>
-      <li>The threshold of each k is the valley between the main peak and the outliers (Otsu's method). When there is no clear outlier group, every component is kept.</li>
+      <li>The threshold of each k is the valley between the main peak and the outliers (Otsu's method). When there is no clear outlier group, every component is kept. With <code>programmes_threshold</code> set, every k uses that one value (column method in the grid table).</li>
     </ul>
     <div class="plot" id="krule-hist"></div>
     <h2>The grid</h2>

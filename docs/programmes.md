@@ -46,13 +46,14 @@ factorisations on one core.
    steps to the grid (`programmes_k_steps` or `programmes_k`).
 
 A k is usable when at least k replicate components lie below its threshold. Per-k thresholds always keep enough; with
-`programmes_threshold` set, a k may not, and it is then listed as skipped and never chosen. With one usable k (for example one value in `programmes_k`), the stage uses it
+`programmes_threshold` set, a k may not, and it is then listed as skipped and never chosen (a `programmes_selected_k`
+that is not usable stops the run). With one usable k (for example one value in `programmes_k`), the stage uses it
 without the rule. With none, the stage stops.
 
 `programmes_selected_k` overrides the rule for the scopes it names: `all` for the whole data, else the subset's name,
-e.g. `{all: 60, sensory: 30}`. Each k must be in that scope's grid (the run stops after prepare, before any factorisation, if it is not). A new
-`selected_k` with `-resume` reuses the factorisations: only the consensus and later steps run again. A scope it
-does not name uses the rule. A name that is not a scope stops the run at launch. The rule depends on the
+e.g. `{all: 40, neurons: 20}`. Each k must be in that scope's grid: if it is not, the run stops after that scope's
+prepare, before its factorisations (other scopes may have started theirs). A new `selected_k` with `-resume` reuses
+the factorisations: only the consensus and later steps run again. A scope it does not name uses the rule. A name that is not a scope stops the run at launch. The rule depends on the
 step of the grid: a finer grid stops earlier. Report the step with k.
 
 **Density threshold:** before the consensus, cNMF removes the components that are far from their neighbours. The stage

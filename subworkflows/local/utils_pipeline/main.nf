@@ -338,7 +338,7 @@ def checkProgrammesSelectedK() {
     def chosen = params.programmes_selected_k
     if( chosen == null ) return
     if( !(chosen instanceof Map) )
-        error "programmes_selected_k: expected a k per scope, e.g. {all: 60, sensory: 30}; got '${chosen}'"
+        error "programmes_selected_k: expected a k per scope, e.g. {all: 40, neurons: 20}; got '${chosen}'"
     def names = clusterScopes()*.subset
     def unknown = chosen.keySet() - names
     if( unknown )
