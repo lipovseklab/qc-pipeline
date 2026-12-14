@@ -14,7 +14,7 @@ cNMF:
 3. Outlier removal
 4. Gene expression programs (cNMF) in the annotated data
 
-The layout follows nf-core conventions (`main.nf`, `workflows/`, `modules/local/<name>/main.nf`, `conf/`,
+The layout follows nf-core conventions (`main.nf`, `subworkflows/local/`, `modules/local/<name>/main.nf`, `conf/`,
 `nextflow_schema.json`). Nobody has run `nf-core pipelines lint` on it yet.
 
 ## Documentation
@@ -23,18 +23,16 @@ The layout follows nf-core conventions (`main.nf`, `workflows/`, `modules/local/
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | you use the pipeline for the first time |
 | [docs/clusters.md](docs/clusters.md) | you check clusters by count splitting (step `cluster_checks`) |
-| [docs/cnmf.md](docs/cnmf.md) | you run the cNMF steps |
-| [docs/cnmf-reference.md](docs/cnmf-reference.md) | you look up a cNMF setting or output |
-| [docs/conventions.md](docs/conventions.md) | you write a methods section, or want to know why the analysis does something |
+| [docs/programmes.md](docs/programmes.md) | you run the programmes stage (cNMF), look up its outputs, or write a methods section |
 | This README | you look up a QC setting, a profile or the tests |
 
 ## Running
 
-1. Copy an example: `cp examples/outliers.yaml run.yaml` (or `qc.yaml`, `all.yaml`, `cnmf.yaml`).
+1. Copy an example: `cp examples/outliers.yaml run.yaml` (or `qc.yaml`, `all.yaml`).
 2. Edit `step`, `outdir` and the dataset entry. Remove the `container_dir` line if your profile sets it (for example
    `ucl_myriad`), or set it to the absolute path of your image folder. Write only the settings that are different
    from the defaults. For step `analysis`, also set `gmt`, `collectri` and `progeny` to the reference files (see
-   [docs/cnmf.md](docs/cnmf.md#reference-files-for-step-analysis)).
+   [docs/programmes.md](docs/programmes.md#reference-data-and-licences)).
 3. Run the pipeline:
    ```bash
    nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
@@ -53,7 +51,7 @@ QC steps:
 | `outliers` | outlier removal per cluster (MAD) → QC plots → filtering summary → TopOMetry → clustering | `qc/anndatas/adata_doublets.h5ad` from a qc run |
 | `all` | `qc`, then `outliers` on its output | raw or cell-called adata |
 
-cNMF steps (see [docs/cnmf.md](docs/cnmf.md)):
+cNMF steps (see [docs/programmes.md](docs/programmes.md)):
 
 | step | what it does | input `adata` |
 |---|---|---|
@@ -168,7 +166,7 @@ For steps `outliers` and `all`:
 | `mito_mad_floor` | `1` | with a higher `mito_max`: also remove nuclei more than 5 MADs above their cluster median mitochondrial %, if above this % |
 | `qc_stats` | — | step `outliers` alone: the `qc/reports/stats` folder of the qc run, so that the filtering summary covers every stage |
 
-For the cNMF steps: `cnmf`, the cNMF settings and subsets ([docs/cnmf.md](docs/cnmf.md)).
+For the cNMF steps: `cnmf`, the cNMF settings and subsets ([docs/programmes.md](docs/programmes.md)).
 
 ### Run-wide settings
 

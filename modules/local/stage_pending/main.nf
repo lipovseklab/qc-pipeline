@@ -1,5 +1,5 @@
 /*
-* Stand-in for a stage that is not built yet (programmes, communication: v2 build steps 5-6). Used only in
+* Stand-in for a stage that is not built yet (communication: v2 build step 6). Used only in
 * stub runs, so the order of the stages can be tested end to end; a real run stops before it starts
 * (utils_pipeline: stagesToRun).
 */

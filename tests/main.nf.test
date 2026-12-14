@@ -141,6 +141,7 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/clusters/anndatas/adata_clusters.h5ad").exists()
             assert path("$outputDir/programmes/anndatas/adata_programmes.h5ad").exists()
+            assert path("$outputDir/programmes/reports/programmes_report.html").exists()
             assert !path("$outputDir/communication").exists()
         }
     }
@@ -243,6 +244,82 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
+        }
+    }
+
+    test("programmes with a subset: each scope runs cNMF in its own folder and writes its own outputs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'programmes'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1']]]
+                programmes_n_iters = 20
+                programmes_selected_k = [plate1: 30]     // a k for one scope; the whole data uses the rule
+            }
+        }
+        then {
+            assert workflow.success
+            ['programmes', 'programmes_plate1'].each { folder ->
+                assert path("$outputDir/${folder}/anndatas/adata_${folder}.h5ad").exists()
+                assert path("$outputDir/${folder}/tables/${folder}.xlsx").exists()
+                assert path("$outputDir/${folder}/tables/geps.csv.gz").exists()
+                assert path("$outputDir/${folder}/reports/${folder.replaceFirst('programmes', 'programmes_report')}.html").exists()
+            }
+            // 20 factorisations x 6 k / stride 10 = 12 workers per scope
+            assert workflow.trace.tasks().findAll { it.name.contains('programmes_factorize') }.size() == 24
+        }
+    }
+
+    test("programmes_selected_k with a name that is not a scope is refused at launch") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'programmes'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1']]]
+                programmes_selected_k = [all: 60, plate2: 30]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('plate2, which are not scopes') }
+        }
+    }
+
+    test("programmes_selected_k outside its scope's grid stops the run before its factorisations") {
+        options "-stub-run"
+        when {
+            params {
+                outdir                = "$outputDir"
+                stop                  = 'programmes'
+                programmes_k          = [3, 4]
+                programmes_selected_k = [all: 5]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('programmes_selected_k 5 for all is not in its k grid [3, 4]') }
+            assert workflow.trace.tasks().every { !it.name.contains('programmes_factorize') }
+        }
+    }
+
+    test("start programmes: the contract of the programmes stage is checked, earlier stages do not run") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                start  = 'programmes'
+                stop   = 'programmes'
+                programmes_n_iters = 10
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/pipeline_info/contract_check_programmes.txt").exists()
+            assert !path("$outputDir/clusters").exists()
+            assert path("$outputDir/programmes/anndatas/adata_programmes.h5ad").exists()
+            assert path("$outputDir/pipeline_info/provenance.json").json.dataset.stages == ['programmes']
         }
     }
 

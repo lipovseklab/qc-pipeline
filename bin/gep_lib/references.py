@@ -4,7 +4,7 @@
 - 'used': the tool ran (version = the version that ran; None if not recorded)
 - 'emulated': the report re-implements the tool's method or plot (version = the version the method follows)
 - 'compared': shown for comparison only
-DOIs were checked against PubMed (10 Dec 2026) unless marked otherwise.
+DOIs were checked against PubMed (10-11 Dec 2026), except Kneedle and Otsu (IEEE, not in PubMed).
 """
 REFERENCES = {
     'anndata': ('Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. anndata: Access and store annotated data '
@@ -25,17 +25,25 @@ REFERENCES = {
     'CollecTRI': ('Müller-Dott S et al. Expanding the coverage of regulons from high-confidence prior knowledge for '
                   'accurate estimation of transcription factor activities. Nucleic Acids Res 51, 10934-10949 (2023)',
                   '10.1093/nar/gkad841'),
+    'Bader lab gene sets': ('Merico D, Isserlin R, Stueker O, Emili A, Bader GD. Enrichment map: a network-based '
+                            'method for gene-set enrichment visualization and interpretation. PLoS One 5, e13984 '
+                            '(2010)',
+                            '10.1371/journal.pone.0013984'),
     'decoupler': ('Badia-i-Mompel P et al. decoupleR: ensemble of computational methods to infer biological activities '
                   'from omics data. Bioinform Adv 2, vbac016 (2022)', '10.1093/bioadv/vbac016'),
     'edgeR': ('Chen Y, Chen L, Lun ATL, Baldoni PL, Smyth GK. edgeR v4: powerful differential analysis of sequencing '
               'data with expanded functionality and improved support for small counts and larger datasets. Nucleic '
               'Acids Res 53, gkaf018 (2025)', '10.1093/nar/gkaf018'),
+    'Gene Ontology': ('The Gene Ontology Consortium. The Gene Ontology knowledgebase in 2023. Genetics 224, iyad031 '
+                      '(2023)', '10.1093/genetics/iyad031'),
     'GEP membership rule': ('Tsukahara T et al. A transcriptional rheostat couples past activity to future sensory '
                             'responses. Cell 184, 6326-6343 (2021); Brann DH et al. A spatial code governs olfactory '
                             'receptor choice and aligns sensory maps in the nose and brain. Cell 189, 3358-3379 (2026)',
                             '10.1016/j.cell.2021.11.022; 10.1016/j.cell.2026.03.051'),
     'igraph': ('Csardi G, Nepusz T. The igraph software package for complex network research. InterJournal Complex '
                'Systems 1695 (2006)', None),
+    'Kneedle': ('Satopää V, Albrecht J, Irwin D, Raghavan B. Finding a "Kneedle" in a haystack: detecting knee points '
+                'in system behavior. ICDCS Workshops, 166-171 (2011)', '10.1109/ICDCSW.2011.20'),
     'Leiden': ('Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected communities. '
                'Sci Rep 9, 5233 (2019)', '10.1038/s41598-019-41695-z'),
     'MAD outlier rule': ('Heumos L et al. Best practices for single-cell analysis across modalities. Nat Rev Genet 24, '
@@ -45,10 +53,14 @@ REFERENCES = {
                          '10.1038/s41576-023-00586-w; 10.1093/bioinformatics/btw777'),
     'Nextflow': ('Di Tommaso P et al. Nextflow enables reproducible computational workflows. Nat Biotechnol 35, '
                  '316-319 (2017)', '10.1038/nbt.3820'),
+    "Otsu's method": ('Otsu N. A threshold selection method from gray-level histograms. IEEE Trans Syst Man Cybern 9, '
+                      '62-66 (1979)', '10.1109/TSMC.1979.4310076'),
     'PROGENy': ('Schubert M et al. Perturbation-response genes reveal signaling footprints in cancer gene expression. '
                 'Nat Commun 9, 20 (2018)', '10.1038/s41467-017-02391-6'),
     'Scanpy': ('Wolf FA, Angerer P, Theis FJ. SCANPY: large-scale single-cell gene expression data analysis. '
                'Genome Biol 19, 15 (2018)', '10.1186/s13059-017-1382-0'),
+    'scikit-learn': ('Pedregosa F et al. Scikit-learn: machine learning in Python. J Mach Learn Res 12, 2825-2830 '
+                     '(2011)', None),
     'scDblFinder': ('Germain PL et al. Doublet identification in single-cell sequencing data using scDblFinder. '
                     'F1000Research 10, 979 (2021)', '10.12688/f1000research.73600.2'),
     'TopOMetry': ('Sidarta-Oliveira D, Domingos AI, Velloso LA. TopoMetry systematically learns and evaluates '

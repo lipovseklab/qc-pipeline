@@ -56,11 +56,7 @@
   > Tsukahara, T. et al. A transcriptional rheostat couples past activity to
   > future sensory responses. Cell 184, 6326–6343 (2021). doi:10.1016/j.cell.2021.11.022
 
-- [SuperPlots](https://doi.org/10.1083/jcb.202001064)
-  > Lord, S. J. et al. SuperPlots: communicating reproducibility and
-  > variability in cell biology. J Cell Biol 219, e202001064 (2020).
-
-## Reference data (downloaded by `bin/fetch_resources.py`; licences in docs/conventions.md)
+## Reference data (downloaded by `bin/fetch_resources.py`; licences in docs/programmes.md)
 
 - [PROGENy](https://doi.org/10.1038/s41467-017-02391-6) (Apache 2.0)
   > Schubert, M. et al. Perturbation-response genes reveal signaling

@@ -598,7 +598,7 @@
             "array",
             "null"
           ],
-          "description": "k values; default: a grid from the number of clusters in steps of k_step.",
+          "description": "k values; default: k_steps values from the number of clusters rounded up to k_step, in steps of k_step.",
           "items": {
             "type": "integer",
             "minimum": 2
@@ -610,6 +610,12 @@
           "default": 10,
           "minimum": 1
         },
+        "programmes_k_steps": {
+          "type": "integer",
+          "description": "Number of k values in the default grid. If the k rule does not stop in the grid, the stage says so: add steps.",
+          "default": 6,
+          "minimum": 2
+        },
         "programmes_n_iters": {
           "type": "integer",
           "description": "Factorisations per k.",
@@ -618,7 +624,7 @@
         },
         "programmes_stride": {
           "type": "integer",
-          "description": "Factorisations per task.",
+          "description": "Factorisations per task (each task runs one cNMF worker).",
           "default": 10,
           "minimum": 1
         },
@@ -632,18 +638,22 @@
         },
         "programmes_selected_k": {
           "type": [
-            "integer",
+            "object",
             "null"
           ],
-          "description": "Chosen k; default: the k rule.",
-          "minimum": 2
+          "description": "Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 2
+          }
         },
         "programmes_threshold": {
           "type": [
             "number",
             "null"
           ],
-          "description": "Local density threshold; default: per k from the density histogram."
+          "description": "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu).",
+          "exclusiveMinimum": 0
         },
         "programmes_k_rule_reproducibility": {
           "type": "array",
@@ -658,12 +668,6 @@
             "maximum": 1
           }
         },
-        "programmes_k_rule_threshold": {
-          "type": "number",
-          "description": "Density threshold of the consensus rebuilt at each k for the k rule.",
-          "default": 0.1,
-          "minimum": 0
-        },
         "programmes_k_rule_cosine": {
           "type": "number",
           "description": "Cosine at which two GEPs count as the same.",
@@ -671,43 +675,24 @@
           "maximum": 1,
           "minimum": 0
         },
-        "programmes_k_rule_n_init": {
-          "type": "integer",
-          "description": "KMeans restarts in the k rule.",
-          "default": 10,
-          "minimum": 1
-        },
         "programmes_group": {
           "type": [
             "string",
             "null"
           ],
-          "description": "obs column the plots are split by; default: the clusters."
+          "description": "Optional obs column that splits the heatmap rows into blocks (e.g. tissue)."
         },
         "programmes_order": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Optional obs column with an ordered condition (e.g. age)."
-        },
-        "programmes_summary_cols": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "description": "obs columns in the projection summary; default: order and clusters."
+          "description": "Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups."
         },
         "programmes_min_cells_group": {
           "type": "integer",
-          "description": "Smallest group of nuclei summarised (also used by communication).",
+          "description": "Smallest group of nuclei summarised.",
           "default": 20,
-          "minimum": 1
-        },
-        "programmes_n_top_genes": {
-          "type": "integer",
-          "description": "Top genes per GEP in the tables.",
-          "default": 100,
           "minimum": 1
         },
         "programmes_membership_genes": {
@@ -794,17 +779,6 @@
           "description": "Nuclei shown in the report maps (0 = all).",
           "default": 30000,
           "minimum": 0
-        },
-        "report_geps_per_page": {
-          "type": "integer",
-          "description": "GEPs per page in multi-GEP figures (0 = one page).",
-          "default": 6,
-          "minimum": 0
-        },
-        "report_formats": {
-          "type": "string",
-          "description": "Figure formats.",
-          "default": "png,pdf"
         }
       }
     }

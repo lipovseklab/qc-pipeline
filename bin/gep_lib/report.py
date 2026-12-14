@@ -1,9 +1,9 @@
-"""The interactive HTML report of one analysis run: a single self-contained file (plotly.js inside, works offline).
+"""The parts every report page shares: a single self-contained HTML file (plotly.js inside, works offline).
 plotly.js and the data are stored gzip-compressed; the browser unpacks them (DecompressionStream, browsers from 2023).
 
-The numbers come from the same functions and tables as the static figures. This module only turns them into JSON for
-`templates/report.js` and fills `templates/report.html.j2`. No cell barcodes are written; the file does hold per-cell
-values for a (sub)sample of cells, so treat it as data when sharing it.
+The pages (clusters_page.py, programmes_page.py, qc.py) build their payloads; this module holds the per-cell maps, the
+obs column groups, the colours and render_page. No cell barcodes are written; a file does hold per-cell values for a
+(sub)sample of cells, so treat it as data when sharing it.
 
 plotly and jinja2 are imported when the report is written, so the rest of the analysis runs without them.
 """
@@ -24,24 +24,13 @@ import numpy as np
 import pandas as pd
 import seaborn as sb
 
-from . import checks
-from .blocks import block_order, cluster_blocks
-from .dotplot import dot_values, scale_genes
-from .enrich import top_terms
-from .figures import _sorted_categories, panel_genes, stored_palette
-from .io import gep_columns, gep_number
-from .panels import colour_limit
-from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette
+from .summaries import _sorted_categories, colour_limit, gep_number, stored_palette
+from .style import DARKPUR, DEEPPUR, EMBEDDING_LOW, RAMP, categorical_palette  # noqa: F401 - DARKPUR, DEEPPUR: pages
 
 TEMPLATES = Path(__file__).resolve().parent / 'templates'
 # display limits of the report (not analysis thresholds)
 MAX_LEVELS = 100                 # categorical columns with more values than this cannot be coloured usefully
 MIN_PER_GROUP = 200              # cells every cluster keeps in the subsample, where the total allows
-PANEL_GENES = 3                  # genes per GEP shown on maps (the genes gep_analysis.py prepares expression for)
-TABLE_GENES = 50                 # genes per GEP listed in the GEP explorer when none passes the membership rule
-DATABASES = (('progeny', 'PROGENy pathways'), ('gobp', 'GO biological process'), ('collectri', 'CollecTRI transcription factors'))
-FULL_TABLES = ('progeny',)       # enrichment tables in the report listing every gene set; the others list significant ones
-TABLE_SETS = 50                  # ... at most this many per GEP, the strongest by |score| (full tables: csvs/gsea_<name>.csv)
 GROUPS = ('Design', 'Cell identity', 'Clusterings', 'GEP usage', 'QC metrics', 'Cell cycle', 'Technical', 'Other')
 # light mode matches the static figures; in dark mode zero is dim and high values bright, so they still stand out
 RAMPS = {'light': {'embedding': [EMBEDDING_LOW, *RAMP], 'heatmap': ['#ffffff', *RAMP]},
@@ -50,14 +39,15 @@ RAMPS = {'light': {'embedding': [EMBEDDING_LOW, *RAMP], 'heatmap': ['#ffffff', *
 MISSING = {'light': '#d9d8dd', 'dark': '#55525c'}
 
 _PATTERNS = (   # first match wins
-    ('GEP usage', r'^gep_\d+$'),
+    ('GEP usage', r'^gep_(.+_)?\d+$'),
     ('Clusterings', r'cluster|leiden|louvain'),
     ('Cell cycle', r'^phase$|s_score|g2m|cell_?cycle|^cc_'),
     ('Cell identity', r'ctype|cell_?type|celltype|tissue|annotation|lineage'),
     ('QC metrics', r'n_genes|n_counts|total_counts|pct_|gene_count|tscp|mread|umi|mito|ribo|doublet|scdblfinder|vaeda|'
                    r'outlier|cellbender|cell_probability|log1p_'),
     ('Technical', r'well|barcode|bc\d|sublib|library|lane|flowcell|index|chemistry'),
-    ('Design', r'^age|sample|donor|animal|pool|plate|batch|replicate|sex|genotype|condition|treatment|stage|time_?point'),
+    ('Design', r'^age|sample|donor|animal|pool|plate|batch|replicate|sex|genotype|condition|treatment|stage|'
+               r'time_?point'),
 )
 
 
@@ -109,7 +99,7 @@ def classify_obs(obs: pd.DataFrame, design: Sequence[Optional[str]] = ()) -> tup
         values = obs[col]
         n_unique = values.nunique(dropna=True)
         numeric = pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values)
-        if re.match(r'^GEP_\d+$', col):     # the GEP explorer needs every one, even if it never varies
+        if re.match(r'^GEP_(.+_)?\d+$', col):     # the GEP explorer needs every one, even if it never varies
             kept[col] = ('GEP usage', 'num')
             continue
         if n_unique <= 1:
@@ -136,8 +126,8 @@ def _category_colours(adata: ad.AnnData, col: str, categories: Sequence[str], pa
     if palette is None or not set(categories) <= set(palette):
         try:
             palette = categorical_palette(categories)
-        except ValueError:      # more categories than distinct UCL colours (e.g. wells): colours cannot all differ clearly
-            palette = dict(zip(categories, sb.color_palette('husl', len(categories)).as_hex()))
+        except ValueError:      # more categories than distinct UCL colours (e.g. wells): they cannot all differ clearly
+            palette = dict(zip(categories, sb.color_palette('husl', len(categories)).as_hex(), strict=True))
     return [_hex(palette[c]) for c in categories]
 
 
@@ -168,163 +158,6 @@ def _cells(adata, expr, genes, projection, columns, palettes, take) -> dict:
             'limits': limits, 'axis': label}
 
 
-# --- GEPs -------------------------------------------------------------------------------------------------------
-def _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n) -> dict:
-    """Per GEP: its genes (the kept genes in score order, or the top genes by score if none is kept), the genes on the
-    maps, the lollipop terms of each database (enriched only) and its usage summary."""
-    out = {}
-    shown = {gep: list(gene_lists[f'GEP_{gep}'])[:TABLE_GENES] if gep in fallback else list(gene_lists[f'GEP_{gep}'])
-             for gep in geps}                                   # only the genes the report lists
-    names = [g for g in dict.fromkeys(g for gep in geps for g in shown[gep]) if g in logn.var_names]
-    sub = logn[:, names]
-    detected = dict(zip(names, np.asarray((sub.X > 0).sum(axis=0)).ravel() / max(sub.n_obs, 1) * 100))
-    for gep in geps:
-        col = f'GEP_{gep}'
-        listed = list(gene_lists[col])
-        if gep in fallback:
-            listed = listed[:TABLE_GENES]
-        stats = membership[membership['gep'] == gep].set_index('gene')
-        genes = []
-        for gene in listed:
-            row = stats.loc[gene] if gene in stats.index else None
-            genes.append([gene] + ([None] * 4 if row is None else
-                                   [int(row['rank']), *_numbers([row['score'], row['r2'], row['spearman']])])
-                         + [round(float(detected[gene]), 1) if gene in detected else None])
-        terms = {}
-        for name, table in results.items():
-            wide = top_terms(table, gep, top_terms_n)
-            terms[name] = [] if wide.empty else [[clean_label(t), _numbers([v])[0]] for t, v in wide.iloc[0].items()]
-        row = use.loc[gep]
-        out[str(gep)] = {'genes': genes, 'panel': panel_genes(gene_lists, col, PANEL_GENES, logn.var_names), 'terms': terms,
-                         'kept': int(stats['kept'].sum()) if len(stats) else 0, 'fallback': gep in fallback,
-                         'mean': _numbers([row['mean_usage']])[0], 'max_mean': _numbers([row['max_cluster_mean']])[0],
-                         'cluster': clean_label(row['cluster'])}
-    return out
-
-
-def _heatmaps(adata, clusters, age, group_col, palettes, tables) -> dict:
-    """The three mean-usage heatmaps (rows, row blocks, row colours, GEPs, values) and the gene heatmap."""
-    blocks = cluster_blocks(adata, clusters, group_col)
-    ages = [str(c) for c in _sorted_categories(adata.obs[age])]
-    age_palette = palettes.get(age, {})
-    age_colours = {clean_label(a): _hex(age_palette[a]) for a in ages if a in age_palette}
-    colour = lambda a: _hex(age_palette[a]) if a in age_palette else None          # noqa: E731
-    by_cluster, by_age, grid, genes = (tables[k] for k in ('by_cluster', 'by_age', 'cluster_age', 'genes'))
-
-    out = {'age_colours': age_colours,
-           'by_cluster': {'rows': [clean_label(r) for r in by_cluster.index],
-                          'blocks': [clean_label(blocks[r]) for r in by_cluster.index], 'colours': None,
-                          'geps': [int(g) for g in by_cluster.columns], 'z': _matrix(by_cluster)}}
-    split = [str(i).split(' | ', 1) if group_col else ['', str(i)] for i in by_age.index]
-    out['by_age'] = {'rows': [clean_label(a) for _, a in split], 'blocks': [clean_label(b) for b, _ in split],
-                     'colours': [colour(a) for _, a in split], 'geps': [int(g) for g in by_age.columns], 'z': _matrix(by_age)}
-    label = lambda c: clean_label(f'{blocks[c]} · {c}' if group_col else c)       # noqa: E731
-    out['cluster_age'] = {'rows': [clean_label(a) for _, a in grid.index], 'blocks': [label(c) for c, _ in grid.index],
-                          'colours': [colour(a) for _, a in grid.index], 'geps': [int(g) for g in grid.columns],
-                          'z': _matrix(grid)}
-    out['genes'] = None
-    if genes:
-        top = pd.concat(genes.values(), axis=1).max(axis=1)
-        scale = top.replace(0, np.nan)
-        out['genes'] = {'genes': list(top.index), 'max': _numbers(top), 'ages': [clean_label(a) for a in ages],
-                        'scopes': [{'name': clean_label(s), 'z': _matrix(t.div(scale, axis=0)), 'raw': _matrix(t)}
-                                   for s, t in genes.items()]}
-    return out
-
-
-def _cluster_names(adata, clusters, group_col) -> dict:
-    """Cluster -> 'cluster · most common cell type (share)' for labels, from `ctype_detailed` or the cell-type group."""
-    col = next((c for c in ('ctype_detailed', group_col) if c and c in adata.obs), None)
-    lab = adata.obs[clusters].astype(str)
-    if col is None:
-        return {c: c for c in lab.unique()}
-    share = pd.crosstab(lab, adata.obs[col].astype(str), normalize='index')
-    return {c: f'{c} · {clean_label(share.loc[c].idxmax())} {share.loc[c].max():.0%}' for c in share.index}
-
-
-# --- overview ---------------------------------------------------------------------------------------------------
-def _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take) -> dict:
-    ages = [str(c) for c in _sorted_categories(adata.obs[age])]
-    obs_age = adata.obs[age].astype(str)
-    tables, warnings = [], []
-    header, rows = [age, 'cells'], [[a, int((obs_age == a).sum())] for a in ages]
-    if replicate:
-        counts = adata.obs[replicate].groupby(obs_age).nunique()
-        header.append(f'biological replicates ({replicate})')
-        rows = [r + [int(counts.get(r[0], 0))] for r in rows]
-        single = [a for a in ages if counts.get(a, 0) < 2]
-        if single:
-            warnings.append(f'No biological replication (one {replicate} only) for: {", ".join(single)}.')
-    else:
-        warnings.append('No replicate column was given, so no group has an n, mean or SD.')
-    if batch:
-        header.append(f'batches ({batch})')
-        known = adata.obs[batch].notna()
-        found = adata.obs.loc[known, batch].astype(str).groupby(obs_age[known]).unique()
-        rows = [r + [', '.join(sorted(found.get(r[0], [])))] for r in rows]
-        one = found.map(len).eq(1)
-        if one.any() and adata.obs[batch].nunique() > 1:
-            warnings.append(f'Only one {batch} for: {", ".join(a for a in ages if one.get(a, False))}. For these, a '
-                            f'difference between groups cannot be told apart from a {batch} effect.')
-    tables.append({'title': f'Cells by {age}', 'header': header, 'rows': rows})
-    if group_col:
-        counts = adata.obs[group_col].astype(str).value_counts()
-        tables.append({'title': f'Cells by {group_col}', 'header': [group_col, 'cells'],
-                       'rows': [[clean_label(b), int(counts.get(b, 0))] for b in block_order(adata, group_col)]})
-    if rule.get('groups') is not None and rule['groups'] < rule.get('min_groups', 5):
-        warnings.append(f'Only {rule["groups"]} cluster × age groups have at least the minimum number of cells; the '
-                        f'membership rule needs {rule.get("min_groups", 5)}, so no gene is kept by it and every GEP shows '
-                        'its top genes by score.')
-    if fallback:
-        warnings.append(f'GEP {", ".join(map(str, fallback))}: no gene passes the membership rule (top {rule["genes"]} '
-                        f'genes, R² > {rule["r2"]}, Spearman ρ > {rule["rho"]}), so their top genes by score are shown.')
-    facts = [['Cells', f'{adata.n_obs:,}'], ['Cells in the interactive maps', f'{len(take):,}'],
-             ['GEPs', f'{len(geps)}'], [f'Clusters ({clusters})', f'{adata.obs[clusters].nunique()}']]
-    return {'facts': facts, 'tables': tables, 'warnings': warnings}
-
-
-# --- the report -------------------------------------------------------------------------------------------------
-def build_payload(adata, *, expr, logn, geps, use, membership, gene_lists, fallback, results, tables, markers,
-                  palettes, projection, summary_cols, clusters, age, replicate, batch, group_col, min_cells=20,
-                  max_cells=30000, top_terms_n=10, rule=None, cluster_checks=None, gep_checks=None) -> dict:
-    """Everything the report shows, as JSON-ready values.
-
-    `geps` are all GEP numbers (every GEP is shown); `use` the GEP summary (`figures.gep_use`); `membership` the
-    membership table and `gene_lists` / `fallback` the genes of each GEP (`membership.gep_gene_lists`); `expr` holds
-    log-normalised values of the map genes; `logn` the log-normalised values of all genes (dot plot, % detected);
-    `tables` the heatmap tables returned by the figure functions (`by_cluster`, `by_age`, `cluster_age`, `genes`);
-    `markers` the dot plot's genes per cluster; `rule` the membership and enrichment settings (genes, r2, rho, pval);
-    `cluster_checks` / `gep_checks` optional folders of check tables (gep_lib.checks).
-    """
-    rule = {'genes': 200, 'r2': 0.5, 'rho': 0.5, 'pval': 0.05, **(rule or {})}
-    take = subsample(adata.obs[clusters], max_cells)
-    columns, excluded = classify_obs(adata.obs, (age, replicate, batch))
-    gene_names = [g for g in dict.fromkeys(g for gep in geps for g in panel_genes(gene_lists, f'GEP_{gep}', PANEL_GENES, expr.var_names))
-                  if g in expr.var_names]
-    summary = [c for c in summary_cols if c in columns]
-    return {
-        'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
-        'min_cells': min_cells, 'rule': rule, 'all': [int(g) for g in geps],
-        'projection_columns': summary, 'cluster_column': clusters,
-        'cells': _cells(adata, expr, gene_names, projection, columns, palettes, take),
-        'geps': _geps(geps, use, membership, gene_lists, fallback, results, logn, top_terms_n),
-        'databases': [[name, title] for name, title in DATABASES if name in results],
-        'full_tables': [name for name in FULL_TABLES if name in results], 'table_sets': TABLE_SETS,
-        'heatmaps': _heatmaps(adata, clusters, age, group_col, palettes, tables),
-        'cluster_checks': checks.cluster_payload(cluster_checks, logn, clusters, clean_label),
-        'programmes': checks.programme_payload(gep_checks, adata, geps, clusters, age, replicate, results, membership,
-                                               rule['pval'], min_cells, clean_label),
-        'cluster_names': _cluster_names(adata, clusters, group_col),
-        # raw cluster label -> the cleaned label the cell columns use (the check tables keep raw labels)
-        'cluster_clean': {str(c): clean_label(c) for c in adata.obs[clusters].astype(str).unique()}
-        if clusters in adata.obs else {},
-        'overview': _overview(adata, clusters, age, replicate, batch, group_col, geps, fallback, rule, take),
-        'excluded': [[c, why] for c, why in excluded],
-        'topometry': _optional_tab('TopOMetry', topometry_payload, adata, clusters, take),
-        'subsampled': bool(len(take) < adata.n_obs),
-    }
-
-
 def _optional_tab(name: str, build, *args):
     """An optional tab's payload, or None (tab left out) if building it fails: the rest of the report still renders."""
     try:
@@ -332,24 +165,6 @@ def _optional_tab(name: str, build, *args):
     except Exception as e:                                          # noqa: BLE001 - any failure only drops the tab
         print(f'WARNING: {name} tab left out of the report: {type(e).__name__}: {e}', file=sys.stderr)
         return None
-
-
-def topometry_payload(adata, clusters: str, take: np.ndarray) -> Optional[dict]:
-    """The shared TopOMetry tab (gep_lib.qc.topometry) from what topometry.py stores in the AnnData; None (no tab)
-    when the scores are missing. Maps: every 2-D obsm, coloured by `clusters`."""
-    from . import qc
-    ev = adata.uns.get('topometry_representation_eval')
-    if ev is None:
-        return None
-    ev = pd.DataFrame(ev) if not isinstance(ev, pd.DataFrame) else ev
-    embeds = {k.removeprefix('X_'): np.asarray(v) for k, v in adata.obsm.items()
-              if np.asarray(v).ndim == 2 and np.asarray(v).shape[1] == 2}
-    ids = adata.uns.get('intrinsic_dim_estimator', {})
-    local = next((adata.obs[c] for c in ('id_fsa_k10', 'id_mle_k10') if c in adata.obs), None)
-    colour = qc._cat(adata.obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
-    out = qc.topometry(ev, ids.get('global_id') if isinstance(ids, dict) else None, local, embeds, take, colour)
-    out.update(basis=adata.uns.get('basis'), projection=adata.uns.get('projection'))
-    return out
 
 
 def pack(text: str) -> str:
@@ -378,44 +193,3 @@ def render_page(template: str, script: str, payload: dict, title: str, record: O
 
 REF_TAB_MIN = 8      # more references than this: they get their own tab
 
-
-def _version(pkg: str):
-    from importlib.metadata import PackageNotFoundError, version
-    try:
-        return version(pkg)
-    except PackageNotFoundError:
-        return None
-
-
-def analysis_references(payload: dict, record: Optional[dict] = None) -> list:
-    """References for the cNMF analysis report: the tools that ran (versions from the run record, else the
-    installed package) and the methods the report re-implements."""
-    from .references import cite
-    v = (record or {}).get('versions', {})
-    tools = {'cNMF': (v.get('cnmf') or _version('cnmf'), 'used'),
-             'Scanpy': (v.get('scanpy') or _version('scanpy'), 'used'),
-             'anndata': (v.get('anndata') or _version('anndata'), 'used'),
-             'decoupler': (v.get('decoupler') or _version('decoupler'), 'used'),
-             'PROGENy': (None, 'used'), 'CollecTRI': (None, 'used'),
-             'GEP membership rule': (None, 'emulated')}
-    if payload.get('topometry'):
-        tools['TopOMetry'] = (v.get('topometry') or _version('topometry'), 'used')
-    return cite(tools)
-
-
-def render(payload: dict, title: str, record: Optional[dict] = None) -> str:
-    """The cNMF analysis report page; `record` is the analysis call record (analysis_call.json)."""
-    return render_page('report.html.j2', 'report.js', payload, title, record, analysis_references(payload, record))
-
-
-def write_report(path, adata, *, title: str, record_file=None, **inputs) -> Path:
-    """Build and write the report; returns the path. `inputs` are the arguments of `build_payload`."""
-    path = Path(path)
-    record = json.loads(Path(record_file).read_text()) if record_file and Path(record_file).exists() else None
-    partial = path.with_name(path.name + '.part')
-    try:
-        partial.write_text(render(build_payload(adata, **inputs), title, record), encoding='utf-8')
-        partial.replace(path)
-    finally:
-        partial.unlink(missing_ok=True)
-    return path

@@ -11,7 +11,7 @@ Writes
   decoupler, translated to mouse). A composite resource: its source databases keep their own licences.
 
 The files are not part of the repository; compute nodes may not have internet access, so the analysis reads these
-files instead of downloading anything. See docs/conventions.md for how they are used.
+files instead of downloading anything. See docs/programmes.md for how they are used.
 """
 import argparse
 import os

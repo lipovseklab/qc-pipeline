@@ -63,7 +63,7 @@ node. The command runs inside one of the images that you downloaded:
 
 ```bash
 cd ~/Scratch/qc-pipeline
-apptainer exec ~/Scratch/containers/cnmf-analysis.sif python bin/fetch_resources.py --outdir ~/Scratch/resources
+apptainer exec ~/Scratch/containers/programmes.sif python bin/fetch_resources.py --outdir ~/Scratch/resources
 ```
 
 ## 2. Test the setup with the test data
@@ -245,7 +245,7 @@ and clusterings. Annotate the cell types in this file (outside the pipeline). Th
 
 ### Steps `cluster`, `cnmf`, `consensus`, `analysis`
 
-These steps find gene expression programs in the annotated data. Read [cnmf.md](cnmf.md). It tells you what to
+These steps find gene expression programs in the annotated data. Read [programmes.md](programmes.md). It tells you what to
 choose after each step.
 
 ## 6. Keep the record
