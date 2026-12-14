@@ -174,6 +174,9 @@ def log_normalised_problems(values: np.ndarray, where: str = 'X', log_max: float
         return [f'{where} has values that are not finite (NaN or infinite)'], [], ''
     if (v < 0).any():
         return [f'{where} has negative values: it looks scaled or centred. This stage needs {LOG_NORM}'], [], ''
+    if not v.any():           # zeros are whole numbers too: without this, an empty sample would read as raw counts
+        return [], [f'{where}: the first {len(v)} nuclei read have no counts, so the normalisation was not checked'], \
+            f'{where}: not checked'
     if (v == np.round(v)).all():
         return [f'{where} holds whole numbers only: it looks like raw counts. This stage needs {LOG_NORM}'], [], ''
     if v.max() > log_max:

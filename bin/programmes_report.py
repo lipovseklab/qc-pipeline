@@ -29,7 +29,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--scope', default='', help='subset name; empty for the whole data')
     p.add_argument('--replicate', default='', help='obs column of the replicate; empty = none')
     p.add_argument('--group', default='', help='obs column that splits heatmap rows into blocks; empty = none')
-    p.add_argument('--describe', default='', help='obs column whose commonest values name each cluster')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
     p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
@@ -46,7 +45,7 @@ def main(argv=None):
         raise SystemExit(f'{args.adata} has no uns[{record!r}]: it is not the programmes stage\'s AnnData of this '
                          'scope')
     payload = page.build_payload(adata, args.tables, scope=args.scope, replicate=args.replicate, group=args.group,
-                                 describe=args.describe, max_cells=args.max_cells)
+                                 max_cells=args.max_cells)
     rec = page.plain(dict(adata.uns[record]))
     run = page.run_record(adata, rec, payload, adata_path=args.adata, tables=args.tables,
                           command=args.command or ' '.join(sys.argv), pipeline_version=args.version,

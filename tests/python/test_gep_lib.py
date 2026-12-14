@@ -191,26 +191,25 @@ def test_enrichment_tables_keep_every_term(monkeypatch):
     table = enrich.run_ulm(pd.DataFrame({'GEP_1': [1.0]}, index=['g']), None, 0.05)
     assert list(table['geneset']) == ['up', 'weak', 'down']                  # every term, by score
     assert list(table['significant']) == [True, False, True]
-    assert table['padj'].tolist() == pytest.approx([0.003, 0.5, 0.003])      # Benjamini-Hochberg within the GEP
+    assert table['padj'].tolist() == pytest.approx([0.001, 0.5, 0.002])      # decoupler's values, not adjusted again
+    assert 'pval' not in table
 
 
-def test_bh_ignores_missing_p_values():
-    adjusted = enrich._bh(np.array([0.01, np.nan, 0.02, 0.04]))
-    assert np.isnan(adjusted[1])
-    assert adjusted[[0, 2, 3]] == pytest.approx([0.03, 0.03, 0.04])          # n = 3 finite p-values
-    assert np.isnan(enrich._bh(np.array([np.nan, np.nan]))).all()
-
-
-def test_significance_uses_the_adjusted_p(monkeypatch):
-    import decoupler as dc
-    names = [f's{i}' for i in range(10)]
-    est = pd.DataFrame([np.arange(10, 0, -1, dtype=float)], index=['GEP_1'], columns=names)
-    pvals = pd.DataFrame([[0.001, 0.04] + [0.9] * 8], index=['GEP_1'], columns=names)
-    monkeypatch.setattr(dc.mt, 'ulm', lambda mat, net, **_: (est, pvals))
-    table = enrich.run_ulm(pd.DataFrame({'GEP_1': [1.0]}, index=['g']), None, 0.05)
-    assert table.loc[table['geneset'] == 's0', 'significant'].item()                  # 0.001 * 10 = 0.01
-    assert not table.loc[table['geneset'] == 's1', 'significant'].item()              # raw 0.04, adjusted 0.04 * 10 / 2
-    assert table['significant'].sum() == 1
+def test_decoupler_returns_adjusted_p_values():
+    """decoupler 2.3 adjusts the ULM p-values (Benjamini-Hochberg within each case), so enrich.ulm uses them as they
+    are. The raw p-value of ULM: two-sided t test of the score, n genes - 2 degrees of freedom."""
+    from scipy.stats import t as t_dist
+    rng = np.random.default_rng(0)
+    genes = [f'g{i}' for i in range(200)]
+    mat = pd.DataFrame(rng.normal(size=(1, 200)), index=['GEP_1'], columns=genes)
+    mat.iloc[0, :20] += 2
+    net = pd.DataFrame([(f's{j}', g, 1.0) for j in range(4) for g in genes[j * 15:(j + 1) * 15 + 5]],
+                       columns=['source', 'target', 'weight'])
+    table = enrich.ulm(mat, net)
+    raw = 2 * t_dist.sf(np.abs(table['score'].to_numpy()), 200 - 2)
+    order = np.argsort(raw)
+    bh = np.minimum.accumulate((raw[order] * len(raw) / np.arange(1, len(raw) + 1))[::-1])[::-1]
+    assert table['padj'].to_numpy()[order] == pytest.approx(bh, rel=1e-5)
 
 
 def test_excel_keeps_names_as_text(tmp_path):

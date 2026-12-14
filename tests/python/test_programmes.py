@@ -75,6 +75,19 @@ def test_score_on_a_mask_leaves_other_nuclei_empty():
     assert '_score' not in a.obs
 
 
+def test_score_uses_x_not_raw_counts():
+    """Counts in .raw (allowed by the contract) must not be scored: scanpy would use .raw by default."""
+    rng = np.random.default_rng(0)
+    a = ad.AnnData(rng.random((100, 60)).astype(np.float32), var=pd.DataFrame(index=[f'g{i}' for i in range(60)]))
+    expected = gep_checks.score(a, ['g1', 'g2', 'g3'])
+    counts = a.copy()
+    counts.X = rng.poisson(50, (100, 60)).astype(np.float32)
+    a.raw = counts
+    mask = np.ones(100, bool)
+    assert gep_checks.score(a, ['g1', 'g2', 'g3']) == pytest.approx(expected)
+    assert gep_checks.score(a, ['g1', 'g2', 'g3'], mask) == pytest.approx(expected)
+
+
 # --- finish and the report on a made-up consensus -----------------------------------------------------------------
 def made_up_adata(scope=''):
     """N nuclei of the public test data, log-normalised, with 4 made-up clusters (the scope's column) and maps."""
@@ -210,6 +223,16 @@ def test_report_holds_every_tab(whole):
     assert all(len(g['panel']) <= 3 for g in p['geps'].values())
     html = (whole / 'programmes_report.html').read_text()
     assert 'Usage by cluster × plate' in html and 'Choosing k' in html
+
+
+def test_report_view_keeps_a_replicate_called_order():
+    """A replicate column named 'order' (no programmes_order set) keeps its values; the order stays the constant."""
+    from gep_lib import programmes_page
+    a = ad.AnnData(obs=pd.DataFrame({'u': [0.1, 0.2, 0.3, 0.4], 'cl': list('aabb'), 'order': list('xyxy')},
+                                    index=[f'n{i}' for i in range(4)]))
+    view = programmes_page._view(a, ['u'], 'cl', '', 'order', None)
+    assert list(view.obs['replicate'].astype(str)) == list('xyxy')
+    assert view.obs['order'].nunique() == 1
 
 
 def test_a_subset_runs_on_its_own_nuclei(tmp_path):

@@ -43,15 +43,16 @@ def _read(folder: Path, name: str) -> pd.DataFrame:
 
 
 def _view(adata, names, clusters, order, replicate, group) -> ad.AnnData:
-    """An obs-only AnnData with usage as GEP_<n>, the cluster as 'cluster' and the order as 'order' (a constant
-    column when no order is set), for the summaries in gep_lib.summaries."""
+    """An obs-only AnnData with usage as GEP_<n>, the cluster as 'cluster', the order as 'order' (a constant
+    column when no order is set), and the replicate and group, when set, as 'replicate' and 'group', for the summaries
+    in gep_lib.summaries. Fixed names, so a source column called e.g. 'order' cannot take the place of another."""
     obs = pd.DataFrame({f'GEP_{i}': adata.obs[n].to_numpy(dtype=float) for i, n in enumerate(names, start=1)},
                        index=adata.obs_names)
     obs['cluster'] = adata.obs[clusters].to_numpy()
     obs['order'] = adata.obs[order].to_numpy() if order else NO_ORDER
-    for col in (replicate, group):
-        if col and col not in obs:
-            obs[col] = adata.obs[col].to_numpy()
+    for name, col in (('replicate', replicate), ('group', group)):
+        if col:
+            obs[name] = adata.obs[col].to_numpy()
     for col in obs.columns[[dt == np.dtype(object) or pd.api.types.is_string_dtype(dt) for dt in obs.dtypes]]:
         obs[col] = pd.Categorical(obs[col])
     if order and hasattr(adata.obs[order], 'cat'):
@@ -156,7 +157,7 @@ def usage_deciles(view, geps, replicate, min_cells) -> dict:
     number of nuclei, and the mean usage of each replicate. Groups under `min_cells` nuclei are left out."""
     obs = view.obs
     lab, order = obs['cluster'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
-    rep = obs[replicate].astype(str).to_numpy() if replicate else None
+    rep = obs['replicate'].astype(str).to_numpy() if replicate else None      # `replicate`: the source column's name
     clusters = [str(c) for c in su._sorted_categories(obs['cluster'])]
     values = [str(c) for c in su._sorted_categories(obs['order'])]
     groups = [(c, a, idx) for c in clusters for a in values
@@ -177,9 +178,9 @@ def usage_deciles(view, geps, replicate, min_cells) -> dict:
             'replicate': replicate or ''}
 
 
-def heatmaps(view, group, palette) -> dict:
-    """Mean usage by cluster, by order value and by cluster × order value (rows, row blocks, row colours, z)."""
-    min_cells = su.MIN_CELLS
+def heatmaps(view, group, palette, min_cells: int) -> dict:
+    """Mean usage by cluster, by order value and by cluster × order value (rows, row blocks, row colours, z). Groups
+    under `min_cells` nuclei (programmes_min_cells_group) are left out."""
     blocks = su.cluster_blocks(view, 'cluster', group)
     by_cluster = su.usage_by_cluster(view, 'cluster', group, min_cells)
     geps = list(by_cluster.columns)
@@ -268,7 +269,7 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
 
 # --- the page ---------------------------------------------------------------------------------------------------
 def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group: str = '',
-                  describe: str = '', max_cells: int = 30000) -> dict:
+                  max_cells: int = 30000) -> dict:
     """Everything the programmes report shows, as JSON-ready values."""
     tables = Path(tables)
     rec = plain(dict(adata.uns[key('programmes', scope)]))
@@ -304,11 +305,11 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
         'cells': _cells(adata, adata, list(dict.fromkeys(panel)), projection, columns, palettes, take),
         'geps': gep_info,
         'databases': [[n, t] for n, t in DATABASES if n in rule.get('databases', [])],
-        'heatmaps': heatmaps(view, group, palette),
+        'heatmaps': heatmaps(view, 'group' if group else None, palette, rule['min_cells']),
         'programmes': programmes,
         'k_rule': k_rule(rec, _read(tables, 'k_rule_steps')),
         'cluster_checks': None,
-        'cluster_names': cluster_names(adata.obs, clusters, describe),
+        'cluster_names': cluster_names(adata.obs, clusters, clusters_rec.get('names')),    # clusters_describe
         'cluster_clean': {str(c): clean_label(c) for c in adata.obs[clusters].astype(str).unique()},
         'overview': overview(adata, rec, view, clusters, replicate, take, programmes['rows']),
         'excluded': [[c, why] for c, why in excluded],

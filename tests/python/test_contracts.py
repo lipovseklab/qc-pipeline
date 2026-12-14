@@ -301,6 +301,12 @@ def test_equal_values_in_every_gene_leave_the_base_unconfirmed():
     assert not problems and 'cannot be confirmed' in warnings[0]
 
 
+def test_a_sample_without_counts_is_not_called_raw_counts():
+    """The first rows read hold only zeros: a warning (not checked), not "raw counts"."""
+    problems, warnings, found = contracts.log_normalised_problems(np.zeros((5, 40)))
+    assert not problems and 'not checked' in warnings[0] and found == 'X: not checked'
+
+
 def test_log_thresholds_are_settings():
     rows = np.log1p(np.random.default_rng(0).poisson(3, (50, 40)) / 120 * 1e4)
     assert contracts.log_normalised_problems(rows, log_max=20)[0] == []

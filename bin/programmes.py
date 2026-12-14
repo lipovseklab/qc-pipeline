@@ -181,7 +181,7 @@ def nets(args) -> dict:
     return out
 
 
-ENRICH_COLUMNS = ['gep', 'cluster', 'database', 'geneset', 'score', 'pval', 'padj', 'significant']
+ENRICH_COLUMNS = ['gep', 'cluster', 'database', 'geneset', 'score', 'padj', 'significant']
 
 
 def score_enrichment(scores: pd.DataFrame, databases: dict, pval: float) -> pd.DataFrame:
