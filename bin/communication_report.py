@@ -19,6 +19,7 @@ import anndata as ad
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
+from communication import NAMES  # noqa: E402
 from core.contracts import key  # noqa: E402
 from gep_lib import communication_page as page  # noqa: E402
 from gep_lib.references import cite  # noqa: E402
@@ -61,7 +62,7 @@ def main(argv=None):
         raise SystemExit(f'{args.adata} has no uns[{record_key!r}]: it is not the communication stage\'s AnnData of '
                          'this scope')
     rec = page.plain(dict(adata.uns[record_key]))
-    tables = {t: pd.read_csv(args.tables / f'{t}.csv.gz', low_memory=False, dtype={'replicate': str})
+    tables = {t: pd.read_csv(args.tables / f'{t}.csv.gz', low_memory=False, dtype=NAMES)
               for t in TABLES}
     top_n = int(rec['settings'].get('communication_top_n', 10))
     payload = page.build_payload(adata, tables, rec, top_n)

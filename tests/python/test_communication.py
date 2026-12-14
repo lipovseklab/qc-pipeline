@@ -175,6 +175,19 @@ def labelled(tmp_path_factory):
     return path
 
 
+NUMBERS = {'A': '0', 'B': '1', 'C': '2', 'rare': '3', '': ''}
+
+
+@pytest.fixture(scope='module')
+def numbered(labelled, tmp_path_factory):
+    """The same nuclei labelled with cluster numbers, which pandas reads back from a CSV as numbers."""
+    a = ad.read_h5ad(labelled)
+    a.obs['cell_type'] = a.obs['cell_type'].map(NUMBERS)
+    path = tmp_path_factory.mktemp('comm_numbers') / 'in.h5ad'
+    a.write_h5ad(path)
+    return path
+
+
 def prepare_args(adata, **kw):
     base = dict(adata=str(adata), scope='', where='', labels_column='cell_type', labels_csv='', own_labels=False,
                 replicate='plate', compare_within='', min_nuclei=20)
@@ -206,28 +219,31 @@ def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monk
         cm.cmd_prepare(prepare_args(labelled, compare_within='sample'))
 
 
-def test_finish_writes_tables_workbook_record_and_the_report(labelled, tmp_path, monkeypatch):
+@pytest.mark.parametrize('names', ['letters', 'numbers'])
+def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    cm.cmd_prepare(prepare_args(labelled))
+    name = (lambda g: g) if names == 'letters' else NUMBERS.get
+    cm.cmd_prepare(prepare_args(request.getfixturevalue('labelled' if names == 'letters' else 'numbered')))
     rng = np.random.default_rng(2)
     Path('runs').mkdir()
     for rep in ('plate1', 'plate2'):
-        rows = liana_rows(rep, rng)
+        rows = liana_rows(rep, rng, groups=[name(g) for g in GROUPS])
         rows.loc[rows.index[:30], ['cellphone_pvals', 'specificity_rank']] = [0.0, 0.003]   # a tied block
         rows.to_csv(f'runs/liana_{rep}.csv.gz', index=False)
     resource().to_csv('resource.csv', index=False)
-    pd.DataFrame({'group_a': ['A'], 'group_b': ['B'], 'relation': ['distant']}).to_csv('adj.csv', index=False)
+    pd.DataFrame({'group_a': [name('A')], 'group_b': [name('B')], 'relation': ['distant']}).to_csv('adj.csv',
+                                                                                                  index=False)
     settings = {'communication_edges': 'below_tie', 'communication_min_nuclei': 20, 'communication_top_n': 5,
                 'communication_expr_prop': 0.05, 'communication_n_perms': 100, 'seed': 444}
     args = SimpleNamespace(adata='scope.h5ad', runs='runs', group_sizes='group_sizes.csv', resource='resource.csv',
                            adjacency='adj.csv', edges='below_tie', top_n=5, compare_within='', subset_name='all',
                            record='communication', seed=444, settings=json.dumps(settings), out='out.h5ad')
     cm.cmd_finish(args)
-    inter = pd.read_csv('interactions.csv.gz')
+    inter = pd.read_csv('interactions.csv.gz', dtype=cm.NAMES)
     assert list(inter.columns[:6]) == ['subset', 'replicate', 'source', 'target', 'ligand', 'receptor']
     assert inter.loc[inter['specificity_rank'] == 0.003, 'edge'].eq(False).all()      # the tied block is not an edge
-    assert (inter.loc[(inter['source'] == 'A') & (inter['target'] == 'B') & (inter['type'] == 'Cell-Cell Contact'),
-                      'caveat'] == 'contact, not adjacent').all()
+    a_to_b = (inter['source'] == name('A')) & (inter['target'] == name('B')) & (inter['type'] == 'Cell-Cell Contact')
+    assert (inter.loc[a_to_b, 'caveat'] == 'contact, not adjacent').all()
     assert set(inter['tested_in']) == {2}
     reps = pd.read_csv('replicates.csv.gz')
     assert reps['edge_cutoff'].tolist() == [0.003, 0.003] and reps['tied_at_cutoff'].tolist() == [30, 30]
@@ -242,6 +258,9 @@ def test_finish_writes_tables_workbook_record_and_the_report(labelled, tmp_path,
     communication_report.main(['--adata', 'out.h5ad', '--tables', 'tables'])
     html = Path('communication_report.html').read_text()
     assert 'Communication report' in html and 'LIANA+' in html and 'id="panel-pathways"' in html
+    tables = {t: pd.read_csv(f'tables/{t}.csv.gz', dtype=cm.NAMES) for t in ('interactions', 'replicates', 'groups')}
+    payload = communication_report.page.build_payload(out, tables, communication_report.page.plain(dict(rec)), 5)
+    assert all(payload['per'][r]['groups'] == [name(g) for g in GROUPS] for r in payload['replicates'])
 
 
 def test_databases_come_from_the_resource_columns():

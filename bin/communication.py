@@ -43,6 +43,8 @@ CONTACT = 'Cell-Cell Contact'   # the resource's contact type (CellChatDB's name
 OPTIONAL = ('pathway', 'type', 'type check', 'evidence', 'receptor class', 'connectomedb rejected',
             'connectomedb rejected subunit pair')
 KEY = ['source', 'target', 'ligand_complex', 'receptor_complex']
+# names read back from the stage's CSVs as text: labels such as cluster numbers would otherwise come back as numbers
+NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}
 RELATIONS = ('contact', 'near', 'distant', 'unsure')
 
 
@@ -302,7 +304,8 @@ def read_adjacency(path) -> dict:
 def caveats(table: pd.DataFrame, relation: dict) -> tuple:
     """(caveat, caveat detail) per interaction. Labels only (nothing is removed): a contact-type interaction between
     groups that do not touch (adjacency 'distant'); a type the databases dispute; a pair connectomeDB2020 excluded."""
-    col = lambda c: table[c] if c in table.columns else pd.Series(np.nan, index=table.index)   # noqa: E731
+    def col(c):     # object dtype, so a missing value can be filled from another column
+        return table[c].astype(object) if c in table.columns else pd.Series(np.nan, index=table.index, dtype=object)
     far = (table['relation'] == 'distant') & (col('type') == CONTACT)
     disputed = col('type check') == 'disputed'
     rejected = col('connectomedb rejected').fillna(col('connectomedb rejected subunit pair'))
@@ -381,7 +384,7 @@ def cmd_finish(args):
     adata = ad.read_h5ad(args.adata)
     prep = dict(adata.uns.pop('communication_prepare'))
     files = sorted(Path(args.runs).glob('liana_*.csv.gz'))
-    runs = pd.concat([pd.read_csv(f, low_memory=False, dtype={'replicate': str}) for f in files], ignore_index=True)
+    runs = pd.concat([pd.read_csv(f, low_memory=False, dtype=NAMES) for f in files], ignore_index=True)
     res = read_resource(args.resource)
     table = join_resource(runs, res)
     table['edge'], cut = edges(table, args.edges)
@@ -394,7 +397,7 @@ def cmd_finish(args):
     table['global_rank'] = table.groupby('replicate').cumcount() + 1
     table['rank_in_pairing'] = table.groupby(['replicate', 'source', 'target'])['specificity_rank'].rank(
         method='min').astype(int)
-    sizes = pd.read_csv(args.group_sizes, dtype={'replicate': str, 'group': str})
+    sizes = pd.read_csv(args.group_sizes, dtype=NAMES)
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']

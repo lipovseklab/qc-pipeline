@@ -54,7 +54,7 @@ def _matrix(d: pd.DataFrame, groups: List[str]) -> list:
 def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool]) -> dict:
     """Everything the network, heatmap, pathway and uptake tabs need, for one set of interactions of one replicate."""
     sig = rows[rows['edge'] & ~rows['uptake']]
-    counts = np.asarray(_matrix(sig, groups), dtype=float)
+    counts = np.asarray(_matrix(sig, groups), dtype=float).reshape(len(groups), len(groups))
     expected = np.outer(counts.mean(axis=1), counts.mean(axis=0)) / max(counts.mean(), 1e-12)
     both = np.where(expected > 0, counts / np.where(expected > 0, expected, 1), np.nan)
     out = {'counts': counts.astype(int).tolist(), 'both': [_numbers(r) for r in both], 'n_edges': int(len(sig)),
@@ -119,7 +119,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
         elif c == 'edge':
             tab[c] = tab[c].map({True: 'yes', False: ''})
         else:
-            tab[c] = tab[c].fillna('').astype(str)
+            tab[c] = tab[c].astype(object).fillna('').astype(str)
     weak = sorted({str(v) for v in inter.get('evidence', pd.Series(dtype=str)).dropna() if v != RESEARCH})
     rep_rows = reps.drop(columns=[c for c in ('subset',) if c in reps.columns])
     group_rows = (sizes.pivot_table(index='group', columns='replicate', values='n_nuclei', fill_value=0)
