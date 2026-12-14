@@ -191,7 +191,7 @@ def numbered(labelled, tmp_path_factory):
 
 def prepare_args(adata, **kw):
     base = dict(adata=str(adata), scope='', where='', labels_column='cell_type', labels_csv='', own_labels=False,
-                replicate='plate', compare_within='', min_nuclei=20)
+                replicate='plate', compare_within='', min_nuclei=20, whole_data='')
     return SimpleNamespace(**{**base, **kw})
 
 
@@ -270,6 +270,26 @@ def test_compare_within_may_not_name_the_replicate_or_a_table_column(labelled, t
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='not the replicate column'):
         cm.cmd_prepare(prepare_args(labelled, compare_within=column))
+
+
+def test_a_subset_file_gets_the_whole_data_clusters_for_an_inherited_cluster_csv(labelled, tmp_path, monkeypatch):
+    """In a full run a subset's AnnData has cluster_<subset> only: the whole data's clusters come from its AnnData."""
+    monkeypatch.chdir(tmp_path)
+    whole = ad.read_h5ad(labelled)
+    whole.obs['cluster'] = whole.obs['cell_type'].map(NUMBERS)
+    whole.write_h5ad('whole.h5ad')
+    sub = whole[whole.obs['plate'] == 'plate1'].copy()
+    sub.obs['cluster_p1'] = '7'                             # the subset's own clusters mean something else
+    del sub.obs['cluster']
+    sub.write_h5ad('sub.h5ad')
+    pd.DataFrame({'cluster': ['0', '1', '2'], 'label': ['A', 'B', 'C']}).to_csv('labels.csv', index=False)
+    with pytest.raises(SystemExit, match="no 'cluster' column"):
+        cm.cmd_prepare(prepare_args('sub.h5ad', scope='p1', labels_csv='labels.csv'))
+    cm.cmd_prepare(prepare_args('sub.h5ad', scope='p1', labels_csv='labels.csv', whole_data='whole.h5ad'))
+    scope = ad.read_h5ad('scope.h5ad')
+    expected = sub.obs['cell_type'].where(sub.obs['cell_type'].isin(['A', 'B', 'C']))
+    assert scope.obs['label_p1'].astype(object).where(scope.obs['label_p1'].notna()).equals(expected.astype(object))
+    assert 'cluster' not in scope.obs.columns               # used for the labels only, not written
 
 
 def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monkeypatch):

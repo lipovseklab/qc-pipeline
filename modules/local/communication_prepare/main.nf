@@ -8,16 +8,19 @@ process communication_prepare {
     container "${params.container_dir}/communication.sif"
 
     input:
-    // labels: [] without a CSV; args: utils_pipeline communicationPrepareArgs (they differ by scope)
-    tuple val(meta), path(adata, stageAs: 'in/*'), path(labels, stageAs: 'labels/*'), val(args)
+    // labels: [] without a CSV; whole: the whole data's AnnData, for a subset that takes the whole data's
+    // cluster,label CSV ([] otherwise); args: utils_pipeline communicationPrepareArgs (they differ by scope)
+    tuple val(meta), path(adata, stageAs: 'in/*'), path(labels, stageAs: 'labels/*'), path(whole, stageAs: 'whole/*'),
+        val(args)
 
     output:
     tuple val(meta), path('scope.h5ad'), path('group_sizes.csv'), emit: scope
     tuple val(meta), path('replicates.txt'), emit: replicates
 
     script:
+    def whole_data = whole ? "--whole-data=${whole}" : ''
     """
-    communication.py prepare --adata=${adata} ${args}
+    communication.py prepare --adata=${adata} ${whole_data} ${args}
     """
 
     stub:

@@ -20,6 +20,7 @@ What to run, on what, and where the results go.
 | `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches). |
 | `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |
 | `container_dir` | – | Folder holding the apptainer images. |
+| `resources_dir` | – | Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files. |
 | `allow_dirty` | `false` | Run even if the pipeline code has uncommitted changes (test runs only). |
 
 ## CellBender (optional)
@@ -139,7 +140,7 @@ Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. 
 
 | Parameter | Default | Description |
 |---|---|---|
-| `communication_resource` | – | Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, built once with bin/helpers/build_liana_resource.py. |
+| `communication_resource` | – | Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, in resources_dir (built once with bin/helpers/build_liana_resource.py). |
 | `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express each gene of an interaction. (≥ 0; ≤ 1) |
 | `communication_min_nuclei` | `60` | Smallest group in a replicate's run. 60 with expr_prop 0.05: a gene counts if at least 3 nuclei of the group express it. (≥ 1) |
 | `communication_n_perms` | `1000` | Permutations for the specificity p-values. (≥ 0) |

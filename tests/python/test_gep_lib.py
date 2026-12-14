@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bin'))
@@ -223,6 +224,34 @@ def test_excel_keeps_names_as_text(tmp_path):
     cells = [row[0] for row in rows] + [row[3] for row in rows]
     assert [c.value for c in cells] == ['=1+1', '@SUM(A1)'] * 2 and all(c.data_type == 's' for c in cells)
     assert book['info']['B2'].value == '=test' and book['info']['B2'].data_type == 's'
+
+
+@pytest.mark.parametrize('species', ['mouse', 'human'])
+def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeypatch, capsys):
+    """fetch_resources.py writes the files the species file names (the names the pipeline looks for), with decoupler's
+    organism set to the species, and prints the ligand-receptor build command for the same species."""
+    import types
+    sys.path.insert(0, str(ROOT / 'bin'))
+    import fetch_resources
+    spec = yaml.safe_load((ROOT / 'assets' / 'species' / f'{species}.yaml').read_text())['resources']
+    assert spec['go_gmt_url'].rsplit('/', 1)[1] == spec['go_gmt']          # the GMT URL and its file name agree
+    asked = []
+
+    class Net:
+        def to_parquet(self, path):
+            Path(path).write_text('net')
+
+    def op(name):
+        return lambda organism, **kw: asked.append((name, organism)) or Net()
+    monkeypatch.setitem(sys.modules, 'decoupler', types.SimpleNamespace(
+        op=types.SimpleNamespace(collectri=op('collectri'), progeny=op('progeny'))))
+    monkeypatch.setattr(fetch_resources.urllib.request, 'urlretrieve',
+                        lambda url, path: asked.append(('gmt', url)) or Path(path).write_text('gmt'))
+    monkeypatch.setattr(sys, 'argv', ['fetch_resources.py', '--species', species, '--outdir', str(tmp_path)])
+    fetch_resources.main()
+    assert sorted(f.name for f in tmp_path.iterdir()) == sorted([spec['go_gmt'], spec['progeny'], spec['collectri']])
+    assert ('collectri', species) in asked and ('progeny', species) in asked and ('gmt', spec['go_gmt_url']) in asked
+    assert f'--species {species} --out {tmp_path / spec["liana"]}' in capsys.readouterr().out
 
 
 def test_fetch_writes_atomically(tmp_path):

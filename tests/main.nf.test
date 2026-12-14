@@ -184,6 +184,28 @@ nextflow_pipeline {
         }
     }
 
+    test("resources_dir: the reference files come from the folder given, here the ligand-receptor resource") {
+        options "-stub-run"
+        when {
+            params {
+                outdir        = "$outputDir"
+                start         = 'communication'
+                stop          = null
+                labels        = 'cell_type'
+                resources_dir = "$outputDir/resources_test"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.stdout.any { it.contains('Reference files (resources_dir):') && it.contains('resources_test') }
+            assert path("$outputDir/communication/tables/interactions.csv.gz").exists()
+        }
+        setup {
+            new File("$outputDir/resources_test").mkdirs()
+            new File("$outputDir/resources_test/cellchat_connectome_mouse.csv.gz").text = ''
+        }
+    }
+
     test("a start from communication with labels as a column") {
         options "-stub-run"
         when {

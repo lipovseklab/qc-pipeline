@@ -32,7 +32,14 @@ workflow STAGE_COMMUNICATION {
     def resource = communicationResource()
     def adjacency = params.communication_adjacency ? file(params.communication_adjacency) : []
 
-    communication_prepare(scoped.map { m, f -> [m, f, m.labels_csv ? file(m.labels) : [], communicationPrepareArgs(m)] })
+    // a subset that takes the whole data's labels CSV also gets the whole data's AnnData: a cluster,label CSV names the
+    // whole data's clusters, and a subset's own AnnData (from the programmes stage) has only cluster_<subset>. At a
+    // start from communication there is one AnnData, which has them.
+    def whole = adata.filter { m, _f -> !m.scope }.map { _m, f -> f }
+    communication_prepare(scoped.combine(whole).map { m, f, w ->
+        [m, f, m.labels_csv ? file(m.labels) : [], m.labels_csv && !m.own && m.scope && w != f ? w : [],
+         communicationPrepareArgs(m)]
+    })
 
     // one LIANA task per replicate of each scope (prepare lists the replicates that have two groups to compare, one
     // a line: a unique file-safe name, a tab, the replicate)

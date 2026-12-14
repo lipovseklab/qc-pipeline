@@ -11,8 +11,8 @@ Like the clusters stage, it runs on the whole data and on each subset in `subset
 1. Run the clusters stage first, or start from an AnnData that has its outputs ([see below](#start-at-programmes)).
 2. Optional: set `programmes_order` to an obs column with an ordered condition (for example age), and
    `programmes_group` to a column that splits the heatmap rows into blocks (for example tissue).
-3. Optional: download the gene sets for the enrichment (`bin/fetch_resources.py`). Without them, the stage skips the
-   enrichment.
+3. Optional: download the gene sets for the enrichment (`bin/fetch_resources.py --species <species> --outdir <folder>`)
+   and set `resources_dir` to that folder. Without them, the stage skips the enrichment.
 4. Run the pipeline with `stop: programmes`, or with a later stop.
 5. Open `programmes/reports/programmes_report.html` (or `programmes_<subset>/reports/programmes_report_<subset>.html`).
    The tab **Programmes › Choosing k** shows how the stage chose k.
@@ -162,13 +162,16 @@ A job that stops for memory or time runs once more, with twice the memory and ti
 
 ## Reference data and licences
 
-`bin/fetch_resources.py` downloads the gene set files. They are not part of this repository.
+`bin/fetch_resources.py --species <species>` downloads the gene set files into one folder (`--outdir`; the pipeline
+reads `resources_dir`, by default its own `assets/resources`). They are not part of this repository. The species file
+(`assets/species/<species>.yaml`, `resources:`) names each file and the GO URL, so the script and the pipeline agree.
+Mouse and human are supported (decoupler gives human natively and translates it to mouse).
 
-| file | source | licence |
+| file (mouse; human alike) | source | licence |
 |---|---|---|
-| `progeny_mouse_top500.parquet` | PROGENy, through OmniPath and decoupler (`dc.op.progeny(organism='mouse', top=500)`) | Apache 2.0 (as OmniPath lists it) |
-| `MOUSE_GO_bp_no_GO_iea_symbol.gmt` | Bader lab gene sets from the Gene Ontology | CC BY 4.0 (Gene Ontology) |
-| `collectri_mouse.parquet` | CollecTRI, through OmniPath and decoupler (`dc.op.collectri(organism='mouse')`) | composite: each source database keeps its own licence (as OmniPath lists them) |
+| `progeny_mouse_top500.parquet` | PROGENy, through OmniPath and decoupler (`dc.op.progeny(organism=<species>, top=500)`) | Apache 2.0 (as OmniPath lists it) |
+| `MOUSE_GO_bp_no_GO_iea_symbol.gmt` (human: `Human_GO_bp_no_GO_iea_symbol.gmt`) | Bader lab gene sets from the Gene Ontology | CC BY 4.0 (Gene Ontology) |
+| `collectri_mouse.parquet` | CollecTRI, through OmniPath and decoupler (`dc.op.collectri(organism=<species>)`) | composite: each source database keeps its own licence (as OmniPath lists them) |
 
 **CollecTRI and commercial use.** The CollecTRI file that decoupler downloads (Zenodo record 8192729) is CC BY 4.0,
 but its source databases keep their own licences. OmniPath marks one of them, GEREDB, as AFL 3.0 for academic use.

@@ -120,10 +120,29 @@ def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str, inherited: boo
     return pd.Series(labels.to_numpy(), index=obs.index, dtype=object)
 
 
+def whole_data_clusters(obs: pd.DataFrame, path) -> pd.DataFrame:
+    """obs with the whole data's clusters ('cluster', from the whole data's AnnData at `path`, by barcode), for a
+    subset that takes the whole data's cluster,label CSV: a subset's own AnnData has only cluster_<subset>."""
+    whole = ad.read_h5ad(path, backed='r')
+    try:
+        if 'cluster' not in whole.obs.columns:
+            raise SystemExit(f'{Path(path).name}: the whole data\'s AnnData has no cluster column')
+        clusters = whole.obs['cluster'].astype(object)
+    finally:
+        whole.file.close()
+    joined = clusters.reindex(obs.index)
+    log.info(f'whole-data clusters joined by barcode: {int(joined.notna().sum()):,} of {len(obs):,} nuclei')
+    return obs.assign(cluster=joined.where(~blank(joined)).astype(object))
+
+
 def find_labels(obs: pd.DataFrame, args) -> tuple:
-    """(labels per nucleus, where they came from). A column, or `<column>_<scope>` first when --scoped is set."""
+    """(labels per nucleus, where they came from). A column, or `<column>_<scope>` first for a subset that takes the
+    whole data's labels. A cluster,label CSV of the whole data matches its clusters (joined from --whole-data when the
+    subset's AnnData does not have them)."""
     if args.labels_csv:
         inherited = bool(args.scope) and not args.own_labels
+        if inherited and 'cluster' not in obs.columns and getattr(args, 'whole_data', ''):
+            obs = whole_data_clusters(obs, args.whole_data)
         clusters = key('cluster', '' if inherited else args.scope)
         labels = read_labels_csv(Path(args.labels_csv), obs, clusters, inherited=inherited)
         return labels, f'CSV {Path(args.labels_csv).name}'
@@ -506,6 +525,9 @@ def build_parser():
     pre.add_argument('--labels-csv', default='', help='CSV: barcode,label or cluster,label')
     pre.add_argument('--own-labels', action='store_true',
                      help='the labels are the subset\'s own: a CSV\'s clusters are the subset\'s; no <column>_<scope>')
+    pre.add_argument('--whole-data', default='',
+                     help='the whole data\'s AnnData: its clusters, for a subset that takes the whole data\'s '
+                          'cluster,label CSV')
     pre.add_argument('--replicate', default='', help='obs column of the replicate; empty = one run')
     pre.add_argument('--compare-within', default='')
     pre.add_argument('--min-nuclei', type=int, default=60)

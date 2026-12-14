@@ -40,6 +40,8 @@ def stagesToRun() {
                 error "The labels CSV ${s.labels} (${s.scope ?: 'whole data'}) was not found"
         }
     }
+    if( stages.any { s -> s in ['clusters', 'programmes', 'communication'] } )
+        log.info "Reference files (resources_dir): ${resourcesDir()}"
     return stages
 }
 
@@ -294,23 +296,36 @@ def clustersSettings() {
     groovy.json.JsonOutput.toJson(params.findAll { k, _v -> k.startsWith('clusters_') || k == 'seed' || k in qc }.sort())
 }
 
-// A gene-set resource the species file names (resources: <key>), from assets/resources (bin/fetch_resources.py); null
+// the folder of the reference files: resources_dir, else the pipeline's assets/resources
+def resourcesDir() { params.resources_dir ?: "${projectDir}/assets/resources" }
+
+// the command that writes a missing reference file into resourcesDir(): fetch_resources.py, or for the ligand-receptor
+// resource (liana) the helper in the communication image. A species given as a .yaml file: <species> stands for its name
+def resourceCommand(String key, String name) {
+    def s = params.species.toString()
+    def species = s.endsWith('.yaml') ? '<species>' : s
+    def images = params.container_dir ?: '<container_dir>'
+    key == 'liana' ? "apptainer exec ${images}/communication.sif python bin/helpers/build_liana_resource.py " +
+                     "--species ${species} --out ${resourcesDir()}/${name ?: '<file>'}"
+                   : "apptainer exec ${images}/programmes.sif python bin/fetch_resources.py --species ${species} " +
+                     "--outdir ${resourcesDir()}"
+}
+
+// A gene-set resource the species file names (resources: <key>), from resourcesDir() (bin/fetch_resources.py); null
 // when it is not named or not there, with a warning that says what runs without it.
 def speciesResource(String key, String without) {
     def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
     def name = spec?.resources?.get(key)
-    // a plain file name: the name reaches a task command, and must not leave assets/resources
+    // a plain file name: the name reaches a task command, and must not leave the resources folder
     if( name && !(name ==~ /[A-Za-z0-9][A-Za-z0-9_.+-]*/) )
         error "species file: resources.${key} must be a file name (letters, digits, _ . + -), got '${name}'"
     if( key == 'go_gmt' && name && !name.endsWith('.gmt') )
         error "species file: resources.go_gmt must be a .gmt file, got '${name}'"
-    def f = name ? file("${projectDir}/assets/resources/${name}") : null
+    def f = name ? file("${resourcesDir()}/${name}") : null
     if( f?.exists() ) return f
     if( !workflow.stubRun )
-        log.warn "No ${key} (${name ?: "no ${key} in the species file"} not in assets/resources): ${without}. " +
-                 (key == 'liana' ? "Build it with apptainer exec ${params.container_dir}/communication.sif python " +
-                                   "bin/helpers/build_liana_resource.py --species ${params.species}"
-                                 : "Fetch it with bin/fetch_resources.py")
+        log.warn "No ${key} (${name ?: "no ${key} in the species file"}, not in ${resourcesDir()}): ${without}. " +
+                 "Get it with: ${resourceCommand(key, name)}"
     return null
 }
 
@@ -493,7 +508,7 @@ def labelsInherited() {
     communicationScopes().findAll { s -> s.scope && !s.own && !s.labels_csv }.collect { s -> s.scope }
 }
 
-// the ligand-receptor resource: communication_resource, else the species file's (assets/resources); stops without one
+// the ligand-receptor resource: communication_resource, else the species file's (resourcesDir()); stops without one
 def communicationResource() {
     if( params.communication_resource ) {
         def given = file(params.communication_resource)
@@ -503,10 +518,10 @@ def communicationResource() {
     def f = speciesResource('liana', 'the communication stage cannot run')
     if( f ) return f
     if( workflow.stubRun ) return speciesFile()      // stub runs stage a file but never read it
+    def name = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)?.resources?.get('liana')
     error "The communication stage needs a ligand-receptor resource. Build it once, with internet access: " +
-          "apptainer exec ${params.container_dir}/communication.sif python bin/helpers/build_liana_resource.py " +
-          "--species ${params.species} (docs/communication.md). Or set communication_resource to a CSV with " +
-          "ligand and receptor columns"
+          "${resourceCommand('liana', name)} (docs/communication.md). Or set communication_resource to a CSV " +
+          "with ligand and receptor columns"
 }
 
 // the communication stage: one scope's labelled nuclei and replicates (bin/communication.py prepare)
