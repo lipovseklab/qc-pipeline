@@ -4,7 +4,8 @@ subset), one run per replicate.
 
   prepare  the scope's nuclei and their labels (an obs column, or a CSV joined in by barcode or by cluster); the
            replicates and the groups each one tests (groups with at least --min-nuclei nuclei in that replicate).
-           Writes scope.h5ad (the scope's AnnData with the label column) and replicates.txt (one replicate a line).
+           Writes scope.h5ad (the scope's AnnData with the label column) and replicates.txt (one replicate a
+           line: a unique file-safe name, a tab, the replicate).
   run      LIANA+ rank_aggregate on one replicate's tested groups: liana_<replicate>.csv.gz.
   finish   every replicate's results together: the resource's labels, the edge rule, caveats, ranks within each
            sender-receiver pairing, and agreement between replicates ("edge in n of N", N = the replicates that
@@ -83,10 +84,11 @@ def scope_mask(obs: pd.DataFrame, scope: str, where: dict) -> np.ndarray:
     return np.ones(len(obs), dtype=bool)
 
 
-def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str, all_clusters: bool = True) -> pd.Series:
+def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str, inherited: bool = False) -> pd.Series:
     """Labels from a CSV: columns barcode,label (matched to obs_names) or cluster,label (matched to `clusters`).
-    all_clusters: every cluster of the CSV must be in obs (False for a subset that takes the whole data's CSV: it holds
-    only some of the whole data's clusters)."""
+    inherited: a subset that takes the whole data's CSV. It holds only some of the whole data's nuclei and clusters,
+    so clusters it does not have are fine, and no match at all gives no labels (the subset is then skipped).
+    Otherwise every cluster of the CSV must be in obs, and at least one barcode or cluster must match."""
     table = pd.read_csv(path, sep=None, engine='python', dtype=str, keep_default_na=False)
     table.columns = [c.strip().lower() for c in table.columns]
     if 'label' not in table.columns or not {'barcode', 'cluster'} & set(table.columns):
@@ -101,7 +103,7 @@ def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str, all_clusters: 
     if by == 'barcode':
         labels = mapping.reindex(obs.index.astype(str))
         matched = int(labels.notna().sum())
-        if not matched:
+        if not matched and not inherited:
             raise SystemExit(f'{path.name}: no barcode matches the AnnData (e.g. {list(mapping.index[:3])} vs '
                              f'{list(obs.index[:3])})')
     else:
@@ -109,9 +111,9 @@ def read_labels_csv(path: Path, obs: pd.DataFrame, clusters: str, all_clusters: 
             raise SystemExit(f'{path.name} labels clusters, but obs has no {clusters!r} column')
         found = set(obs[clusters].astype(str))
         unknown = sorted(set(mapping.index) - found)
-        if unknown and all_clusters:
+        if unknown and not inherited:
             raise SystemExit(f'{path.name}: clusters not in {clusters!r}: {unknown[:10]}')
-        if not set(mapping.index) & found:
+        if not set(mapping.index) & found and not inherited:
             raise SystemExit(f'{path.name}: no cluster matches {clusters!r} (e.g. {list(mapping.index[:3])})')
         labels = obs[clusters].astype(str).map(mapping)
     return pd.Series(labels.to_numpy(), index=obs.index, dtype=object)
@@ -122,7 +124,7 @@ def find_labels(obs: pd.DataFrame, args) -> tuple:
     if args.labels_csv:
         inherited = bool(args.scope) and not args.own_labels
         clusters = key('cluster', '' if inherited else args.scope)
-        labels = read_labels_csv(Path(args.labels_csv), obs, clusters, all_clusters=not inherited)
+        labels = read_labels_csv(Path(args.labels_csv), obs, clusters, inherited=inherited)
         return labels, f'CSV {Path(args.labels_csv).name}'
     tried = ([key(args.labels_column, args.scope)] if args.scope and not args.own_labels else []) + [args.labels_column]
     for col in tried:

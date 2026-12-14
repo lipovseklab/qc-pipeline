@@ -232,6 +232,15 @@ def test_a_subset_may_inherit_a_cluster_csv_with_clusters_it_does_not_have(label
     assert set(ad.read_h5ad('scope.h5ad').obs['label_p1'].dropna()) == {'A', 'B', 'C'}
     with pytest.raises(SystemExit, match=r"clusters not in 'cluster': \['9'\]"):
         cm.cmd_prepare(prepare_args('clustered.h5ad', labels_csv='labels.csv'))
+    # a subset none of whose clusters or barcodes the inherited CSV names is skipped, not an error
+    pd.DataFrame({'cluster': ['9'], 'label': ['Z']}).to_csv('other.csv', index=False)
+    pd.DataFrame({'barcode': ['no such nucleus'], 'label': ['Z']}).to_csv('barcodes.csv', index=False)
+    for csv in ('other.csv', 'barcodes.csv'):
+        cm.cmd_prepare(prepare_args('clustered.h5ad', scope='p1', where=plate1, labels_csv=csv))
+        assert Path('replicates.txt').read_text() == ''
+    with pytest.raises(SystemExit, match='no barcode matches'):      # the subset's own CSV must match
+        cm.cmd_prepare(prepare_args('clustered.h5ad', scope='p1', where=plate1, labels_csv='barcodes.csv',
+                                    own_labels=True))
 
 
 def test_a_numeric_subset_rule_picks_the_same_nuclei_as_the_clusters_stage():

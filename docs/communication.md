@@ -37,8 +37,10 @@ The stage reads labels from an obs column, so you can label clusters in a notebo
 | top-level `labels` | obs column, or CSV | the labels of the whole data |
 | `labels` in a subset entry | obs column, or CSV | the labels of that subset only |
 
-- A CSV has two columns: `barcode,label` (one row per nucleus) or `cluster,label` (one row per cluster of that scope,
-  from `cluster` or `cluster_<subset>`).
+- A CSV has two columns: `barcode,label` (one row per nucleus) or `cluster,label` (one row per cluster). The top-level
+  CSV names the whole data's clusters (`cluster`); a subset's own CSV names that subset's clusters
+  (`cluster_<subset>`). A subset that uses the top-level CSV matches its nuclei by the whole data's clusters, so the
+  CSV may name clusters the subset does not hold.
 - A subset without its own `labels` uses the top-level `labels`. When that is a column, the stage first tries
   `<column>_<subset>`, then `<column>`.
 - A subset with its own labels must have them. A subset that inherits labels and has none of its nuclei labelled is
