@@ -372,7 +372,7 @@ def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unp
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=out)
-    assert ('shared replicate: 0 genes' in html) == ('no shared replicate' in html) == out['unpaired']
+    assert ('shared replicate: 0 genes' in html) == ('no shared replicate' in html) == bool(out['unpaired'])
 
 
 @pytest.mark.parametrize('basis, text', [('pca', 'PCA cosine kNN graph of half A'),

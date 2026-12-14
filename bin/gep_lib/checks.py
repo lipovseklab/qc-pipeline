@@ -113,7 +113,10 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     res = _read(folder, 'splits_summary.csv')
     if res is not None:
         cols = [c for c in RESOLUTION_COLUMNS if c[0] in res and res[c[0]].notna().any()]
-        out['unpaired'] = any(c[0] == UNPAIRED_ZERO for c in cols)   # the report's note on the reported-only count
+        # the table labels of the two across-replicates columns, quoted by the report's notes (None: no such columns)
+        label = {c[0]: c[2] for c in cols}
+        out['unpaired'] = ({'zero': label[UNPAIRED_ZERO], 'none': label[NO_SHARED]} if UNPAIRED_ZERO in label
+                           else None)
         out['resolution_columns'] = [{'label': label, 'title': title} for _, _, label, title in cols]
         agg = {'sum': lambda x: int(x.sum()), 'median': lambda x: _num([x.median()])[0]}
         out['resolutions'] = [[_num([r])[0]] + [agg[how](g[col]) for col, how, _, _ in cols]

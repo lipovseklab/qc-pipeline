@@ -135,8 +135,8 @@
     <ul class="note">
       <li>One row = one Leiden resolution, over all {{ cc.meta.get('splits', '') }} splits.</li>
       <li>The start resolution is the first at which at least half the splits merge a pair (rule 1; median merged pairs above 0). If there is none, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
-      {% if cc.unpaired %}<li>Shared {{ rep }}, 0 genes: pairs that rule 1 does not test (1 or more, but fewer than {{ cc.meta['min replicates'] }}, shared {{ rep }}s), but that have 0 genes beyond {{ cc.fold }}-fold within the shared {{ rep }}s, in the same fit. They would merge at a lower minimum. Reported only: the clusters do not change.</li>
-      <li>No shared {{ rep }}: the two clusters are never in the same {{ rep }}, so no test can tell a cluster difference from a {{ rep }} difference. They are not tested and not merged; marker genes decide them.</li>{% endif %}
+      {% if cc.unpaired %}<li>"{{ cc.unpaired.zero }}": pairs that rule 1 does not test (1 or more, but fewer than {{ cc.meta['min replicates'] }}, shared {{ rep }}s), but that have 0 genes beyond {{ cc.fold }}-fold within the shared {{ rep }}s, in the same fit. They would merge at a lower minimum. Reported only: the clusters do not change.</li>
+      <li>"{{ cc.unpaired.none }}": the two clusters are never in the same {{ rep }}, so no test can tell a cluster difference from a {{ rep }} difference. They are not tested and not merged; marker genes decide them.</li>{% endif %}
     </ul>
     <div class="table-wrap" id="resolution-table"></div>
     {% endif %}
@@ -192,7 +192,7 @@
         {% set lab = cc.labels %}{% set tests = cc.get('tests', []) %}
         {% if lab.paired in tests or lab.across in tests %}
         <li>{{ lab.paired }}: one sample = the nuclei of one cluster in one {{ rep }}. The two clusters share at least {{ cc.meta['min replicates'] }} {{ rep }}s, and the model holds the {{ rep }}.</li>
-        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.{% if cc.unpaired %} With 1 or more shared {{ rep }}s, their gene count is reported only (start-resolution table: "shared {{ rep }}: 0 genes"); with none, they cannot be tested ("no shared {{ rep }}").{% endif %}</li>
+        <li>{{ lab.across }}: the two clusters share fewer {{ rep }}s. A difference between them can also be a difference between {{ rep }}s. These pairs are not merged by rule 1.{% if cc.unpaired %} With 1 or more shared {{ rep }}s, their gene count is reported only (start-resolution table: "{{ cc.unpaired.zero }}"); with none, they cannot be tested ("{{ cc.unpaired.none }}").{% endif %}</li>
         {% endif %}
         {% if lab.nucleus in tests %}
         <li>{{ lab.nucleus }}: there is no {{ rep }} column, so one sample = one nucleus (at most {{ cc.meta['max nuclei'] }} random nuclei per cluster). p-values are smaller than with {{ rep }}s, because nuclei of one animal are not independent.</li>
