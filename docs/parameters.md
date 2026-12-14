@@ -11,6 +11,7 @@ What to run, on what, and where the results go.
 | Parameter | Default | Description |
 |---|---|---|
 | `input` (required) | – | Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now. |
+| `adata` | – | An AnnData to start from instead of the samplesheet's, e.g. one a run wrote. The samplesheet still gives the batch, sample and other column names. Only for a run that starts after its first stage (set start); checked against the start stage's contract. |
 | `outdir` | `results` | Folder for all results. |
 | `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again). (one of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |

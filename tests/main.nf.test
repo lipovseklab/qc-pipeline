@@ -129,6 +129,47 @@ nextflow_pipeline {
         }
     }
 
+    test("adata with start outliers: the run reads that AnnData, with the samplesheet's column names") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                start  = 'outliers'
+                adata  = "$outputDir/saved/adata_doublets.h5ad"
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/pipeline_info/contract_check_outliers.txt").exists()
+            assert !path("$outputDir/qc/anndatas").exists()
+            def prov = path("$outputDir/pipeline_info/provenance.json").json
+            assert prov.dataset.adata.endsWith('saved/adata_doublets.h5ad')
+            assert prov.dataset.batch                                   // still from the samplesheet
+        }
+        setup {
+            new File("$outputDir/saved").mkdirs()
+            new File("$outputDir/saved/adata_doublets.h5ad").text = ''
+        }
+    }
+
+    test("adata without start is refused: the first stage reads the samplesheet's data") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                adata  = "$outputDir/saved/adata_doublets.h5ad"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('The adata setting is only for a run that starts after qc') }
+        }
+        setup {
+            new File("$outputDir/saved").mkdirs()
+            new File("$outputDir/saved/adata_doublets.h5ad").text = ''
+        }
+    }
+
     test("no stop and no labels: the run ends after programmes") {
         options "-stub-run"
         when {

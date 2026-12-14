@@ -15,6 +15,14 @@
           "description": "Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now.",
           "format": "file-path"
         },
+        "adata": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "An AnnData to start from instead of the samplesheet's, e.g. one a run wrote. The samplesheet still gives the batch, sample and other column names. Only for a run that starts after its first stage (set start); checked against the start stage's contract.",
+          "format": "file-path"
+        },
         "outdir": {
           "type": "string",
           "description": "Folder for all results.",

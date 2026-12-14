@@ -48,9 +48,10 @@ def stagesToRun() {
 /*
 * The dataset from the samplesheet (assets/schema_input.json): [meta, adata path]. One row per run for now.
 * An adata path that is not absolute is taken from the samplesheet's own folder, so a samplesheet and its data can be
-* moved together.
+* moved together. The adata setting replaces the path (not the column names) when the run starts at a later stage:
+* the first stage (cellbender, else qc) must read the samplesheet's raw data.
 */
-def readSamplesheet() {
+def readSamplesheet(List stages) {
     def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
     if( rows.size() != 1 )
         error "The samplesheet ${params.input} must have exactly one dataset row (found ${rows.size()})"
@@ -58,10 +59,20 @@ def readSamplesheet() {
     // optional columns left empty arrive as an empty list or string: make them null
     meta = meta.collectEntries { k, v -> [k, (v instanceof Collection || v == '') && !v ? null : v] }
     def path = adata.toString()
+    if( params.adata ) {
+        def first = params.cellbender || params.cellbender_h5 ? 'cellbender' : 'qc'
+        if( stages.first() == first )
+            error "The adata setting is only for a run that starts after ${first}: set start to the stage that " +
+                  "reads it (e.g. start: outliers), or give the AnnData in the samplesheet"
+        log.info "adata: ${params.adata} (instead of the samplesheet's ${path})"
+        path = params.adata.toString()
+    }
     def remote = (path =~ /^[A-Za-z][A-Za-z0-9+.-]*:\/\//).find()          // s3://, https://, ...
-    def file_ = remote || path.startsWith('/') ? file(path) : file(params.input).parent.resolve(path)
+    // the adata setting, like any setting, is taken from where the run is launched
+    def file_ = remote || path.startsWith('/') || params.adata ? file(path) : file(params.input).parent.resolve(path)
+    def what = params.adata ? 'The adata setting' : "The samplesheet's adata"
     if( !workflow.stubRun && !file_.exists() )
-        error "The samplesheet's adata ${path} was not found (looked for ${file_})"
+        error "${what} ${path} was not found (looked for ${file_})"
     return [meta, file_]
 }
 
