@@ -35,7 +35,7 @@ https://conda.anaconda.org/conda-forge/linux-64/krb5-1.22.3-hcdfc7bb_1.conda#1c6
 https://conda.anaconda.org/conda-forge/linux-64/c-ares-1.34.9-hebe6cf0_0.conda#78b505af04bf7a87ca957ef0cb5946f5
 https://conda.anaconda.org/conda-forge/linux-64/libev-4.33-h280c20c_3.conda#7bc31538d6e3fb349e897353969237ec
 https://conda.anaconda.org/conda-forge/linux-64/libnghttp2-1.71.0-hc5e5977_1.conda#7755b0dca643d5d10395ed76faa4986e
-https://conda.anaconda.org/conda-forge/linux-64/libpsl-0.23.1-h7fe8442_2.conda#3a377a6b03bcad2601a820b07fab0c64
+https://conda.anaconda.org/conda-forge/linux-64/libpsl-0.23.1-h7fe8442_4.conda#a71831deebd6dcc82344aad5804ae4a3
 https://conda.anaconda.org/conda-forge/linux-64/libssh2-1.11.1-h1814cea_3.conda#f04c7940220da603fbc4d09f1996e674
 https://conda.anaconda.org/conda-forge/linux-64/zstd-1.6.0-h5c3369b_0.conda#8002e3b2017e23ae83c2952332582a29
 https://conda.anaconda.org/conda-forge/linux-64/libcurl-8.24.0-h4c5f8ca_0.conda#ac17791573d3642c0bf3debec61d4278
@@ -56,7 +56,17 @@ https://conda.anaconda.org/conda-forge/noarch/python-tzdata-2026.6-pyh5ded981_0.
 https://conda.anaconda.org/conda-forge/noarch/python-dateutil-4.0.0-pyh5ded981_0.conda#32ce63457e76085c204f2db1ec8fef01
 https://conda.anaconda.org/conda-forge/noarch/pytz-2026.6-pyh5ded981_0.conda#9b60b8aadafa78f7581c49a057764e7f
 https://conda.anaconda.org/conda-forge/linux-64/pandas-2.3.3-py312hf79963d_1.conda#e597b3e812d9613f659b7d87ad252d18
+https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda#c70ad746c22219b9700931707482992c
+https://conda.anaconda.org/conda-forge/noarch/typing-extensions-4.16.0-h69aa097_0.conda#c680b5747e8c4c8f23dca0bb7042a8fc
+https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda#108c928d2a8551832dbc762b535e90bb
+https://conda.anaconda.org/conda-forge/linux-64/pydantic-core-2.50.5-py312hc767a74_0.conda#a63ff67fc230cf0c4ba945f4caf4fddb
+https://conda.anaconda.org/conda-forge/noarch/typing-inspection-0.4.5-pyh5ded981_0.conda#9b49216bf058592d9ef924e64602f029
+https://conda.anaconda.org/conda-forge/noarch/pydantic-2.14.4-pyh5ded981_0.conda#7d1c1c1a2f13cdd32eb4fafbef4d2ce7
+https://conda.anaconda.org/conda-forge/noarch/python-dotenv-1.2.4-pyh5ded981_0.conda#394d85ce305a5405cebcb6caa443137b
+https://conda.anaconda.org/conda-forge/noarch/pydantic-settings-2.16.4-pyh5ded981_0.conda#195a9bc4e3ea4e50fc5bc55b891db88e
 https://conda.anaconda.org/conda-forge/linux-64/scipy-1.17.1-py312h54fa4ab_1.conda#15995ecb2ef890778ba9a3750190f09d
+https://conda.anaconda.org/conda-forge/noarch/session-info2-0.4.2-pyhd8ed1ab_0.conda#b23c403fbe4282746ac475bb2e098b26
+https://conda.anaconda.org/conda-forge/noarch/scverse-misc-0.1.10-pyhc364b38_0.conda#2c6cace907d079c142b1f9c7042d6f0b
 https://conda.anaconda.org/conda-forge/linux-64/yaml-0.2.7-hebe6cf0_0.conda#5023d532a3077306e516472a5906bf33
 https://conda.anaconda.org/conda-forge/linux-64/pyyaml-6.0.3-py312h8b7ec3f_4.conda#f1cf4000b5514deb0e9f11f4239f48dc
 https://conda.anaconda.org/conda-forge/noarch/donfig-0.8.1.post1-pyhd8ed1ab_1.conda#c56a7fa5597ad78b62e1f5d21f7f8b8f
@@ -64,10 +74,9 @@ https://conda.anaconda.org/conda-forge/linux-64/libcrc32c-1.1.2-hee9eb32_1.conda
 https://conda.anaconda.org/conda-forge/linux-64/google-crc32c-1.9.1-py312h1e8235c_0.conda#c7c2199f17e3014221788e8eaafe7052
 https://conda.anaconda.org/conda-forge/linux-64/msgspec-0.22.0-py312h5cc1888_1.conda#154212e41cb08d169d847e4701c8905c
 https://conda.anaconda.org/conda-forge/linux-64/msgpack-python-1.2.4-py312h9be0db6_1.conda#bbe0e777524e886518298637ebb9ca7b
-https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda#c70ad746c22219b9700931707482992c
 https://conda.anaconda.org/conda-forge/linux-64/numcodecs-0.17.1-py312h0ec8046_1.conda#8b1d4b218d95adb061452b2393e0624d
 https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.2-pyhc364b38_0.conda#bfdcff73406499379cdfc1e9c9769c94
-https://conda.anaconda.org/conda-forge/noarch/anndata-0.12.10-pyhd8ed1ab_0.conda#25256bd92b257782f4ca1ee0c6f5fff6
+https://conda.anaconda.org/conda-forge/noarch/anndata-0.13.5-pyhac95a24_1.conda#0862794e6604eca70afa5b3e063d0329
 https://conda.anaconda.org/conda-forge/linux-64/libbrotlicommon-1.2.1-h39a168f_1.conda#3e5df77c3184a1b3bd6209b1268b5bb1
 https://conda.anaconda.org/conda-forge/linux-64/libbrotlidec-1.2.1-ha411449_1.conda#a4cbe7638dbdc3775078e0f13757cf80
 https://conda.anaconda.org/conda-forge/linux-64/libbrotlienc-1.2.1-h018ffa1_1.conda#2dbf816843a01063fcd4cff2a3f3af63
@@ -84,7 +93,6 @@ https://conda.anaconda.org/conda-forge/linux-64/unicodedata2-18.0.0-py312h5cc188
 https://conda.anaconda.org/conda-forge/linux-64/fonttools-4.69.1-py312h8b7ec3f_1.conda#210c8715ebd31e562ea2aa531b2749af
 https://conda.anaconda.org/conda-forge/noarch/interface_meta-1.3.0-pyhd8ed1ab_1.conda#97f07ae607e01877f0454fce4c833e40
 https://conda.anaconda.org/conda-forge/noarch/narwhals-2.31.0-pyh5ded981_0.conda#08ebf01e2b0269f15bdcd06a777c4f6d
-https://conda.anaconda.org/conda-forge/noarch/typing-extensions-4.16.0-h69aa097_0.conda#c680b5747e8c4c8f23dca0bb7042a8fc
 https://conda.anaconda.org/conda-forge/linux-64/wrapt-2.5.2-py312h1b36aeb_0.conda#9ed157b6b69bf78ba3dab27a99b4cf62
 https://conda.anaconda.org/conda-forge/noarch/formulaic-1.2.2-pyhd8ed1ab_0.conda#f18f43fb3e20ab309d46faebfb3348b0
 https://conda.anaconda.org/conda-forge/linux-64/libpng-1.6.59-h922cc85_0.conda#8c9caf742a485ac688ffa88bbadbf0be
@@ -127,8 +135,6 @@ https://conda.anaconda.org/conda-forge/noarch/plotly-7.2.0-pyhd8ed1ab_0.conda#cb
 https://conda.anaconda.org/conda-forge/noarch/threadpoolctl-3.8.0-pyhc455866_0.conda#a84c9b62a40f5d6f1c07df8117ae770b
 https://conda.anaconda.org/conda-forge/linux-64/scikit-learn-1.10.0-np2py312h91ec553_0.conda#a04705067e8348d9b2bd21611380ee05
 https://conda.anaconda.org/conda-forge/noarch/pynndescent-0.8.0-pyhd8ed1ab_0.conda#3896abe11ef9870867569b9956ac9ba5
-https://conda.anaconda.org/conda-forge/noarch/session-info2-0.4.2-pyhd8ed1ab_0.conda#b23c403fbe4282746ac475bb2e098b26
-https://conda.anaconda.org/conda-forge/noarch/scverse-misc-0.1.10-pyhc364b38_0.conda#2c6cace907d079c142b1f9c7042d6f0b
 https://conda.anaconda.org/conda-forge/noarch/seaborn-base-0.13.2-pyhd8ed1ab_3.conda#fd96da444e81f9e6fcaac38590f3dd42
 https://conda.anaconda.org/conda-forge/linux-64/statsmodels-0.15.0-np2py312h32d774f_2.conda#fbf0b53215fe239ef0529b69cee501d6
 https://conda.anaconda.org/conda-forge/noarch/seaborn-0.13.2-hd8ed1ab_3.conda#62afb877ca2c2b4b6f9ecb37320085b6

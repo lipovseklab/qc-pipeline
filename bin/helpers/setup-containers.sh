@@ -36,11 +36,13 @@ declare -A tag=(
     [qc]=v2.0.0-dev.2
     [clusters]=v2.0.0-dev.1
     [programmes]=v2.0.0-dev.1
+    [communication]=v2.0.0-dev.1
 )
 declare -A sha256=(                 # of the images in the registry
     [qc]=a83fe910afb9c191a23a4c4e3610da3ccbc2f86ea5cfa609fd8347d792640c29
     [clusters]=ce4eafbafb1b31f62e9d8e77344885a2217db8a1c9b4e894c436016d5977de56
     [programmes]=4fa466388c62cb0b7c6ec98009fa62ed22ec816ef38d1077030783af9655bc82
+    [communication]=47a81ab4289d85b65eb9612f0878a27190e5fce3253c505ce96ff8cd5293d451
     [r-clustering]=118d1cd6fa57b015fcef871722d888c5680b9c6b46db41d492ece3f9a6eb92ab
     [vaeda]=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
 )

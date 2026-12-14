@@ -5,7 +5,7 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12                # liana 2.1.2 is tested up to 3.12
-  - anndata=0.12.10
+  - anndata=0.13.5             # liana 2.1.2 needs >= 0.13 (pip would otherwise replace it)
   - scanpy=1.12
   - numpy=2.4.2
   - pandas=2.3.3
