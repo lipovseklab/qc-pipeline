@@ -107,33 +107,6 @@ def choose(evaluation: pd.DataFrame, basis: str) -> tuple[str, str]:
     return basis, projection
 
 
-def repeatable_neighbours():
-    """Make TopOMetry's neighbour search give the same graph on every run, on any number of cores.
-
-    TopOMetry (1.0.2) builds its hnswlib index on all cores; the order the threads insert the nuclei changes the index,
-    so the graph and the clusters moved between runs of the same data (test data: cluster ARI 0.93-0.99). Built on one
-    core, the index is the same every time (hnswlib's own seed is fixed), and the queries, which still run on all
-    cores, then give the same neighbours. Building the index is a small part of the run. Patched here, not in
-    TopOMetry: its exact backend (sklearn) fails in 1.0.2 (it passes random_state to NearestNeighbors).
-    """
-    from topo.base.ann import HNSWlibTransformer
-    if getattr(HNSWlibTransformer.fit, 'repeatable', False):
-        return
-    parallel_fit = HNSWlibTransformer.fit
-
-    def fit(self, data):
-        cores = self.n_jobs
-        self.n_jobs = 1
-        try:
-            parallel_fit(self, data)
-        finally:
-            self.n_jobs = cores
-        self.p.set_num_threads(cores if cores > 0 else -1)      # the queries: every core
-        return self
-    fit.repeatable = True
-    HNSWlibTransformer.fit = fit
-
-
 def leiden(adata: ad.AnnData, graph, resolutions, flavour: str, seed: int, prefix: str) -> list:
     """Leiden on `graph` at each resolution, into obs[<prefix>_res<r>]; returns the column names."""
     settings = {'flavor': 'igraph', 'n_iterations': 2, 'directed': False} if flavour == 'igraph' \
@@ -158,7 +131,6 @@ def fit_graph(counts: ad.AnnData, basis: str, args) -> tuple:
     splits: the basis was chosen on the full counts). Returns (preprocessed AnnData, graph, TopOGraph or None; None for
     the PCA basis, which has no TopOGraph)."""
     import topo as tp                              # here, so that importing this file does not load TopOMetry
-    repeatable_neighbours()
     # genes in >= HALF_MIN_CELLS nuclei of this half only, as the v1 count split did: thinning leaves many genes of the
     # scope in 0-2 nuclei of a half, and the seurat_v3 HVG fit fails on very sparse genes
     # no .raw copy: TopOMetry 1.0.2 keeps the counts in layers['counts'] for the HVGs, and nothing here reads .raw
@@ -198,7 +170,6 @@ def main():
     resolutions = [float(r) for r in args.resolutions.split(',') if r.strip()]
     if resolutions and args.resolution not in resolutions:
         raise SystemExit(f'--resolution {args.resolution:g} is not one of --resolutions {args.resolutions}')
-    repeatable_neighbours()
     full = ad.read_h5ad(args.adata)
     adata = raw_counts(full, scope)
     adata.raw = adata.copy()                       # TopOMetry's preprocessing would replace .raw: keep the counts
