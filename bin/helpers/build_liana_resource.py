@@ -76,6 +76,8 @@ CONNECTOMEDB_SHA256 = 'fdfc38890f57a6ab4796b5ec9e5465d6029df153f94cac7d35242946c
 HCOP_SPECIES = ('anole_lizard', 'c.elegans', 'cat', 'cattle', 'chicken', 'chimpanzee', 'dog', 'fruitfly', 'horse',
                 'macaque', 'mouse', 'opossum', 'pig', 'platypus', 'rat', 's.cerevisiae', 's.pombe', 'xenopus',
                 'zebrafish')
+# Fixed on purpose (not CLI options), like the label thresholds below: every build of the resource gives the same
+# file. Unlike them, this one also decides which human connectomeDB2020 pairs map to a non-human species
 HCOP_MIN_EVIDENCE = 3
 TAXON = {'human': 9606, 'mouse': 10090}
 GO_TERMS = {'GO:0038024': 'cargo receptor activity', 'GO:0005044': 'scavenger receptor activity',
@@ -86,6 +88,8 @@ RECEPTOR_CLASSES = [('uptake', {'cargo receptor activity', 'scavenger receptor a
                     ('ligand-gated channel', {'ligand-gated ion channel activity'}),
                     ('channel', {'ion channel activity'}), ('channel regulator', {'ion channel regulator activity'})]
 LOCATION_CATEGORIES = ['secreted', 'transmembrane', 'plasma_membrane_transmembrane', 'plasma_membrane_peripheral']
+# Fixed on purpose (not CLI options): every build of the resource gives the same file. These, PREDICTED_MIN and
+# DB_MIN_PAIRS shape labels only, not which pairs are in it
 MIN_SECRETED, MIN_TM = 3, 3
 # OmniPath's own sub-category of 'transmembrane': Phobius plus Almen2009's three predictors. OmniPath counts it as one
 # source of 'transmembrane' when at least two of these predictions agree
