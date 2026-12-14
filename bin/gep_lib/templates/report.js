@@ -288,13 +288,15 @@
         {label: 'final cluster name', type: 'text'}], rows, {sort: 7, desc: false, name: 'split_process'});
     }
   }
+  // nucleus-level tests pool the other clusters' nuclei; with replicates the contrast is the mean of the clusters
+  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? 'the pooled nuclei of the rest' : 'the mean of the rest';
   function pairIndex(a, b) {   // null when the pair was not tested
     const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
     return i < 0 ? null : i;
   }
-  const testNote = test => ({'paired': `paired (${CC.meta.replicate || 'replicate'} in the model)`,
-    'across replicates': `across replicates: fewer than ${CC.meta['min replicates'] || 3} shared; a difference can be a replicate difference`,
-    'nucleus-level': 'nucleus-level: one sample = one nucleus (no replicate column)'})[test] || test;
+  const testNote = test => CC && ({[CC.labels.paired]: `${test} (${CC.meta.replicate || 'replicate'} in the model)`,
+    [CC.labels.across]: `${test}: fewer than ${CC.meta['min replicates']} shared; a difference can be a replicate difference`,
+    [CC.labels.nucleus]: `${test}: one sample = one nucleus (no replicate column)`})[test] || test;
   function drawDot() {
     if (!CC || !CC.de) return;
     // unique markers: every cluster, its first unique genes
@@ -321,15 +323,15 @@
     const goCols = [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
       {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}];
     const side = (dir, up) => up === (dir === 'Up') ? `higher in ${c}` : `lower in ${c}`;
-    if (dge.contrast === 'rest') {          // this cluster against the mean of the other clusters
+    if (dge.contrast === 'rest') {          // this cluster against the rest (mean of the clusters, or pooled nuclei)
       const rows = (CC.de.rest || []).filter(r => r[0] === c).map(([, gi, lfc, lcpm, fdr]) => [`${c} vs rest`, CC.de.genes[gi], lfc, lcpm, fdr]);
-      $('de-title').textContent = `Genes: ${c} against the mean of the other clusters`;
+      $('de-title').textContent = `Genes: ${c} against ${restLabel.replace('the rest', 'the other clusters')}`;
       bullets('de-note', [`${((CC.de.rest_total || {})[c] || 0).toLocaleString()} genes beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
-        `The table lists the ${rows.length.toLocaleString()} strongest: up to 60 per direction.`, `log₂FC above 0: higher in ${c}.`]);
+        `The table lists the ${rows.length.toLocaleString()} strongest: up to ${CC.limits.de} per direction.`, `log₂FC above 0: higher in ${c}.`]);
       table('de-table', geneCols, rows, {sort: 2, name: `genes_${c}_rest`});
       if (CC.camera_rest) {
         const crow = CC.camera_rest.filter(r => r[0] === c).map(([, set, n, dir, fdr]) => [`${c} vs rest`, set, n, side(dir, true), fdr]);
-        bullets('camera-note', [`${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr}.`, 'Up to 40 per direction.']);
+        bullets('camera-note', [`${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr}.`, `Up to ${CC.limits.camera} per direction.`]);
         table('camera-table', goCols, crow, {sort: 4, desc: false, name: `go_${c}_rest`});
       }
       return;
@@ -350,7 +352,7 @@
     const tests = [...new Set(pairs.map(p => p[4]))];
     $('de-title').textContent = dge.contrast === 'all' ? `Genes: ${c} against every other cluster` : `Genes: ${c} vs ${dge.contrast}`;
     bullets('de-note', [`${tot.toLocaleString()} gene × contrast results beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
-      `The table lists the ${rows.length.toLocaleString()} strongest: up to 60 per direction and contrast.`,
+      `The table lists the ${rows.length.toLocaleString()} strongest: up to ${CC.limits.de} per direction and contrast.`,
       `log₂FC above 0: higher in ${c}.`, ...tests.map(t => `Test: ${testNote(t)}.`)]);
     table('de-table', geneCols, rows, {sort: 2, name: `genes_${c}_${dge.contrast}`});
     if (CC.camera) {
@@ -359,17 +361,17 @@
           const [a, b] = CC.de.pairs[pi]; const o = a === c ? b : a;
           return [`${c} vs ${o}`, set, n, side(dir, a === c), fdr];
         });
-      bullets('camera-note', [`${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr}.`, 'Up to 40 per direction and contrast.']);
+      bullets('camera-note', [`${crow.length.toLocaleString()} GO sets at FDR < ${CC.fdr}.`, `Up to ${CC.limits.camera} per direction and contrast.`]);
       table('camera-table', goCols, crow, {sort: 4, desc: false, name: `go_${c}_${dge.contrast}`});
     }
   }
   if (CC && CC.de) {
     dge.cluster = CC.clusters[0];
     const contrastPicker = () => Report.picker($('pick-dge-contrast'), [{value: 'all', label: 'every other cluster'},
-      ...(CC.de.rest ? [{value: 'rest', label: 'the mean of the rest'}] : []),
+      ...(CC.de.rest ? [{value: 'rest', label: restLabel}] : []),
       ...CC.clusters.filter(o => o !== dge.cluster && pairIndex(dge.cluster, o) !== null).map(o => {
         const p = CC.de.pairs[pairIndex(dge.cluster, o)];
-        const flag = p[4] === 'across replicates' ? ', across replicates' : '';
+        const flag = p[4] === CC.labels.across ? `, ${CC.labels.across}` : '';
         return {value: o, label: `vs ${name(o)} (${p[2].toLocaleString()} genes${flag})`, n: p[2]};
       }).sort((a, b) => a.n - b.n)], 'all', v => { dge.contrast = v; drawContrasts(); });
     Report.picker($('pick-dge-cluster'), CC.clusters.map(k => ({value: k, label: name(k)})), dge.cluster,

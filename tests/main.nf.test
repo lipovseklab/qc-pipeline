@@ -187,6 +187,66 @@ nextflow_pipeline {
         }
     }
 
+    test("a replicate column: the clusters stage runs with it (test/samplesheet_replicate.csv)") {
+        options "-stub-run"
+        when {
+            params {
+                outdir = "$outputDir"
+                input  = "${projectDir}/test/samplesheet_replicate.csv"
+                stop   = 'clusters'
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/clusters/anndatas/adata_clusters.h5ad").exists()
+        }
+    }
+
+    test("clusters_min_found above clusters_splits is refused before any split runs") {
+        options "-stub-run"
+        when {
+            params {
+                outdir             = "$outputDir"
+                stop               = 'clusters'
+                clusters_splits    = 4
+                clusters_min_found = 6
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('clusters_min_found (6) is more than clusters_splits (4)') }
+        }
+    }
+
+    test("clusters_resolutions with one res<r> name are refused; 6 digits rounded half up") {
+        options "-stub-run"
+        when {
+            params {
+                outdir               = "$outputDir"
+                stop                 = 'clusters'
+                clusters_resolutions = [0.6, 0.6000001]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('clusters_resolutions must differ in their first 6 significant digits') }
+        }
+    }
+
+    test("clusters_resolutions 0.100001 and 0.1000015 have two names (res0.100001, res0.100002) and are accepted") {
+        options "-stub-run"
+        when {
+            params {
+                outdir               = "$outputDir"
+                stop                 = 'clusters'
+                clusters_resolutions = [0.100001, 0.1000015]
+            }
+        }
+        then {
+            assert workflow.success
+        }
+    }
+
     test("programmes with a subset: each scope runs cNMF in its own folder and writes its own outputs") {
         options "-stub-run"
         when {

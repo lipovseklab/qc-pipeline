@@ -40,6 +40,16 @@ def key(thing: str, scope: Optional[str]) -> str:
     return f'{thing}_{scope}' if scope else thing
 
 
+def counts_of(adata) -> tuple:
+    """Raw counts and their genes, in the order the `layer_or_raw` contract accepts them: layers['counts'], else
+    .raw, else X. Used by bin/clusters.py and bin/topometry.py, so both read the matrix the contract checked."""
+    if 'counts' in adata.layers:
+        return adata.layers['counts'], adata.var_names
+    if adata.raw is not None:
+        return adata.raw.X, adata.raw.var_names
+    return adata.X, adata.var_names
+
+
 @dataclass
 class Inputs:
     """The names a contract needs, resolved from the settings and the samplesheet."""
@@ -115,7 +125,9 @@ def needs(stage: str, inp: Inputs) -> dict:
         optional.append(inp.ambient_column)
         obsm.append('X_projection_qc')
     if stage == 'clusters':
-        optional += ['qc_pass', 'cluster_qc']        # cluster_qc: the default theta groups
+        optional.append('qc_pass')
+        if 'theta groups' not in inp.settings_obs:
+            optional.append('cluster_qc')            # the default theta groups (clusters_theta_groups not set)
         obs.update(inp.settings_obs)
     if stage == 'programmes':
         # cNMF reads the raw counts; the marker and programme genes and the scores read X (log-normalised)

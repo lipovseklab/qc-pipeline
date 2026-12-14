@@ -28,21 +28,12 @@ import pandas as pd
 import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.contracts import BLANK, key  # noqa: E402
+from core.contracts import BLANK, counts_of, key  # noqa: E402
 from plain_strings import plain_strings, write_plain  # noqa: E402
 
 log = logging.getLogger('programmes')
 
 NAME = 'cnmf'          # cNMF's run name; each task has its own folder, so one name is enough
-
-
-def counts_of(adata: ad.AnnData) -> tuple:
-    """Raw counts and their genes, from layers['counts'], else .raw, else X (the contract's order)."""
-    if 'counts' in adata.layers:
-        return adata.layers['counts'], adata.var_names
-    if adata.raw is not None:
-        return adata.raw.X, adata.raw.var_names
-    return adata.X, adata.var_names
 
 
 def scope_nuclei(path, scope: str) -> ad.AnnData:

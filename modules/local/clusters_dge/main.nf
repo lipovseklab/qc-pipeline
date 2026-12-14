@@ -20,7 +20,7 @@ process clusters_dge {
     """
     export NXF_TASK_CPUS=${task.cpus} OPENBLAS_NUM_THREADS=1
     clusters_edger.R dge ${params.clusters_lfc} ${params.clusters_fdr} ${params.clusters_min_replicates} \\
-        ${params.clusters_min_nuclei} ${params.clusters_max_nuclei} ${params.seed} "${gene_sets}"
+        ${params.clusters_min_nuclei} ${params.clusters_max_nuclei} ${params.seed} '${gene_sets}'
     """
 
     stub:

@@ -500,7 +500,7 @@
         },
         "clusters_resolutions": {
           "type": "array",
-          "description": "Start resolutions of the half-A clusters, tried in order: the first at which the median split merges at least one pair is used (the last if none does).",
+          "description": "Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is).",
           "default": [
             0.6,
             0.8,
@@ -509,7 +509,8 @@
           "items": {
             "type": "number",
             "exclusiveMinimum": 0
-          }
+          },
+          "minItems": 1
         },
         "clusters_theta_groups": {
           "type": [
@@ -540,7 +541,7 @@
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "A pair in fewer shared replicates is tested across replicates (cluster and replicate confounded) and not merged.",
+          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded).",
           "default": 3,
           "minimum": 1
         },
@@ -553,7 +554,7 @@
         },
         "clusters_min_found": {
           "type": "integer",
-          "description": "A cluster is kept if found in at least this many splits.",
+          "description": "A cluster is kept if found in at least this many splits (at most clusters_splits).",
           "default": 6,
           "minimum": 1
         },
@@ -565,7 +566,7 @@
         },
         "clusters_max_nuclei": {
           "type": "integer",
-          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test.",
+          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei.",
           "default": 1000,
           "minimum": 10
         },
