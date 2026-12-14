@@ -95,7 +95,19 @@ Each test has a label in the `test` column of the tables:
 | `nucleus-level` | there is no replicate column | one nucleus | `~ 0 + cluster` |
 
 A pair `across replicates` is not merged by rule 1: its difference can also be a difference between replicates.
-Rule 1 does not test it at all. The cluster DGEs do test it, and label it `across replicates`.
+Rule 1 does not use its test. The cluster DGEs do test it, and label it `across replicates`.
+
+The rule 1 step still tests each `across replicates` pair that shares at least 1 replicate, with the same fit as the
+`paired` pairs, and writes its glmTreat gene count to `de_treat_unpaired` (`merge_tests.csv.gz`; empty for every
+other pair). This is the test rule 1 would make at a lower `clusters_min_replicates`: the same fit and contrast. The
+count is reported only: rule 1 reads only `de_treat`, so the clusters do not change. It shows how many pairs would
+merge at a lower minimum (`splits_summary.csv` and the report's start-resolution table).
+
+A pair whose clusters share no replicate (with at least `clusters_min_nuclei` nuclei of each) is never tested by
+rule 1, at any minimum. Its `de_treat_unpaired` is empty, and the summary counts it as "sharing no replicate". The fit
+could still give a number, but it would not be a direct comparison. If other clusters link the two through shared
+replicates, the number is indirect: it assumes every cluster changes the same way across replicates. If no cluster
+links them, it depends on which replicate terms the fit drops. Marker genes decide these pairs, not a test.
 
 A pseudobulk sample with fewer than `clusters_min_nuclei` nuclei is not used. A replicate counts as shared only with
 enough nuclei in both clusters. Without a replicate column, a cluster with fewer than `clusters_min_nuclei` nuclei is
@@ -151,9 +163,9 @@ Each scope writes a folder: `clusters/` for the whole data, `clusters_<subset>/`
 | `tables/<record>.xlsx` | one tab per cluster: its markers and GO sets against the rest; an info tab |
 | `tables/lineage.csv` | each start cluster of the medoid split, through rule 1 and rule 3, to its final cluster |
 | `tables/clusters_summary.csv` | each cluster after rule 1: nuclei, median best Jaccard, splits found in, kept or merged |
-| `tables/splits_summary.csv` | for each split and resolution: clusters, pairs tested, merged and not tested |
+| `tables/splits_summary.csv` | for each split and resolution: clusters, pairs tested, merged and not tested, and the `across replicates` pairs that share a replicate with 0 genes (would merge if tested) or share no replicate (cannot be tested); reported only, empty without a replicate column |
 | `tables/ari.csv`, `splits.csv.gz` | the adjusted Rand index between splits; each nucleus's clusters in each split |
-| `tables/merge_tests.csv.gz` | every rule 1 test of every split and resolution, and whether it merged its pair |
+| `tables/merge_tests.csv.gz` | every rule 1 test of every split and resolution, and whether it merged its pair; `de_treat_unpaired` for the `across replicates` pairs that share a replicate (reported only) |
 | `tables/dge_pairs.csv.gz`, `pair_summary.csv.gz` | the cluster DGEs for each pair of final clusters, and the gene counts per pair |
 | `tables/dge_markers.csv.gz` | each cluster against the rest, with `unique`, `pct_in` and `pct_out` |
 | `tables/camera_go.csv.gz` | GO sets for each pair and each cluster against the rest |
