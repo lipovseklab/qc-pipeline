@@ -2,8 +2,6 @@
 cNMF analysis figures (bin/reports/style.py). Needs only numpy, pandas, matplotlib and scikit-learn, so it loads in
 every image.
 
-The functions are the same as in our paper's `src/utricle/palettes.py`; keep the two in sync.
-
     ucl_palette(n)                              n different colours, UCL core colours first, colour-blind aware
     projection_palette(adata, col, basis)       those colours placed so groups touching on a projection differ most
     store_palette(adata, col, palette)          write them to adata.uns['<col>_colors'] (scanpy's convention)
