@@ -16,7 +16,6 @@ import pandas as pd
 from .summaries import _sorted_categories
 from .style import categorical_palette
 
-EMBED_MAX = 20000          # nuclei drawn on embeddings (display limit)
 VIOLIN_MAX = 600           # nuclei per cluster and metric in the outlier violins (display limit)
 SEED = 0
 

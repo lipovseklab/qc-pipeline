@@ -15,7 +15,6 @@ BRIGHTPUR = '#993bff'
 MIDPUR = '#ba82ff'
 # Supporting
 LIGHTPUR = '#ddbdff'
-PALEPUR = '#eedeff'
 HERITAGEBLU = '#30d6ff'
 # Graph colours, dark
 DARKBLU = '#002ea6'
