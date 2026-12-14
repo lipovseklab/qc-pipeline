@@ -314,8 +314,20 @@ def goGmt() { speciesResource('go_gmt', 'the clusters stage runs without camera'
 */
 def programmesScopes() {
     clusterScopes().collect { s -> s + [record: s.scope ? "programmes_${s.scope}" : 'programmes',
-                                        folder: s.scope ? "programmes_${s.scope}" : 'programmes',
-                                        selected_k: (params.programmes_selected_k ?: [:])[s.subset] ?: 0] }
+                                        folder: s.scope ? "programmes_${s.scope}" : 'programmes'] }
+}
+
+// the programmes_selected_k of one scope (by subset name, 'all' = the whole data); 0 = the k rule. Kept out of the
+// scope meta, so a new k reuses the cached prepare and factorize tasks (-resume) and only the consensus runs again
+def programmesSelectedK(String subset) { (params.programmes_selected_k ?: [:])[subset] ?: 0 }
+
+// stop before any factorisation if a scope's programmes_selected_k is not in its k grid (prepare's grid.json)
+def checkSelectedKInGrid(Map meta, prepared) {
+    def k = programmesSelectedK(meta.subset)
+    def grid = new groovy.json.JsonSlurper().parse(prepared.resolve('grid.json')).k    // null in a stub run
+    if( k && grid != null && !(k in grid) )
+        error "programmes_selected_k ${k} for ${meta.subset} is not in its k grid ${grid}: change it, or add it to " +
+              "programmes_k"
 }
 
 /*

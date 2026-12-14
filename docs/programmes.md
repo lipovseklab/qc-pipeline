@@ -50,7 +50,8 @@ A k is usable when at least k replicate components lie below its threshold. Per-
 without the rule. With none, the stage stops.
 
 `programmes_selected_k` overrides the rule for the scopes it names: `all` for the whole data, else the subset's name,
-e.g. `{all: 60, sensory: 30}`. Each k must be in that scope's grid (the stage stops at prepare if it is not). A scope it
+e.g. `{all: 60, sensory: 30}`. Each k must be in that scope's grid (the run stops after prepare, before any factorisation, if it is not). A new
+`selected_k` with `-resume` reuses the factorisations: only the consensus and later steps run again. A scope it
 does not name uses the rule. A name that is not a scope stops the run at launch. The rule depends on the
 step of the grid: a finer grid stops earlier. Report the step with k.
 

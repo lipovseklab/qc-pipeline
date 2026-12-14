@@ -63,9 +63,6 @@ def cmd_prepare(args):
     clusters = key('cluster', args.scope)
     n_clusters = int(adata.obs[clusters].nunique())
     ks = sorted(set(args.k)) if args.k else default_grid(n_clusters, args.k_step, args.k_steps)
-    if args.selected_k and args.selected_k not in ks:     # stop now, not after every factorisation has run
-        raise SystemExit(f'programmes_selected_k {args.selected_k} for {args.scope or "all"} is not in its k grid '
-                         f'{ks}: change it, or add it to programmes_k')
     if args.hvgs:
         hvgs = [g.strip() for g in Path(args.hvgs).read_text().splitlines() if g.strip()]
         source = f'gene list {Path(args.hvgs).name}'
@@ -386,7 +383,6 @@ def build_parser():
     pr.add_argument('--hvgs', default='', help='file with one gene per line; default: the clusters stage\'s HVGs')
     pr.add_argument('--n-iters', type=int, default=100)
     pr.add_argument('--seed', type=int, default=444)
-    pr.add_argument('--selected-k', type=int, default=0, help='checked against the grid; 0 = the k rule')
     c = sub.add_parser('consensus', help='cnmf combine, the k rule, cnmf consensus at the chosen k')
     c.add_argument('--run', required=True, help='folder holding cnmf/ (prepare plus every factorize result)')
     c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')

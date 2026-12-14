@@ -9,7 +9,7 @@ process programmes_consensus {
     container "${params.container_dir}/programmes.sif"
 
     input:
-    tuple val(meta), path(prepared, stageAs: 'prepared'), path(spectra, stageAs: 'spectra/*')
+    tuple val(meta), path(prepared, stageAs: 'prepared'), path(spectra, stageAs: 'spectra/*'), val(selected_k)  // 0 = the k rule
     val args            // k rule and consensus settings (utils_pipeline: programmesConsensusArgs)
 
     output:
@@ -19,7 +19,7 @@ process programmes_consensus {
     """
     mkdir run && cp -rs "\$(readlink -f prepared)" run/cnmf
     for f in spectra/*; do ln -s "\$(readlink -f "\$f")" run/cnmf/cnmf_tmp/; done
-    programmes.py consensus --run run ${args} --selected-k ${meta.selected_k} --out consensus
+    programmes.py consensus --run run ${args} --selected-k ${selected_k} --out consensus
     """
 
     stub:
