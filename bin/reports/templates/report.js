@@ -288,7 +288,7 @@
     }
   }
   // nucleus-level tests take an equal share of each other cluster's nuclei; with replicates the contrast is the mean of the clusters
-  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? 'an equal share of nuclei from each other cluster' : 'the mean of the rest';
+  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? `the other clusters' nuclei (above ${CC.meta['max nuclei']}, an equal share of each)` : 'the mean of the rest';
   function pairIndex(a, b) {   // null when the pair was not tested
     const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
     return i < 0 ? null : i;
