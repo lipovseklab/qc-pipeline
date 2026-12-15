@@ -210,8 +210,9 @@ def replication_warning(cc: dict) -> Optional[str]:
     rep = meta.get('replicate') or 'replicate'
     pairs = (cc.get('de') or {}).get('pairs') or []
     if meta.get('test') == TESTS['nucleus'] or (pairs and all(p[4] == TESTS['nucleus'] for p in pairs)):
-        return ('No replicate column: each nucleus is one sample, so p-values and FDRs are too small (nuclei of one '
-                'animal are not independent). Use them to rank genes, not as proof of a difference.')
+        return ('No replicate column: each nucleus is one sample, so p-values and FDRs are underestimated: they are '
+                'reported as smaller than the data support (nuclei of one animal are not independent). Use them to '
+                'rank genes, not as proof of a difference.')
     across = sum(p[4] == TESTS['across'] for p in pairs)
     if pairs and across / len(pairs) > THIN_SHARE:
         return (f'{across} of {len(pairs)} cluster pairs share fewer than {meta.get("min replicates")} {rep}s, so '
