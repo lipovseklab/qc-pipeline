@@ -282,6 +282,21 @@ nextflow_pipeline {
         }
     }
 
+    test("a subset's compare_within must be a column name or null") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'clusters'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1'], compare_within: ['age']]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('compare_within must be an obs column name, or null for none') }
+        }
+    }
+
     test("stop clusters with a subset: the whole data and the subset each write their own folder") {
         options "-stub-run"
         when {
@@ -655,6 +670,34 @@ nextflow_pipeline {
         }
     }
 
+    test("cellbender_min_probability 1 is refused with a message that explains the limit") {
+        options "-stub-run"
+        when {
+            params {
+                outdir                     = "$outputDir"
+                cellbender_min_probability = 1
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('up to, but not including, 1: a cell probability is never above 1') }
+        }
+    }
+
+    test("a renamed setting is refused with its new name") {
+        options "-stub-run"
+        when {
+            params {
+                outdir       = "$outputDir"
+                qc_min_cells = 3
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('qc_min_cells is now qc_min_cells_per_gene (v2.0.0). Rename it in your params file.') }
+        }
+    }
+
     test("a subset with neither column and values nor where is refused") {
         options "-stub-run"
         when {
@@ -680,6 +723,40 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             assert (workflow.stdout + workflow.stderr).any { it.contains('may not contain spaces, quotes or shell characters') }
+        }
+    }
+
+    test("an outdir that holds an earlier run is refused") {
+        options "-stub-run"
+        when {
+            params {
+                outdir    = "$outputDir/earlier"
+                overwrite = false
+            }
+            new File("$outputDir/earlier/pipeline_info").mkdirs()
+            new File("$outputDir/earlier/pipeline_info/provenance.json").text = '{"run": {"started": "2026-12-01T09:30:00.000Z"}}'
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("earlier holds a run from 2026-12-01 09:30. Use a new outdir, add -resume to continue that run, or set overwrite: true to write over it.") }
+        }
+    }
+
+    test("overwrite: true writes over an earlier run, with a warning") {
+        options "-stub-run"
+        when {
+            params {
+                outdir    = "$outputDir/earlier"
+                overwrite = true
+            }
+            new File("$outputDir/earlier/pipeline_info").mkdirs()
+            new File("$outputDir/earlier/pipeline_info/provenance.json").text = '{"run": {"started": "2026-12-01T09:30:00.000Z"}}'
+        }
+        then {
+            assert workflow.success
+            // the warning goes to the log (nf-test's stdout does not keep it)
+            assert new File("$metaDir/nextflow.log").text.contains('writes over the run from 2026-12-01 09:30')
+            assert path("$outputDir/earlier/pipeline_info/provenance.json").json.params.overwrite == true
         }
     }
 

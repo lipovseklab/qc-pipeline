@@ -287,8 +287,8 @@
         {label: 'final cluster name', type: 'text'}], rows, {sort: 7, desc: false, name: 'split_process'});
     }
   }
-  // nucleus-level tests pool the other clusters' nuclei; with replicates the contrast is the mean of the clusters
-  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? 'the pooled nuclei of the rest' : 'the mean of the rest';
+  // nucleus-level tests take an equal share of each other cluster's nuclei; with replicates the contrast is the mean of the clusters
+  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? `the other clusters' nuclei (above ${CC.meta['max nuclei']}, an equal share of each)` : 'the mean of the rest';
   function pairIndex(a, b) {   // null when the pair was not tested
     const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
     return i < 0 ? null : i;
@@ -322,7 +322,7 @@
     const goCols = [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
       {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}];
     const side = (dir, up) => up === (dir === 'Up') ? `higher in ${c}` : `lower in ${c}`;
-    if (dge.contrast === 'rest') {          // this cluster against the rest (mean of the clusters, or pooled nuclei)
+    if (dge.contrast === 'rest') {          // this cluster against the rest (mean of the clusters, or an equal share of nuclei from each)
       const rows = (CC.de.rest || []).filter(r => r[0] === c).map(([, gi, lfc, lcpm, fdr]) => [`${c} vs rest`, CC.de.genes[gi], lfc, lcpm, fdr]);
       $('de-title').textContent = `Genes: ${c} against ${restLabel.replace('the rest', 'the other clusters')}`;
       bullets('de-note', [`${((CC.de.rest_total || {})[c] || 0).toLocaleString()} genes beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
@@ -349,10 +349,13 @@
     const pairs = CC.de.pairs.filter(p => (p[0] === c || p[1] === c) && (wanted === null || CC.de.pairs.indexOf(p) === wanted));
     const tot = pairs.reduce((s, p) => s + p[2], 0);
     const tests = [...new Set(pairs.map(p => p[4]))];
+    // the clusters this one shares no replicate with: not tested (named under 'every other cluster' only)
+    const untested = dge.contrast === 'all' ? (CC.not_tested || {})[c] || [] : [];
     $('de-title').textContent = dge.contrast === 'all' ? `Genes: ${c} against every other cluster` : `Genes: ${c} vs ${dge.contrast}`;
     bullets('de-note', [`${tot.toLocaleString()} gene × contrast results beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
       `The table lists the ${rows.length.toLocaleString()} strongest: up to ${CC.limits.de} per direction and contrast.`,
-      `log₂FC above 0: higher in ${c}.`, ...tests.map(t => `Test: ${testNote(t)}.`)]);
+      `log₂FC above 0: higher in ${c}.`, ...tests.map(t => `Test: ${testNote(t)}.`),
+      ...(untested.length ? [`Not tested against ${untested.map(name).join(', ')}: ${CC.labels.none}. The clusters have no ${CC.meta.replicate || 'replicate'} in common, so a difference could only be estimated through other clusters.`] : [])]);
     table('de-table', geneCols, rows, {sort: 2, name: `genes_${c}_${dge.contrast}`});
     if (CC.camera) {
       const crow = CC.camera.filter(r => { const [a, b] = CC.de.pairs[r[0]]; return (a === c || b === c) && (wanted === null || r[0] === wanted); })
@@ -416,7 +419,7 @@
           cls: v => v !== null && v < (k === 'reproducibility' ? 0.5 : 0.7) ? 'weak' : ''}); get.push(g => (row(g).reliability || {})[k] ?? null); });
       }
       if (D.all.some(g => row(g).eta2 !== undefined)) { cols.push({label: 'η²', type: 'num', fmt: v => v === null ? '' : v.toFixed(2)}); get.push(g => row(g).eta2 ?? null); }
-      cols.push({label: 'using', type: 'num'}, {label: 'using clusters', type: 'text', clip: (v, r) => usingNames(r[0])});
+      cols.push({label: 'active', type: 'num'}, {label: 'active clusters', type: 'text', clip: (v, r) => usingNames(r[0])});
       get.push(g => (row(g).using || []).length, g => (row(g).using || []).join(', '));
       cols.push({label: 'marker genes', type: 'num', title: 'pass the across-cluster rule'}); get.push(g => row(g).markers ?? null);
       if (D.all.some(g => row(g).programme !== undefined)) {
@@ -452,10 +455,10 @@
       traces.push({type: 'scatter', mode: 'lines', x: xs, y: K.means, xaxis: `x${ax}`, yaxis: `y${ax}`, hoverinfo: 'skip',
         line: {color: css('--line'), width: 1}, customdata: xs.map(() => g)});
       traces.push({type: 'scatter', mode: 'markers', x: xs, y: K.means, xaxis: `x${ax}`, yaxis: `y${ax}`, customdata: xs.map(() => g),
-        text: K.clusters.map((cl, i) => `GEP ${g} (using: ${K.using.join(', ')})<br>${esc(name(cl))}<br>mean usage ${fmt(K.means[i])}`), hoverinfo: 'text',
+        text: K.clusters.map((cl, i) => `GEP ${g} (active in: ${K.using.join(', ')})<br>${esc(name(cl))}<br>mean usage ${fmt(K.means[i])}`), hoverinfo: 'text',
         marker: {size: 5, color: K.clusters.map(cl => used.has(cl) ? css('--accent') : D.missing[Report.theme()])}});
       lay.annotations.push({xref: 'paper', yref: 'paper', x: x0, y: y1, xanchor: 'left', yanchor: 'bottom', showarrow: false,
-        text: `<b>GEP ${g}</b> · ${K.using.length} using`, font: {size: 10.5, color: g === gep ? css('--accent') : css('--text')}});
+        text: `<b>GEP ${g}</b> · ${K.using.length} active`, font: {size: 10.5, color: g === gep ? css('--accent') : css('--text')}});
     });
     draw(el, traces, lay);
     el.removeAllListeners && el.removeAllListeners('plotly_click');
@@ -491,11 +494,11 @@
       draw(el, numericTrace(C.x, C.y, values, el, gene, C.limits[gene], drawOrder.gep), Object.assign({title: {text: `<i>${gene}</i>` +
         (detected === null ? '' : ` · detected in ${detected}%`), font: {size: 13}, x: 0.01, xanchor: 'left'}}, embeddingAxes()));
     });
-    // programme genes (within the using clusters)
+    // programme genes (within the active clusters)
     const W = P && P.genes[gep];
     if (W && W.rows.length) {
       const cut = P.cut;
-      bullets('within-note', [`The top ${R.genes} genes by score. ρ: Spearman correlation of expression and usage across the nuclei of each using cluster.`,
+      bullets('within-note', [`The top ${R.genes} genes by score. ρ: Spearman correlation of expression and usage across the nuclei of each active cluster.`,
         `Bold: |ρ| above ${cut}. Above ${cut}: programme gene. Below −${cut}: against the programme.`,
         `This GEP: ${r.programme ?? 0} programme genes, ${r.against ?? 0} against.`]);
       const cls = v => v === null ? '' : Math.abs(v) > cut ? 'strong' : 'weak';
@@ -713,7 +716,7 @@
     if (!W.table) {
       const cols = [{label: 'GEP', type: 'num'}, {label: 'mean usage', type: 'num', fmt}, {label: 'spread (SD)', type: 'num', fmt},
         {label: 'highest mean, other cluster', type: 'num', fmt, title: 'mean usage of the other cluster that uses this GEP most (every nucleus)'},
-        {label: 'that cluster', type: 'text', clip: v => name(v)}, {label: 'using clusters', type: 'text', clip: (v, r) => usingNames(r[0])}];
+        {label: 'that cluster', type: 'text', clip: v => name(v)}, {label: 'active clusters', type: 'text', clip: (v, r) => usingNames(r[0])}];
       W.table = table('within-cluster-table', cols, rows.map(r => [Number(r.g), r.mean, r.sd, r.other, r.otherName, (row(r.g).using || []).join(', ')]),
         {sort: 2, desc: true, name: `geps_in_cluster_${W.cluster}`, onClick: r => { W.a = D.all.find(g => Number(g) === r[0]) ?? W.a; drawWithin(); },
          selected: r => Number(W.a) === r[0]});

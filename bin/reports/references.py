@@ -6,8 +6,9 @@
 - 'compared': shown for comparison only
 - 'data': a resource file the run read (no version: the resources record their own source)
 A method that runs inside another tool gets that tool's version: `inside('edgeR', versions.get('edgeR'))`.
-Every entry has a DOI: PubMed checked (10-11 and 14 Dec 2026); IEEE, Zenodo and arXiv DOIs checked at doi.org
-(15 Dec 2026). A paper with no DOI of its own is cited with its arXiv DOI. CITATIONS.md lists the same references
+Every entry has a DOI: PubMed checked (10-11, 14 and 15 Dec 2026); IEEE, Zenodo and arXiv DOIs checked at doi.org
+(15 Dec 2026). A paper with no DOI of its own is cited with its arXiv DOI. A source that is not a paper (URL_ONLY)
+has a web address in place of the DOI. CITATIONS.md lists the same references
 (tests/python/test_reports.py checks that the two agree).
 """
 from importlib.metadata import PackageNotFoundError
@@ -71,10 +72,18 @@ REFERENCES = {
                 '10.1109/TPAMI.2018.2889473'),
     'Kneedle': ('Satopää V, Albrecht J, Irwin D, Raghavan B. Finding a "Kneedle" in a haystack: detecting knee points '
                 'in system behavior. ICDCS Workshops, 166-171 (2011)', '10.1109/ICDCSW.2011.20'),
+    'damage panel: MALAT1': ('Montserrat-Ayuso T, Esteve-Codina A. High content of nuclei-free low-quality cells in '
+                             'reference single-cell atlases: a call for more stringent quality control using nuclear '
+                             'fraction. BMC Genomics 25, 1124 (2024)', '10.1186/s12864-024-11015-5'),
+    'damage panel: CDK8': ('Friedson B et al. The CDK8 kinase module: a novel player in the transcription of '
+                           'translation initiation and ribosomal genes. Mol Biol Cell 36, ar2 (2025)',
+                           '10.1091/mbc.E24-04-0164'),
     'Leiden': ('Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected communities. '
                'Sci Rep 9, 5233 (2019)', '10.1038/s41598-019-41695-z'),
     'LIANA+': ('Dimitrov D et al. LIANA+ provides an all-in-one framework for cell-cell communication inference. Nat '
                'Cell Biol 26, 1613-1622 (2024)', '10.1038/s41556-024-01469-w'),
+    'log2FC (LIANA)': ('Dimitrov D et al. Comparison of methods and resources for cell-cell communication inference '
+                       'from single-cell RNA-Seq data. Nat Commun 13, 3224 (2022)', '10.1038/s41467-022-30755-0'),
     'Matplotlib': ('Hunter JD. Matplotlib: a 2D graphics environment. Comput Sci Eng 9, 90-95 (2007)',
                    '10.1109/MCSE.2007.55'),
     'MAD outlier rule': ('Heumos L et al. Best practices for single-cell analysis across modalities. Nat Rev Genet 24, '
@@ -118,9 +127,14 @@ REFERENCES = {
                   'the latent geometry of single-cell data. eLife 13, 100361 (2026)', '10.7554/eLife.100361'),
     'TREAT': ('McCarthy DJ, Smyth GK. Testing significance relative to a fold-change threshold is a TREAT. '
               'Bioinformatics 25, 765-771 (2009)', '10.1093/bioinformatics/btp053'),
+    'UCL colour palette': ('Colours: the UCL colour palette (UCL brand guidelines), with lighter and darker shades '
+                           'when a plot needs more colours', 'https://www.ucl.ac.uk/brand-and-experience/brand/visual-guidelines/colour'),
     'vaeda': ('Schriever H, Kostka D. Vaeda computationally annotates doublets in single-cell RNA sequencing data. '
               'Bioinformatics 39, btac720 (2023)', '10.1093/bioinformatics/btac720'),
 }
+
+# entries with a web address in place of a DOI (not papers)
+URL_ONLY = {'UCL colour palette'}
 
 
 def inside(tool: str, version) -> str:
@@ -130,11 +144,12 @@ def inside(tool: str, version) -> str:
 
 def plotting() -> dict:
     """The plotting library every report uses (palettes, colour scales, figures), at the version that made the
-    report."""
+    report, and the colour palette (bin/reports/style.py, palette.py; no version: '–')."""
     try:
-        return {'Matplotlib': (installed('matplotlib'), 'used')}
+        matplotlib = installed('matplotlib')
     except PackageNotFoundError:
-        return {'Matplotlib': (None, 'used')}
+        matplotlib = None
+    return {'Matplotlib': (matplotlib, 'used'), 'UCL colour palette': ('–', 'used')}
 
 
 def cite(tools: dict) -> list:

@@ -196,8 +196,8 @@ def test_finish_tables_have_a_subset_column(whole):
                  'k_rule_geps'):
         t = pd.read_csv(whole / f'{name}.csv.gz')
         assert t.columns[0] == 'subset' and (t['subset'] == 'all').all(), name
-    geps = pd.read_csv(whole / 'geps.csv.gz', dtype={'using clusters': str})
-    assert geps.loc[geps['gep'] == 1, 'using clusters'].item() == '0'
+    geps = pd.read_csv(whole / 'geps.csv.gz', dtype={'active clusters': str})
+    assert geps.loc[geps['gep'] == 1, 'active clusters'].item() == '0'
     assert geps['eta2'].between(0, 1).all()
     usage = pd.read_csv(whole / 'usage_summary.csv.gz')
     assert {'cluster', 'plate', 'sample', 'mean_usage', 'n_nuclei'} <= set(usage.columns)
@@ -271,11 +271,24 @@ def test_scope_nuclei_are_those_with_a_cluster_label(tmp_path):
     from programmes import safe, scope_nuclei
     a = ad.AnnData(np.zeros((4, 1)), obs=pd.DataFrame({'cluster_x': ['1', '', 'nan', '2']}, index=list('abcd')))
     a.write_h5ad(tmp_path / 'x.h5ad')
-    assert list(scope_nuclei(tmp_path / 'x.h5ad', 'x').obs_names) == ['a', 'd']
+    assert list(scope_nuclei(tmp_path / 'x.h5ad', 'x')[0].obs_names) == ['a', 'd']
     ad.AnnData(np.zeros((1, 1)), obs=pd.DataFrame({'cluster_y': ['']}, index=['a'])).write_h5ad(tmp_path / 'y.h5ad')
-    with pytest.raises(SystemExit, match="no nucleus has a 'cluster_y'"):
+    with pytest.raises(SystemExit, match="no nucleus that passes QC has a 'cluster_y'"):
         scope_nuclei(tmp_path / 'y.h5ad', 'y')
     assert safe('Tide pool 1') == 'Tide_pool_1' and safe('---') == 'x'
+
+
+def test_prepare_refuses_missing_replicate_values_in_the_scope(tmp_path, monkeypatch):
+    """prepare stops before cNMF when a nucleus of the scope has no replicate ('' as plain-string writes store it).
+    Nuclei outside the scope (no cluster label) do not matter. cNMF is not needed: a stand-in module."""
+    import types
+
+    import programmes
+    monkeypatch.setitem(sys.modules, 'cnmf', types.SimpleNamespace(cNMF=None))
+    obs = pd.DataFrame({'cluster_x': ['1', '1', '2', ''], 'pool': ['p1', 'p2', '', '']}, index=list('abcd'))
+    ad.AnnData(np.ones((4, 2)), obs=obs).write_h5ad(tmp_path / 'x.h5ad')
+    with pytest.raises(SystemExit, match=r"'pool' \(the replicate\) has 1 missing values in scope x"):
+        programmes.main(['prepare', '--adata', str(tmp_path / 'x.h5ad'), '--scope', 'x', '--replicate', 'pool'])
 
 
 def test_finish_copes_with_one_k_a_missing_replicate_and_slashes_in_labels(tmp_path):
@@ -305,3 +318,20 @@ def test_clashing_cluster_labels_are_refused(tmp_path):
                            '--consensus', tmp_path / 'consensus', '--out', 'out.h5ad'],
                           cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode != 0 and 'same column name' in done.stderr
+
+
+def test_scope_nuclei_keeps_clustered_nuclei_that_pass_qc(tmp_path):
+    """An AnnData from outside the pipeline can give a cluster to nuclei that failed QC: they are left out, as the
+    clusters stage leaves them out. Without qc_pass every clustered nucleus is used."""
+    import programmes
+    a = ad.AnnData(X=np.ones((5, 2), dtype=np.float32),
+                   obs=pd.DataFrame({'cluster': ['0', '0', '1', '1', None],
+                                     'qc_pass': [True, False, True, True, True]}, index=list('abcde')))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    kept, qc = programmes.scope_nuclei(tmp_path / 'in.h5ad', '')
+    assert list(kept.obs_names) == ['a', 'c', 'd']
+    assert qc == {'qc_pass column': True, 'nuclei': 5, 'qc_pass': 4, 'labelled, failed QC': 1}
+    del a.obs['qc_pass']
+    a.write_h5ad(tmp_path / 'no_qc.h5ad')
+    kept, qc = programmes.scope_nuclei(tmp_path / 'no_qc.h5ad', '')
+    assert list(kept.obs_names) == ['a', 'b', 'c', 'd'] and qc == {'qc_pass column': False}

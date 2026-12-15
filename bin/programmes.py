@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from core.contracts import BLANK, counts_of, key
+from core.contracts import blank, counts_of, key, refuse_missing
 from core.log import setup_logging
 from core.plain_strings import plain_strings, write_plain
 
@@ -35,18 +35,23 @@ log = logging.getLogger('programmes')
 NAME = 'cnmf'          # cNMF's run name; each task has its own folder, so one name is enough
 
 
-def scope_nuclei(path, scope: str) -> ad.AnnData:
-    """The scope's nuclei from the AnnData at `path`: those with a cluster label. A clusters-stage AnnData of the scope
-    has nothing else; an AnnData a run starts from may hold the whole data, with empty labels outside the scope (as the
-    contract allows). Text is made plain strings first: cNMF pairs genes wrongly with nullable string names
-    (plain_strings.py)."""
+def scope_nuclei(path, scope: str) -> tuple:
+    """The scope's nuclei from the AnnData at `path`: those that pass QC (qc_pass, when obs has it) and have a cluster
+    label. A clusters-stage AnnData of the scope has nothing else; an AnnData a run starts from may hold the whole
+    data, with empty labels outside the scope (as the contract allows), and labelled nuclei that failed QC. Text is
+    made plain strings first: cNMF pairs genes wrongly with nullable string names (plain_strings.py).
+
+    Returns (AnnData, QC record: core.subsets.passed_qc)."""
+    from core.subsets import passed_qc
     adata = ad.read_h5ad(path)
     plain_strings(adata)
     labels = adata.obs[key('cluster', scope)]
-    keep = ~(labels.isna() | labels.astype(str).str.strip().isin(BLANK)).to_numpy()
+    keep = ~blank(labels).to_numpy()
+    ok, qc = passed_qc(adata.obs, keep, f'{key("cluster", scope)} labels')
+    keep &= ok
     if not keep.any():
-        raise SystemExit(f'no nucleus has a {key("cluster", scope)!r} label')
-    return adata if keep.all() else adata[keep].copy()
+        raise SystemExit(f'no nucleus that passes QC has a {key("cluster", scope)!r} label')
+    return (adata if keep.all() else adata[keep].copy()), qc
 
 
 def safe(label) -> str:
@@ -58,8 +63,12 @@ def safe(label) -> str:
 def cmd_prepare(args):
     from cnmf import cNMF
     from programme_rules.k_rule import default_grid
-    adata = scope_nuclei(args.adata, args.scope)
+    adata, _ = scope_nuclei(args.adata, args.scope)
     clusters = key('cluster', args.scope)
+    # the usage summaries are per replicate (finish): a nucleus without one would make a replicate 'nan' of its own.
+    # Checked here, before cNMF; a replicate column that obs lacks only gives a warning in finish (optional)
+    if args.replicate and args.replicate in adata.obs:
+        refuse_missing(adata.obs, args.replicate, 'the replicate', args.scope)
     n_clusters = int(adata.obs[clusters].nunique())
     ks = sorted(set(args.k)) if args.k else default_grid(n_clusters, args.k_step, args.k_steps)
     if args.hvgs:
@@ -196,7 +205,7 @@ def score_enrichment(scores: pd.DataFrame, databases: dict, pval: float) -> pd.D
 
 
 def within_enrichment(ranking: dict, databases: dict, pval: float) -> pd.DataFrame:
-    """ULM on the within-cluster rho of every detected gene, per GEP x using cluster and database."""
+    """ULM on the within-cluster rho of every detected gene, per GEP x active cluster and database."""
     from programme_rules.enrich import ulm
     rows = []
     for c in sorted({c for _, c in ranking}):
@@ -225,7 +234,7 @@ def cmd_finish(args):
     k_ = lambda thing: key(thing, scope)          # noqa: E731
     cons = Path(args.consensus)
     meta = json.loads((cons / 'consensus.json').read_text())
-    adata = scope_nuclei(args.adata, scope)
+    adata, qc = scope_nuclei(args.adata, scope)
     drop_old(adata, scope)
     clusters = k_('cluster')
     labels = adata.obs[clusters].astype(str)
@@ -294,7 +303,7 @@ def cmd_finish(args):
     # long tables, each with a subset column
     rel = pd.read_csv(cons / 'reliability.csv')
     summary = pd.DataFrame({'gep': range(1, k + 1), 'eta2': eta.to_numpy().round(4),
-                            'using clusters': [';'.join(using[g]) for g in geps],
+                            'active clusters': [';'.join(using[g]) for g in geps],
                             'marker genes': [len(marker_genes.get(i, [])) for i in range(1, k + 1)],
                             'programme genes': [sum(len(v) for v in prog_genes.get(g, {}).values()) for g in geps],
                             'top genes': [', '.join(top[g][:5]) for g in geps]}).merge(rel, on='gep', how='left')
@@ -320,7 +329,7 @@ def cmd_finish(args):
         df.insert(0, 'subset', args.subset_name)
         df.to_csv(f'{name}.csv.gz', index=False)
 
-    # one Excel tab per GEP: its genes (marker rule), the programme genes per using cluster, the top gene sets
+    # one Excel tab per GEP: its genes (marker rule), the programme genes per active cluster, the top gene sets
     sheets = {}
     for i in range(1, len(geps) + 1):
         e = enrichment[(enrichment['gep'] == i) & enrichment['significant']]
@@ -334,7 +343,7 @@ def cmd_finish(args):
                             f'{clusters}{" x " + order_col if order_col else ""} groups: R² > {args.membership_r2}, '
                             f'Spearman > {args.membership_rho}',
             'programme genes': f'the same genes; within-cluster Spearman rho with usage > {args.programme_rho}, in '
-                               'each using cluster (knee of the cluster mean usages)',
+                               'each active cluster (knee of the cluster mean usages)',
             'enrichment': 'decoupler ULM; score = on the cNMF gene scores; within cluster = on the within-cluster rho '
                           f'of every gene detected in >= {identity.MIN_DETECTED:.0%} of the cluster; significant: '
                           f'BH-adjusted p < {args.pval}', **json.loads(args.settings)}
@@ -346,7 +355,7 @@ def cmd_finish(args):
         'grid': {kk: meta[kk] for kk in ('k', 'grid', 'k_step', 'clusters', 'grid steps')},
         'picks': meta['picks'], 'k_rule': {'rule': meta['rule'], 'histograms': meta['histograms']},
         'genes': {'cnmf genes': meta['genes'], 'from': meta['genes_from']},
-        'nuclei': {'scope': adata.n_obs, 'with usage': int(has.sum())},
+        'nuclei': {'scope': adata.n_obs, 'with usage': int(has.sum())}, 'qc': qc,
         'gep_names': names, 'programme_score_names': prog_cols,
         'gene_lists': {n: {'top': top[g][:args.membership_genes], 'marker': marker_genes.get(int(g.split('_')[1]), []),
                            'programme': prog_genes.get(g, {})} for g, n in zip(geps, names, strict=True)},
@@ -373,6 +382,7 @@ def build_parser():
     pr = sub.add_parser('prepare', help='counts, cNMF genes and the k grid; cnmf prepare')
     pr.add_argument('--adata', required=True, help='the scope\'s AnnData from the clusters stage')
     pr.add_argument('--scope', default='', help='subset name; empty for the whole data')
+    pr.add_argument('--replicate', default='', help='obs column of the replicate, checked for missing values')
     pr.add_argument('--k', type=int, nargs='*', default=[], help='k values; default: the grid')
     pr.add_argument('--k-step', type=int, default=10)
     pr.add_argument('--k-steps', type=int, default=6)

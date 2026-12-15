@@ -14,14 +14,16 @@
     {% if record.date %}<tr><th>analysis run</th><td>{{ record.date }}</td></tr>{% endif %}</tbody></table>
   {% if record %}
   {% if record.nextflow %}<h3>Pipeline run</h3>{{ table(['field', 'value'], record.nextflow.items() | list) }}{% endif %}
-  <h3>Command (every option written out)</h3><code class="block">{{ record.command }}</code>
+  <h3>Report command</h3><code class="block">{{ record.command }}</code>
+  <p class="note">The command that wrote this report. The pipeline run's own command, settings and code version are in <code>pipeline_info/provenance.json</code> in the run's output folder.</p>
+  {% if record.pipeline_command %}<h3>Pipeline command</h3><code class="block">{{ record.pipeline_command }}</code>{% endif %}
   {% if record.command_as_typed and record.command_as_typed != record.command %}
   <h3>Command as typed</h3><code class="block">{{ record.command_as_typed }}</code>{% endif %}
   <h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}
   <h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}
   <h3>Inputs</h3>
   <table><thead><tr><th>input</th><th>path</th><th>modified</th></tr></thead>
-    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or 'not found' }}</td></tr>{% endfor %}</tbody></table>
+    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or '–' }}</td></tr>{% endfor %}</tbody></table>
   {% else %}
   <p class="note">No run record was found (analysis_call.json), so the command, settings and inputs are not shown.</p>
   {% endif %}
@@ -48,7 +50,7 @@
   <h3>References</h3>
   <p class="note">Every tool the report used or emulated. Used: the tool ran, at this version. Emulated: the report re-implements its method or plot. Compared: shown for comparison only. Data: a resource file the run read.</p>
   <table><thead><tr><th>tool</th><th>version</th><th>role</th><th>reference</th></tr></thead>
-    <tbody>{% for name, version, role, ref, doi in references %}<tr><td>{{ name }}</td><td>{{ version }}</td><td>{{ role }}</td><td>{{ ref }}{% if doi %} {% for d in doi.split('; ') %}<a href="https://doi.org/{{ d }}" target="_blank" rel="noopener">doi:{{ d }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}</tbody></table>
+    <tbody>{% for name, version, role, ref, doi in references %}<tr><td>{{ name }}</td><td>{{ version }}</td><td>{{ role }}</td><td>{{ ref }}{% if doi.startswith('https://') %} <a href="{{ doi }}" target="_blank" rel="noopener">{{ doi }}</a>{% elif doi %} {% for d in doi.split('; ') %}<a href="https://doi.org/{{ d }}" target="_blank" rel="noopener">doi:{{ d }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}</tbody></table>
   {% endmacro %}
 
 {% macro references_tab(references) %}
@@ -130,6 +132,7 @@
     </div>
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="process" hidden>
+    {% if cc.replication %}<ul class="warnings"><li>{{ cc.replication }}</li></ul>{% endif %}
     {% if cc.resolutions %}
     <h2>Start resolution</h2>
     <ul class="note">
@@ -151,6 +154,7 @@
     <div class="table-wrap" id="lineage-table"></div>
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="dot" hidden>
+    {% if cc.replication %}<ul class="warnings"><li>{{ cc.replication }}</li></ul>{% endif %}
     <h2>Genes unique to each cluster</h2>
     <ul class="note">
       <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). Up to {{ cc.limits.unique }} genes per cluster, largest smallest fold change first.</li>
@@ -161,6 +165,7 @@
     <div class="hscroll"><div class="plot" id="unique-dot"></div></div>
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="contrasts" hidden>
+    {% if cc.replication %}<ul class="warnings"><li>{{ cc.replication }}</li></ul>{% endif %}
     <div class="controls sticky">
       <label>Cluster <span id="pick-dge-cluster"></span></label>
       <label>Contrast <span id="pick-dge-contrast"></span></label>
@@ -189,6 +194,18 @@
     {% set dg = cc.meta.get('dispersion') or {} %}{% if dg %}
     <li>Overdispersion: estimated for each gene within groups of nuclei{% if cc.meta.get('replicate') %} × {{ rep }}{% endif %} (method of moments), then used for the split. Groups: {% if dg.get('source') == 'Leiden' %}Leiden at resolution {{ dg.get('resolution') }} on the scope's graph{% else %}the obs column {{ dg.get('column') }}{% endif %}, {{ dg.get('groups') }} group{{ '' if dg.get('groups') == 1 else 's' }}{% set n = dg.get('nuclei per group') or [] %}{% if n %} ({{ n | min }} to {{ n | max }} nuclei){% endif %}{% if dg.get('smallest group x replicate') %}; the smallest group × {{ rep }} has {{ dg.get('smallest group x replicate') }} nuclei{% endif %}. Without groups that separate the cell types, cell-type differences count as noise: the overdispersion is too high, the halves become dependent, and real differences shrink in half B.</li>
     {% endif %}
+    {% set sc = cc.meta.get('split check') or {} %}{% if sc.get('splits checked') %}
+    <li>Split check (theta is each gene's negative binomial size: lower = more variable between nuclei than Poisson):
+      <ul>
+        <li>Genes with no variance beyond Poisson (theta infinite): {{ '%.1f' | format(100 * sc['poisson-like genes']) }}%.{% if sc.get('median theta') is not none %} Median theta of the other genes: {{ sc['median theta'] }}.{% endif %}</li>
+        {% set checked = sc.get('groups checked', 0) %}{% set total = dg.get('groups') or checked %}
+        {% set why %}too few nuclei (each needs {{ sc.get('min nuclei', 20) }} in a half-A cluster{% if cc.meta.get('replicate') %} × {{ rep }}{% endif %}) or no gene in 10% of them{% endset %}
+        <li>{% if total %}{{ checked }} of {{ total }} dispersion group{{ '' if total == 1 else 's' }} checked in at least one split.{% if total > checked %} {{ total - checked }} not checked: {{ why }}.{% endif %}{% else %}No dispersion group checked: {{ why }}.{% endif %}</li>
+        {% set cg = sc.get('coarse groups') or [] %}
+        {% if cg | length %}<li>Dispersion groups that look too coarse: {% for g in cg %}{{ g }} ({{ '%.0f' | format(100 * sc['coarse negative share'][loop.index0]) }}% of genes, {{ sc['coarse splits'][loop.index0] }} of {{ sc['splits checked'] }} splits){{ ', ' if not loop.last }}{% endfor %}. Within half-A clusters, these genes' two halves are negatively correlated (correlation below −3/√n, n = the group's nuclei checked). The group probably holds more than one cell type: real differences shrink in half B, so more pairs merge. Finer dispersion groups (clusters_dispersion_groups) fix this. This is a note, not a stop.</li>
+        {% elif checked %}<li>No dispersion group is flagged in half or more of the {{ sc['splits checked'] }} splits. Flagged: more than {{ '%.0f' | format(100 * sc.get('coarse share', 0.05)) }}% of its genes have a half-A/half-B residual correlation below −3/√n within half-A clusters (n = the group's nuclei checked).</li>{% endif %}
+      </ul></li>
+    {% endif %}
     <li>Clusters: {% set basis = cc.meta.get('graph basis') %}{{ 'PCA cosine kNN graph' if basis == 'pca' else 'TopOMetry graph' if basis else 'graph (setting clusters_basis)' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
     <li>Tests: edgeR quasi-likelihood fit, glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}.
       <ul>
@@ -203,8 +220,9 @@
         {% if lab.nucleus in tests %}<li>A cluster with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
         {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
       </ul></li>
-    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
-    <li>Markers: each cluster against {{ "the pooled nuclei of the other clusters (one group, so large clusters weigh more)" if cc.meta.get('test') == cc.labels.nucleus else 'the mean of the other clusters' }}.</li>
+    {% if cc.not_tested and (cc.not_tested.values() | select | list) %}<li>Gene tables: a pair of clusters that shares no {{ rep }} is not tested ("{{ cc.labels.none }}"): its contrast could only be estimated through other clusters, and it would depend on the order of the {{ rep }} names. Its counts are empty (NA) in the pair summary. Markers against the rest still include both clusters.</li>{% endif %}
+    <li>Unique genes: higher in a cluster than in every other cluster it was tested against (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
+    <li>Markers: each cluster against {{ "the other clusters' nuclei; above " ~ (cc.meta['max nuclei'] | string) ~ ", an equal share of each (a smaller cluster gives all its nuclei; each cluster gives at least 1)" if cc.meta.get('test') == cc.labels.nucleus else 'the mean of the other clusters' }}.</li>
     <li>GO: camera on GO biological process, for each pair and for each cluster against the rest.</li>
     <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
     <li>The tables in this file list the {{ cc.limits.de }} strongest genes and the {{ cc.limits.camera }} strongest GO sets per direction and contrast. The tables folder and the Excel workbook keep every gene.</li>

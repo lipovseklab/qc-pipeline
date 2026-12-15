@@ -28,16 +28,15 @@ References
 """
 import argparse
 import logging
-import os
 import re
 import sys
-import tempfile
 import urllib.request
 from pathlib import Path
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # bin/, for core
+from core.files import write_atomically  # noqa: E402
 from core.log import setup_logging  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]      # the pipeline: assets/species, assets/resources
@@ -54,24 +53,6 @@ def species_resources(species: str) -> dict:
         if k != 'go_gmt_url' and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.+-]*', str(v)):
             raise SystemExit(f'{path.name}: resources.{k} must be a file name, got {v!r}')
     return res
-
-
-def write_atomically(path: Path, write) -> None:
-    """Call `write(temporary path)`, then rename the result to `path`, so an interrupted download leaves no partial file
-    that looks complete."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.', suffix='.part')
-    os.close(fd)
-    try:
-        write(tmp)
-        # mkstemp creates the file readable by its owner only; give it the usual mode (0666 minus the umask), so other
-        # accounts on a shared filesystem can read the resource
-        umask = os.umask(0)
-        os.umask(umask)
-        os.chmod(tmp, 0o666 & ~umask)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
 
 
 def fetch(path: Path, write) -> None:
@@ -114,7 +95,7 @@ def main():
             dc.op.progeny(organism=organism, top=args.progeny_top, verbose=True).to_parquet(tmp)
         fetch(out / res['progeny'], progeny)
 
-    if res.get('liana'):
+    if res.get('liana') and not (out / res['liana']).exists():
         log.info('The communication stage\'s ligand-receptor resource is not downloaded: build it once with\n'
                  f'  apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py '
                  f'--species {organism} --out {out / res["liana"]}\n(docs/communication.md)')

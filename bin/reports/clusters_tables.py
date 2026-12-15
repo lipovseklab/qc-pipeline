@@ -27,7 +27,8 @@ CLOSEST_GENES = 6         # genes per direction in a closest-cluster dot plot
 
 # the test labels bin/clusters_edger.R writes in the `test` column (it defines the same strings); the report reads
 # them from the payload, so the page has no copy of its own
-TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
+TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level',
+         'none': 'sharing no replicate (cannot be tested)'}
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
 # the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
 # A column that is empty for every split (the two across-replicates columns without a replicate column) is left out.
@@ -129,6 +130,12 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     if pairs is None or dge is None:
         return out
     pairs = pairs[pairs['group1'].isin(labels) & pairs['group2'].isin(labels)].reset_index(drop=True)
+    # pairs sharing no replicate were not tested (NA counts): listed per cluster, not as contrasts
+    untested = pairs['test'] == TESTS['none']
+    out['not_tested'] = {c: sorted({b if a == c else a for a, b in zip(pairs.loc[untested, 'group1'],
+                                                                       pairs.loc[untested, 'group2'], strict=True)
+                                    if c in (a, b)}, key=labels.index) for c in labels}
+    pairs = pairs[~untested].reset_index(drop=True)
     pi = {(a, b): i for i, (a, b) in enumerate(zip(pairs['group1'], pairs['group2'], strict=True))}
     shared = pairs['replicates_shared'] if 'replicates_shared' in pairs else pd.Series(np.nan, index=pairs.index)
     out['tests'] = sorted(pairs['test'].dropna().unique())
@@ -196,7 +203,29 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                          for r in pair.itertuples(index=False) if (r.group1, r.group2) in pi]
         out['camera_rest'] = [[r.group1, clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]
                               for r in rest.itertuples(index=False)]
+    out['replication'] = replication_warning(out)
     return out
+
+
+THIN_SHARE = 0.5        # more than this share of the tested pairs across replicates: the warning on the DE tabs
+
+
+def replication_warning(cc: dict) -> Optional[str]:
+    """The warning at the top of the cluster tabs when replication is thin: no replicate column (nucleus-level
+    tests), or most tested pairs across replicates (cluster and replicate confounded). None otherwise."""
+    meta = cc.get('meta') or {}
+    rep = meta.get('replicate') or 'replicate'
+    pairs = (cc.get('de') or {}).get('pairs') or []
+    if meta.get('test') == TESTS['nucleus'] or (pairs and all(p[4] == TESTS['nucleus'] for p in pairs)):
+        return ('No replicate column: each nucleus is one sample, so p-values and FDRs are underestimated: they are '
+                'reported as smaller than the data support (nuclei of one animal are not independent). Use them to '
+                'rank genes, not as proof of a difference.')
+    across = sum(p[4] == TESTS['across'] for p in pairs)
+    if pairs and across / len(pairs) > THIN_SHARE:
+        return (f'{across} of {len(pairs)} cluster pairs share fewer than {meta.get("min replicates")} {rep}s, so '
+                f'cluster and {rep} are confounded: a gene difference between them can also be a {rep} difference. '
+                f'Read these gene lists as descriptive, and check key genes in each {rep}.')
+    return None
 
 
 def _go_name(source: str) -> str:

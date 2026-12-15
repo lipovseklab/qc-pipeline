@@ -204,6 +204,24 @@ def test_prepare_lists_replicates_and_tested_groups(labelled, tmp_path, monkeypa
     assert scope.uns['communication_prepare']['n_labelled'] == len(scope) - 20
 
 
+def test_prepare_leaves_out_labelled_nuclei_that_failed_qc(labelled, tmp_path, monkeypatch):
+    """An AnnData from outside the pipeline can label nuclei that failed QC: prepare leaves them out and records the
+    counts. Without a qc_pass column every nucleus is used (the record says so)."""
+    a = ad.read_h5ad(labelled)
+    a.obs['qc_pass'] = True
+    a.obs.loc[a.obs_names[20:50], 'qc_pass'] = False                # 30 labelled nuclei fail QC
+    path = tmp_path / 'qc.h5ad'
+    a.write_h5ad(path)
+    monkeypatch.chdir(tmp_path)
+    cm.cmd_prepare(prepare_args(path))
+    prep = ad.read_h5ad('scope.h5ad').uns['communication_prepare']
+    assert prep['n_labelled'] == a.n_obs - 20 - 30
+    assert prep['qc'] == {'qc_pass column': True, 'nuclei': a.n_obs, 'qc_pass': a.n_obs - 30,
+                          'labelled, failed QC': 30}
+    cm.cmd_prepare(prepare_args(labelled))
+    assert not ad.read_h5ad('scope.h5ad').uns['communication_prepare']['qc']['qc_pass column']
+
+
 def test_prepare_skips_a_subset_that_inherits_no_labels(labelled, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     cm.cmd_prepare(prepare_args(labelled, scope='none', where=json.dumps({'plate': ['no such plate']})))
@@ -263,7 +281,7 @@ def test_names_such_as_na_are_read_back_as_names(tmp_path):
     assert t['target'].tolist() == ['C', 'None'] and pd.isna(t['specificity_rank'].iloc[1])
 
 
-@pytest.mark.parametrize('column', ['plate', 'subset', 'source'])
+@pytest.mark.parametrize('column', ['plate', 'subset', 'source', 'edge', 'edge_rule'])
 def test_compare_within_may_not_name_the_replicate_or_a_table_column(labelled, tmp_path, monkeypatch, column):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='not the replicate column'):
@@ -290,10 +308,61 @@ def test_a_subset_file_gets_the_whole_data_clusters_for_an_inherited_cluster_csv
     assert 'cluster' not in scope.obs.columns               # used for the labels only, not written
 
 
+def test_prepare_refuses_labelled_nuclei_without_a_replicate(labelled, tmp_path, monkeypatch):
+    """A labelled nucleus with no replicate would be a replicate 'nan' of its own; unlabelled ones are left out, also
+    from the compare_within check (two without a plate, one with plate1 but age P2). A labelled nucleus without a
+    compare_within value is refused."""
+    monkeypatch.chdir(tmp_path)
+    a = ad.read_h5ad(labelled)
+    a.obs['plate'] = a.obs['plate'].astype(str)
+    a.obs['age'] = a.obs['plate'].map({'plate1': 'P1', 'plate2': 'P2'})
+    a.obs.loc[a.obs_names[:2], 'plate'] = ''                      # unlabelled (the first 20 have no label)
+    a.obs.loc[a.obs_names[:2], 'age'] = ['P1', 'P2']
+    a.obs.loc[a.obs_names[2], ['plate', 'age']] = ['plate1', 'P2']
+    a.write_h5ad('one.h5ad')
+    cm.cmd_prepare(prepare_args('one.h5ad', compare_within='age'))
+    a.obs['age'] = a.obs['age'].astype(str)
+    a.obs.loc[a.obs_names[-1], 'age'] = ''                         # labelled
+    a.write_h5ad('no_age.h5ad')
+    with pytest.raises(SystemExit, match=r"'age' \(compare_within: .*\) has 1 missing values"):
+        cm.cmd_prepare(prepare_args('no_age.h5ad', compare_within='age'))
+    a.obs['plate'] = a.obs['plate'].astype(str)                    # write_h5ad made it categorical again
+    a.obs.loc[a.obs_names[-1], 'plate'] = 'nan'                   # labelled
+    a.write_h5ad('two.h5ad')
+    with pytest.raises(SystemExit, match=r"'plate' \(the replicate\) has 1 missing values in scope whole data"):
+        cm.cmd_prepare(prepare_args('two.h5ad'))
+
+
 def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='more than one value'):
         cm.cmd_prepare(prepare_args(labelled, compare_within='sample'))
+
+
+def test_finish_takes_compare_within_from_labelled_nuclei_that_pass_qc(labelled, tmp_path, monkeypatch):
+    """A labelled nucleus that failed QC is not in any run, so its compare_within value is not the replicate's."""
+    monkeypatch.chdir(tmp_path)
+    a = ad.read_h5ad(labelled)
+    a.obs['age'] = a.obs['plate'].astype(str).map({'plate1': 'P1', 'plate2': 'P2'})
+    a.obs['qc_pass'] = True
+    last = a.obs_names[(a.obs['plate'].astype(str) == 'plate1').to_numpy()][-1]     # last: it would win the dict
+    a.obs.loc[last, ['age', 'qc_pass']] = ['X', False]
+    a.write_h5ad('in.h5ad')
+    cm.cmd_prepare(prepare_args('in.h5ad', compare_within='age'))
+    rng = np.random.default_rng(2)
+    Path('runs').mkdir()
+    for rep in ('plate1', 'plate2'):
+        liana_rows(rep, rng).to_csv(f'runs/liana_{rep}.csv.gz', index=False)
+    resource().to_csv('resource.csv', index=False)
+    settings = {'communication_edges': 'rank', 'communication_min_nuclei': 20, 'communication_top_n': 5,
+                'communication_expr_prop': 0.05, 'communication_n_perms': 100, 'seed': 444}
+    cm.cmd_finish(SimpleNamespace(adata='scope.h5ad', runs='runs', group_sizes='group_sizes.csv',
+                                  resource='resource.csv', adjacency='', edges='rank', top_n=5, compare_within='age',
+                                  subset_name='all', record='communication', seed=444,
+                                  settings=json.dumps(settings), out='out.h5ad'))
+    inter = pd.read_csv('interactions.csv.gz', dtype=cm.NAMES)
+    assert dict(inter[['replicate', 'age']].drop_duplicates().itertuples(index=False)) == {'plate1': 'P1',
+                                                                                          'plate2': 'P2'}
 
 
 @pytest.mark.parametrize('names', ['letters', 'numbers'])
@@ -323,8 +392,12 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     assert (inter.loc[a_to_b, 'caveat'] == 'contact, not adjacent').all()
     assert set(inter['tested_in']) == {2}
     reps = pd.read_csv('replicates.csv.gz')
+    assert list(reps.columns) == ['subset', 'replicate', *cm.REPLICATE_COLUMNS]       # the names prepare reserves
+    assert tuple(inter.columns[2:2 + len(cm.INTERACTION_FIRST)]) == cm.INTERACTION_FIRST
     assert reps['edge_cutoff'].tolist() == [0.003, 0.003] and reps['tied_at_cutoff'].tolist() == [30, 30]
-    assert Path('communication.xlsx').exists()
+    # the info tab shows this scope's compare_within (a subset's own value may replace the run's setting)
+    info = pd.read_excel('communication.xlsx', sheet_name='info').set_index('setting')['value']
+    assert info['compare within'] == 'none'
     out = ad.read_h5ad('out.h5ad')
     rec = out.uns['communication']
     assert rec['labels_column'] == 'cell_type' and rec['resource_pairs'] == 12

@@ -18,7 +18,7 @@ process qc_filter {
     script:
     """
     qc_filter.py --adata=${adata} --batch=${meta.batch} --species=${species} ${gtf ? "--genes-gtf=${gtf}" : ''} \\
-        ${args} --min-genes ${params.qc_min_genes} --min-cells ${params.qc_min_cells}
+        ${args} --min-genes ${params.qc_min_genes} --min-cells ${params.qc_min_cells_per_gene}
     """
 
     stub:

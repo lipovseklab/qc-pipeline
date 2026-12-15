@@ -290,4 +290,5 @@ distribute the tool or data (for example a built container image), not when you 
 | connectomeDB2020 | Hou et al. 2020 | CC BY 4.0 | yes | yes | cite Hou et al. 2020 |
 | OmniPath (location labels) | | each source keeps its own licence | yes | no, by default | the resource uses every source; 5 are CC BY-NC and 1 has no licence. `build_liana_resource.py --commercial-location-sources` leaves them out; see [docs/communication.md](docs/communication.md#reference-data-and-licences) |
 | HCOP orthologs | | CC0 (HGNC data) | yes | yes | for resources of other species |
+| nf-core/configs ucl_myriad profile | – | MIT | yes | yes | https://github.com/nf-core/configs; basis of `conf/ucl_myriad.config` |
 | Test data (Parse mouse lymph node nuclei) | | CC BY 4.0 | yes | yes | see `tests/data/README.md` |
