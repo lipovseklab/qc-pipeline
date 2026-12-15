@@ -338,12 +338,17 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     tables = {t: pd.read_csv(f'tables/{t}.csv.gz', dtype=cm.NAMES) for t in ('interactions', 'replicates', 'groups')}
     payload = communication_report.page.build_payload(out, tables, communication_report.page.plain(dict(rec)), 5)
     assert all(payload['per'][r]['groups'] == [name(g) for g in GROUPS] for r in payload['replicates'])
-    # one view per type: their edges add up to all edges; a resource without types has no Type list
+    # one view per type: their edges add up to all edges; a resource without types has no Type list.
+    # The test runs have no edges (tied block), so every second interaction is made an edge for this check.
     assert payload['has']['type'] and payload['types'][:2] == ['contact', 'secreted'] and 'id="itype"' in html
-    for r in payload['replicates']:
-        views = payload['per'][r]['views']
+    inter = tables['interactions']
+    with_edges = dict(tables, interactions=inter.assign(edge=np.arange(len(inter)) % 2 == 0))
+    typed = communication_report.page.build_payload(out, with_edges, communication_report.page.plain(dict(rec)), 5)
+    for r in typed['replicates']:
+        views = typed['per'][r]['views']
         for ev in ('all', 'research'):
-            assert sum(views[f'{ev}|{t}']['n_edges'] for t in payload['types']) == views[ev]['n_edges']
+            assert views[ev]['n_edges'] > 0
+            assert sum(views[f'{ev}|{t}']['n_edges'] for t in typed['types']) == views[ev]['n_edges']
     untyped = dict(tables, interactions=tables['interactions'].drop(columns='type'))
     plain_payload = communication_report.page.build_payload(out, untyped, communication_report.page.plain(dict(rec)), 5)
     assert not plain_payload['has']['type'] and plain_payload['types'] == []

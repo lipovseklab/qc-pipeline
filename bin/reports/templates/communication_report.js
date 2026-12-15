@@ -16,6 +16,8 @@
   const itype = () => HAS.type ? $('itype').value : '';
   const V = () => R().views[evidence + (itype() ? '|' + itype() : '')];
   const typeNote = () => itype() ? ` Type: ${itype()}.` : '';
+  // the table holds the top N of each pairing over all types, so a chosen type shows only its share of that top N
+  const topNote = () => itype() ? ` Only the ${itype()} interactions of this top ${D.top_n} are shown (the top ${D.top_n} is over all types).` : '';
   $('rep').addEventListener('change', () => { fillGroups(); Report.redraw(); });
   if (HAS.evidence) Report.segmented($('evidence'), v => { evidence = v; Report.redraw(); });
   if (HAS.type) $('itype').addEventListener('change', () => Report.redraw());
@@ -234,7 +236,7 @@
        margin: {l: 10, b: 10, t: 34, r: 10},
        xaxis: axis({categoryorder: 'array', categoryarray: G, tickangle: -60}), yaxis: axis({categoryorder: 'array', categoryarray: keep.slice().reverse()})});
     $('dot-legend').textContent = '';
-    bullets('dot-note', [`Rows: ${g}'s ${keep.length} ligand-receptor pairs with the best specificity_rank, from the top ${D.top_n} of each pairing.`,
+    bullets('dot-note', [`Rows: ${g}'s ${keep.length} ligand-receptor pairs with the best specificity_rank, from the top ${D.top_n} of each pairing.${topNote()}`,
       'Size: specificity (−log10 specificity_rank). Colour: magnitude (1 − magnitude_rank).',
       HAS.evidence ? `Faded: weaker evidence (${D.weak.join(', ') || 'none'}).` : null,
       'Orange outline: a caveat (hover for the reason).']);
@@ -266,9 +268,9 @@
         if (NUM.has(i)) td.className = 'num'; if (i === C.caveat && row[i]) td.title = row[C.caveat_detail]; tr.append(td); });
       tbody.append(tr); });
     t.append(thead, tbody); host.replaceChildren(t);
-    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}`, order: "LIANA's rank (specificity_rank, then magnitude_rank)",
+    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_' + itype().replace(/\W+/g, '-') : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
-    bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}.${typeNote()} ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
+    bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}.${topNote()} ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',
       'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when communication_compare_within is set). replication "not replicated": only one replicate tested both groups.',
       HAS.evidence ? 'Faded rows: weaker evidence. Orange: a caveat (hover the caveat cell for the reason).' : 'Orange: a caveat (hover the caveat cell for the reason).']);
