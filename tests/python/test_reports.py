@@ -444,19 +444,38 @@ NOT_IN_REPORTS = {'10.1371/journal.pone.0177459', '10.1038/s41592-018-0046-7', '
 
 
 def test_every_reference_has_a_doi_and_citations_md_agrees():
-    """Every entry of the reports' References has a DOI, and CITATIONS.md lists the same DOIs (one list of the
-    references, checked here, so the two cannot drift)."""
-    from reports.references import REFERENCES
+    """Every entry of the reports' References has a DOI (a web address for the URL_ONLY entries), and CITATIONS.md
+    lists the same DOIs and addresses (one list of the references, checked here, so the two cannot drift)."""
+    from reports.references import REFERENCES, URL_ONLY
     doi = re.compile(r'^10\.\d{4,9}/\S+$')
     code = set()
+    text = (ROOT / 'CITATIONS.md').read_text()
     for name, (ref, dois) in REFERENCES.items():
         assert ref and dois, f'{name}: no reference or DOI'
+        if name in URL_ONLY:
+            assert dois.startswith('https://') and f']({dois})' in text, f'{name}: {dois!r} not in CITATIONS.md'
+            continue
         for d in dois.split(';'):
             assert doi.match(d.strip()), f'{name}: {d!r} is not a DOI'
             code.add(d.strip())
-    listed = set(re.findall(r'doi\.org/(10\.[^)\s]+)\)', (ROOT / 'CITATIONS.md').read_text()))
+    listed = set(re.findall(r'doi\.org/(10\.[^)\s]+)\)', text))
     assert code - listed == set(), 'in bin/reports/references.py, not in CITATIONS.md'
     assert listed - code - NOT_IN_REPORTS == set(), 'in CITATIONS.md, not in bin/reports/references.py'
+
+
+def test_every_report_cites_its_colours_with_a_link():
+    """plotting() adds the UCL colour palette to every report; its web address is a plain link, not a doi: link."""
+    import jinja2
+
+    from reports.references import cite, plotting
+    from reports.report import TEMPLATES
+    rows = cite(plotting())
+    ucl = next(r for r in rows if r[0] == 'UCL colour palette')
+    assert ucl[1:3] == ['–', 'used']
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    html = env.from_string("{% from '_shared.html.j2' import ref_table %}{{ ref_table(rows) }}").render(rows=rows)
+    assert f'<a href="{ucl[4]}"' in html and 'doi.org/https' not in html and 'doi:https' not in html
+    assert 'href="https://doi.org/10.1109/MCSE.2007.55"' in html
 
 
 def test_cite_versions_by_role():

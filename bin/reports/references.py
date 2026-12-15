@@ -7,7 +7,8 @@
 - 'data': a resource file the run read (no version: the resources record their own source)
 A method that runs inside another tool gets that tool's version: `inside('edgeR', versions.get('edgeR'))`.
 Every entry has a DOI: PubMed checked (10-11 and 14 Dec 2026); IEEE, Zenodo and arXiv DOIs checked at doi.org
-(15 Dec 2026). A paper with no DOI of its own is cited with its arXiv DOI. CITATIONS.md lists the same references
+(15 Dec 2026). A paper with no DOI of its own is cited with its arXiv DOI. A source that is not a paper (URL_ONLY)
+has a web address in place of the DOI. CITATIONS.md lists the same references
 (tests/python/test_reports.py checks that the two agree).
 """
 from importlib.metadata import PackageNotFoundError
@@ -118,9 +119,14 @@ REFERENCES = {
                   'the latent geometry of single-cell data. eLife 13, 100361 (2026)', '10.7554/eLife.100361'),
     'TREAT': ('McCarthy DJ, Smyth GK. Testing significance relative to a fold-change threshold is a TREAT. '
               'Bioinformatics 25, 765-771 (2009)', '10.1093/bioinformatics/btp053'),
+    'UCL colour palette': ('Colours: the UCL colour palette (UCL brand guidelines), with lighter and darker shades '
+                           'when a plot needs more colours', 'https://www.ucl.ac.uk/brand-and-experience/brand/visual-guidelines/colour'),
     'vaeda': ('Schriever H, Kostka D. Vaeda computationally annotates doublets in single-cell RNA sequencing data. '
               'Bioinformatics 39, btac720 (2023)', '10.1093/bioinformatics/btac720'),
 }
+
+# entries with a web address in place of a DOI (not papers)
+URL_ONLY = {'UCL colour palette'}
 
 
 def inside(tool: str, version) -> str:
@@ -130,11 +136,12 @@ def inside(tool: str, version) -> str:
 
 def plotting() -> dict:
     """The plotting library every report uses (palettes, colour scales, figures), at the version that made the
-    report."""
+    report, and the colour palette (bin/reports/style.py, palette.py; no version: '–')."""
     try:
-        return {'Matplotlib': (installed('matplotlib'), 'used')}
+        matplotlib = installed('matplotlib')
     except PackageNotFoundError:
-        return {'Matplotlib': (None, 'used')}
+        matplotlib = None
+    return {'Matplotlib': (matplotlib, 'used'), 'UCL colour palette': ('–', 'used')}
 
 
 def cite(tools: dict) -> list:
