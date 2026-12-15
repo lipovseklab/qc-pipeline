@@ -38,12 +38,12 @@ all=(cellbender scanpy clusters doublets programmes communication)    # vaeda: b
 REGISTRY=oras://ghcr.io/lipovseklab/scstages
 TAG=v2.0.0                          # every image of ours has this tag
 declare -A sha256=(                 # of the images in the registry (tag TAG)
-    [scanpy]=c382b8c7bdec37a28403ab2af1eda62be709dc8ab93c249fe54b2fbbac990e05
-    [clusters]=b2f683519c013c94fa5048d1978ed05ab1b720eff2622e80e3ea4746ddd53f58
-    [doublets]=204565d7dcc9880ab71292e1c00ccb68eb6b231bf1b0245511a7fa3d00e35e01
-    [programmes]=cf8ee7f44529cdea34c4d5192d4a738b8b2b4986ca2c5a6e3b3ae2920cd2cbaf
-    [communication]=3146479f3571eed668f27f2158b198cccb58554c5eb8db62f84f71042653605e
-    [vaeda]=0fb72ce5d4d271de6349348478472ff5bd83c43521c2410b14230f5ac827fae9
+    [scanpy]=a4bc70987ece0936c196d9d0e22f4005c94133b5dd639579aa0e0d091ce6e780
+    [clusters]=571aef9fa5bf1d64b2ae64282fd5cbf61a0e1de9446237910c4938e42feffbf3
+    [doublets]=bfb545ddfc6fa0170135aa08dfafa38515479724596801c872d17eed08318516
+    [programmes]=dcf9c9c0650b2f9bbea0b27641940ad12e30ae9529dde47e8a9d3438dc2a2dfa
+    [communication]=02e046f6fea26c4af9815b7a18f1f8d957b1509b4cfed0aedf92b527c49c60ec
+    [vaeda]=1d1e7a802dbad777331e309b93950b0c8634a8f1aca74dfc81300f24c32b3e1e
 )
 
 build=false
