@@ -121,6 +121,8 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
     if has['type']:
         inter = inter.assign(type=type_labels(inter['type']))
     types = type_order(inter['type']) if has['type'] else []
+    if len(types) < 2:          # one type only: the list would add nothing
+        has['type'], types = False, []
     label_col = record['labels_column']
     labels = adata.obs[label_col] if label_col in adata.obs else pd.Series(dtype=str)
     groups = group_order(labels, set(sizes['group']))
@@ -221,6 +223,6 @@ def methods(record: dict, payload: dict) -> list:
               'databases dispute, or a pair connectomeDB2020 excluded. A label only.',
               ('type: the interaction type from the resource (' + ', '.join(payload['types']) + '). The Type list '
                'redraws every tab from the interactions of one type.' if payload['has']['type'] else
-               'type: the resource has no interaction type, so the report has no Type list.')]
+               'type: no Type list. The interactions have no type in the resource, or only one.')]
     out.append(['Labels', [x for x in labels if x]])
     return out

@@ -349,10 +349,12 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
         for ev in ('all', 'research'):
             assert views[ev]['n_edges'] > 0
             assert sum(views[f'{ev}|{t}']['n_edges'] for t in typed['types']) == views[ev]['n_edges']
-    untyped = dict(tables, interactions=tables['interactions'].drop(columns='type'))
-    plain_payload = communication_report.page.build_payload(out, untyped, communication_report.page.plain(dict(rec)), 5)
-    assert not plain_payload['has']['type'] and plain_payload['types'] == []
-    assert not any('|' in k for r in plain_payload['replicates'] for k in plain_payload['per'][r]['views'])
+    # no type column, or only one type: no Type list
+    for inter in (tables['interactions'].drop(columns='type'), tables['interactions'].assign(type='ECM-Receptor')):
+        plain_payload = communication_report.page.build_payload(out, dict(tables, interactions=inter),
+                                                                 communication_report.page.plain(dict(rec)), 5)
+        assert not plain_payload['has']['type'] and plain_payload['types'] == []
+        assert not any('|' in k for r in plain_payload['replicates'] for k in plain_payload['per'][r]['views'])
     # made again from the outputs with other display rules (no LIANA re-run)
     communication_report.main(['--adata', 'out.h5ad', '--tables', 'tables', '--out', 'again.html', '--top-n', '3',
                                '--top-share', '0.25', '--min-pathway', '1', '--top-pairs', '2'])

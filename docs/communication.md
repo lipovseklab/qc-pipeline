@@ -125,7 +125,8 @@ The report has these tabs: Overview, Network (circle plot after CellChat), Heatm
 `pathway` column), Dot plot, Table, Methods, Provenance and References. A list in the header chooses the replicate.
 When the resource has a `type` column, a Type list in the header (all types, contact, secreted, ECM, other types,
 no type) redraws every tab from the interactions of one type, as "research-backed only" does. Observed / expected is
-then within that type. A resource without types (e.g. the LIANA+ consensus resource) has no Type list.
+then within that type. A resource without types (e.g. the LIANA+ consensus resource), or with only one type, gives no
+Type list.
 
 The Network tab shows each sender's strongest pairings by default. "Each receiver's strongest" shows the strongest
 pairings into each receiver; its Receiver list shows one receiver, or all receivers.

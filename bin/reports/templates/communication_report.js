@@ -55,7 +55,7 @@
       `Edge rule: ${D.edge_rule}. Each run has its own cut-off (table below).`,
       'A group enters a run only with enough nuclei in that replicate (Methods). Runs with different groups are not fully comparable.',
       HAS.evidence ? '"Research-backed only" redraws every tab from the interactions with a research article behind them.' : null,
-      HAS.type ? `The Type list (${D.types.join(', ')}) redraws every tab from the interactions of one type. Observed / expected is then within that type.` : 'The resource has no interaction type, so there is no Type list.']);
+      HAS.type ? `The Type list (${D.types.join(', ')}) redraws every tab from the interactions of one type. Observed / expected is then within that type.` : 'No Type list: the interactions have no type in the resource, or only one.']);
     plainTable('ov-reps', D.rep_table.header, D.rep_table.rows, 'replicate');
     bullets('ov-groups-note', ['Nuclei with a label, per replicate. Groups below the size limit of a run are left out of it.']);
     plainTable('ov-groups', D.group_table.header, D.group_table.rows, 'group order of the label column');
