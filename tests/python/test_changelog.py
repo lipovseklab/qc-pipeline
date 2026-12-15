@@ -3,7 +3,7 @@
 - A release version (no 'dev' suffix) has a heading '## [<version>] - YYYY-MM-DD' and a link line
   '[<version>]: https://github.com/lipovseklab/scstages/...' in the links block at the end of the file.
 - On a tag push (CI, GITHUB_REF_TYPE=tag), the tag is v<version>.
-- A dev version (e.g. 2.0.0dev) skips both.
+- A dev version (e.g. 2.0.0dev) skips the heading check. On a tag push it fails: a tag needs a release version.
 - '## [Unreleased]' should always be there: a warning only, since it may be left out just after a release.
 """
 import os
@@ -52,8 +52,7 @@ def test_a_tag_push_matches_the_manifest_version():
     if os.environ.get('GITHUB_REF_TYPE') != 'tag':
         pytest.skip('not a tag push')
     version = manifest_version()
-    if is_dev(version):
-        pytest.skip(f'{version} is a dev version')
+    assert not is_dev(version), f'tag {os.environ.get("GITHUB_REF_NAME")}: manifest.version {version} is a dev version'
     assert os.environ.get('GITHUB_REF_NAME') == f'v{version}', \
         f"tag {os.environ.get('GITHUB_REF_NAME')} does not match manifest.version {version} (expected v{version})"
 
