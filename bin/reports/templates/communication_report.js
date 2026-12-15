@@ -244,7 +244,7 @@
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
     bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}. ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',
-      'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when compare_within is set: the subset's own, else communication_compare_within). replication "not replicated": only one replicate tested both groups.',
+      'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when compare_within is set: by the subset, else by communication_compare_within). replication "not replicated": only one replicate tested both groups.',
       HAS.evidence ? 'Faded rows: weaker evidence. Orange: a caveat (hover the caveat cell for the reason).' : 'Orange: a caveat (hover the caveat cell for the reason).']);
   });
 

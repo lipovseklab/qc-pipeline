@@ -132,8 +132,8 @@ def needs(stage: str, inp: Inputs) -> dict:
     if stage == 'clusters':
         optional.append('qc_pass')
         obs.update(inp.settings_obs)
-        # the dispersion groups: blanks outside a scope are allowed, and an empty text is a group name. clusters.py
-        # prepare checks the values within each scope; the launch check needs the column only
+        # the dispersion groups: blanks outside a scope are allowed. clusters.py prepare refuses blanks within each
+        # scope (refuse_missing); the launch check needs the column only
         others = {c for role, c in obs.items() if role != 'dispersion groups'}
         presence_only = [c for role, c in obs.items() if role == 'dispersion groups' and c and c not in others]
     if stage == 'programmes':

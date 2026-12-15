@@ -291,13 +291,16 @@ def test_a_subset_file_gets_the_whole_data_clusters_for_an_inherited_cluster_csv
 
 
 def test_prepare_refuses_labelled_nuclei_without_a_replicate(labelled, tmp_path, monkeypatch):
-    """A labelled nucleus with no replicate would be a replicate 'nan' of its own; an unlabelled one is left out."""
+    """A labelled nucleus with no replicate would be a replicate 'nan' of its own; unlabelled ones are left out, also
+    from the compare_within check (two of them, of different ages, without a plate)."""
     monkeypatch.chdir(tmp_path)
     a = ad.read_h5ad(labelled)
     a.obs['plate'] = a.obs['plate'].astype(str)
-    a.obs.loc[a.obs_names[0], 'plate'] = ''                       # unlabelled (the first 20 have no label)
+    a.obs['age'] = a.obs['plate'].map({'plate1': 'P1', 'plate2': 'P2'})
+    a.obs.loc[a.obs_names[:2], 'plate'] = ''                      # unlabelled (the first 20 have no label)
+    a.obs.loc[a.obs_names[:2], 'age'] = ['P1', 'P2']
     a.write_h5ad('one.h5ad')
-    cm.cmd_prepare(prepare_args('one.h5ad'))
+    cm.cmd_prepare(prepare_args('one.h5ad', compare_within='age'))
     a.obs['plate'] = a.obs['plate'].astype(str)                    # write_h5ad made it categorical again
     a.obs.loc[a.obs_names[-1], 'plate'] = 'nan'                   # labelled
     a.write_h5ad('two.h5ad')

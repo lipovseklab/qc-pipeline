@@ -215,7 +215,9 @@ def cmd_prepare(args):
                              f'of the tables\' own columns ({", ".join(RESERVED)})')
         if args.compare_within not in adata.obs.columns:
             raise SystemExit(f'compare_within ({WHERE_SET}): obs has no column {args.compare_within!r}')
-        per_rep = adata.obs[args.compare_within].astype(str).groupby(reps.to_numpy()).nunique()
+        # nuclei without a replicate (unlabelled ones may have none) are not in any run: left out of the check
+        has_rep = ~blank(adata.obs[replicate]).to_numpy() if replicate else np.ones(adata.n_obs, dtype=bool)
+        per_rep = adata.obs[args.compare_within][has_rep].astype(str).groupby(reps.to_numpy()[has_rep]).nunique()
         mixed = list(per_rep.index[per_rep > 1])
         if mixed:
             raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}) has more than one value within '

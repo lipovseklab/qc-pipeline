@@ -147,7 +147,7 @@ def cmd_groups(args):
     order = group_order(groups)
     adata.obs[column] = pd.Categorical(groups, categories=order)
     sizes = groups.value_counts().reindex(order)
-    # names and sizes as two lists, not a dict: a user's group name can hold '/' or be empty, which h5ad keys cannot
+    # names and sizes as two lists, not a dict: a user's group name can hold '/', which h5ad keys cannot
     info = {**source, 'obs column': column, 'groups': len(order), 'group names': [str(g) for g in order],
             'nuclei per group': [int(n) for n in sizes]}
     if args.replicate:
