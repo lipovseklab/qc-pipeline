@@ -83,7 +83,7 @@ qc:
     where: obsm
     written_by: qc
     type: matrix
-    meaning: "The QC basis: the TopOMetry embedding the QC graph is built on (uns['qc']['embedding'] says which)."
+    meaning: "The QC basis: the TopOMetry embedding the QC graph is built on (uns['qc']['basis'] says which)."
   X_projection_qc:
     where: obsm
     written_by: qc
@@ -135,13 +135,13 @@ outliers:
     where: obs
     written_by: outliers
     type: category (pass, fail, not tested)
-    meaning: "The result of one rule (qc_doublet, qc_reads, qc_genes, qc_reads_max, qc_mito, qc_rrna). Every failing rule is recorded, not only the first. 'not tested': the rule did not apply (e.g. doublets are not tested for reads)."
+    meaning: "The result of one rule (qc_doublet, qc_reads, qc_genes, qc_reads_max, qc_mito, qc_rrna). Every failing rule is recorded, not only the first. 'not tested': the rule is off, the run has no reads column (reads and reads cap only), or the nucleus's cluster has fewer than outliers_min_nuclei singlets for a median and MAD."
   qc_ambient:
     where: obs
     written_by: outliers
     type: boolean
     meaning: "True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max. A label only: nothing is removed."
-    na: "No ambient estimate (CellBender not run)."
+    na: "The nucleus has no ambient estimate (CellBender gave none for it). Without any estimate (CellBender not run) the column is not written."
 
 clusters:
   counts:
@@ -171,7 +171,7 @@ clusters:
     where: obsm
     written_by: clusters
     type: matrix
-    meaning: "The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters']['embedding'] says which)."
+    meaning: "The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters{scope}']['basis'] says which)."
   X_projection{scope}:
     where: obsm
     written_by: clusters
