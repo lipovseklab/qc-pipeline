@@ -17,7 +17,7 @@ process programmes_prepare {
 
     script:
     """
-    programmes.py prepare --adata=${adata} --scope='${meta.scope}' ${hvgs ? "--hvgs=${hvgs}" : ''} ${args} \\
+    programmes.py prepare --adata=${adata} --scope='${meta.scope}' --replicate='${meta.replicate ?: ''}' ${hvgs ? "--hvgs=${hvgs}" : ''} ${args} \\
         --seed ${params.seed}
     """
 

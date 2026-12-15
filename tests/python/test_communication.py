@@ -290,6 +290,21 @@ def test_a_subset_file_gets_the_whole_data_clusters_for_an_inherited_cluster_csv
     assert 'cluster' not in scope.obs.columns               # used for the labels only, not written
 
 
+def test_prepare_refuses_labelled_nuclei_without_a_replicate(labelled, tmp_path, monkeypatch):
+    """A labelled nucleus with no replicate would be a replicate 'nan' of its own; an unlabelled one is left out."""
+    monkeypatch.chdir(tmp_path)
+    a = ad.read_h5ad(labelled)
+    a.obs['plate'] = a.obs['plate'].astype(str)
+    a.obs.loc[a.obs_names[0], 'plate'] = ''                       # unlabelled (the first 20 have no label)
+    a.write_h5ad('one.h5ad')
+    cm.cmd_prepare(prepare_args('one.h5ad'))
+    a.obs['plate'] = a.obs['plate'].astype(str)                    # write_h5ad made it categorical again
+    a.obs.loc[a.obs_names[-1], 'plate'] = 'nan'                   # labelled
+    a.write_h5ad('two.h5ad')
+    with pytest.raises(SystemExit, match=r"'plate' \(the replicate\) has 1 missing values in scope whole data"):
+        cm.cmd_prepare(prepare_args('two.h5ad'))
+
+
 def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='more than one value'):
@@ -324,7 +339,9 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     assert set(inter['tested_in']) == {2}
     reps = pd.read_csv('replicates.csv.gz')
     assert reps['edge_cutoff'].tolist() == [0.003, 0.003] and reps['tied_at_cutoff'].tolist() == [30, 30]
-    assert Path('communication.xlsx').exists()
+    # the info tab shows this scope's compare_within (a subset's own value may replace the run's setting)
+    info = pd.read_excel('communication.xlsx', sheet_name='info').set_index('setting')['value']
+    assert info['compare within'] == 'none'
     out = ad.read_h5ad('out.h5ad')
     rec = out.uns['communication']
     assert rec['labels_column'] == 'cell_type' and rec['resource_pairs'] == 12

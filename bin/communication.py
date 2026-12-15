@@ -31,7 +31,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
-from core.contracts import BLANK, key
+from core.contracts import blank, key, refuse_missing
 from core.log import setup_logging
 from core.plain_strings import plain_strings, write_plain
 
@@ -50,10 +50,6 @@ WHERE_SET = "the subset's compare_within, else communication_compare_within"
 # columns of the stage's tables, which compare_within may not name
 RESERVED = ('subset', 'replicate', 'source', 'target', 'ligand', 'receptor', 'group')
 RELATIONS = ('contact', 'near', 'distant', 'unsure')
-
-
-def blank(values: pd.Series) -> pd.Series:
-    return values.isna() | values.astype(str).str.strip().isin(BLANK)
 
 
 def complex_key(ligand, receptor) -> str:
@@ -200,8 +196,10 @@ def cmd_prepare(args):
     replicate = args.replicate if args.replicate and args.replicate in adata.obs.columns else ''
     if args.replicate and not replicate:
         log.warning(f'obs has no replicate column {args.replicate!r}: one LIANA run on every labelled nucleus')
-    reps = adata.obs[replicate].astype(str) if replicate else pd.Series(ALL, index=adata.obs_names)
     labelled = labels.notna().to_numpy()
+    if replicate:                 # a labelled nucleus without a replicate would make a replicate 'nan' of its own
+        refuse_missing(adata.obs[labelled], replicate, 'the replicate', args.scope)
+    reps = adata.obs[replicate].astype(str) if replicate else pd.Series(ALL, index=adata.obs_names)
     sizes = pd.crosstab(labels[labelled].astype(str), reps[labelled])
     tested = sizes >= args.min_nuclei
     runs = [r for r in sizes.columns if tested[r].sum() >= 2]
@@ -488,6 +486,8 @@ def cmd_finish(args):
     # the run's settings first: this scope's own values (its labels may be a subset's own) replace them
     info = {**settings, 'subset': args.subset_name, 'labels': prep['labels_source'],
             'replicate column': prep['replicate'] or 'none',
+            # a subset's own compare_within replaces communication_compare_within (in the settings above)
+            'compare within': args.compare_within or 'none',
             'resource': f'{Path(args.resource).name} ({len(res):,} pairs)', 'edge rule': args.edges}
     sheets = {}
     names = sheet_names(sorted(table['source'].unique()))

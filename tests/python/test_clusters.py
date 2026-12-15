@@ -174,15 +174,21 @@ def test_groups_from_a_column_and_refuse_missing_values(tmp_path):
 
 
 def test_groups_keep_any_group_name_and_name_a_missing_replicate(tmp_path):
-    """Names and sizes are two lists in the record: a name with '/' or an empty name cannot be an h5ad key."""
+    """Names and sizes are two lists in the record: a name with '/' cannot be an h5ad key. An empty name is a
+    missing value (core.contracts.BLANK, as the stage contract has it): refused."""
     path = _two_blocks(tmp_path)
     a = ad.read_h5ad(path)
-    a.obs['label'] = ['HC/SC'] * 20 + [''] * 20
+    a.obs['label'] = ['HC/SC'] * 20 + ['SC 2'] * 20
     a.write_h5ad(path)
     cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label', '--replicate', 'pool',
              '--out', str(tmp_path / 'out.h5ad')])
     d = ad.read_h5ad(tmp_path / 'out.h5ad').uns['clusters_young']['dispersion']
-    assert list(d['group names']) == ['', 'HC/SC'] and [int(v) for v in d['nuclei per group']] == [20, 20]
+    assert sorted(d['group names']) == ['HC/SC', 'SC 2'] and [int(v) for v in d['nuclei per group']] == [20, 20]
+    a.obs['label'] = ['HC/SC'] * 20 + [''] * 20
+    a.write_h5ad(path)
+    with pytest.raises(SystemExit, match='has 20 missing values in scope young'):
+        cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label', '--replicate', 'pool',
+                 '--out', str(tmp_path / 'out.h5ad')])
     a.obs['dispersion_group_young'] = a.obs['pool']
     a.write_h5ad(path)
     with pytest.raises(SystemExit, match='rename the replicate column'):
@@ -380,5 +386,6 @@ def test_edger_dge_does_not_test_pairs_that_share_no_replicate(tmp_path):
     assert {('0', '1'), ('0', '2'), ('1', '2')} == set(zip(de['group1'], de['group2'], strict=True))
     mk = pd.read_csv(tmp_path / 'dge_markers.csv.gz', dtype={'cluster': str})
     assert set(mk['cluster']) == {'0', '1', '2', '3'}
+    assert not mk.loc[mk['cluster'] == '3', 'unique'].any()          # tested against no cluster: no unique genes
     # cluster 1's 40 up genes are up against 0 and 2 (the clusters it was tested against): unique
     assert mk[(mk['cluster'] == '1') & mk['unique']]['gene'].isin([f'g{i}' for i in range(40)]).sum() > 20

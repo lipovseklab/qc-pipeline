@@ -105,7 +105,7 @@ Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole d
 | `clusters_min_share` | `0.02` | Neighbouring clusters: share of half-A graph weight to the other. (≥ 0; ≤ 1) |
 | `clusters_lfc` | `1` | Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ... (≥ 0) |
 | `clusters_fdr` | `0.05` | ... at this FDR; a pair with none is merged. (≥ 0; ≤ 1) |
-| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). (≥ 1) |
+| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded), unless the two clusters share no replicate: then it is not tested there either. (≥ 1) |
 | `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (≥ 0; ≤ 1) |
 | `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits (at most clusters_splits). (≥ 1) |
 | `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged. (≥ 1) |

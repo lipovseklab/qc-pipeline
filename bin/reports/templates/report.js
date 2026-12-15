@@ -349,12 +349,13 @@
     const pairs = CC.de.pairs.filter(p => (p[0] === c || p[1] === c) && (wanted === null || CC.de.pairs.indexOf(p) === wanted));
     const tot = pairs.reduce((s, p) => s + p[2], 0);
     const tests = [...new Set(pairs.map(p => p[4]))];
+    // the clusters this one shares no replicate with: not tested (named under 'every other cluster' only)
+    const untested = dge.contrast === 'all' ? (CC.not_tested || {})[c] || [] : [];
     $('de-title').textContent = dge.contrast === 'all' ? `Genes: ${c} against every other cluster` : `Genes: ${c} vs ${dge.contrast}`;
     bullets('de-note', [`${tot.toLocaleString()} gene × contrast results beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
       `The table lists the ${rows.length.toLocaleString()} strongest: up to ${CC.limits.de} per direction and contrast.`,
       `log₂FC above 0: higher in ${c}.`, ...tests.map(t => `Test: ${testNote(t)}.`),
-      ...((CC.not_tested || {})[c] || []).length && dge.contrast === 'all'
-        ? [`Not tested against ${CC.not_tested[c].map(name).join(', ')}: ${CC.labels.none}. The clusters have no ${CC.meta.replicate || 'replicate'} in common, so a difference could only be estimated through other clusters.`] : []]);
+      ...(untested.length ? [`Not tested against ${untested.map(name).join(', ')}: ${CC.labels.none}. The clusters have no ${CC.meta.replicate || 'replicate'} in common, so a difference could only be estimated through other clusters.`] : [])]);
     table('de-table', geneCols, rows, {sort: 2, name: `genes_${c}_${dge.contrast}`});
     if (CC.camera) {
       const crow = CC.camera.filter(r => { const [a, b] = CC.de.pairs[r[0]]; return (a === c || b === c) && (wanted === null || r[0] === wanted); })

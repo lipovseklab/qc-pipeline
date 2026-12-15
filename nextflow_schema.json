@@ -580,7 +580,7 @@
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded).",
+          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded), unless the two clusters share no replicate: then it is not tested there either.",
           "default": 3,
           "minimum": 1
         },

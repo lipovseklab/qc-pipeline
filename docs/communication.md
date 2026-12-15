@@ -16,7 +16,8 @@ Like the clusters and programmes stages, it runs on the whole data and on each s
    (see [Resource](#resource)). Or set `communication_resource` to your own CSV. Without a resource, the run stops at
    launch.
 3. Optional: set `communication_compare_within` to an obs column (for example age) when replicates of different
-   conditions must not be compared with each other.
+   conditions must not be compared with each other. A subset's own `compare_within` replaces it for that subset (an
+   obs column, or null for none).
 4. Optional: set `communication_adjacency` to a CSV of which groups touch, for caveat labels.
 5. Run the pipeline with `stop: communication`. With `labels` set, communication is also the default last stage.
 6. Open `communication/reports/communication_report.html` (or
