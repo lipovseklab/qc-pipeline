@@ -96,7 +96,7 @@ def _geps(adata, view, rec, gene_scores, min_cells) -> dict:
 
 
 def _terms(enrichment, gep, pval) -> dict:
-    """Significant gene sets of one GEP per database: by score, and within each using cluster."""
+    """Significant gene sets of one GEP per database: by score, and within each active cluster."""
     sets = enrichment[(enrichment['gep'] == gep) & (enrichment['padj'] < pval)]
     out = {}
     for db, d in sets.groupby('database'):
@@ -111,7 +111,7 @@ def _terms(enrichment, gep, pval) -> dict:
 
 
 def _top_go(terms, used) -> tuple:
-    """The strongest positive GO sets by score, and within the using clusters."""
+    """The strongest positive GO sets by score, and within the active clusters."""
     go = terms.get('gobp', {})
     by_score = [x[0] for x in go.get('score', []) if x[1] and x[1] > 0][:TOP_TERMS]
     within = sorted((x for c in used for x in go.get('within', {}).get(c, []) if x[1] and x[1] > 0),
@@ -120,7 +120,7 @@ def _top_go(terms, used) -> tuple:
 
 
 def programme_payload(view, geps, programme, enrichment, rule) -> dict:
-    """Per GEP: reliability, η², using clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
+    """Per GEP: reliability, η², active clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
     and the usage deciles per cluster × order group."""
     cut, pval, min_cells = rule['programme_rho'], rule['pval'], rule['min_cells']
     lab = view.obs['cluster'].astype(str)

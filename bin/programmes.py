@@ -201,7 +201,7 @@ def score_enrichment(scores: pd.DataFrame, databases: dict, pval: float) -> pd.D
 
 
 def within_enrichment(ranking: dict, databases: dict, pval: float) -> pd.DataFrame:
-    """ULM on the within-cluster rho of every detected gene, per GEP x using cluster and database."""
+    """ULM on the within-cluster rho of every detected gene, per GEP x active cluster and database."""
     from programme_rules.enrich import ulm
     rows = []
     for c in sorted({c for _, c in ranking}):
@@ -325,7 +325,7 @@ def cmd_finish(args):
         df.insert(0, 'subset', args.subset_name)
         df.to_csv(f'{name}.csv.gz', index=False)
 
-    # one Excel tab per GEP: its genes (marker rule), the programme genes per using cluster, the top gene sets
+    # one Excel tab per GEP: its genes (marker rule), the programme genes per active cluster, the top gene sets
     sheets = {}
     for i in range(1, len(geps) + 1):
         e = enrichment[(enrichment['gep'] == i) & enrichment['significant']]
@@ -339,7 +339,7 @@ def cmd_finish(args):
                             f'{clusters}{" x " + order_col if order_col else ""} groups: R² > {args.membership_r2}, '
                             f'Spearman > {args.membership_rho}',
             'programme genes': f'the same genes; within-cluster Spearman rho with usage > {args.programme_rho}, in '
-                               'each using cluster (knee of the cluster mean usages)',
+                               'each active cluster (knee of the cluster mean usages)',
             'enrichment': 'decoupler ULM; score = on the cNMF gene scores; within cluster = on the within-cluster rho '
                           f'of every gene detected in >= {identity.MIN_DETECTED:.0%} of the cluster; significant: '
                           f'BH-adjusted p < {args.pval}', **json.loads(args.settings)}

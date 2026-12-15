@@ -286,7 +286,7 @@ programmes:
     where: obsm
     written_by: programmes
     type: matrix (nuclei x programme scores)
-    meaning: "Score of a GEP's programme genes in one using cluster (genes whose expression follows usage inside the cluster). One column per GEP and using cluster, named GEP{scope}_<n>_cluster_<c>_programme in uns['programmes{scope}']['programme_score_names']."
+    meaning: "Score of a GEP's programme genes in one active cluster (genes whose expression follows usage inside the cluster). One column per GEP and active cluster, named GEP{scope}_<n>_cluster_<c>_programme in uns['programmes{scope}']['programme_score_names']."
     na: "The nucleus is not in that cluster."
   cnmf{scope}_scores:
     where: varm

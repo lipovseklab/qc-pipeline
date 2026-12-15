@@ -2,10 +2,11 @@
 
 The agreed rules (docs/programmes.md, "Marker and programme genes"):
 - eta²: the share of the variance of usage that the clusters explain (one-way ANOVA). Reported, never a filter.
-- Using clusters: the clusters before the knee of the cluster mean usages, sorted high to low (Kneedle).
+- Active clusters: the clusters where the GEP is active, those before the knee of the cluster mean usages, sorted
+  high to low (Kneedle).
 - Marker genes: of the top genes by cNMF score, those whose group-mean expression follows group-mean usage across
   cluster (x order) groups (`membership.gep_membership`).
-- Programme genes, per using cluster: of the same top genes, those whose expression follows usage across the nuclei of
+- Programme genes, per active cluster: of the same top genes, those whose expression follows usage across the nuclei of
   that cluster: Spearman rho > the cut-off. rho < -cut-off marks genes against the programme.
 - Enrichment inside a cluster: decoupler ULM on the within-cluster rho of every gene detected in at least
   `MIN_DETECTED` of the cluster's nuclei, both directions.
@@ -85,7 +86,7 @@ def _rho(u: np.ndarray, X) -> np.ndarray:
 
 def within_rho(X, genes: Sequence[str], usage: pd.DataFrame, labels: pd.Series, using: Dict[str, List[str]],
                top: Dict[str, Sequence[str]]) -> tuple:
-    """Within-cluster Spearman rho of expression with usage, for every GEP and each of its using clusters.
+    """Within-cluster Spearman rho of expression with usage, for every GEP and each of its active clusters.
 
     X: log-normalised expression (nuclei x genes, rows in the order of `usage`); `top`: the tested genes of each GEP.
     Returns (programme: long table gep, cluster, gene, rho, detected, nuclei for the top genes;
