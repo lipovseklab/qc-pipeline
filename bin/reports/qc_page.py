@@ -52,6 +52,11 @@ def _xy(arr: np.ndarray, take: np.ndarray) -> dict:
 
 
 # --- Damage panel ----------------------------------------------------------------------------------------------------
+def sig3(v: float) -> Optional[float]:
+    """3 significant figures: a rare gene's small share stays above 0 (rounding to 3 decimals made it 0). NaN: None."""
+    return None if not np.isfinite(v) else float(f'{v:.3g}')
+
+
 def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[dict]:
     """The Damage panel tab: each panel gene's share of the nucleus's counts (%) for the sampled nuclei, with its
     colour limit (summaries.colour_limit: a rare gene keeps a visible scale) and the species file's reason.
@@ -66,7 +71,7 @@ def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[d
     values = panel.to_numpy(dtype=float)
     return {'genes': genes, 'reasons': [str(reasons.get(g, '')) for g in genes],
             'vmax': [colour_limit(values[:, j]) for j in range(len(genes))],
-            'values': [np.round(values[take, j], 3).tolist() for j in range(len(genes))]}
+            'values': [[sig3(v) for v in values[take, j]] for j in range(len(genes))]}
 
 
 # --- Doublets --------------------------------------------------------------------------------------------------------

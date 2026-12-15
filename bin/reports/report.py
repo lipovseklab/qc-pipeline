@@ -171,10 +171,15 @@ def _optional_tab(name: str, build, *args):
 
 def input_file(path, **details) -> dict:
     """One row of the Provenance tab's Inputs: the file's name and when it was last changed (the file a link points
-    to: in a pipeline task, the time the earlier task wrote it). 'not found' if the file is not there."""
+    to: in a pipeline task, the time the earlier task wrote it). A folder: its newest file, or 'folder' if it holds
+    none. 'not found' if the file is not there."""
     path = Path(path)
     try:
-        modified = time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime))
+        stamp = path.stat().st_mtime
+        if path.is_dir():                   # a folder: its newest file (the folder's own time is the staging time)
+            files = [p.stat().st_mtime for p in path.rglob('*') if p.is_file()]
+            stamp = max(files) if files else None
+        modified = time.strftime('%Y-%m-%d %H:%M', time.localtime(stamp)) if stamp is not None else 'folder'
     except OSError:
         modified = 'not found'
     return {'path': path.name, 'modified': modified, **details}

@@ -623,3 +623,11 @@ def test_provenance_inputs_give_the_file_date(tmp_path):
     assert input_file(tmp_path / 'adata.h5ad', nuclei=3) == {'path': 'adata.h5ad', 'modified': '2026-12-14 20:57',
                                                              'nuclei': 3}
     assert input_file(tmp_path / 'missing.csv')['modified'] == 'not found'
+    # a folder (staged as a link): its newest file, not the time it was staged; an empty folder says 'folder'
+    real = tmp_path / 'h5_real'
+    real.mkdir()
+    (real / 'cellbender_b1.h5').symlink_to(target)
+    (tmp_path / 'h5').symlink_to(real)
+    assert input_file(tmp_path / 'h5')['modified'] == '2026-12-14 20:57'
+    (tmp_path / 'empty').mkdir()
+    assert input_file(tmp_path / 'empty')['modified'] == 'folder'

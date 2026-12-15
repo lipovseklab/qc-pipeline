@@ -223,3 +223,6 @@ def test_damage_panel_tab_keeps_rare_genes_visible_and_is_left_out_without_the_p
     assert out['vmax'][1] > 0 and len(out['values'][0]) == len(take)
     assert qc_page.damage_panel(panel.to_numpy(), reasons, take)['genes'] == ['Malat1', 'Cdk8']   # a plain matrix
     assert qc_page.damage_panel(None, reasons, take) is None
+    # 3 significant figures, not 3 decimals: a rare percentage stays above 0; NaN becomes null
+    tiny = pd.DataFrame({'Cdk8': [0.000123456, np.nan]})
+    assert qc_page.damage_panel(tiny, reasons, np.arange(2))['values'] == [[0.000123, None]]
