@@ -45,7 +45,9 @@ KEY = ['source', 'target', 'ligand_complex', 'receptor_complex']
 # numbers) and only empty cells as missing (a replicate or group called 'NA' or 'null' keeps its name)
 NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}
 READ = {'dtype': NAMES, 'keep_default_na': False, 'na_values': ['']}
-# columns of the stage's tables, which communication_compare_within may not name
+# where compare_within is set, for the messages
+WHERE_SET = "the subset's compare_within, else communication_compare_within"
+# columns of the stage's tables, which compare_within may not name
 RESERVED = ('subset', 'replicate', 'source', 'target', 'ligand', 'receptor', 'group')
 RELATIONS = ('contact', 'near', 'distant', 'unsure')
 
@@ -211,14 +213,14 @@ def cmd_prepare(args):
                                     '(communication_min_nuclei)')
     if args.compare_within:
         if args.compare_within in RESERVED or args.compare_within == replicate:
-            raise SystemExit(f'communication_compare_within {args.compare_within!r}: not the replicate column or one '
+            raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}): not the replicate column or one '
                              f'of the tables\' own columns ({", ".join(RESERVED)})')
         if args.compare_within not in adata.obs.columns:
-            raise SystemExit(f'communication_compare_within: obs has no column {args.compare_within!r}')
+            raise SystemExit(f'compare_within ({WHERE_SET}): obs has no column {args.compare_within!r}')
         per_rep = adata.obs[args.compare_within].astype(str).groupby(reps.to_numpy()).nunique()
         mixed = list(per_rep.index[per_rep > 1])
         if mixed:
-            raise SystemExit(f'communication_compare_within {args.compare_within!r} has more than one value within '
+            raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}) has more than one value within '
                              f'replicate(s) {mixed[:5]}: replicates can only be compared within one value')
     adata.uns['communication_prepare'] = {'labels_column': column, 'labels_source': source, 'replicate': replicate,
                                           'n_labelled': n_labelled}

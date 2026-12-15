@@ -26,8 +26,8 @@ run:
                                    {required: [where], not: {anyOf: [{required: [column]}, {required: [values]}]}}],
                            properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
                                         values: {type: array, minItems: 1}, where: {type: object, minProperties: 1},
-                                        labels: {type: string}}},
-                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
+                                        labels: {type: string}, compare_within: {type: [string, 'null']}}},
+                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters) and compare_within (an obs column, or null for none; default: communication_compare_within). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
     species:      {type: string, default: mouse,
                    description: "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
@@ -165,7 +165,7 @@ communication:
                           description: "Edge rule. below_tie: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). rank: specificity_rank below 0.01."}
     top_n:               {type: integer, default: 10, minimum: 1, description: "Interactions per sender-receiver pairing in the report table and dot plots (ties kept)."}
     compare_within:      {type: string, default: null,
-                          description: "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope."}
+                          description: "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope. A subset's own compare_within replaces it for that subset."}
     adjacency:           {type: string, format: file-path, default: null,
                           description: "Optional CSV of which groups touch (group_a, group_b, relation: contact, near, distant or unsure), for caveat labels. Tissue-specific."}
 
