@@ -64,10 +64,31 @@ def test_schema_allows_none_where_the_default_is_none():
 
 
 def test_generated_files_are_up_to_date():
-    """nextflow_schema.json, conf/params.config and docs/reference/settings.md match assets/settings.yaml."""
+    """nextflow_schema.json, conf/params.config, docs/reference/settings.md and docs/reference/columns.md match
+    assets/settings.yaml and assets/columns.yaml."""
     r = subprocess.run([sys.executable, str(ROOT / 'bin' / 'helpers' / 'build_schema.py'), '--check'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr + r.stdout
+
+
+def test_columns_page_keeps_placeholders_footnotes_and_the_h5_sub_table():
+    """<placeholders> outside code spans are escaped (markdown would drop them as HTML tags); a footnote is numbered
+    once for every entry that shares it; cellbender_h5 is a sub-table under Your input; two stages: 'Written by'."""
+    from core import glossary
+    g = {'input': {'reads': {'shown_as': 'mread_count', 'footnote': 'The default name.', 'where': 'obs',
+                             'type': 'integer', 'meaning': 'Reads.'},
+                   'genes': {'shown_as': 'gene_count', 'footnote': 'The default name.', 'where': 'obs',
+                             'type': 'integer', 'meaning': 'Genes.'}},
+         'cellbender_h5': {'a, _b': {'where': 'metadata/', 'type': 'number', 'meaning': 'Curves.'}},
+         'qc': {'id_<method>': {'where': 'obs', 'written_by': 'qc, clusters', 'type': 'number',
+                                'meaning': 'One per <method>, see `id_<method>`.', 'na': 'No <method> ran.'}}}
+    page = glossary.docs(g)
+    assert '| `mread_count` ¹ |' in page and '| `gene_count` ¹ |' in page and page.count('1. The default name.') == 1
+    assert page.index('## Your input') < page.index('### CellBender files made elsewhere') < page.index('## QC')
+    assert '| `a`, `_b` | `metadata/` |' in page
+    assert ('One per &lt;method&gt;, see `id_<method>`. Written by: QC, Clusters. | No &lt;method&gt; ran. |'
+            in page)
+    assert 'The qc stage writes these.' in page
 
 
 def test_list_entries_and_object_members_reach_the_schema():
