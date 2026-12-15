@@ -224,15 +224,21 @@ def test_groups_from_a_column_and_refuse_missing_values(tmp_path):
 
 
 def test_groups_keep_any_group_name_and_name_a_missing_replicate(tmp_path):
-    """Names and sizes are two lists in the record: a name with '/' or an empty name cannot be an h5ad key."""
+    """Names and sizes are two lists in the record: a name with '/' cannot be an h5ad key. An empty name is a
+    missing value (core.contracts.BLANK, as the stage contract has it): refused."""
     path = _two_blocks(tmp_path)
     a = ad.read_h5ad(path)
-    a.obs['label'] = ['HC/SC'] * 20 + [''] * 20
+    a.obs['label'] = ['HC/SC'] * 20 + ['SC 2'] * 20
     a.write_h5ad(path)
     cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label', '--replicate', 'pool',
              '--out', str(tmp_path / 'out.h5ad')])
     d = ad.read_h5ad(tmp_path / 'out.h5ad').uns['clusters_young']['dispersion']
-    assert list(d['group names']) == ['', 'HC/SC'] and [int(v) for v in d['nuclei per group']] == [20, 20]
+    assert sorted(d['group names']) == ['HC/SC', 'SC 2'] and [int(v) for v in d['nuclei per group']] == [20, 20]
+    a.obs['label'] = ['HC/SC'] * 20 + [''] * 20
+    a.write_h5ad(path)
+    with pytest.raises(SystemExit, match='has 20 missing values in scope young'):
+        cs.main(['groups', '--adata', str(path), '--scope', 'young', '--column', 'label', '--replicate', 'pool',
+                 '--out', str(tmp_path / 'out.h5ad')])
     a.obs['dispersion_group_young'] = a.obs['pool']
     a.write_h5ad(path)
     with pytest.raises(SystemExit, match='rename the replicate column'):
@@ -308,13 +314,31 @@ def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_
         cs.main(run + ['--dispersion-groups', 'cell_type'])
 
 
+def test_prepare_refuses_missing_replicate_values_in_the_scope(tmp_path):
+    """A missing replicate stops prepare with the column, the scope and the count: pandas 2 would make it a replicate
+    named 'nan', pandas 3 would drop it from the tests. Outside the scope it does not matter."""
+    X = sp.csr_matrix(np.ones((4, 2), dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'age': ['a', 'a', 'b', 'b'], 'pool': ['p1', 'p2', None, np.nan]},
+                                         index=['n0', 'n1', 'n2', 'n3']), var=pd.DataFrame(index=['g0', 'g1']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    run = ['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')]
+    cs.main(run + ['--scope', 'young', '--where', '{"age": "a"}', '--replicate', 'pool'])   # missing ones are outside
+    with pytest.raises(SystemExit, match=r"'pool' \(the replicate\) has 2 missing values in scope old"):
+        cs.main(run + ['--scope', 'old', '--where', '{"age": "b"}', '--replicate', 'pool'])
+    with pytest.raises(SystemExit, match='missing values in scope whole data'):
+        cs.main(run + ['--replicate', 'pool'])
+    with pytest.raises(SystemExit, match=r"no obs column 'donor' \(the replicate\)"):
+        cs.main(run + ['--replicate', 'donor'])
+    cs.main(run)                                                 # no replicate column: nothing to check
+
+
 def test_test_labels_match_the_r_script():
     """The report reads the test labels from reports.clusters_tables.TESTS; clusters_edger.R writes them: the same
     strings."""
     from reports.clusters_tables import REST, TESTS
     r = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').read_text()
-    for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS'), (TESTS['paired'], TESTS['across'], TESTS['nucleus']),
-                           strict=True):
+    for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS', 'NO_SHARED'),
+                           (TESTS['paired'], TESTS['across'], TESTS['nucleus'], TESTS['none']), strict=True):
         assert f'{name} <- "{label}"' in r
     assert f'"{REST}"' in r and cs.NUCLEUS == TESTS['nucleus']
     assert 'paste("GO BP sets in the GMT", if (is.null(sets)) 0' in r and cs.NO_GMT == 'GO BP sets in the GMT 0'
@@ -418,3 +442,43 @@ def test_edger_pairs_reports_across_replicates_pairs_only_as_de_treat_unpaired(t
     assert across[['de_treat', 'genes_tested', 'de_qlf_lfc']].isna().all().all()    # rule 1 never merges them
     assert across.loc[('0', '2'), 'de_treat_unpaired'] == 0 and across.loc[('1', '2'), 'de_treat_unpaired'] > 0
     assert pd.isna(across.loc[('0', '3'), 'de_treat_unpaired'])                    # no shared replicate: no test
+
+
+@pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
+def test_edger_dge_does_not_test_pairs_that_share_no_replicate(tmp_path):
+    """Mode dge, the design of the test above. Cluster 3 (r6 alone) shares no replicate with any cluster: its pairs
+    get the label 'sharing no replicate (cannot be tested)', NA counts and no gene or GO rows. Pairs with 1 or more
+    shared replicates are tested as before. Cluster 3 still has markers against the rest, and a cluster's unique
+    genes are up against every cluster it was tested against."""
+    from reports.clusters_tables import TESTS
+    rng = np.random.default_rng(1)
+    rows = [(c, f'r{i}') for c in '01' for i in range(1, 5)] + [('2', 'r4'), ('2', 'r5'), ('3', 'r6')]
+    table = pd.DataFrame({'sample': [f'{c}|{r}' for c, r in rows], 'cluster': [c for c, _ in rows],
+                          'replicate': [r for _, r in rows], 'nuclei': 100})
+    n_genes = 300
+    mean = np.full(n_genes, 200.0)
+    up = mean.copy()
+    up[:40] *= 16                                                                    # cluster 1: 40 genes 16-fold up
+    counts = np.column_stack([rng.negative_binomial(20, 20 / (20 + (up if c == '1' else mean)))
+                              for c in table['cluster']])
+    (tmp_path / 'genes.txt').write_text('\n'.join(f'g{i}' for i in range(n_genes)) + '\n')
+    cs.write_test_input(str(tmp_path / 'dge'), counts, table)
+    script = str(Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R')
+    r = subprocess.run(_rscript() + [script, 'dge', '1', '0.05', '3', '50', '100', '1'], cwd=tmp_path,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    ps = pd.read_csv(tmp_path / 'pair_summary.csv', dtype={'group1': str, 'group2': str})
+    ps = ps.set_index(['group1', 'group2'])
+    none = [p for p in ps.index if '3' in p]
+    assert (ps.loc[none, 'test'] == TESTS['none']).all() and (ps.loc[none, 'replicates_shared'] == 0).all()
+    assert ps.loc[none, ['up_in_group1', 'up_in_group2', 'total']].isna().all().all()
+    assert ps.loc[('0', '1'), 'test'] == 'paired' and ps.loc[('0', '1'), 'total'] > 0
+    assert ps.loc[('0', '2'), 'test'] == 'across replicates' and ps.loc[('1', '2'), 'total'] > 0   # 1 shared: tested
+    de = pd.read_csv(tmp_path / 'dge_pairs.csv.gz', dtype={'group1': str, 'group2': str})
+    assert not ((de['group1'] == '3') | (de['group2'] == '3')).any()
+    assert {('0', '1'), ('0', '2'), ('1', '2')} == set(zip(de['group1'], de['group2'], strict=True))
+    mk = pd.read_csv(tmp_path / 'dge_markers.csv.gz', dtype={'cluster': str})
+    assert set(mk['cluster']) == {'0', '1', '2', '3'}
+    assert not mk.loc[mk['cluster'] == '3', 'unique'].any()          # tested against no cluster: no unique genes
+    # cluster 1's 40 up genes are up against 0 and 2 (the clusters it was tested against): unique
+    assert mk[(mk['cluster'] == '1') & mk['unique']]['gene'].isin([f'g{i}' for i in range(40)]).sum() > 20

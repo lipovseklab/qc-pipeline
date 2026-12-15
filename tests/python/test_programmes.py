@@ -278,6 +278,19 @@ def test_scope_nuclei_are_those_with_a_cluster_label(tmp_path):
     assert safe('Tide pool 1') == 'Tide_pool_1' and safe('---') == 'x'
 
 
+def test_prepare_refuses_missing_replicate_values_in_the_scope(tmp_path, monkeypatch):
+    """prepare stops before cNMF when a nucleus of the scope has no replicate ('' as plain-string writes store it).
+    Nuclei outside the scope (no cluster label) do not matter. cNMF is not needed: a stand-in module."""
+    import types
+
+    import programmes
+    monkeypatch.setitem(sys.modules, 'cnmf', types.SimpleNamespace(cNMF=None))
+    obs = pd.DataFrame({'cluster_x': ['1', '1', '2', ''], 'pool': ['p1', 'p2', '', '']}, index=list('abcd'))
+    ad.AnnData(np.ones((4, 2)), obs=obs).write_h5ad(tmp_path / 'x.h5ad')
+    with pytest.raises(SystemExit, match=r"'pool' \(the replicate\) has 1 missing values in scope x"):
+        programmes.main(['prepare', '--adata', str(tmp_path / 'x.h5ad'), '--scope', 'x', '--replicate', 'pool'])
+
+
 def test_finish_copes_with_one_k_a_missing_replicate_and_slashes_in_labels(tmp_path):
     # a run at one k has no k rule steps (header-only table); the samplesheet's replicate column may be missing at a
     # start from programmes (the contract only warns); a '/' in a cluster label must not nest the stored gene lists

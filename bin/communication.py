@@ -31,7 +31,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
-from core.contracts import BLANK, key
+from core.contracts import blank, key, refuse_missing
 from core.log import setup_logging
 from core.plain_strings import plain_strings, write_plain
 from core.subsets import passed_qc, qc_pass
@@ -46,13 +46,18 @@ KEY = ['source', 'target', 'ligand_complex', 'receptor_complex']
 # numbers) and only empty cells as missing (a replicate or group called 'NA' or 'null' keeps its name)
 NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}
 READ = {'dtype': NAMES, 'keep_default_na': False, 'na_values': ['']}
-# columns of the stage's tables, which communication_compare_within may not name
-RESERVED = ('subset', 'replicate', 'source', 'target', 'ligand', 'receptor', 'group')
+# where compare_within is set, for the messages
+WHERE_SET = "the subset's compare_within, else communication_compare_within"
+# the first columns of interactions.csv.gz (after subset, replicate and compare_within), and the columns of
+# replicates.csv.gz after replicate (and compare_within): finish writes them in this order
+INTERACTION_FIRST = ('source', 'target', 'ligand', 'receptor', 'edge', 'rank_in_pairing', 'global_rank',
+                     'specificity_rank', 'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in', 'replication', 'caveat',
+                     'caveat_detail', 'relation', 'uptake')
+REPLICATE_COLUMNS = ('edge_rule', 'edge_cutoff', 'tied_at_cutoff', 'interactions', 'edges', 'groups_tested')
+# columns of the stage's tables, which compare_within may not name (finish adds it as a column of its own)
+RESERVED = ('subset', 'replicate', 'group', 'ligand_subunit', 'receptor_subunit') + INTERACTION_FIRST + \
+    REPLICATE_COLUMNS
 RELATIONS = ('contact', 'near', 'distant', 'unsure')
-
-
-def blank(values: pd.Series) -> pd.Series:
-    return values.isna() | values.astype(str).str.strip().isin(BLANK)
 
 
 def complex_key(ligand, receptor) -> str:
@@ -202,8 +207,10 @@ def cmd_prepare(args):
     replicate = args.replicate if args.replicate and args.replicate in adata.obs.columns else ''
     if args.replicate and not replicate:
         log.warning(f'obs has no replicate column {args.replicate!r}: one LIANA run on every labelled nucleus')
-    reps = adata.obs[replicate].astype(str) if replicate else pd.Series(ALL, index=adata.obs_names)
     labelled = labels.notna().to_numpy()
+    if replicate:                 # a labelled nucleus without a replicate would make a replicate 'nan' of its own
+        refuse_missing(adata.obs[labelled], replicate, 'the replicate', args.scope)
+    reps = adata.obs[replicate].astype(str) if replicate else pd.Series(ALL, index=adata.obs_names)
     sizes = pd.crosstab(labels[labelled].astype(str), reps[labelled])
     tested = sizes >= args.min_nuclei
     runs = [r for r in sizes.columns if tested[r].sum() >= 2]
@@ -215,14 +222,16 @@ def cmd_prepare(args):
                                     '(communication_min_nuclei)')
     if args.compare_within:
         if args.compare_within in RESERVED or args.compare_within == replicate:
-            raise SystemExit(f'communication_compare_within {args.compare_within!r}: not the replicate column or one '
+            raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}): not the replicate column or one '
                              f'of the tables\' own columns ({", ".join(RESERVED)})')
         if args.compare_within not in adata.obs.columns:
-            raise SystemExit(f'communication_compare_within: obs has no column {args.compare_within!r}')
-        per_rep = adata.obs[args.compare_within].astype(str).groupby(reps.to_numpy()).nunique()
+            raise SystemExit(f'compare_within ({WHERE_SET}): obs has no column {args.compare_within!r}')
+        # only labelled nuclei go into the runs (as in run and finish): each needs a value, one per replicate
+        refuse_missing(adata.obs[labelled], args.compare_within, f'compare_within: {WHERE_SET}', args.scope)
+        per_rep = adata.obs[args.compare_within][labelled].astype(str).groupby(reps.to_numpy()[labelled]).nunique()
         mixed = list(per_rep.index[per_rep > 1])
         if mixed:
-            raise SystemExit(f'communication_compare_within {args.compare_within!r} has more than one value within '
+            raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}) has more than one value within '
                              f'replicate(s) {mixed[:5]}: replicates can only be compared within one value')
     adata.uns['communication_prepare'] = {'labels_column': column, 'labels_source': source, 'replicate': replicate,
                                           'n_labelled': n_labelled, 'qc': qc}
@@ -451,11 +460,12 @@ def cmd_finish(args):
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']
+        # the labelled nuclei, as in run: prepare has checked one value per replicate among them
+        obs = adata.obs[~blank(adata.obs[prep['labels_column']]).to_numpy()]
         if rep_col:
-            values = adata.obs[[rep_col, args.compare_within]].astype(str).drop_duplicates()
-            compare = dict(values.itertuples(index=False))
-        else:       # one run: prepare has checked that the column has one value
-            compare = {ALL: str(adata.obs[args.compare_within].iloc[0])}
+            compare = dict(obs[[rep_col, args.compare_within]].astype(str).drop_duplicates().itertuples(index=False))
+        else:       # one run, so one value
+            compare = {ALL: str(obs[args.compare_within].iloc[0])}
     agree = agreement(table, sizes, compare, args.top_n)
     table = table.join(agree, on=KEY + ['replicate'])
     table['replication'] = np.where(table['tested_in'] <= 1, 'not replicated', '')
@@ -466,10 +476,7 @@ def cmd_finish(args):
     table = table.rename(columns={'ligand': 'ligand_subunit', 'receptor': 'receptor_subunit'})
     table = table.rename(columns={'ligand_complex': 'ligand', 'receptor_complex': 'receptor'})
     table.insert(0, 'subset', args.subset_name)
-    first = ['subset', 'replicate'] + ([args.compare_within] if args.compare_within else []) + [
-        'source', 'target', 'ligand', 'receptor', 'edge', 'rank_in_pairing', 'global_rank', 'specificity_rank',
-        'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in', 'replication', 'caveat', 'caveat_detail', 'relation',
-        'uptake']
+    first = ['subset', 'replicate'] + ([args.compare_within] if args.compare_within else []) + list(INTERACTION_FIRST)
     table = table[first + [c for c in table.columns if c not in first]]
     table.to_csv('interactions.csv.gz', index=False)
     pairings.insert(0, 'subset', args.subset_name)
@@ -479,7 +486,7 @@ def cmd_finish(args):
                           'interactions': int((table['replicate'] == r).sum()),
                           'edges': int(table.loc[table['replicate'] == r, 'edge'].sum()),
                           'groups_tested': int(sizes[(sizes['replicate'] == r) & sizes['tested']].shape[0])}
-                         for r, c in cut.items()])
+                         for r, c in cut.items()], columns=['replicate', *REPLICATE_COLUMNS])
     if args.compare_within:
         reps.insert(1, args.compare_within, reps['replicate'].map(compare))
     reps.insert(0, 'subset', args.subset_name)
@@ -491,6 +498,8 @@ def cmd_finish(args):
     # the run's settings first: this scope's own values (its labels may be a subset's own) replace them
     info = {**settings, 'subset': args.subset_name, 'labels': prep['labels_source'],
             'replicate column': prep['replicate'] or 'none',
+            # a subset's own compare_within replaces communication_compare_within (in the settings above)
+            'compare within': args.compare_within or 'none',
             'resource': f'{Path(args.resource).name} ({len(res):,} pairs)', 'edge rule': args.edges}
     sheets = {}
     names = sheet_names(sorted(table['source'].unique()))

@@ -41,7 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--top-n', type=int, help='rows per sender-receiver pairing in the table (default: the run\'s '
                                                'communication_top_n; the top_n_in column keeps the run\'s)')
     p.add_argument('--top-share', type=float, default=page.TOP_SHARE,
-                   help=f'overall network: each sender\'s strongest share of pairings (default {page.TOP_SHARE})')
+                   help='network: each sender\'s (or receiver\'s) strongest share of pairings '
+                        f'(default {page.TOP_SHARE})')
     p.add_argument('--min-pathway', type=int, default=page.MIN_PATHWAY,
                    help=f'pathways listed: at least this many edges (default {page.MIN_PATHWAY})')
     p.add_argument('--top-pairs', type=int, default=page.TOP_PAIRS,

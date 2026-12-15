@@ -27,7 +27,7 @@ workflow STAGE_CLUSTERS {
     main:
     def n = params.clusters_splits
     def scoped = adata.flatMap { m, f -> clusterScopes().collect { s -> [m + s, f] } }
-    clusters_prepare(scoped, clustersPrepareArgs(), clustersTopometryArgs(), clustersGroupsArgs(meta))
+    clusters_prepare(scoped, clustersPrepareArgs(meta), clustersTopometryArgs(), clustersGroupsArgs(meta))
     def prepared = clusters_prepare.out.adata
 
     clusters_split(prepared.flatMap { m, f -> (0..<n).collect { i -> [m, f, params.seed + i] } },

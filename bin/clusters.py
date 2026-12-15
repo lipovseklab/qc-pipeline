@@ -41,7 +41,7 @@ import pandas as pd
 import scipy.io
 import scipy.sparse as sp
 
-from core.contracts import counts_of, key
+from core.contracts import counts_of, key, refuse_missing
 from core.graph_args import add_graph_args
 from core.log import setup_logging
 from core.obs_table import ObsTableError, read_obs_table
@@ -66,16 +66,6 @@ def res_key(r: float) -> str:
 
 
 # ---- prepare ---------------------------------------------------------------------------------------------------
-def check_group_column(obs: pd.DataFrame, column: str):
-    """Stop unless the clusters_dispersion_groups column is in obs with no missing values in this scope. prepare
-    checks it before TopOMetry, so a bad column stops the task before the long fit; groups checks it again."""
-    if column not in obs:
-        raise SystemExit(f'no obs column {column!r} (clusters_dispersion_groups)')
-    if obs[column].isna().any():
-        raise SystemExit(f'obs column {column!r} (clusters_dispersion_groups) has '
-                         f'{int(obs[column].isna().sum()):,} missing values in this scope')
-
-
 def check_counts(X, what: str):
     """Stop unless every stored value is a finite, non-negative whole number (checked in chunks: X may be large)."""
     data = X.data if sp.issparse(X) else np.asarray(X).ravel()
@@ -98,8 +88,13 @@ def cmd_prepare(args):
         keep &= select(adata.obs, {c: v if isinstance(v, list) else [v] for c, v in where.items()})
     if not keep.any():
         raise SystemExit(f'scope {args.scope or "whole data"}: no nucleus left (qc_pass, then {where or "no subset"})')
+    # the replicate and the dispersion groups need a value for every nucleus of the scope: checked here, before the
+    # long TopOMetry fit (groups checks the dispersion groups again)
+    scoped = adata.obs.iloc[np.flatnonzero(keep)]
+    if args.replicate:
+        refuse_missing(scoped, args.replicate, 'the replicate', args.scope)
     if args.dispersion_groups:
-        check_group_column(adata.obs.iloc[np.flatnonzero(keep)], args.dispersion_groups)
+        refuse_missing(scoped, args.dispersion_groups, 'clusters_dispersion_groups', args.scope)
     X, genes = counts_of(adata)
     X = sp.csr_matrix(X)[keep]
     check_counts(X, 'the counts')
@@ -137,7 +132,7 @@ def cmd_groups(args):
         raise SystemExit(f'the replicate column {column!r} has the name of the dispersion groups column, '
                          'which this step writes: rename the replicate column')
     if args.column:
-        check_group_column(adata.obs, args.column)
+        refuse_missing(adata.obs, args.column, 'clusters_dispersion_groups', args.scope)
         groups = adata.obs[args.column].astype(str)
         source = {'source': 'obs column', 'column': args.column}
     else:
@@ -150,7 +145,7 @@ def cmd_groups(args):
     order = group_order(groups)
     adata.obs[column] = pd.Categorical(groups, categories=order)
     sizes = groups.value_counts().reindex(order)
-    # names and sizes as two lists, not a dict: a user's group name can hold '/' or be empty, which h5ad keys cannot
+    # names and sizes as two lists, not a dict: a user's group name can hold '/', which h5ad keys cannot
     info = {**source, 'obs column': column, 'groups': len(order), 'group names': [str(g) for g in order],
             'nuclei per group': [int(n) for n in sizes]}
     if args.replicate:
@@ -713,7 +708,8 @@ def cmd_finish(args):
             'markers': ('each cluster against the pooled nuclei of the other clusters' if combine['test'] == NUCLEUS
                         else 'each cluster against the mean of the other clusters') +
                        ' (edgeR, half B of the medoid split); '
-                       'unique = up against every other cluster',
+                       'unique = up against every other cluster it was tested against (a pair that shares no '
+                       'replicate is not tested); min_logFC_vs_others covers the same clusters',
             'GO': go,
             **settings}
     write_sheets(f'{k("clusters")}.xlsx', sheets, info)
@@ -741,6 +737,7 @@ def build_parser():
     pr.add_argument('--scope', default='', help='subset name; empty for the whole data')
     pr.add_argument('--where', default='', help='JSON {column: value or [values]}; empty for the whole data')
     pr.add_argument('--min-cells', type=int, default=3)
+    pr.add_argument('--replicate', default='', help='obs column with the replicate; empty = none')
     pr.add_argument('--dispersion-groups', default='',
                     help='clusters_dispersion_groups column, checked here before TopOMetry')
     pr.add_argument('--out', required=True)

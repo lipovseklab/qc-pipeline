@@ -15,9 +15,10 @@
   const V = () => R().views[evidence] || R().views.all;
   $('rep').addEventListener('change', () => { fillGroups(); Report.redraw(); });
   if (HAS.evidence) Report.segmented($('evidence'), v => { evidence = v; Report.redraw(); });
-  const groupSelects = ['net-group', 'dot-group', 'pw-group'].filter(id => $(id));
+  // the group lists, each with its first option ('' = all; null = no such option); a list keeps its choice when it can
+  const groupSelects = {'net-group': null, 'net-receiver': 'all receivers', 'dot-group': null, 'pw-group': 'all groups'};
   function fillGroups() {
-    groupSelects.forEach(id => { const cur = $(id).value; opt($(id), R().groups, id === 'pw-group' ? 'all groups' : null);
+    Object.entries(groupSelects).filter(([id]) => $(id)).forEach(([id, first]) => { const cur = $(id).value; opt($(id), R().groups, first);
       if ([...$(id).options].some(o => o.value === cur)) $(id).value = cur; });
   }
   fillGroups();
@@ -52,28 +53,41 @@
   });
 
   // --- Network: a circle of groups; line width = observed / expected (log2) or edges ---------------------------
+  // top: each sender's strongest share of its pairings; top_in: each receiver's (or the chosen receiver's)
   const net = {view: 'top', weight: 'both'};
   Report.segmented($('net-view'), v => { net.view = v; Report.redraw(); });
   Report.segmented($('net-weight'), v => { net.weight = v; Report.redraw(); });
-  $('net-group').addEventListener('change', () => Report.redraw());
+  ['net-group', 'net-receiver'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
   Report.onShow('network', () => {
     const r = R(), v = V(), G = r.groups, n = G.length, ratio = net.weight === 'both';
-    const W = ratio ? v.both : v.counts, grp = G.indexOf($('net-group').value), single = net.view === 'sends' || net.view === 'receives';
-    $('net-group').disabled = !single;
+    const rcv = net.view === 'top_in' ? G.indexOf($('net-receiver').value) : -1;
+    const single = net.view === 'sends' || net.view === 'receives' || rcv >= 0;
+    const W = ratio ? v.both : v.counts, grp = rcv >= 0 ? rcv : G.indexOf($('net-group').value);
+    const inward = net.view === 'receives' || net.view === 'top_in';
+    $('net-group').disabled = !(net.view === 'sends' || net.view === 'receives');
+    $('net-receiver').disabled = net.view !== 'top_in';
     const ang = G.map((g, i) => Math.PI / 2 - 2 * Math.PI * i / n), X = ang.map(Math.cos), Y = ang.map(Math.sin);
     const smax = Math.max(...r.size), size = r.size.map(s => 12 + 28 * Math.sqrt(s / smax));
+    const strongest = es => { if (!es.length) return es;
+      const k = Math.max(1, Math.ceil(D.top_share * es.length)), cut = es.map(e => e[2]).sort((a, b) => b - a)[k - 1];
+      return es.filter(e => e[2] >= cut); };   // ties at the cut-off are kept
+    // the pairings of group a: what it sends (out) or what it receives, as [sender, receiver, weight]
+    const edges = (a, out) => { const es = [];
+      for (let b = 0; b < n; b++) { const [s, t] = out ? [a, b] : [b, a]; if (v.counts[s][t] > 0) es.push([s, t, W[s][t] ?? 0]); }
+      return es; };
     let sel = [];
     for (let s = 0; s < n; s++) {
-      const row = [];
-      for (let t = 0; t < n; t++) if (v.counts[s][t] > 0) row.push([s, t, W[s][t] ?? 0]);
-      if (net.view === 'top') { const k = Math.max(1, Math.ceil(D.top_share * row.length)); const cut = row.map(e => e[2]).sort((a, b) => b - a)[k - 1]; sel.push(...row.filter(e => e[2] >= cut)); }
+      if (net.view === 'top_in') { if (rcv < 0 || s === rcv) sel.push(...strongest(edges(s, false))); continue; }
+      const row = edges(s, true);
+      if (net.view === 'top') sel.push(...strongest(row));
       else if (net.view === 'all') sel.push(...row);
       else if (net.view === 'sends' && s === grp) sel.push(...row);
       else if (net.view === 'receives') sel.push(...row.filter(e => e[1] === grp));
     }
     const tw = w => ratio ? Math.max(Math.log2(w), 0) : w, wmax = Math.max(1e-9, ...sel.map(e => tw(e[2])));
     const top4 = new Set(sel.slice().sort((a, b) => b[2] - a[2]).slice(0, 4).map(e => e[0] + ',' + e[1]));
-    const grey = e => ratio ? (net.view !== 'top' && e[2] <= 1) : (single && !top4.has(e[0] + ',' + e[1]));
+    const ranked = net.view === 'top' || net.view === 'top_in';
+    const grey = e => ratio ? (!ranked && e[2] <= 1) : (single && !ranked && !top4.has(e[0] + ',' + e[1]));
     const pairs = new Set(sel.map(e => e[0] + ',' + e[1])), ann = [], hx = [], hy = [], ht = [];
     const loops = {x: [], y: [], size: [], color: [], width: [], text: []};
     sel.sort((a, b) => grey(b) - grey(a));          // grey first, coloured on top
@@ -89,7 +103,7 @@
       hx.push(x0 + (x1 - x0) * 0.6); hy.push(y0 + (y1 - y0) * 0.6); ht.push(label);
     }
     const labels = G.map((g, i) => { let t = esc(g);
-      if (single) { const e = sel.find(x => (net.view === 'sends' ? x[1] : x[0]) === i && !grey(x));
+      if (single) { const e = sel.find(x => (inward ? x[0] : x[1]) === i && !grey(x));
         if (e) t += ` <b>${ratio ? '×' + e[2].toFixed(2) : ''} (${v.counts[e[0]][e[1]]})</b>`; }
       return t; });
     const hide = {visible: false, range: [-1.35, 1.35]};
@@ -103,13 +117,17 @@
       {x: X.map(x => x * 1.17), y: Y.map(y => y * 1.17), text: labels, mode: 'text', type: 'scatter', hoverinfo: 'skip',
        textposition: X.map(x => x > 0.1 ? 'middle right' : x < -0.1 ? 'middle left' : 'middle center')}],
       {annotations: ann, margin: {l: 0, r: 0, t: 0, b: 0}, xaxis: hide, yaxis: Object.assign({scaleanchor: 'x'}, hide), hovermode: 'closest'});
-    const what = {top: `the strongest ${+(D.top_share * 100).toPrecision(3)}% of each sender's pairings (${sel.length} pairings)`, all: `all ${sel.length} pairings`,
+    const pct = `${+(D.top_share * 100).toPrecision(3)}%`;
+    const what = {top: `the strongest ${pct} of each sender's pairings (${sel.length} pairings)`, all: `all ${sel.length} pairings`,
+      top_in: rcv >= 0 ? `the strongest ${pct} of the pairings that ${G[rcv]} receives (${sel.length} pairings)` : `the strongest ${pct} of each receiver's pairings (${sel.length} pairings)`,
       sends: `what ${G[grp]} sends`, receives: `what ${G[grp]} receives`}[net.view];
     bullets('net-note', [`Shown: ${what}. Replicate: ${$('rep').value}.`,
       `Line width: ${ratio ? 'log2 of observed / expected (thinnest = ×1)' : 'number of edges'}. Arrows point from sender to receiver.`,
       'Node size: nuclei in the group. Ring: signals within the group.',
-      ratio && net.view !== 'top' ? 'Grey: at or below expected.' : null,
-      single ? (ratio ? 'Labels: every partner above expected (×ratio, number of edges).' : 'The four strongest partners are coloured and labelled.') : null,
+      ratio && !ranked ? 'Grey: at or below expected.' : null,
+      net.view === 'top_in' ? `Strongest: by ${ratio ? 'observed / expected' : 'edges'}; ties at the cut-off are kept. Line colour: the sender.` : null,
+      single ? (ranked ? `Labels: every sender shown (${ratio ? '×ratio, ' : ''}number of edges).`
+        : ratio ? 'Labels: every partner above expected (×ratio, number of edges).' : 'The four strongest partners are coloured and labelled.') : null,
       HAS.uptake ? 'Uptake receptors are left out (Heatmaps tab).' : null]);
   });
 
@@ -244,7 +262,7 @@
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
     bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}. ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',
-      'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when communication_compare_within is set). replication "not replicated": only one replicate tested both groups.',
+      'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when compare_within is set: by the subset, else by communication_compare_within). replication "not replicated": only one replicate tested both groups.',
       HAS.evidence ? 'Faded rows: weaker evidence. Orange: a caveat (hover the caveat cell for the reason).' : 'Orange: a caveat (hover the caveat cell for the reason).']);
   });
 

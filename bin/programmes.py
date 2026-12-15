@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from core.contracts import BLANK, counts_of, key
+from core.contracts import blank, counts_of, key, refuse_missing
 from core.log import setup_logging
 from core.plain_strings import plain_strings, write_plain
 
@@ -46,7 +46,7 @@ def scope_nuclei(path, scope: str) -> tuple:
     adata = ad.read_h5ad(path)
     plain_strings(adata)
     labels = adata.obs[key('cluster', scope)]
-    keep = ~(labels.isna() | labels.astype(str).str.strip().isin(BLANK)).to_numpy()
+    keep = ~blank(labels).to_numpy()
     ok, qc = passed_qc(adata.obs, keep, f'{key("cluster", scope)} labels')
     keep &= ok
     if not keep.any():
@@ -65,6 +65,10 @@ def cmd_prepare(args):
     from programme_rules.k_rule import default_grid
     adata, _ = scope_nuclei(args.adata, args.scope)
     clusters = key('cluster', args.scope)
+    # the usage summaries are per replicate (finish): a nucleus without one would make a replicate 'nan' of its own.
+    # Checked here, before cNMF; a replicate column that obs lacks only gives a warning in finish (optional)
+    if args.replicate and args.replicate in adata.obs:
+        refuse_missing(adata.obs, args.replicate, 'the replicate', args.scope)
     n_clusters = int(adata.obs[clusters].nunique())
     ks = sorted(set(args.k)) if args.k else default_grid(n_clusters, args.k_step, args.k_steps)
     if args.hvgs:
@@ -378,6 +382,7 @@ def build_parser():
     pr = sub.add_parser('prepare', help='counts, cNMF genes and the k grid; cnmf prepare')
     pr.add_argument('--adata', required=True, help='the scope\'s AnnData from the clusters stage')
     pr.add_argument('--scope', default='', help='subset name; empty for the whole data')
+    pr.add_argument('--replicate', default='', help='obs column of the replicate, checked for missing values')
     pr.add_argument('--k', type=int, nargs='*', default=[], help='k values; default: the grid')
     pr.add_argument('--k-step', type=int, default=10)
     pr.add_argument('--k-steps', type=int, default=6)

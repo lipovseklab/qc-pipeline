@@ -282,6 +282,21 @@ nextflow_pipeline {
         }
     }
 
+    test("a subset's compare_within must be a column name or null") {
+        options "-stub-run"
+        when {
+            params {
+                outdir  = "$outputDir"
+                stop    = 'clusters'
+                subsets = [[name: 'plate1', column: 'plate', values: ['plate1'], compare_within: ['age']]]
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('compare_within must be an obs column name, or null for none') }
+        }
+    }
+
     test("stop clusters with a subset: the whole data and the subset each write their own folder") {
         options "-stub-run"
         when {

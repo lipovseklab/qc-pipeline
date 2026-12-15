@@ -28,8 +28,8 @@ run:
                                    {required: [where], not: {anyOf: [{required: [column]}, {required: [values]}]}}],
                            properties: {name: {type: string, pattern: "^[A-Za-z0-9_]+$"}, column: {type: string},
                                         values: {type: array, minItems: 1}, where: {type: object, minProperties: 1},
-                                        labels: {type: string}}},
-                   description: "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`."}
+                                        labels: {type: string}, compare_within: {type: [string, 'null']}}},
+                   description: "Subsets to run clusters, programmes, and communication on, in addition to the whole dataset.<br>A list of {name, column, values} or {name, where}. The name (letters, digits, and _) goes into column names, for example `cluster_<name>`.<br>Each entry can have its own labels: an obs column, or a CSV in which cluster means the subset's clusters. Without them, the subset uses the obs column `<labels>_<subset>` if present, else `labels`.<br>Each entry can have its own compare_within: an obs column, or null for none. Default: `communication_compare_within`."}
     species:      {type: string, default: mouse,
                    description: "Species file (`assets/species/<name>.yaml`). It gives the gene sets for QC metrics and the reference resources."}
     genes_gtf:    {type: string, format: file-path, default: null,
@@ -123,7 +123,7 @@ clusters:
     min_share:           {type: number, default: 0.02, minimum: 0, maximum: 1, description: "Neighbouring clusters: the share of half-A graph weight to the other cluster."}
     lfc:                 {type: number, default: 1, minimum: 0, description: "Merge rule: a gene counts as differentially expressed when it is beyond 2^lfc-fold (edgeR glmTreat) at `clusters_fdr`."}
     fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged."}
-    min_replicates:      {type: integer, default: 3, minimum: 1, description: "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded)."}
+    min_replicates:      {type: integer, default: 3, minimum: 1, description: "The fewest shared replicates for the merge rule to test a pair. A pair with fewer is not merged.<br>The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). If the two clusters share no replicate, the DGEs do not test it either."}
     min_jaccard:         {type: number, default: 0.6, minimum: 0, maximum: 1, description: "A cluster is found in another split if its best Jaccard is at least this."}
     min_found:           {type: integer, default: 6, minimum: 1, description: "A cluster is kept if it is found in at least this many splits (at most `clusters_splits`)."}
     min_nuclei:          {type: integer, default: 10, minimum: 1, description: "Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped.<br>A pair that loses a cluster is not tested, so not merged."}
@@ -167,7 +167,7 @@ communication:
                           description: "Edge rule.<br>`below_tie`: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run).<br>`rank`: specificity_rank below 0.01."}
     top_n:               {type: integer, default: 10, minimum: 1, description: "Interactions per sender-receiver pairing in the report table and dot plots. Ties are kept."}
     compare_within:      {type: string, default: null,
-                          description: "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope."}
+                          description: "Default: every replicate of the scope is compared with every other.<br>An obs column (for example age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'.<br>A subset's own compare_within replaces this for that subset."}
     adjacency:           {type: string, format: file-path, default: null,
                           description: "CSV of which groups touch (group_a, group_b, relation: contact, near, distant, or unsure), for caveat labels. Tissue-specific."}
 

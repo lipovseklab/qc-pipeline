@@ -355,6 +355,31 @@ def _cluster_tables(folder, final=('0', '0', '1', '1')):
                   'p': [1e-4, 1e-3], 'FDR': [0.01, 0.02]}).to_csv(folder / 'camera_go.csv.gz', index=False)
 
 
+def test_cluster_tab_lists_pairs_sharing_no_replicate_as_not_tested(tmp_path):
+    """A pair of the pair summary with the label 'sharing no replicate (cannot be tested)' and NA counts is not a
+    contrast of the report: it is listed under not_tested for both clusters, and the Methods say why."""
+    import jinja2
+
+    from reports.clusters_tables import TESTS, cluster_payload
+    from reports.report import TEMPLATES
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1', '2', '2']}, index=list('abcdef'))
+    logn = ad.AnnData(X=np.ones((6, 2), dtype=np.float32), obs=obs, var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    (tmp_path / 'lineage.csv').unlink()                 # its sizes are for clusters 0 and 1 only
+    ps = pd.read_csv(tmp_path / 'pair_summary.csv.gz', dtype=str)
+    extra = pd.DataFrame({'subset': 'all', 'group1': ['0', '1'], 'group2': ['2', '2'], 'replicates_shared': ['0', '0'],
+                          'test': TESTS['none']})
+    pd.concat([ps, extra]).to_csv(tmp_path / 'pair_summary.csv.gz', index=False)       # NA counts
+    out = cluster_payload(tmp_path, logn, 'cl', str, {'splits': 5, 'fdr': 0.05, 'lfc': 1})
+    assert out['de']['pairs'] == [['0', '1', 2, 1, 'across replicates', 2]]
+    assert out['not_tested'] == {'0': ['2'], '1': ['2'], '2': ['0', '1']}
+    assert out['closest']['2'] == [] and TESTS['none'] not in out['tests']
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
+                           ).render(cc=out)
+    assert 'shares no replicate is not tested' in html
+
+
 def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
     from reports.clusters_tables import cluster_payload
     obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])

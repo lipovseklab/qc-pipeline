@@ -16,7 +16,8 @@ Like the clusters and programmes stages, it runs on the whole data and on each s
    (see [Resource](#resource)). Or set `communication_resource` to your own CSV. Without a resource, the run stops at
    launch.
 3. Optional: set `communication_compare_within` to an obs column (for example age) when replicates of different
-   conditions must not be compared with each other.
+   conditions must not be compared with each other. A subset's own `compare_within` replaces it for that subset (an
+   obs column, or null for none).
 4. Optional: set `communication_adjacency` to a CSV of which groups touch, for caveat labels.
 5. Run the pipeline with `stop: communication`. With `labels` set, communication is also the default last stage.
 6. Open `communication/reports/communication_report.html` (or
@@ -126,6 +127,9 @@ subunit LIANA+ took the expression values from.
 The report has these tabs: Overview, Network (circle plot after CellChat), Heatmaps, Pathways (when the resource has a
 `pathway` column), Dot plot, Table, Methods, Provenance and References. A list in the header chooses the replicate.
 
+The Network tab shows each sender's strongest pairings by default. "Each receiver's strongest" shows the strongest
+pairings into each receiver; its Receiver list shows one receiver, or all receivers.
+
 ## Remake the report
 
 The report reads only the stage's outputs: the scope's AnnData (`anndatas/`) and its tables (`tables/`). To change
@@ -140,7 +144,7 @@ apptainer exec <container_dir>/communication.sif python bin/communication_report
 | option | default | what |
 |---|---|---|
 | `--top-n` | the run's `communication_top_n` | rows per sender-receiver pairing in the table (`top_n_in` keeps the run's) |
-| `--top-share` | 0.1 | the overall network: each sender's strongest share of pairings |
+| `--top-share` | 0.1 | the network: each sender's (or each receiver's) strongest share of pairings |
 | `--min-pathway` | 10 | pathways listed: at least this many edges |
 | `--top-pairs` | 8 | ligand-receptor pairs listed under a pathway |
 
