@@ -215,9 +215,9 @@ def cmd_prepare(args):
                              f'of the tables\' own columns ({", ".join(RESERVED)})')
         if args.compare_within not in adata.obs.columns:
             raise SystemExit(f'compare_within ({WHERE_SET}): obs has no column {args.compare_within!r}')
-        # nuclei without a replicate (unlabelled ones may have none) are not in any run: left out of the check
-        has_rep = ~blank(adata.obs[replicate]).to_numpy() if replicate else np.ones(adata.n_obs, dtype=bool)
-        per_rep = adata.obs[args.compare_within][has_rep].astype(str).groupby(reps.to_numpy()[has_rep]).nunique()
+        # only labelled nuclei go into the runs (as in run and finish): each needs a value, one per replicate
+        refuse_missing(adata.obs[labelled], args.compare_within, f'compare_within: {WHERE_SET}', args.scope)
+        per_rep = adata.obs[args.compare_within][labelled].astype(str).groupby(reps.to_numpy()[labelled]).nunique()
         mixed = list(per_rep.index[per_rep > 1])
         if mixed:
             raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}) has more than one value within '
@@ -448,11 +448,12 @@ def cmd_finish(args):
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']
+        # the labelled nuclei, as in run: prepare has checked one value per replicate among them
+        obs = adata.obs[~blank(adata.obs[prep['labels_column']]).to_numpy()]
         if rep_col:
-            values = adata.obs[[rep_col, args.compare_within]].astype(str).drop_duplicates()
-            compare = dict(values.itertuples(index=False))
-        else:       # one run: prepare has checked that the column has one value
-            compare = {ALL: str(adata.obs[args.compare_within].iloc[0])}
+            compare = dict(obs[[rep_col, args.compare_within]].astype(str).drop_duplicates().itertuples(index=False))
+        else:       # one run, so one value
+            compare = {ALL: str(obs[args.compare_within].iloc[0])}
     agree = agreement(table, sizes, compare, args.top_n)
     table = table.join(agree, on=KEY + ['replicate'])
     table['replication'] = np.where(table['tested_in'] <= 1, 'not replicated', '')

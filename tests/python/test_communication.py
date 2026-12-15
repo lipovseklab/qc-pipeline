@@ -292,15 +292,22 @@ def test_a_subset_file_gets_the_whole_data_clusters_for_an_inherited_cluster_csv
 
 def test_prepare_refuses_labelled_nuclei_without_a_replicate(labelled, tmp_path, monkeypatch):
     """A labelled nucleus with no replicate would be a replicate 'nan' of its own; unlabelled ones are left out, also
-    from the compare_within check (two of them, of different ages, without a plate)."""
+    from the compare_within check (two without a plate, one with plate1 but age P2). A labelled nucleus without a
+    compare_within value is refused."""
     monkeypatch.chdir(tmp_path)
     a = ad.read_h5ad(labelled)
     a.obs['plate'] = a.obs['plate'].astype(str)
     a.obs['age'] = a.obs['plate'].map({'plate1': 'P1', 'plate2': 'P2'})
     a.obs.loc[a.obs_names[:2], 'plate'] = ''                      # unlabelled (the first 20 have no label)
     a.obs.loc[a.obs_names[:2], 'age'] = ['P1', 'P2']
+    a.obs.loc[a.obs_names[2], ['plate', 'age']] = ['plate1', 'P2']
     a.write_h5ad('one.h5ad')
     cm.cmd_prepare(prepare_args('one.h5ad', compare_within='age'))
+    a.obs['age'] = a.obs['age'].astype(str)
+    a.obs.loc[a.obs_names[-1], 'age'] = ''                         # labelled
+    a.write_h5ad('no_age.h5ad')
+    with pytest.raises(SystemExit, match=r"'age' \(compare_within: .*\) has 1 missing values"):
+        cm.cmd_prepare(prepare_args('no_age.h5ad', compare_within='age'))
     a.obs['plate'] = a.obs['plate'].astype(str)                    # write_h5ad made it categorical again
     a.obs.loc[a.obs_names[-1], 'plate'] = 'nan'                   # labelled
     a.write_h5ad('two.h5ad')
