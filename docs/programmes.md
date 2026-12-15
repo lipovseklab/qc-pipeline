@@ -75,9 +75,9 @@ reproducibility of each GEP, and its best match at the k below and above.
 |---|---|
 | usage | cNMF usage, scaled to sum to 1 in each nucleus |
 | eta² | the share of the variance of usage between clusters. Reported only, not a filter. |
-| using clusters | the clusters before the knee of the cluster mean usages, sorted high to low (Kneedle; Satopää et al. 2011, doi:10.1109/ICDCSW.2011.20) |
+| active clusters | the clusters before the knee of the cluster mean usages, sorted high to low (Kneedle; Satopää et al. 2011, doi:10.1109/ICDCSW.2011.20) |
 | marker genes | of the top `programmes_membership_genes` genes by cNMF score, the genes whose group-mean expression follows group-mean usage across cluster (× order) groups: R² > `programmes_membership_r2` with a positive slope, and Spearman > `programmes_membership_rho`. A group has at least `programmes_min_cells_group` nuclei. With fewer than 5 groups, no gene is kept and the report says so. |
-| programme genes | for each using cluster, the same top genes whose expression follows usage across the nuclei of that cluster: Spearman rho > `programmes_programme_rho` |
+| programme genes | for each active cluster, the same top genes whose expression follows usage across the nuclei of that cluster: Spearman rho > `programmes_programme_rho` |
 | enrichment by score | decoupler ULM (Badia-i-Mompel et al. 2022) on the cNMF gene scores, in both directions |
 | enrichment within cluster | decoupler ULM on the within-cluster rho of every gene detected in at least 5% of the cluster's nuclei |
 | marker score | `scanpy.tl.score_genes` of the marker genes, on every nucleus |
@@ -103,10 +103,10 @@ Each scope writes a folder: `programmes/` for the whole data, `programmes_<subse
 |---|---|
 | `anndatas/adata_<record>.h5ad` | the clusters AnnData of the scope, with the columns below |
 | `reports/programmes_report[_<subset>].html` | the report: one self-contained page |
-| `tables/<record>.xlsx` | one tab per GEP: its genes with the marker rule, its programme genes per using cluster, its significant gene sets; an info tab |
+| `tables/<record>.xlsx` | one tab per GEP: its genes with the marker rule, its programme genes per active cluster, its significant gene sets; an info tab |
 | `tables/geps.csv.gz` | one row per GEP: eta², active clusters, gene counts, top genes, reproducibility, matches at the neighbouring k |
 | `tables/gene_scores.csv.gz` | the top genes of each GEP: rank, cNMF score, TPM, R², Spearman, marker or not |
-| `tables/programme_genes.csv.gz` | each GEP × using cluster × gene: within-cluster rho, programme or against |
+| `tables/programme_genes.csv.gz` | each GEP × active cluster × gene: within-cluster rho, programme or against |
 | `tables/usage_summary.csv.gz` | mean usage of each GEP per cluster (× order × replicate) |
 | `tables/enrichment.csv.gz` | every gene set of both enrichments, with adjusted p-values (`padj`, Benjamini-Hochberg by decoupler) and `significant` |
 | `tables/k_rule_steps.csv.gz`, `k_rule_geps.csv.gz` | the k rule: each k of the grid (new reliable GEPs per r, threshold) and each of its GEPs |

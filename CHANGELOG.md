@@ -4,6 +4,19 @@
 
 ### `Added`
 
+- **Split check** (step `clusters`): in each count split, a dispersion group is flagged as too coarse when more than
+  5% of its genes have negatively correlated half-A and half-B residuals within half-A clusters × replicate. The
+  Methods tab lists the groups flagged in half or more of the splits, the share of Poisson-like genes and the median
+  theta.
+- **Replication warning**: the cluster tabs and the Overview warn when there are no replicates or when most cluster
+  pairs share too few replicates to pair.
+- **Damage tab** in the QC report. The Inputs table shows file dates.
+- **`overwrite`** setting and an outdir check at launch: a new run stops if the outdir holds an earlier run's results,
+  unless `-resume` or `overwrite: true`.
+- **Report command** on the Provenance tab, with a pointer to `pipeline_info/provenance.json`.
+- `docs/reference/columns.md`, generated from `assets/columns.yaml`.
+- CI: on a tag push, the tag must be `v<manifest.version>` and CHANGELOG.md must have the release heading.
+
 - **k rule** (`k_rule: true`, default): step `cnmf` rebuilds the consensus at every `k` of the run and counts the new
   reliable GEPs per step of the grid (reliable = found in >= 0.8 / 0.9 of the runs at cosine >= 0.9; new = no match
   at the previous k). It suggests the k before the first step that adds none (`k_rule/k_rule.png`, tables). Step
@@ -22,10 +35,24 @@
 
 ### `Changed`
 
+- **Settings renamed**: `qc_min_cells` is now `qc_min_cells_per_gene`, `clusters_min_cells` is now
+  `clusters_min_cells_per_gene`. The old names stop the run with a message.
+- The `geps.csv` column `using clusters` is now `active clusters`.
+- Cluster markers without replicates: the rest takes an equal share of nuclei from each other cluster (it was a
+  random sample of all other nuclei, so the largest clusters supplied most of it).
+- Steps `programmes` and `communication` use only nuclei that pass QC (`qc_pass`); a missing `qc_pass` counts as failed
+  (the same rule as step `clusters`).
+- `docs/parameters.md` is now `docs/reference/settings.md` (generated).
+- The no-replicate warning says that p-values and FDRs are underestimated.
 - **vaeda image** rebuilt from conda-forge and PyPI (no Anaconda `defaults`, no test.pypi), from lock files like the
   other images, on a base image pinned by tag and digest. vaeda itself comes from its repository at commit
   7b4979c12d92 (0.0.30 was on test.pypi only). Its simulated doublets now use a seeded NumPy Generator, so **vaeda's
   doublet calls differ from v1**. No CUDA packages: the pipeline runs vaeda on the CPU.
+
+### `Fixed`
+
+- Reports: diverging colour scales no longer fall back to Plotly's red default (the last stop could round to just
+  above 1).
 
 ## [1.2.0] - 2026-12-08
 

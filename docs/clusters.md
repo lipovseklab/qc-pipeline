@@ -28,6 +28,9 @@ by side, and each writes its own folder.
    nextflow run lipovseklab/scstages -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
+   An outdir that holds an earlier run stops the run at launch: use a new `outdir`, add `-resume`, or set
+   `overwrite: true`.
+
 5. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
    The tab **Clusters › Split process** shows which clusters the stage kept and which it merged.
 
