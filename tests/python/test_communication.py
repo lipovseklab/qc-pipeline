@@ -1,4 +1,4 @@
-"""Tests of the communication stage (bin/communication.py, bin/gep_lib/communication_page.py,
+"""Tests of the communication stage (bin/communication.py, bin/reports/communication_page.py,
 bin/communication_report.py): `pytest tests/python`.
 
 LIANA+ itself runs in the end-to-end test (tests/main.nf.test, the communication image). Here its output is made up
@@ -163,7 +163,7 @@ def test_sheet_names_are_unique_and_short():
 # ---- prepare, finish and the report on the public test data ---------------------------------------------------------
 @pytest.fixture(scope='module')
 def labelled(tmp_path_factory):
-    a = ad.read_h5ad(ROOT / 'test' / 'adata_test.h5ad')
+    a = ad.read_h5ad(ROOT / 'tests' / 'data' / 'adata_test.h5ad')
     a = a[np.asarray(a.X.sum(axis=1)).ravel() > 300].copy()
     a.layers['counts'] = a.X.copy()
     sc.pp.normalize_total(a, target_sum=1e4)
@@ -246,7 +246,7 @@ def test_a_subset_may_inherit_a_cluster_csv_with_clusters_it_does_not_have(label
 
 def test_a_numeric_subset_rule_picks_the_same_nuclei_as_the_clusters_stage():
     """A rule age: 31 on a float column selects the 31.0 nuclei, as in the clusters stage (subset.select)."""
-    from subset import select
+    from core.subsets import select
     obs = pd.DataFrame({'age': [31.0, 31.0, 5.0, 147.0]}, index=list('abcd'))
     for rule in ({'age': 31}, {'age': [31]}, {'age': ['31']}):
         picked = cm.scope_mask(obs, 'mature', rule)

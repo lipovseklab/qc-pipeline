@@ -83,7 +83,7 @@
   > Jin, S. et al. Inference and analysis of cell-cell communication using
   > CellChat. Nat Commun 12, 1088 (2021).
 
-## Reference data (downloaded by `bin/fetch_resources.py`; licences in the README)
+## Reference data (downloaded by `bin/helpers/fetch_resources.py`; licences in the README)
 
 - [CellChatDB v2](https://doi.org/10.1038/s41596-024-01045-4) (GPL-3.0), in the communication resource
   > Jin, S., Plikus, M. V. & Nie, Q. CellChat for systematic analysis of cell-cell

@@ -27,7 +27,7 @@ workflow STAGE_CELLBENDER {
         // outputs of an earlier CellBender run: read, not rerun
         def dir = params.cellbender_h5.toString().replaceAll('/+$', '')
         // cellbender_join takes each batch's cellbender_<batch>.h5 and leaves out the rest (_filtered, _posterior)
-        // a file name may only hold the characters a batch value may hold (bin/get_batches.py)
+        // a file name may only hold the characters a batch value may hold (bin/cellbender_batches.py)
         def safe = { f -> if( !(f.name ==~ /cellbender_[A-Za-z0-9_.+-]+/) )
                               error "cellbender_h5: the file name ${f.name} may only hold letters, digits, _ . + -"
                           f }

@@ -33,7 +33,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
 from core.contracts import BLANK, key  # noqa: E402
-from plain_strings import plain_strings, write_plain  # noqa: E402
+from core.plain_strings import plain_strings, write_plain  # noqa: E402
 
 log = logging.getLogger('communication')
 
@@ -73,7 +73,7 @@ def scope_mask(obs: pd.DataFrame, scope: str, where: dict) -> np.ndarray:
     """The scope's nuclei: those with a cluster label of the scope when the column is there (an AnnData written by
     the clusters or programmes stage), else, for a subset, those its rule selects (the clusters stage's rule,
     subset.select: numbers compared as numbers); else every nucleus."""
-    from subset import select
+    from core.subsets import select
     clusters = key('cluster', scope)
     if clusters in obs.columns:
         return (~blank(obs[clusters])).to_numpy()
@@ -392,7 +392,7 @@ def agreement(table: pd.DataFrame, tested: pd.DataFrame, compare: dict, top_n: i
 def pairing_weights(table: pd.DataFrame) -> pd.DataFrame:
     """Per replicate and sender-receiver pairing: edges (uptake receptors apart) and the double-normalised weight,
     count x overall mean / (sender mean x receiver mean) over that replicate's tested groups."""
-    from gep_lib.communication_page import observed_expected
+    from reports.communication_page import observed_expected
     rows = []
     for rep, part in table.groupby('replicate'):
         groups = sorted(set(part['source']) | set(part['target']))
@@ -425,7 +425,7 @@ def sheet_names(groups) -> dict:
 
 
 def cmd_finish(args):
-    from gep_lib.excel import write_sheets
+    from core.excel import write_sheets
     adata = ad.read_h5ad(args.adata)
     prep = dict(adata.uns.pop('communication_prepare'))
     files = sorted(Path(args.runs).glob('liana_*.csv.gz'))

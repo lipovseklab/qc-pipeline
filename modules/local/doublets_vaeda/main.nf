@@ -15,7 +15,7 @@ process doublets_vaeda {
 
     script:
     """
-    run_vaeda.py --adata=${adata} --unit=${unit} --seed ${params.seed}
+    doublets_vaeda.py --adata=${adata} --unit=${unit} --seed ${params.seed}
     """
 
     stub:

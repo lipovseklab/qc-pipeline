@@ -128,11 +128,12 @@ def test_cellbender_join_without_a_reads_metric(tmp_path):
 
 def test_get_batches_lists_text_values_and_refuses_unsafe_ones(tmp_path):
     path, _ = make(tmp_path)
-    assert run('get_batches.py', '--adata', path, '--batch-col', 'plate', cwd=tmp_path).stdout.split() == ['B1', 'B2']
+    out = run('cellbender_batches.py', '--adata', path, '--batch-col', 'plate', cwd=tmp_path).stdout
+    assert out.split() == ['B1', 'B2']
     a = ad.read_h5ad(path)
     a.obs['plate'] = np.where(a.obs['plate'] == 'B1', 'plate 1', 'plate2')
     a.write_h5ad(tmp_path / 'bad.h5ad')
-    r = subprocess.run([sys.executable, str(BIN / 'get_batches.py'), '--adata', str(tmp_path / 'bad.h5ad'),
+    r = subprocess.run([sys.executable, str(BIN / 'cellbender_batches.py'), '--adata', str(tmp_path / 'bad.h5ad'),
                         '--batch-col', 'plate'], capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode != 0 and "'plate 1'" in r.stderr
 
@@ -143,7 +144,7 @@ def test_split_adata_matches_a_number_column_as_text(tmp_path):
     a.obs['plate'] = np.where(a.obs['plate'] == 'B1', 1, 2)
     a.layers['counts'] = a.X.copy()
     a.write_h5ad(tmp_path / 'num.h5ad')
-    run('split_adata.py', '--adata', tmp_path / 'num.h5ad', '--batch', '1', '--batch-col', 'plate', cwd=tmp_path)
+    run('cellbender_split.py', '--adata', tmp_path / 'num.h5ad', '--batch', '1', '--batch-col', 'plate', cwd=tmp_path)
     out = ad.read_h5ad(tmp_path / 'adata_split_1.h5ad')
     assert out.n_obs == 20 and not out.layers
 

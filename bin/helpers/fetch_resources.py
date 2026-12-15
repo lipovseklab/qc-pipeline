@@ -3,7 +3,7 @@
 node). The species file (assets/species/<species>.yaml, `resources:`) names each file and the GO gene sets' URL, so
 this script and the pipeline look for the same names.
 
-    python bin/fetch_resources.py [--species mouse] [--outdir assets/resources] [--progeny_top 500]
+    python bin/helpers/fetch_resources.py [--species mouse] [--outdir assets/resources] [--progeny_top 500]
 
 Then run the pipeline with --resources_dir set to the same folder (default: the pipeline's assets/resources).
 
@@ -29,7 +29,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]      # the pipeline: assets/species, assets/resources
+ROOT = Path(__file__).resolve().parents[2]      # the pipeline: assets/species, assets/resources
 
 
 def species_resources(species: str) -> dict:

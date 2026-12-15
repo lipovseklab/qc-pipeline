@@ -249,8 +249,9 @@ def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_
 
 
 def test_test_labels_match_the_r_script():
-    """The report reads the test labels from gep_lib.checks.TESTS; clusters_edger.R writes them: the same strings."""
-    from gep_lib.checks import REST, TESTS
+    """The report reads the test labels from reports.clusters_tables.TESTS; clusters_edger.R writes them: the same
+    strings."""
+    from reports.clusters_tables import REST, TESTS
     r = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').read_text()
     for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS'), (TESTS['paired'], TESTS['across'], TESTS['nucleus']),
                            strict=True):

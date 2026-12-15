@@ -33,7 +33,7 @@ run:
     seed:         {type: integer, default: 444, minimum: 0, description: "One seed for every random step; each stage records it."}
     container_dir: {type: string, format: directory-path, default: null, description: "Folder holding the apptainer images."}
     resources_dir: {type: string, format: directory-path, default: null,
-                    description: "Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files."}
+                    description: "Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files."}
     allow_dirty:  {type: boolean, default: false, description: "Run even if the pipeline code has uncommitted changes (test runs only)."}
 
 cellbender:

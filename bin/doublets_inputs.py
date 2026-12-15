@@ -13,7 +13,7 @@ import anndata as ad
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from plain_strings import write_plain  # noqa: E402
+from core.plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('prep_doublets')
 MIN_UNIT = 500    # a unit smaller than this gives the doublet model little to learn from: warn (it still runs)

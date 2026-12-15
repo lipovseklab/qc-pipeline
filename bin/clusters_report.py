@@ -19,7 +19,7 @@ import anndata as ad
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from gep_lib import clusters_page  # noqa: E402
+from reports import clusters_page  # noqa: E402
 
 log = logging.getLogger('clusters_report')
 

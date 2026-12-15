@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from plain_strings import write_plain  # noqa: E402
+from core.plain_strings import write_plain  # noqa: E402
 
 log = logging.getLogger('cellbender')
 CURVES = ('train_epoch', 'train_elbo', 'test_epoch', 'test_elbo')  # CellBender's learning curves, in its h5 metadata

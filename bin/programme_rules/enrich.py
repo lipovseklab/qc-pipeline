@@ -49,12 +49,12 @@ def load_gobp(gmt: str | Path) -> pd.DataFrame:
 
 
 def load_collectri(path: str | Path) -> pd.DataFrame:
-    """CollecTRI transcription factor network (source, target, weight) saved by bin/fetch_resources.py."""
+    """CollecTRI transcription factor network (source, target, weight) saved by bin/helpers/fetch_resources.py."""
     return pd.read_parquet(path)
 
 
 def load_progeny(path: str | Path) -> pd.DataFrame:
-    """PROGENy pathway footprints (source = pathway, target = gene, weight) saved by bin/fetch_resources.py."""
+    """PROGENy pathway footprints (source = pathway, target = gene, weight) saved by bin/helpers/fetch_resources.py."""
     net = pd.read_parquet(path)
     return net[['source', 'target', 'weight']]
 

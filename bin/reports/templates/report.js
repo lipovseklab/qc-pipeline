@@ -100,7 +100,7 @@
   const pointSize = el => Math.max(2, Math.min(6, Math.sqrt(el.clientWidth * el.clientHeight / C.x.length) * 0.9));
 
   // continuous values: 'value' order draws low first (high values on top), 'random' keeps the (random) cell order.
-  // `limit` ends the colour scale (genes: gep_lib.summaries.colour_limit over every cell); higher values get the top colour.
+  // `limit` ends the colour scale (genes: reports.summaries.colour_limit over every cell); higher values get the top colour.
   function numericTrace(x, y, values, el, label, limit, order = 'value', hover) {
     let idx = values.map((v, i) => i).filter(i => values[i] !== null && x[i] !== null && y[i] !== null);
     const sorted = [...idx].sort((a, b) => values[a] - values[b]);

@@ -322,11 +322,11 @@ def resourceCommand(String key, String name) {
     def images = params.container_dir ?: '<container_dir>'
     key == 'liana' ? "apptainer exec ${images}/communication.sif python bin/helpers/build_liana_resource.py " +
                      "--species ${species} --out ${resourcesDir()}/${name ?: '<file>'}"
-                   : "apptainer exec ${images}/programmes.sif python bin/fetch_resources.py --species ${species} " +
+                   : "apptainer exec ${images}/programmes.sif python bin/helpers/fetch_resources.py --species ${species} " +
                      "--outdir ${resourcesDir()}"
 }
 
-// A gene-set resource the species file names (resources: <key>), from resourcesDir() (bin/fetch_resources.py); null
+// A gene-set resource the species file names (resources: <key>), from resourcesDir() (bin/helpers/fetch_resources.py); null
 // when it is not named or not there, with a warning that says what runs without it.
 def speciesResource(String key, String without) {
     def spec = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)
@@ -391,7 +391,7 @@ def checkProgrammesSelectedK() {
         error "programmes_selected_k: each k must be a whole number of at least 2: ${bad}"
 }
 
-// the number of k values in the grid: the k setting, else k_steps (bin/gep_lib/k_rule.py default_grid)
+// the number of k values in the grid: the k setting, else k_steps (bin/programme_rules/k_rule.py default_grid)
 def programmesKCount() { params.programmes_k ? params.programmes_k.unique().size() : params.programmes_k_steps }
 
 // cNMF workers per scope: every factorisation of every k, stride factorisations per worker

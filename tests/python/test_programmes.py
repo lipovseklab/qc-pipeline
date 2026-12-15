@@ -1,9 +1,9 @@
-"""Tests of the programmes stage (bin/programmes.py, bin/gep_lib/gep_checks.py, bin/programmes_report.py):
+"""Tests of the programmes stage (bin/programmes.py, bin/programme_rules/identity.py, bin/programmes_report.py):
 `pytest tests/python`.
 
-Data: the public test set test/adata_test.h5ad (see test/README.md). Clusters, GEP usages, gene scores and the cNMF
-consensus folder are made up here, so finish and the report run without cNMF. prepare, factorize and consensus need
-cNMF and run in the end-to-end test (tests/main.nf.test).
+Data: the public test set tests/data/adata_test.h5ad (see tests/data/README.md). Clusters, GEP usages, gene scores and
+the cNMF consensus folder are made up here, so finish and the report run without cNMF. prepare, factorize and
+consensus need cNMF and run in the end-to-end test (tests/main.nf.test).
 """
 import base64
 import gzip
@@ -23,7 +23,7 @@ from scipy.stats import spearmanr
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bin'))
 
-from gep_lib import gep_checks   # noqa: E402
+from programme_rules import identity as gep_checks   # noqa: E402
 
 K, N = 3, 300
 
@@ -91,7 +91,7 @@ def test_score_uses_x_not_raw_counts():
 # --- finish and the report on a made-up consensus -----------------------------------------------------------------
 def made_up_adata(scope=''):
     """N nuclei of the public test data, log-normalised, with 4 made-up clusters (the scope's column) and maps."""
-    raw = ad.read_h5ad(ROOT / 'test' / 'adata_test.h5ad')[::12][:N].copy()      # both plates
+    raw = ad.read_h5ad(ROOT / 'tests' / 'data' / 'adata_test.h5ad')[::12][:N].copy()      # both plates
     sc.pp.filter_genes(raw, min_cells=5)
     raw.layers['counts'] = raw.X.copy()
     sc.pp.normalize_total(raw, target_sum=1e4)
@@ -226,7 +226,7 @@ def test_report_holds_every_tab(whole):
 
 def test_report_view_keeps_a_replicate_called_order():
     """A replicate column named 'order' (no programmes_order set) keeps its values; the order stays the constant."""
-    from gep_lib import programmes_page
+    from reports import programmes_page
     a = ad.AnnData(obs=pd.DataFrame({'u': [0.1, 0.2, 0.3, 0.4], 'cl': list('aabb'), 'order': list('xyxy')},
                                     index=[f'n{i}' for i in range(4)]))
     view = programmes_page._view(a, ['u'], 'cl', '', 'order', None)

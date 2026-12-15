@@ -15,7 +15,7 @@ process cellbender_split {
 
     script:
     """
-    split_adata.py --adata=${adata} --batch=${batch} --batch-col=${meta.batch}
+    cellbender_split.py --adata=${adata} --batch=${batch} --batch-col=${meta.batch}
     """
 
     stub:

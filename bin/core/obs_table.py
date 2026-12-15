@@ -7,7 +7,6 @@ wrong values, so every per-nucleus table goes through here:
   table = read_obs_table('calls.csv')                    # barcodes and values as text, as written
   adata.obs['calls'] = match_to_obs(table['calls'], adata.obs_names, 'calls.csv')
 """
-from pathlib import Path
 
 import pandas as pd
 
@@ -44,11 +43,3 @@ def match_to_obs(values, obs_names, what, allow_extra=False, allow_missing=False
     if len(extra) and not allow_extra:
         raise ObsTableError(f'{what}: {len(extra):,} barcodes are not in the AnnData, e.g. {list(extra[:3])}')
     return values.reindex(obs_names)
-
-
-def read_obs_column(path, column, obs_names, **kw) -> pd.Series:
-    """One column of a per-nucleus CSV, matched to `obs_names` (see match_to_obs for `allow_extra`/`allow_missing`)."""
-    table = read_obs_table(path)
-    if column not in table.columns:
-        raise ObsTableError(f'{path}: no column {column!r}; columns: {list(table.columns)}')
-    return match_to_obs(table[column], obs_names, Path(path).name, **kw)

@@ -1,7 +1,7 @@
 /*
 * Stub runs of main.nf: the order of the stages, what each publishes, the provenance record, and the checks that stop
 * a run before it starts. Stub runs need no containers or data (tasks write empty files), so they test the wiring.
-* The test profile (conf/test.config) gives the samplesheet test/samplesheet.csv and stop = outliers.
+* The test profile (conf/test.config) gives the samplesheet tests/data/samplesheet.csv and stop = outliers.
 */
 
 nextflow_pipeline {
@@ -265,12 +265,12 @@ nextflow_pipeline {
         }
     }
 
-    test("a replicate column: the clusters stage runs with it (test/samplesheet_replicate.csv)") {
+    test("a replicate column: the clusters stage runs with it (tests/data/samplesheet_replicate.csv)") {
         options "-stub-run"
         when {
             params {
                 outdir = "$outputDir"
-                input  = "${projectDir}/test/samplesheet_replicate.csv"
+                input  = "${projectDir}/tests/data/samplesheet_replicate.csv"
                 stop   = 'clusters'
             }
         }

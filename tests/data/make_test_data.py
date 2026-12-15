@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Write the test dataset test/adata_test.h5ad from a public Parse Biosciences dataset.
+"""Write the test dataset tests/data/adata_test.h5ad from a public Parse Biosciences dataset.
 
 Source: "Performance of Evercode WT in Mouse Lymph Node Nuclei", Parse Biosciences (Evercode WT v2,
 split-pipe v1.0.5), CC BY 4.0: https://www.parsebiosciences.com/datasets/performance-of-evercode-wt-in-mouse-lymph-node-nuclei/
@@ -10,7 +10,7 @@ The download is a filtered matrix (called nuclei only), so the script:
   - adds simulated empty droplets (10-100 counts drawn from the summed profile of all nuclei), so cell
     calling has background to separate. They are listed in `uns['test_data']`.
 
-    python test/make_test_data.py --download-dir /tmp/parse_ln     # downloads ~310 MB once, checks sha256
+    python tests/data/make_test_data.py --download-dir /tmp/parse_ln     # downloads ~310 MB once, checks sha256
 """
 import argparse
 import hashlib
