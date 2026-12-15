@@ -181,7 +181,7 @@ and `cluster_logcpm.csv.gz` (gene × cluster) are matrices: they have no `subset
 
 ## Settings
 
-See the Clusters section of [parameters.md](parameters.md). The replicate column comes from the samplesheet.
+See the Clusters section of the [Settings page](reference/settings.md). The replicate column comes from the samplesheet.
 
 TopOMetry and Leiden use the QC stage's settings, for the full counts and for every half A: `qc_n_neighbors`,
 `qc_id_*`, `qc_pca_comps`, `qc_pca_npcs`, `qc_n_hvgs`, `qc_projections` and `qc_leiden`. The stage record and the

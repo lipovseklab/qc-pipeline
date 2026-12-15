@@ -1,4 +1,4 @@
-"""bin/core/settings.py and bin/helpers/build_schema.py: one settings table, the schema and the parameters page."""
+"""bin/core/settings.py and bin/helpers/build_schema.py: one settings table, the schema and the Settings page."""
 import copy
 import subprocess
 import sys
@@ -64,7 +64,7 @@ def test_schema_allows_none_where_the_default_is_none():
 
 
 def test_generated_files_are_up_to_date():
-    """nextflow_schema.json, conf/params.config and docs/parameters.md match assets/settings.yaml."""
+    """nextflow_schema.json, conf/params.config and docs/reference/settings.md match assets/settings.yaml."""
     r = subprocess.run([sys.executable, str(ROOT / 'bin' / 'helpers' / 'build_schema.py'), '--check'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr + r.stdout

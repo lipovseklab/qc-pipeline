@@ -158,7 +158,7 @@ The contract check names anything that is missing before a task runs.
 
 ## Settings
 
-See the Communication section of [parameters.md](parameters.md).
+See the Communication section of the [Settings page](reference/settings.md).
 
 ## Resource
 

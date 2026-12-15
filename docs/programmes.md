@@ -104,7 +104,7 @@ Each scope writes a folder: `programmes/` for the whole data, `programmes_<subse
 | `anndatas/adata_<record>.h5ad` | the clusters AnnData of the scope, with the columns below |
 | `reports/programmes_report[_<subset>].html` | the report: one self-contained page |
 | `tables/<record>.xlsx` | one tab per GEP: its genes with the marker rule, its programme genes per using cluster, its significant gene sets; an info tab |
-| `tables/geps.csv.gz` | one row per GEP: eta², using clusters, gene counts, top genes, reproducibility, matches at the neighbouring k |
+| `tables/geps.csv.gz` | one row per GEP: eta², active clusters, gene counts, top genes, reproducibility, matches at the neighbouring k |
 | `tables/gene_scores.csv.gz` | the top genes of each GEP: rank, cNMF score, TPM, R², Spearman, marker or not |
 | `tables/programme_genes.csv.gz` | each GEP × using cluster × gene: within-cluster rho, programme or against |
 | `tables/usage_summary.csv.gz` | mean usage of each GEP per cluster (× order × replicate) |
@@ -146,7 +146,7 @@ AnnData without that record gives the cluster labels only.
 
 ## Settings
 
-See the Programmes section of [parameters.md](parameters.md).
+See the Programmes section of the [Settings page](reference/settings.md).
 
 ## Resources
 

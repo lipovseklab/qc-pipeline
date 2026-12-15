@@ -1,5 +1,5 @@
 # Every v2 setting, in one place. bin/helpers/build_schema.py turns this file into nextflow_schema.json and
-# docs/parameters.md, so the defaults, the checks and the docs can't drift apart.
+# docs/reference/settings.md, so the defaults, the checks and the docs can't drift apart.
 #
 # Each setting: type (string, integer, number, boolean, array, object), default (null = none), description (one
 # sentence, plain English), and optional checks: minimum, maximum, enum, pattern, format (file-path,

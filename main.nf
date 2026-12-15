@@ -10,7 +10,7 @@
 *
 *   nextflow run lipovseklab/scstages -r <version> -profile <local|slurm|ucl_myriad> -params-file params.yaml
 *
-* Every setting, with its default and meaning: docs/parameters.md (built from assets/settings.yaml).
+* Every setting, with its default and meaning: docs/reference/settings.md (built from assets/settings.yaml).
 */
 
 include { validateParameters } from 'plugin/nf-schema'

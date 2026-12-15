@@ -1,4 +1,4 @@
-# Parameters
+# Settings
 
 <!-- Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->
 
@@ -8,7 +8,7 @@ Every setting, by stage. Write the ones you change in your params file; the rest
 
 What to run, on what, and where the results go.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `input` (required) | – | Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now. |
 | `adata` | – | An AnnData to start from instead of the samplesheet's, e.g. one a run wrote. The samplesheet still gives the batch, sample and other column names. Only for a run that starts after its first stage (set start); checked against the start stage's contract. |
@@ -29,7 +29,7 @@ What to run, on what, and where the results go.
 
 Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `cellbender` | – | auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included). |
 | `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version). |
@@ -43,7 +43,7 @@ Cell calling and the ambient estimate per batch. Leave out if the input is alrea
 
 QC metrics, minimal filter, TopOMetry and QC clusters.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `qc_min_genes` | `200` | Nuclei with fewer genes than this are removed before anything else. (≥ 0) |
 | `qc_min_cells` | `3` | Genes detected in fewer nuclei than this are removed. (≥ 0) |
@@ -67,7 +67,7 @@ QC metrics, minimal filter, TopOMetry and QC clusters.
 
 Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a doublet if either method calls it.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `doublets_method` | `scdblfinder` | Doublet method(s). (one of `scdblfinder`, `vaeda`, `both`) |
 | `doublets_unit` | – | obs column to call doublets within, if smaller than a batch (e.g. a barcode well); default: the batch. Units with fewer than 500 nuclei give a warning. |
@@ -77,7 +77,7 @@ Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a double
 
 Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `outliers_clusters` | – | obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution. |
 | `outliers_doublet_column` | – | obs column with the doublet calls; default: doublet (the doublets stage's call). |
@@ -95,7 +95,7 @@ Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient labe
 
 Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole dataset and on each subset.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `clusters_min_cells` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
 | `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. auto = the winner of TopOMetry's geometry-preservation comparison on the full counts. (one of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, `pca`) |
@@ -118,7 +118,7 @@ Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole d
 
 cNMF over a k grid, the k rule, consensus and the GEP analysis.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `programmes_k` | – | k values; default: k_steps values from the number of clusters rounded up to k_step, in steps of k_step. |
 | `programmes_k_step` | `10` | Step of the k grid. (≥ 1) |
@@ -142,7 +142,7 @@ cNMF over a k grid, the k rule, consensus and the GEP analysis.
 
 Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. Needs log-normalised counts in X and labels (the labels setting).
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `communication_resource` | – | Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, in resources_dir (built once with bin/helpers/build_liana_resource.py). |
 | `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express each gene of an interaction. (≥ 0; ≤ 1) |
@@ -157,6 +157,6 @@ Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. 
 
 Settings shared by every report.
 
-| Parameter | Default | Description |
+| Setting | Default | Description |
 |---|---|---|
 | `report_max_cells` | `30000` | Nuclei shown in the report maps (0 = all). (≥ 0) |

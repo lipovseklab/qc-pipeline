@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the parameter schema and the parameters page from assets/settings.yaml.
+"""Build the parameter schema and the Settings page from assets/settings.yaml.
 
   python bin/helpers/build_schema.py           # write the three files below
   python bin/helpers/build_schema.py --check   # exit 1 if any of them is out of date (pytest runs this)
 
-Writes nextflow_schema.json (checked by nf-schema before a run), conf/params.config (the defaults, included by
-nextflow.config) and docs/parameters.md (the parameters page). All three come from assets/settings.yaml, so a default,
-its limits and its description are written in one place only.
+It writes nextflow_schema.json (checked by nf-schema before a run), conf/params.config (the defaults, included
+by nextflow.config) and docs/reference/settings.md (the Settings page). All three come from assets/settings.yaml,
+so a default, its limits and its description are written in one place only.
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ from core.log import setup_logging  # noqa: E402
 log = logging.getLogger('build_schema')
 
 OUT = {'schema': settings.ROOT / 'nextflow_schema.json', 'config': settings.ROOT / 'conf' / 'params.config',
-       'docs': settings.ROOT / 'docs' / 'parameters.md'}
+       'docs': settings.ROOT / 'docs' / 'reference' / 'settings.md'}
 
 
 def main():
@@ -36,7 +36,7 @@ def main():
     if args.check:
         if stale:
             sys.exit(f'Out of date (run python bin/helpers/build_schema.py): {", ".join(stale)}')
-        log.info('schema, params.config and parameters page match assets/settings.yaml')
+        log.info('schema, params.config and Settings page match assets/settings.yaml')
         return
     for k, path in OUT.items():
         path.write_text(text[k])

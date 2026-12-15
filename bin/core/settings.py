@@ -1,4 +1,5 @@
-"""The v2 settings table (assets/settings.yaml): load it, and build nextflow_schema.json and docs/parameters.md from it.
+"""The v2 settings table (assets/settings.yaml): load it, and build nextflow_schema.json and
+docs/reference/settings.md from it.
 
 Parameter names are flat, as nf-core pipelines use them: `<group>_<name>` (e.g. `qc_min_genes`), except the `run`
 group, whose names stay as they are (`input`, `seed`). A setting whose name already starts with its group keeps that
@@ -182,12 +183,12 @@ def _show(value: Any) -> str:
 
 
 def docs(table: Dict[str, Any]) -> str:
-    """docs/parameters.md: one table per group."""
-    out = ['# Parameters', '',
+    """docs/reference/settings.md: one table per group."""
+    out = ['# Settings', '',
            '<!-- Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->', '',
            'Every setting, by stage. Write the ones you change in your params file; the rest keep these defaults.', '']
     for group, block in table.items():
-        out += [f'## {block["title"]}', '', block['description'], '', '| Parameter | Default | Description |',
+        out += [f'## {block["title"]}', '', block['description'], '', '| Setting | Default | Description |',
                 '|---|---|---|']
         for name, spec in block['settings'].items():
             limits = []
