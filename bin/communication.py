@@ -34,7 +34,7 @@ import pandas as pd
 from core.contracts import BLANK, key
 from core.log import setup_logging
 from core.plain_strings import plain_strings, write_plain
-from core.subsets import passed_qc
+from core.subsets import passed_qc, qc_pass
 
 log = logging.getLogger('communication')
 
@@ -268,8 +268,7 @@ def cmd_run(args):
     prep = adata.uns['communication_prepare']
     labels = adata.obs[prep['labels_column']].astype(object).where(~blank(adata.obs[prep['labels_column']]))
     keep = labels.notna().to_numpy()
-    if 'qc_pass' in adata.obs:                   # as prepare: labels on nuclei that failed QC are left out
-        keep &= adata.obs['qc_pass'].astype('boolean').fillna(False).to_numpy(bool)
+    keep &= qc_pass(adata.obs)                  # as prepare: labels on nuclei that failed QC are left out
     if prep['replicate']:
         keep &= (adata.obs[prep['replicate']].astype(str) == args.replicate).to_numpy()
     sizes = labels[keep].astype(str).value_counts()

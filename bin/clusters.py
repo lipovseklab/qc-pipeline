@@ -86,13 +86,11 @@ def check_counts(X, what: str):
 
 
 def cmd_prepare(args):
-    from core.subsets import select
+    from core.subsets import qc_pass, select
     adata = ad.read_h5ad(args.adata)
     n_in, g_in = adata.n_obs, adata.n_vars
-    keep = np.ones(adata.n_obs, bool)
-    if 'qc_pass' in adata.obs:
-        keep &= adata.obs['qc_pass'].astype(bool).to_numpy()
-    else:
+    keep = qc_pass(adata.obs)                   # a missing qc_pass counts as failed, as in the later stages
+    if 'qc_pass' not in adata.obs:
         log.warning('no qc_pass column: every nucleus is used')
     n_pass = int(keep.sum())
     where = json.loads(args.where) if args.where else {}
@@ -497,12 +495,15 @@ def split_check_summary(folders: dict) -> dict:
     flagged = {g: sum(c['groups'].get(g, {}).get('coarse', False) for c in checks) for g in groups}
     coarse = [g for g in groups if flagged[g] * 2 >= len(checks)]
     theta = checks[0]['median theta']
-    return {'splits checked': len(checks), 'poisson-like genes': checks[0]['poisson-like genes'],
-            'median theta': np.nan if theta is None else theta, 'groups checked': len(groups),
-            'coarse share': COARSE_SHARE, 'coarse groups': coarse,
-            'coarse negative share': [round(float(np.median([c['groups'][g]['negative share'] for c in checks
-                                                             if g in c['groups']])), 4) for g in coarse],
-            'coarse splits': [flagged[g] for g in coarse]}
+    out = {'splits checked': len(checks), 'poisson-like genes': checks[0]['poisson-like genes'],
+           'groups checked': len(groups),
+           'coarse share': COARSE_SHARE, 'min nuclei': CHECK_MIN_NUCLEI, 'coarse groups': coarse,
+           'coarse negative share': [round(float(np.median([c['groups'][g]['negative share'] for c in checks
+                                                            if g in c['groups']])), 4) for g in coarse],
+           'coarse splits': [flagged[g] for g in coarse]}
+    if theta is not None:                   # every gene Poisson-like: no median (uns holds no None, JSON no NaN)
+        out['median theta'] = theta
+    return out
 
 
 def cmd_combine(args):

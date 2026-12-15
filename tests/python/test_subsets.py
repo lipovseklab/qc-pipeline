@@ -51,3 +51,12 @@ def test_passed_qc_counts_labels_on_failed_nuclei():
     assert rec == {'qc_pass column': True, 'nuclei': 4, 'qc_pass': 2, 'labelled, failed QC': 2}
     ok, rec = passed_qc(obs.drop(columns='qc_pass'), np.ones(4, bool), 'labels')
     assert ok.all() and rec == {'qc_pass column': False}
+
+
+@pytest.mark.parametrize('values', [[True, False, None, True], [True, False, float('nan'), True],
+                                    pd.array([True, False, None, True], dtype='boolean')])
+def test_qc_pass_counts_a_missing_value_as_failed(values):
+    """The one qc_pass rule of steps clusters, programmes and communication: missing (None, NaN, NA) = failed."""
+    from core.subsets import qc_pass
+    assert qc_pass(pd.DataFrame({'qc_pass': values})).tolist() == [True, False, False, True]
+    assert qc_pass(pd.DataFrame(index=range(3))).tolist() == [True] * 3          # no column: every nucleus passes

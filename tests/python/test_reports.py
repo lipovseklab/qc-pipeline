@@ -462,9 +462,16 @@ def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(t
     assert 'lower = more variable between nuclei than Poisson' in html
     assert 'theta infinite): 12.0%' in html and 'Median theta of the other genes: 2.1' in html
     assert 'look too coarse: 2 (31% of genes, 2 of 2 splits)' in html
+    methods = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}")
     check.update({'coarse groups': [], 'coarse negative share': [], 'coarse splits': []})
-    assert 'No dispersion group looks too coarse' in env.from_string(
-        "{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}").render(cc=cc)
+    assert 'No dispersion group is flagged in half or more of the 2 splits.' in methods.render(cc=cc)
+    check.update({'groups checked': 0, 'min nuclei': 20})
+    html = methods.render(cc=cc)
+    assert 'No dispersion group was large enough to check (it needs 20 nuclei in a half-A cluster × pool).' in html
+    # all genes Poisson-like: no median theta; the payload still serialises (the report writes JSON without NaN)
+    del check['median theta']
+    assert 'Median theta' not in methods.render(cc=cc)
+    json.dumps(cc, allow_nan=False)
 
 
 def test_provenance_shows_the_report_command_and_points_to_the_pipeline_record():

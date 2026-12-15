@@ -45,17 +45,25 @@ def select(obs: pd.DataFrame, where: dict):
     return keep.to_numpy()
 
 
+def qc_pass(obs: pd.DataFrame) -> np.ndarray:
+    """obs qc_pass as a boolean array: a missing value counts as failed. The one rule of every stage that keeps the
+    nuclei that pass QC; every nucleus passes without the column."""
+    if 'qc_pass' not in obs:
+        return np.ones(len(obs), bool)
+    return obs['qc_pass'].astype('boolean').fillna(False).to_numpy(bool)
+
+
 def passed_qc(obs: pd.DataFrame, labelled: np.ndarray, what: str) -> tuple:
-    """The nuclei that pass QC (obs qc_pass), as the clusters stage keeps them, for a later stage that selects nuclei
-    by a label (`labelled`: a cluster or a cell-type label; `what` names it in the messages). An AnnData from outside
-    the pipeline, or a barcode labels CSV, can label nuclei that failed QC: they are left out.
+    """The nuclei that pass QC (obs qc_pass, by qc_pass()), as the clusters stage keeps them, for a later stage that
+    selects nuclei by a label (`labelled`: a cluster or a cell-type label; `what` names it in the messages). An AnnData
+    from outside the pipeline, or a barcode labels CSV, can label nuclei that failed QC: they are left out.
 
     Returns (passed per nucleus, record): without a qc_pass column every nucleus passes (with a warning), and the
     record says so."""
     if 'qc_pass' not in obs:
         log.warning('no qc_pass column: every nucleus is used')
         return np.ones(len(obs), bool), {'qc_pass column': False}
-    ok = obs['qc_pass'].astype('boolean').fillna(False).to_numpy(bool)
+    ok = qc_pass(obs)
     failed = int((np.asarray(labelled, bool) & ~ok).sum())
     log.info(f'qc_pass: {int(ok.sum()):,} of {len(obs):,} nuclei')
     if failed:

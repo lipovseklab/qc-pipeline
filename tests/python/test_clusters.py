@@ -96,6 +96,11 @@ def test_split_check_summary_keeps_groups_flagged_in_half_the_splits(tmp_path):
     assert out['coarse groups'] == ['0'] and out['coarse splits'] == [2] and out['coarse negative share'] == [0.105]
     assert out['groups checked'] == 2 and out['splits checked'] == 4 and out['median theta'] == 2.5
     assert cs.split_check_summary({1: tmp_path}) == {}                  # splits from before the check: nothing
+    # every gene Poisson-like: no median theta, so the key is left out (uns holds no None, the report's JSON no NaN)
+    for f in folders.values():
+        d = json.loads((f / 'split_check.json').read_text())
+        (f / 'split_check.json').write_text(json.dumps({**d, 'median theta': None}))
+    assert 'median theta' not in cs.split_check_summary(folders)
 
 
 def test_union_find_keeps_the_lowest_number_and_chains():
@@ -276,6 +281,18 @@ def test_prepare_keeps_qc_pass_and_the_subset_and_refilters_genes(tmp_path):
     assert list(out.obs_names) == ['n0', 'n1']             # n2 outside the subset, n3 not qc_pass
     assert list(out.var_names) == ['g0', 'g2']             # g1 is seen only in n3
     assert out.uns['clusters_young']['nuclei'] == {'input': 4, 'qc_pass': 3, 'scope': 2}
+
+
+@pytest.mark.parametrize('qc_pass', [[1.0, np.nan, 0.0, 1.0], pd.array([True, None, False, True], dtype='boolean')])
+def test_prepare_counts_a_missing_qc_pass_as_failed(tmp_path, qc_pass):
+    """One rule with programmes and communication (core.subsets.qc_pass): a missing qc_pass (NaN, or pandas NA)
+    is a nucleus that failed QC, not one that passed (NaN) or a crash (NA)."""
+    X = sp.csr_matrix(np.ones((4, 2), dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'qc_pass': qc_pass}, index=[f'n{i}' for i in range(4)]),
+                   var=pd.DataFrame(index=['g0', 'g1']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    cs.main(['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')])
+    assert list(ad.read_h5ad(tmp_path / 'out.h5ad').obs_names) == ['n0', 'n3']
 
 
 def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_path):
