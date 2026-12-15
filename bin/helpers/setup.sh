@@ -99,11 +99,13 @@ in_image programmes bin/helpers/fetch_resources.py --species "$species" --outdir
 # --- params file
 want=$(printf 'container_dir: %s\nresources_dir: %s\n' "$containers" "$resources")
 # same_params: exit 0 if the file sets both settings to this setup's folders (other settings may be there too; the
-# same folder written another way counts), 3 if not, another code if it cannot be read (the error is shown)
+# same folder written another way counts, but only as an absolute path: Nextflow reads a relative one from where it is
+# started), 3 if not, another code if it cannot be read (the error is shown)
 same_params() {
     in_image programmes -c 'import os, sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
-same = lambda key, folder: isinstance(d.get(key), str) and os.path.realpath(d[key]) == os.path.realpath(folder)
+same = lambda key, folder: (isinstance(d.get(key), str) and os.path.isabs(d[key])
+                            and os.path.realpath(d[key]) == os.path.realpath(folder))
 sys.exit(0 if isinstance(d, dict) and same("container_dir", sys.argv[2]) and same("resources_dir", sys.argv[3]) else 3)' \
         "$params" "$containers" "$resources"
 }

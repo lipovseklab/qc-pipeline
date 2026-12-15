@@ -85,9 +85,11 @@ for name in "${images[@]}"; do
         # computed (a few seconds) and cached
         if [[ $build == false && -n "${sha256[$name]:-}" ]]; then
             key="$(stat -c %s "$image") $(date -r "$image" +%s%3N)"
+            old=''
             if [[ -f $image.sha256 && $(sed -n 1p "$image.sha256") == "$key" ]]; then
                 old=$(sed -n 2p "$image.sha256")
-            else
+            fi
+            if [[ ! $old =~ ^[0-9a-f]{64}$ ]]; then        # no cache, an old one or a partial one: hash the image
                 old=$(sha256sum "$image" | cut -d' ' -f1)
                 printf '%s\n%s\n' "$key" "$old" > "$image.sha256" 2> /dev/null || true
             fi
