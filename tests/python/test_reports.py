@@ -487,6 +487,15 @@ def test_cite_versions_by_role():
     assert rows == {'edgeR': 'not recorded', 'Kneedle': '–', 'PROGENy': '–', 'TREAT': 'in edgeR 4.8.2'}
 
 
+def test_communication_references_cite_every_rank_aggregate_method():
+    """The communication report cites the five methods LIANA+ rank_aggregate runs, log2FC included."""
+    import communication_report
+    names = [r[0] for r in communication_report.references({'versions': {'liana': '1.6.1'}})]
+    for method in ('CellPhoneDB', 'Connectome', 'log2FC (LIANA)', 'NATMI', 'SingleCellSignalR',
+                   'robust rank aggregation'):
+        assert method in names
+
+
 def test_clusters_references_cite_pacmap_only_when_a_pacmap_map_is_shown():
     """The clusters report cites PaCMAP when its TopOMetry tab shows a PaCMAP map, not for a MAP-only run (the pacmap
     version is recorded on every run, so it cannot decide)."""

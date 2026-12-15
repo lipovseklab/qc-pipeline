@@ -65,6 +65,7 @@ Versions below are those in the v2.0.0 images.
 | LIANA+ | used | 2.1.2 | Dimitrov D, et al. *Nat Cell Biol* 26:1613–1622 (2024). [doi:10.1038/s41556-024-01469-w](https://doi.org/10.1038/s41556-024-01469-w) | BSD-3-Clause |
 | CellPhoneDB | used (inside LIANA+ `rank_aggregate`) | – | Efremova M, et al. *Nat Protoc* 15:1484–1506 (2020). [doi:10.1038/s41596-020-0292-x](https://doi.org/10.1038/s41596-020-0292-x) | – |
 | Connectome | used (inside LIANA+) | – | Raredon MSB, et al. *Sci Rep* 12:4187 (2022). [doi:10.1038/s41598-022-07959-x](https://doi.org/10.1038/s41598-022-07959-x) | – |
+| log2FC (LIANA) | used (inside LIANA+) | – | Dimitrov D, et al. *Nat Commun* 13:3224 (2022). [doi:10.1038/s41467-022-30755-0](https://doi.org/10.1038/s41467-022-30755-0) | – |
 | NATMI | used (inside LIANA+) | – | Hou R, et al. *Nat Commun* 11:5011 (2020). [doi:10.1038/s41467-020-18873-z](https://doi.org/10.1038/s41467-020-18873-z) | – |
 | SingleCellSignalR | used (inside LIANA+) | – | Cabello-Aguilar S, et al. *Nucleic Acids Res* 48:e55 (2020). [doi:10.1093/nar/gkaa183](https://doi.org/10.1093/nar/gkaa183) | – |
 | robust rank aggregation | used (inside LIANA+) | – | Kolde R, et al. *Bioinformatics* 28:573–580 (2012). [doi:10.1093/bioinformatics/btr709](https://doi.org/10.1093/bioinformatics/btr709) | – |

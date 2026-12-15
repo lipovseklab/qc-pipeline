@@ -55,8 +55,8 @@ def references(record: dict) -> list:
     v = record.get('versions', {})
     in_liana = inside('LIANA+', v.get('liana'))        # the methods LIANA+ rank_aggregate runs
     tools = {'LIANA+': (v.get('liana'), 'used'),
-             **{m: (in_liana, 'used') for m in ('CellPhoneDB', 'Connectome', 'NATMI', 'SingleCellSignalR',
-                                                'robust rank aggregation')},
+             **{m: (in_liana, 'used') for m in ('CellPhoneDB', 'Connectome', 'log2FC (LIANA)', 'NATMI',
+                                                'SingleCellSignalR', 'robust rank aggregation')},
              'Scanpy': (v.get('scanpy'), 'used'), 'anndata': (v.get('anndata'), 'used')}
     for db in record.get('databases', []):
         tools[db] = (None, 'data')

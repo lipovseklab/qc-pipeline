@@ -82,6 +82,8 @@ REFERENCES = {
                'Sci Rep 9, 5233 (2019)', '10.1038/s41598-019-41695-z'),
     'LIANA+': ('Dimitrov D et al. LIANA+ provides an all-in-one framework for cell-cell communication inference. Nat '
                'Cell Biol 26, 1613-1622 (2024)', '10.1038/s41556-024-01469-w'),
+    'log2FC (LIANA)': ('Dimitrov D et al. Comparison of methods and resources for cell-cell communication inference '
+                       'from single-cell RNA-Seq data. Nat Commun 13, 3224 (2022)', '10.1038/s41467-022-30755-0'),
     'Matplotlib': ('Hunter JD. Matplotlib: a 2D graphics environment. Comput Sci Eng 9, 90-95 (2007)',
                    '10.1109/MCSE.2007.55'),
     'MAD outlier rule': ('Heumos L et al. Best practices for single-cell analysis across modalities. Nat Rev Genet 24, '
