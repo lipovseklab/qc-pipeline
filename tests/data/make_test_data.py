@@ -112,7 +112,7 @@ def main():
     obs['plate'] = plates
     obs['sample'] = [PLATES[p][i % 2] for i, p in enumerate(plates)]
     obs['sublibrary'] = [f'{p}_s1' for p in plates]
-    obs.index = [f'{bc}__{p}' for bc, p in zip(obs.index, plates)]
+    obs.index = [f'{bc}__{p}' for bc, p in zip(obs.index, plates, strict=True)]
     obs = obs.drop(columns=[c for c in obs.columns if c not in
                             ['plate', 'sample', 'sublibrary', 'species', 'tscp_count', 'gene_count', 'mread_count',
                              'bc1_well', 'bc1_wind', 'bc2_well', 'bc2_wind', 'bc3_well', 'bc3_wind']])
