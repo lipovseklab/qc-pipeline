@@ -51,6 +51,26 @@ def stagesToRun() {
 * moved together. The adata setting replaces the path (not the column names) when the run starts at a later stage:
 * the first stage (cellbender, else qc) must read the samplesheet's raw data.
 */
+// a new run in an outdir that holds an earlier run would mix the two runs' files: stop at launch, before any task.
+// -resume continues the earlier run; overwrite: true writes over it (with a warning).
+def checkOutdir() {
+    def earlier = file("${params.outdir}/pipeline_info/provenance.json")
+    if( workflow.resume || !earlier.exists() )
+        return
+    def started = null
+    try {
+        started = new groovy.json.JsonSlurper().parseText(earlier.text)?.run?.started
+    } catch( Exception e ) {
+        log.debug "could not read ${earlier}: ${e.message}"
+    }
+    def when = started ? started.toString().take(16).replace('T', ' ') : 'an unknown date'
+    if( params.overwrite ) {
+        log.warn "overwrite: true: this run writes over the run from ${when} in ${params.outdir}"
+        return
+    }
+    error "${params.outdir} holds a run from ${when}. Use a new outdir, add -resume to continue that run, or set overwrite: true to write over it."
+}
+
 def readSamplesheet(List stages) {
     def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
     if( rows.size() != 1 )

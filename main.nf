@@ -14,7 +14,7 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stagesToRun; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
+include { stagesToRun; checkOutdir; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
 include { checkCodeState; warnIfNotRelease; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
@@ -37,6 +37,7 @@ workflow {
 
     // ---- before anything runs: settings, code state, stages, input and images ----
     validateParameters()                    // every setting against nextflow_schema.json
+    checkOutdir()                           // no new run over an earlier run's results unless -resume or overwrite
     checkTextSettings()                     // no spaces or shell characters in text that goes into task scripts
     checkSubsets()                          // the subsets' rules (nf-schema skips this setting)
     checkProgrammesSelectedK()              // its keys must be scopes

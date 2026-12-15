@@ -683,6 +683,40 @@ nextflow_pipeline {
         }
     }
 
+    test("an outdir that holds an earlier run is refused") {
+        options "-stub-run"
+        when {
+            params {
+                outdir    = "$outputDir/earlier"
+                overwrite = false
+            }
+            new File("$outputDir/earlier/pipeline_info").mkdirs()
+            new File("$outputDir/earlier/pipeline_info/provenance.json").text = '{"run": {"started": "2026-12-01T09:30:00.000Z"}}'
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("earlier holds a run from 2026-12-01 09:30. Use a new outdir, add -resume to continue that run, or set overwrite: true to write over it.") }
+        }
+    }
+
+    test("overwrite: true writes over an earlier run, with a warning") {
+        options "-stub-run"
+        when {
+            params {
+                outdir    = "$outputDir/earlier"
+                overwrite = true
+            }
+            new File("$outputDir/earlier/pipeline_info").mkdirs()
+            new File("$outputDir/earlier/pipeline_info/provenance.json").text = '{"run": {"started": "2026-12-01T09:30:00.000Z"}}'
+        }
+        then {
+            assert workflow.success
+            // the warning goes to the log (nf-test's stdout does not keep it)
+            assert new File("$metaDir/nextflow.log").text.contains('writes over the run from 2026-12-01 09:30')
+            assert path("$outputDir/earlier/pipeline_info/provenance.json").json.params.overwrite == true
+        }
+    }
+
     test("a trace_report_suffix that can't name a file is refused") {
         options "-stub-run"
         when {
