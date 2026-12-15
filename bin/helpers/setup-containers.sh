@@ -43,7 +43,7 @@ declare -A sha256=(                 # of the images in the registry (tag TAG)
     [doublets]=bfb545ddfc6fa0170135aa08dfafa38515479724596801c872d17eed08318516
     [programmes]=dcf9c9c0650b2f9bbea0b27641940ad12e30ae9529dde47e8a9d3438dc2a2dfa
     [communication]=02e046f6fea26c4af9815b7a18f1f8d957b1509b4cfed0aedf92b527c49c60ec
-    [vaeda]=1d1e7a802dbad777331e309b93950b0c8634a8f1aca74dfc81300f24c32b3e1e
+    [vaeda]=6b3462738dc879f3dbd21b46dfe529106fdde77ff6027ca65a66858dcc62952e
 )
 
 build=false
