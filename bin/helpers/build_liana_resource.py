@@ -163,6 +163,11 @@ def write_atomically(path: Path, write) -> None:
     os.close(fd)
     try:
         write(tmp)
+        # mkstemp makes the file readable by its owner only; give it the usual mode (0666 minus the umask), so other
+        # accounts on a shared filesystem can read the resource (as fetch_resources.py does)
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(tmp, 0o666 & ~umask)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
