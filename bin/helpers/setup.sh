@@ -55,9 +55,9 @@ resources=$dest/resources
 params=$dest/scstages.yaml
 
 exec > >(tee -a "$dest/setup.log") 2>&1
-tee_pid=$!
-# on exit, let tee write the last lines (to the screen and setup.log) before the prompt comes back
-trap 'exec >&- 2>&-; wait "$tee_pid"' EXIT
+tee_pid=${!:-}                          # bash < 4.4 gives no pid for a process substitution
+# on exit, let tee write the last lines (to the screen and setup.log) before the prompt comes back; keeps the exit status
+trap 'exec >&- 2>&-; [[ -z $tee_pid ]] || wait "$tee_pid" 2> /dev/null || true' EXIT
 options="--species $species --dest $dest${pass[*]:+ ${pass[*]}}$($vaeda && echo ' --vaeda' || true)"
 echo "=== setup.sh $(date '+%Y-%m-%d %H:%M:%S'): $options"
 
@@ -79,8 +79,6 @@ fi
 # --- reference files, made in the images (the folders are bound, so they need not be under $HOME)
 mkdir -p "$resources"
 in_image() { apptainer exec --bind "$root" --bind "$dest" --pwd "$root" "$containers/$1.sif" python "${@:2}"; }
-in_image programmes bin/helpers/fetch_resources.py --species "$species" --outdir "$resources" ||
-    fail resources fetch_resources.py
 # the file name, as fetch_resources.py reads and checks it
 liana=$(in_image programmes -c 'import sys; sys.path.insert(0, "bin/helpers")
 from fetch_resources import species_resources
@@ -94,19 +92,28 @@ else
     in_image communication bin/helpers/build_liana_resource.py --species "$species" --out "$resources/$liana" \
         --cache-dir "$resources/build_cache" || fail resources build_liana_resource.py
 fi
+# after the LIANA build, so fetch_resources.py does not tell the user to build it by hand
+in_image programmes bin/helpers/fetch_resources.py --species "$species" --outdir "$resources" ||
+    fail resources fetch_resources.py
 
 # --- params file
 want=$(printf 'container_dir: %s\nresources_dir: %s\n' "$containers" "$resources")
-# same_params: the file sets both settings to this setup's folders (other settings may be there too)
+# same_params: exit 0 if the file sets both settings to this setup's folders (other settings may be there too; the
+# same folder written another way counts), 3 if not, another code if it cannot be read (the error is shown)
 same_params() {
-    in_image programmes -c 'import sys, yaml
+    in_image programmes -c 'import os, sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
-sys.exit(not (isinstance(d, dict) and d.get("container_dir") == sys.argv[2] and d.get("resources_dir") == sys.argv[3]))' \
-        "$params" "$containers" "$resources" 2> /dev/null
+same = lambda key, folder: isinstance(d.get(key), str) and os.path.realpath(d[key]) == os.path.realpath(folder)
+sys.exit(0 if isinstance(d, dict) and same("container_dir", sys.argv[2]) and same("resources_dir", sys.argv[3]) else 3)' \
+        "$params" "$containers" "$resources"
 }
+check=0
+[[ ! -e $params ]] || same_params || check=$?
 if [[ ! -e $params ]]; then
     printf '%s\n' "$want" > "$params"
-elif ! same_params; then
+elif (( check != 0 && check != 3 )); then
+    fail settings "reading $params"
+elif (( check == 3 )); then
     echo "settings: $params exists with other values; it was not changed." >&2
     echo "--- it holds:" >&2
     cat "$params" >&2
