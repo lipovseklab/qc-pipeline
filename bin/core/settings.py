@@ -203,19 +203,22 @@ def plain_text(description: str) -> str:
 
 
 def docs(table: Dict[str, Any]) -> str:
-    """docs/reference/settings.md: one table per group (Setting, Required, Default, Description)."""
+    """docs/reference/settings.md: one table per group (Setting, Default, Description)."""
+    required = [param_name(g, n) for g, b in table.items() for n, spec in b['settings'].items() if spec.get('required')]
+    if len(required) == 1:
+        req = f'Only `{required[0]}` is required. Every other setting is optional.'
+    else:
+        req = 'Required: ' + ', '.join(f'`{r}`' for r in required) + '. Every other setting is optional.'
     out = ['# Settings', '',
            '<!-- Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->', '',
            'This page gives the default of every setting, by stage. The pipeline uses these defaults unless you change '
-           'them in', 'your params file.', '',
-           'Each table has a Required column. A setting with no entry there is optional.', '']
+           'them in', 'your params file.', '', req, '']
     for group, block in table.items():
-        out += [f'## {block["title"]}', '', block['description'], '',
-                '| Setting | Required | Default | Description |', '|---|---|---|---|']
+        out += [f'## {block["title"]}', '', block['description'], '', '| Setting | Default | Description |',
+                '|---|---|---|']
         for name, spec in block['settings'].items():
             limits = _range(spec)
             text = spec['description'] + (f' {limits}' if limits else '')
-            req = ' yes ' if spec.get('required') else ' '
-            out.append(f'| `{param_name(group, name)}` |{req}| {_show(spec.get("default"))} | {text} |')
+            out.append(f'| `{param_name(group, name)}` | {_show(spec.get("default"))} | {text} |')
         out.append('')
     return '\n'.join(out)

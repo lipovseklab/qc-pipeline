@@ -40,7 +40,7 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 **Prepare (once per scope):**
 
 1. Keep the nuclei with `qc_pass` (all nuclei if the column is not there) that are in the scope.
-2. Remove genes detected in fewer than `clusters_min_cells` of these nuclei.
+2. Remove genes detected in fewer than `clusters_min_cells_per_gene` of these nuclei.
 3. Run TopOMetry on the full counts: the basis, the graph and the 2-D maps of the scope. With `clusters_basis: auto`,
    the basis is the winner of TopOMetry's geometry-preservation scores.
 4. Make the dispersion groups ([see below](#dispersion-groups)): Leiden at `clusters_dispersion_resolution` on the

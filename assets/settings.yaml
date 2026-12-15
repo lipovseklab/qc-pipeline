@@ -47,9 +47,9 @@ cellbender:
     cellbender:          {type: string, default: null,
                           description: "Default: the stage does not run.<br>`auto`: run CellBender with its own estimates of expected cells and droplets.<br>A CSV path: overrides per batch (batch, expected_cells, total_droplets_included)."}
     cellbender_h5:       {type: string, format: directory-path, default: null,
-                          description: "Folder of CellBender outputs from a run done elsewhere. The stage reads only the cell calls and the estimates.<br>Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version)."}
+                          description: "Folder of CellBender outputs from a run done elsewhere. The stage reads only the cell calls and the estimates.<br>Files: `cellbender_<batch>.h5`, and optionally `cellbender_<batch>_metrics.csv` and `cellbender_<batch>.log` (CellBender's log, which gives its version). The h5 contents the stage reads are listed in [Columns](columns.md#cellbender-files-made-elsewhere)."}
     version:             {type: string, default: null, pattern: "^[0-9A-Za-z.+-]+$",
-                          description: "With `cellbender_h5`: the CellBender version that made the files, for the reports. Default: read from the cellbender_<batch>.log files in the folder. Without them, the reports say 'not in input'."}
+                          description: "With `cellbender_h5`: the CellBender version that made the files, for the reports. Default: read from the `cellbender_<batch>.log` files in the folder. Without them, the reports say 'not in input'."}
     learning_rate:       {type: number, default: 0.00005, exclusiveMinimum: 0, description: "CellBender learning rate."}
     fpr:                 {type: number, default: 0.01, minimum: 0, exclusiveMaximum: 1, errorMessage: "cellbender_fpr must be a number from 0 up to, but not including, 1.", description: "CellBender target false positive rate."}
     epochs:              {type: integer, default: 150, minimum: 1, description: "CellBender training epochs."}
@@ -95,7 +95,7 @@ outliers:
     clusters:            {type: string, default: null, description: "obs column with the clusters to compute limits within. Default: the QC clusters at `qc_resolution`."}
     doublet_column:      {type: string, default: null, description: "obs column with the doublet calls. Default: doublet (the doublets stage's call)."}
     nmads:               {type: number, default: 4, minimum: 0, description: "Median absolute deviations from the cluster median for the reads and genes limits."}
-    transform:           {type: string, default: log1p, enum: [log1p, none], description: "Scale the reads and genes limits are computed on. `log1p`: log(1 + x).<br>`none`: the raw counts."}
+    transform:           {type: string, default: log1p, enum: [log1p, none], description: "Scale the reads and genes limits are computed on. `log1p`: log(1 + x).<br>`none`: the raw counts. The limits are then the same number of counts above and below the median. Read and gene counts are right-skewed, so the lower limit is often below 0: few nuclei fail for low counts, and more fail for high counts."}
     reads_max:           {type: integer, default: 75000, minimum: 0, description: "Hard cap on reads per nucleus. `0`: no cap."}
     mito_max:            {type: number, default: 1, minimum: 0, maximum: 100, description: "Hard cap on the mitochondrial share (%). `100`: no filter."}
     rrna_max:            {type: number, default: 3, minimum: 0, maximum: 100, description: "Hard cap on the nuclear rRNA share (%). `100`: no filter."}
@@ -112,7 +112,7 @@ clusters:
   title: Clusters
   description: "Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole dataset and on each subset."
   settings:
-    min_cells:           {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer kept nuclei than this are removed."}
+    min_cells_per_gene:  {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer kept nuclei than this are removed."}
     basis:               {type: string, default: auto, enum: [auto, ms_spectral_scaffold, spectral_scaffold, pca],
                           description: "Basis whose graph is clustered, for the full counts and every half A. `auto`: the winner of TopOMetry's geometry-preservation comparison on the full counts.<br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`."}
     splits:              {type: integer, default: 10, minimum: 2, description: "Number of count splits. Each split repeats the clustering and the tests on a new random split of the counts."}
@@ -121,8 +121,8 @@ clusters:
     dispersion_resolution: {type: number, default: 0.4, exclusiveMinimum: 0, description: "Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's dispersion within dispersion group × replicate, so the groups should separate the cell types."}
     dispersion_groups:   {type: string, default: null, description: "obs column to use as the dispersion groups instead of Leiden. It must have no missing values in the scope."}
     min_share:           {type: number, default: 0.02, minimum: 0, maximum: 1, description: "Neighbouring clusters: the share of half-A graph weight to the other cluster."}
-    lfc:                 {type: number, default: 1, minimum: 0, description: "Merge rule: a gene counts as different when it is beyond 2^lfc-fold (edgeR glmTreat) at `clusters_fdr`."}
-    fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Merge rule: the FDR below which a gene counts as different. A pair with no different genes is merged."}
+    lfc:                 {type: number, default: 1, minimum: 0, description: "Merge rule: a gene counts as differentially expressed when it is beyond 2^lfc-fold (edgeR glmTreat) at `clusters_fdr`."}
+    fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged."}
     min_replicates:      {type: integer, default: 3, minimum: 1, description: "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded)."}
     min_jaccard:         {type: number, default: 0.6, minimum: 0, maximum: 1, description: "A cluster is found in another split if its best Jaccard is at least this."}
     min_found:           {type: integer, default: 6, minimum: 1, description: "A cluster is kept if it is found in at least this many splits (at most `clusters_splits`)."}

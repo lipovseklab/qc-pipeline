@@ -201,7 +201,7 @@
             "string",
             "null"
           ],
-          "description": "Folder of CellBender outputs from a run done elsewhere. The stage reads only the cell calls and the estimates. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version).",
+          "description": "Folder of CellBender outputs from a run done elsewhere. The stage reads only the cell calls and the estimates. Files: `cellbender_<batch>.h5`, and optionally `cellbender_<batch>_metrics.csv` and `cellbender_<batch>.log` (CellBender's log, which gives its version). The h5 contents the stage reads are listed in [Columns](columns.md#cellbender-files-made-elsewhere).",
           "format": "directory-path"
         },
         "cellbender_version": {
@@ -209,7 +209,7 @@
             "string",
             "null"
           ],
-          "description": "With `cellbender_h5`: the CellBender version that made the files, for the reports. Default: read from the cellbender_<batch>.log files in the folder. Without them, the reports say 'not in input'.",
+          "description": "With `cellbender_h5`: the CellBender version that made the files, for the reports. Default: read from the `cellbender_<batch>.log` files in the folder. Without them, the reports say 'not in input'.",
           "pattern": "^[0-9A-Za-z.+-]+$"
         },
         "cellbender_learning_rate": {
@@ -436,7 +436,7 @@
         },
         "outliers_transform": {
           "type": "string",
-          "description": "Scale the reads and genes limits are computed on. `log1p`: log(1 + x). `none`: the raw counts.",
+          "description": "Scale the reads and genes limits are computed on. `log1p`: log(1 + x). `none`: the raw counts. The limits are then the same number of counts above and below the median. Read and gene counts are right-skewed, so the lower limit is often below 0: few nuclei fail for low counts, and more fail for high counts.",
           "default": "log1p",
           "enum": [
             "log1p",
@@ -509,7 +509,7 @@
       "type": "object",
       "description": "Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole dataset and on each subset.",
       "properties": {
-        "clusters_min_cells": {
+        "clusters_min_cells_per_gene": {
           "type": "integer",
           "description": "Genes detected in fewer kept nuclei than this are removed.",
           "default": 3,
@@ -568,13 +568,13 @@
         },
         "clusters_lfc": {
           "type": "number",
-          "description": "Merge rule: a gene counts as different when it is beyond 2^lfc-fold (edgeR glmTreat) at `clusters_fdr`.",
+          "description": "Merge rule: a gene counts as differentially expressed when it is beyond 2^lfc-fold (edgeR glmTreat) at `clusters_fdr`.",
           "default": 1,
           "minimum": 0
         },
         "clusters_fdr": {
           "type": "number",
-          "description": "Merge rule: the FDR below which a gene counts as different. A pair with no different genes is merged.",
+          "description": "Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged.",
           "default": 0.05,
           "maximum": 1,
           "minimum": 0
