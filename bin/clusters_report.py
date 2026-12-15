@@ -20,6 +20,7 @@ import pandas as pd
 
 from core.log import setup_logging
 from reports import clusters_page
+from reports.report import input_file
 
 log = logging.getLogger('clusters_report')
 
@@ -54,8 +55,8 @@ def main(argv=None):
                         **{f'topometry.{k}': v for k, v in dict(rec.get('topometry_settings', {})).items()},
                         'report.nuclei on maps': len(payload['cells']['x'])},
            'versions': {'pipeline': args.version, 'anndata': version('anndata'), 'pandas': pd.__version__, **versions},
-           'inputs': {'AnnData': {'path': Path(args.adata).name, 'nuclei': adata.n_obs, 'genes': adata.n_vars},
-                      'tables': {'path': args.tables.name}},
+           'inputs': {'AnnData': input_file(args.adata, nuclei=adata.n_obs, genes=adata.n_vars),
+                      'tables': input_file(args.tables)},
            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
     title = f'Clusters report: {args.scope}' if args.scope else 'Clusters report'
     html = clusters_page.render(payload, title, run, versions)

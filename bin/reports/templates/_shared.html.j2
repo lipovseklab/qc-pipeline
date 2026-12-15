@@ -21,7 +21,7 @@
   <h3>Software</h3>{{ table(['package', 'version'], record.versions.items() | list) }}
   <h3>Inputs</h3>
   <table><thead><tr><th>input</th><th>path</th><th>modified</th></tr></thead>
-    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or 'not found' }}</td></tr>{% endfor %}</tbody></table>
+    <tbody>{% for name, info in record.inputs.items() %}<tr><td>{{ name }}</td><td>{{ info.path }}</td><td>{{ info.modified or '–' }}</td></tr>{% endfor %}</tbody></table>
   {% else %}
   <p class="note">No run record was found (analysis_call.json), so the command, settings and inputs are not shown.</p>
   {% endif %}

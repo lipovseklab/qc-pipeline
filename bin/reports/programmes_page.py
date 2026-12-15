@@ -22,7 +22,7 @@ from .clusters_page import cluster_names, key, plain
 from programme_rules.membership import MIN_GROUPS
 from .references import cite, plotting
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
-                     render_page, subsample)
+                     input_file, render_page, subsample)
 
 PANEL_GENES = 3          # genes per GEP on the explorer maps
 TABLE_GENES = 50         # genes listed for a GEP with no marker gene (its top genes by score)
@@ -346,6 +346,6 @@ def run_record(adata, rec: dict, payload: dict, *, adata_path: str, tables: str,
             'settings': {**dict(rec.get('settings', {})), 'report.nuclei on maps': len(payload['cells']['x'])},
             'versions': {'pipeline': pipeline_version, **{k: str(v) for k, v in rec.get('versions', {}).items()},
                          **(extra_versions or {})},
-            'inputs': {'AnnData': {'path': Path(adata_path).name, 'nuclei': adata.n_obs, 'genes': adata.n_vars},
-                       'tables': {'path': Path(tables).name}},
+            'inputs': {'AnnData': input_file(adata_path, nuclei=adata.n_obs, genes=adata.n_vars),
+                       'tables': input_file(tables)},
             'date': date}

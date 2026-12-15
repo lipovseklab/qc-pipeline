@@ -499,3 +499,19 @@ def test_clusters_references_cite_pacmap_only_when_a_pacmap_map_is_shown():
     assert 'PaCMAP' in cited(['msTopoMAP', 'msTopoPaCMAP'])
     assert 'PaCMAP' not in cited(['msTopoMAP'])
     assert 'PaCMAP' not in [r[0] for r in clusters_page.references({}, versions)]
+
+
+def test_provenance_inputs_give_the_file_date(tmp_path):
+    """An input row names the file and the date it was last changed, through a link as in a pipeline task; a file
+    that is not there says so."""
+    import os
+    import time
+
+    from reports.report import input_file
+    target = tmp_path / 'written_by_the_stage.h5ad'
+    target.write_text('x')
+    os.utime(target, (0, time.mktime((2026, 12, 14, 20, 57, 0, 0, 0, -1))))
+    (tmp_path / 'adata.h5ad').symlink_to(target)
+    assert input_file(tmp_path / 'adata.h5ad', nuclei=3) == {'path': 'adata.h5ad', 'modified': '2026-12-14 20:57',
+                                                             'nuclei': 3}
+    assert input_file(tmp_path / 'missing.csv')['modified'] == 'not found'

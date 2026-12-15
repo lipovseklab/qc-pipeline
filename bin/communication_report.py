@@ -23,7 +23,7 @@ from core.contracts import key
 from core.log import setup_logging
 from reports import communication_page as page
 from reports.references import cite, inside, plotting
-from reports.report import render_page
+from reports.report import input_file, render_page
 
 log = logging.getLogger('communication_report')
 TABLES = ('interactions', 'replicates', 'groups')
@@ -88,8 +88,8 @@ def main(argv=None):
                         for k, val in rec.get('settings', {}).items()},
            'versions': {'pipeline': args.version, **{k: str(val) for k, val in rec.get('versions', {}).items()},
                         'pandas (report)': version('pandas')},
-           'inputs': {'AnnData': {'path': Path(args.adata).name}, 'resource': {'path': rec['resource']},
-                      'tables': {'path': args.tables.name}},
+           'inputs': {'AnnData': input_file(args.adata), 'resource': {'path': rec['resource']},   # read by the stage
+                      'tables': input_file(args.tables)},
            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
     title = f'Communication report: {args.scope}' if args.scope else 'Communication report'
     html = render_page('communication_report.html.j2', 'communication_report.js', payload, title, run, references(rec))

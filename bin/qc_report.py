@@ -28,7 +28,7 @@ import pandas as pd
 from core.log import setup_logging
 from reports import qc_page
 from reports.references import cite, inside, plotting
-from reports.report import render_page
+from reports.report import input_file, render_page
 
 log = logging.getLogger('qc_report')
 
@@ -303,7 +303,7 @@ def main():
                              'outliers': settings, 'report': {'nuclei on maps': len(take)}}),
            'versions': {'pipeline': args.version, 'anndata': version('anndata'), 'pandas': pd.__version__,
                         **{k: str(v) for k, v in versions.items()}},
-           'inputs': {'AnnData': {'path': Path(args.adata).name, 'nuclei': len(obs), 'genes': adata.n_vars}},
+           'inputs': {'AnnData': input_file(args.adata, nuclei=len(obs), genes=adata.n_vars)},
            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
     tools = {'CellBender': (versions.get('cellbender'), 'used')} if CB is not None else {}
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),

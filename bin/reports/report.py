@@ -169,6 +169,17 @@ def _optional_tab(name: str, build, *args):
         return None
 
 
+def input_file(path, **details) -> dict:
+    """One row of the Provenance tab's Inputs: the file's name and when it was last changed (the file a link points
+    to: in a pipeline task, the time the earlier task wrote it). 'not found' if the file is not there."""
+    path = Path(path)
+    try:
+        modified = time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime))
+    except OSError:
+        modified = 'not found'
+    return {'path': path.name, 'modified': modified, **details}
+
+
 def pack(text: str) -> str:
     """Text as base64 of its gzip, for a script element the browser unpacks (mtime 0: same input, same output)."""
     return base64.b64encode(gzip.compress(text.encode('utf-8'), 9, mtime=0)).decode('ascii')
