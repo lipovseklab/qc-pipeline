@@ -338,6 +338,16 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     tables = {t: pd.read_csv(f'tables/{t}.csv.gz', dtype=cm.NAMES) for t in ('interactions', 'replicates', 'groups')}
     payload = communication_report.page.build_payload(out, tables, communication_report.page.plain(dict(rec)), 5)
     assert all(payload['per'][r]['groups'] == [name(g) for g in GROUPS] for r in payload['replicates'])
+    # one view per type: their edges add up to all edges; a resource without types has no Type list
+    assert payload['has']['type'] and payload['types'][:2] == ['contact', 'secreted'] and 'id="itype"' in html
+    for r in payload['replicates']:
+        views = payload['per'][r]['views']
+        for ev in ('all', 'research'):
+            assert sum(views[f'{ev}|{t}']['n_edges'] for t in payload['types']) == views[ev]['n_edges']
+    untyped = dict(tables, interactions=tables['interactions'].drop(columns='type'))
+    plain_payload = communication_report.page.build_payload(out, untyped, communication_report.page.plain(dict(rec)), 5)
+    assert not plain_payload['has']['type'] and plain_payload['types'] == []
+    assert not any('|' in k for r in plain_payload['replicates'] for k in plain_payload['per'][r]['views'])
     # made again from the outputs with other display rules (no LIANA re-run)
     communication_report.main(['--adata', 'out.h5ad', '--tables', 'tables', '--out', 'again.html', '--top-n', '3',
                                '--top-share', '0.25', '--min-pathway', '1', '--top-pairs', '2'])
@@ -347,6 +357,13 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     pathways = [p for r in again['replicates'] for p in again['per'][r]['views']['all'].get('pw', {}).values()]
     assert all(len(p['lr']) <= 2 for p in pathways)
     assert max(row[again['cols'].index('rank_in_pairing')] for row in again['table']) <= 3
+
+
+def test_type_labels_are_short_and_name_a_missing_type():
+    page = communication_report.page
+    labels = page.type_labels(pd.Series(['Secreted Signaling', None, 'Non-protein Signaling', 'Cell-Cell Contact', '']))
+    assert labels.tolist() == ['secreted', 'no type', 'Non-protein Signaling', 'contact', 'no type']
+    assert page.type_order(labels) == ['contact', 'secreted', 'Non-protein Signaling', 'no type']
 
 
 def test_databases_come_from_the_resource_columns():

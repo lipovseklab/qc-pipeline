@@ -27,7 +27,21 @@ RESEARCH = 'research'  # the evidence label of a pair with a research article be
 TABLE_COLUMNS = ['replicate', 'source', 'target', 'ligand', 'receptor', 'pathway', 'type', 'receptor class',
                  'evidence', 'caveat', 'caveat_detail', 'relation', 'rank_in_pairing', 'specificity_rank',
                  'magnitude_rank', 'edge', 'edge_in', 'top_n_in', 'tested_in', 'replication']
-SHORT_TYPE = {'Secreted Signaling': 'secreted', 'Cell-Cell Contact': 'contact', 'ECM-Receptor': 'ECM'}
+SHORT_TYPE = {'Cell-Cell Contact': 'contact', 'Secreted Signaling': 'secreted', 'ECM-Receptor': 'ECM'}
+NO_TYPE = 'no type'    # the Type list's name for interactions without a type in the resource
+
+
+def type_labels(types: pd.Series) -> pd.Series:
+    """The interaction types as the report shows them: short names (SHORT_TYPE), other types as they are, 'no type'
+    for an empty one."""
+    return types.replace(SHORT_TYPE).astype(object).where(types.notna() & (types.astype(str) != ''), NO_TYPE)
+
+
+def type_order(labels: pd.Series) -> List[str]:
+    """The Type list: contact, secreted, ECM, other types in name order, then 'no type'; only those present."""
+    present = set(labels)
+    known = [t for t in SHORT_TYPE.values() if t in present]
+    return known + sorted(present - set(known) - {NO_TYPE}) + ([NO_TYPE] if NO_TYPE in present else [])
 
 
 def group_order(labels: pd.Series, present) -> List[str]:
@@ -103,6 +117,10 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
     has = {c: bool(c in inter.columns and inter[c].notna().any()) for c in ('evidence', 'pathway', 'receptor class')}
     has['uptake'] = bool(inter['uptake'].any())
     has['adjacency'] = bool(inter['relation'].notna().any())
+    has['type'] = bool('type' in inter.columns and inter['type'].notna().any())
+    if has['type']:
+        inter = inter.assign(type=type_labels(inter['type']))
+    types = type_order(inter['type']) if has['type'] else []
     label_col = record['labels_column']
     labels = adata.obs[label_col] if label_col in adata.obs else pd.Series(dtype=str)
     groups = group_order(labels, set(sizes['group']))
@@ -113,15 +131,17 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
         rows = inter[inter['replicate'].astype(str) == rep]
         s = sizes[sizes['replicate'].astype(str) == rep].set_index('group')
         tested = [g for g in groups if g in s.index and bool(s.loc[g, 'tested'])]
-        views = {'all': view(rows, tested, has, min_pathway, top_pairs)}
+        # one view per evidence choice ('all', 'research') and type ('<evidence>|<type>'); the page picks one
+        shown = {'all': rows}
         if has['evidence']:
-            views['research'] = view(rows[rows['evidence'] == RESEARCH], tested, has, min_pathway, top_pairs)
+            shown['research'] = rows[rows['evidence'] == RESEARCH]
+        for ev, r in list(shown.items()):
+            shown.update({f'{ev}|{t}': r[r['type'] == t] for t in types})
+        views = {key: view(r, tested, has, min_pathway, top_pairs) for key, r in shown.items()}
         per[rep] = {'groups': tested, 'colour': [colours[groups.index(g)] for g in tested],
                     'size': [int(s.loc[g, 'n_nuclei']) for g in tested], 'views': views}
     cols = [c for c in TABLE_COLUMNS if c in inter.columns]
     tab = inter[inter['rank_in_pairing'] <= top_n][cols].copy()
-    if 'type' in tab:
-        tab['type'] = tab['type'].replace(SHORT_TYPE)
     for c in cols:
         if c in ('rank_in_pairing', 'edge_in', 'top_n_in', 'tested_in'):
             tab[c] = tab[c].astype(int)
@@ -136,7 +156,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
     group_rows = (sizes.pivot_table(index='group', columns='replicate', values='n_nuclei', fill_value=0)
                   .reindex(groups).astype(int))
     return plain({'groups': groups, 'colours': colours, 'replicates': replicates, 'per': per, 'has': has,
-            'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share,
+            'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share, 'types': types,
             'min_pathway': min_pathway, 'top_pairs': top_pairs, 'weak': weak,
             'edge_rule': record['settings'].get('communication_edges', ''),
             'rep_table': {'header': list(rep_rows.columns), 'rows': rep_rows.astype(object).where(
@@ -198,6 +218,9 @@ def methods(record: dict, payload: dict) -> list:
     labels = [f'evidence: the strongest kind of paper behind the pair ({RESEARCH} = a research article; '
               'weaker: ' + (', '.join(payload['weak']) or 'none') + ').' if payload['has']['evidence'] else None,
               'caveat: a contact-type interaction between groups that do not touch (adjacency table), a type the '
-              'databases dispute, or a pair connectomeDB2020 excluded. A label only.']
+              'databases dispute, or a pair connectomeDB2020 excluded. A label only.',
+              ('type: the interaction type from the resource (' + ', '.join(payload['types']) + '). The Type list '
+               'redraws every tab from the interactions of one type.' if payload['has']['type'] else
+               'type: the resource has no interaction type, so the report has no Type list.')]
     out.append(['Labels', [x for x in labels if x]])
     return out
