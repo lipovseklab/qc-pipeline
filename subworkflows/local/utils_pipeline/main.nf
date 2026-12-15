@@ -45,12 +45,6 @@ def stagesToRun() {
     return stages
 }
 
-/*
-* The dataset from the samplesheet (assets/schema_input.json): [meta, adata path]. One row per run for now.
-* An adata path that is not absolute is taken from the samplesheet's own folder, so a samplesheet and its data can be
-* moved together. The adata setting replaces the path (not the column names) when the run starts at a later stage:
-* the first stage (cellbender, else qc) must read the samplesheet's raw data.
-*/
 // settings renamed in v2.0.0: name the new setting, before nf-schema reports the old one as unknown
 def checkRenamedSettings() {
     def renamed = [qc_min_cells: 'qc_min_cells_per_gene', clusters_min_cells: 'clusters_min_cells_per_gene']
@@ -79,6 +73,12 @@ def checkOutdir() {
     error "${params.outdir} holds a run from ${when}. Use a new outdir, add -resume to continue that run, or set overwrite: true to write over it."
 }
 
+/*
+* The dataset from the samplesheet (assets/schema_input.json): [meta, adata path]. One row per run for now.
+* An adata path that is not absolute is taken from the samplesheet's own folder, so a samplesheet and its data can be
+* moved together. The adata setting replaces the path (not the column names) when the run starts at a later stage:
+* the first stage (cellbender, else qc) must read the samplesheet's raw data.
+*/
 def readSamplesheet(List stages) {
     def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
     if( rows.size() != 1 )
