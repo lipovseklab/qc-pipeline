@@ -17,7 +17,7 @@ import pandas as pd
 from . import clusters_tables
 from . import qc_page
 from .summaries import _sorted_categories
-from .references import cite
+from .references import cite, inside, plotting
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _optional_tab, classify_obs, clean_label,
                      render_page, subsample)
 
@@ -139,13 +139,17 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', max_ce
 
 
 def references(payload: dict, versions: dict, leiden: str = 'igraph') -> list:
-    tools = {'count splitting': (None, 'used'), 'TopOMetry': (versions.get('topometry'), 'used'),
-             'Leiden': (None, 'used'), 'edgeR': (versions.get('edgeR'), 'used'), 'TREAT': (None, 'used')}
-    if leiden == 'igraph':                  # qc_leiden: igraph's Leiden, or the leidenalg package (cited as Leiden)
-        tools['igraph'] = (None, 'used')
+    # count splitting: the pipeline's own code, the method of the papers
+    tools = {'count splitting': (None, 'emulated'), 'TopOMetry': (versions.get('topometry'), 'used'),
+             'hnswlib': (versions.get('hnswlib'), 'used'), 'igraph': (versions.get('igraph'), 'used'),
+             # qc_leiden: igraph's own Leiden, or the leidenalg package
+             'Leiden': (versions.get('leidenalg') if leiden == 'leidenalg'
+                        else inside('igraph', versions.get('igraph')), 'used'),
+             'edgeR': (versions.get('edgeR'), 'used'), 'TREAT': (inside('edgeR', versions.get('edgeR')), 'used')}
     if (payload.get('cluster_checks') or {}).get('camera') is not None:
         tools['camera'] = (versions.get('limma'), 'used')
-    tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used')})
+    tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used'),
+                  **plotting()})
     return cite(tools)
 
 

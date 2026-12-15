@@ -33,7 +33,11 @@ workflow STAGE_CELLBENDER {
                           f }
         h5s     = channel.fromPath("${dir}/cellbender_*.h5", checkIfExists: true).map(safe).collect()
         metrics = channel.fromPath("${dir}/cellbender_*_metrics.csv").map(safe).collect().ifEmpty([])
-        version = channel.value('')
+        // the version, for the reports: the setting, else CellBender's own logs (`CellBender 0.3.0`), else unknown
+        version = (params.cellbender_version
+            ? channel.value(params.cellbender_version)
+            : channel.fromPath("${dir}/cellbender_*.log").collect().ifEmpty([]).map { logs -> cellbenderVersion(logs) })
+            .map { v -> log.info("CellBender version, for the reports: ${v}"); v }
     } else {
         // one run per batch, with the settings of that batch from the CSV (a batch without a row, or a blank
         // value: CellBender's own estimate)
@@ -63,4 +67,11 @@ workflow STAGE_CELLBENDER {
     emit:
     adata     = cellbender_join.out.adata
     published = published
+}
+
+// The CellBender version in its logs (the line `CellBender <version>`); 'not in input' when no log gives one
+def cellbenderVersion(List logs) {
+    def found = logs.collect { f -> (f.text =~ /CellBender (\d+\.\d+\.\d+\S*)/).with { m -> m.find() ? m.group(1) : null } }
+    found = found.findAll { v -> v }.unique()
+    return found ? found.join(', ') : 'not in input'
 }

@@ -19,6 +19,12 @@ bin/helpers/build_liana_resource.py, in the communication image; the last line i
 
 The files are not part of the repository; compute nodes may not have internet access, so the analysis reads these
 files instead of downloading anything. See docs/programmes.md for how they are used.
+
+References
+- Schubert M et al. (2018). Nat Commun 9:20. doi:10.1038/s41467-017-02391-6 (PROGENy)
+- Holland CH et al. (2020). Genome Biol 21:36. doi:10.1186/s13059-020-1949-z (PROGENy on single-cell data)
+- Müller-Dott S et al. (2023). Nucleic Acids Res 51:10934-10949. doi:10.1093/nar/gkad841 (CollecTRI)
+- Badia-i-Mompel P et al. (2022). Bioinform Adv 2:vbac016. doi:10.1093/bioadv/vbac016 (decoupler)
 """
 import argparse
 import logging

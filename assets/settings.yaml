@@ -45,7 +45,9 @@ cellbender:
     cellbender:          {type: string, default: null,
                           description: "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included)."}
     cellbender_h5:       {type: string, format: directory-path, default: null,
-                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv."}
+                          description: "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version)."}
+    version:             {type: string, default: null, pattern: "^[0-9A-Za-z.+-]+$",
+                          description: "With cellbender_h5: the CellBender version that made the files, for the reports. Default: read from the cellbender_<batch>.log files in the folder; without them the reports say 'not in input'."}
     learning_rate:       {type: number, default: 0.00005, exclusiveMinimum: 0, description: "CellBender learning rate."}
     fpr:                 {type: number, default: 0.01, minimum: 0, exclusiveMaximum: 1, description: "CellBender target false positive rate."}
     epochs:              {type: integer, default: 150, minimum: 1, description: "CellBender training epochs."}

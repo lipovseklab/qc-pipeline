@@ -22,7 +22,7 @@ from communication import READ
 from core.contracts import key
 from core.log import setup_logging
 from reports import communication_page as page
-from reports.references import cite
+from reports.references import cite, inside, plotting
 from reports.report import render_page
 
 log = logging.getLogger('communication_report')
@@ -53,12 +53,15 @@ def references(record: dict) -> list:
     """The tools and databases behind the report. The databases are those the resource names in its 'in' column
     (the pipeline's own resource); any other resource is cited by its file name only."""
     v = record.get('versions', {})
-    tools = {'LIANA+': (v.get('liana'), 'used'), 'CellPhoneDB': (None, 'used'), 'Connectome': (None, 'used'),
-             'NATMI': (None, 'used'), 'SingleCellSignalR': (None, 'used'), 'robust rank aggregation': (None, 'used'),
+    in_liana = inside('LIANA+', v.get('liana'))        # the methods LIANA+ rank_aggregate runs
+    tools = {'LIANA+': (v.get('liana'), 'used'),
+             **{m: (in_liana, 'used') for m in ('CellPhoneDB', 'Connectome', 'NATMI', 'SingleCellSignalR',
+                                                'robust rank aggregation')},
              'Scanpy': (v.get('scanpy'), 'used'), 'anndata': (v.get('anndata'), 'used')}
     for db in record.get('databases', []):
-        tools[db] = (None, 'used')
+        tools[db] = (None, 'data')
     tools['CellChat circle plot'] = (None, 'emulated')
+    tools.update(plotting())
     return cite(tools)
 
 

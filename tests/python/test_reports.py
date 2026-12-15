@@ -3,6 +3,7 @@
 Data: made up here, only to exercise the code. The programmes stage's own steps: test_programmes.py.
 """
 import json
+import re
 import os
 import sys
 from pathlib import Path
@@ -436,3 +437,32 @@ def test_clusters_report_helpers():
     assert cluster_names(obs, 'cl', None) == {'0': '0', '1': '1'}
     assert cs.describe(obs['cl'], obs, 'no such column').empty      # a reading aid: a warning, not an error
     assert r_versions('edgeR 4.8.2 limma 3.66.0 R version 4.5.3\ntest: x') == {'edgeR': '4.8.2', 'limma': '3.66.0'}
+
+
+# packaging and runtime: cited in CITATIONS.md, never in a report (Apptainer, Bioconda, conda-forge)
+NOT_IN_REPORTS = {'10.1371/journal.pone.0177459', '10.1038/s41592-018-0046-7', '10.5281/zenodo.4774216'}
+
+
+def test_every_reference_has_a_doi_and_citations_md_agrees():
+    """Every entry of the reports' References has a DOI, and CITATIONS.md lists the same DOIs (one list of the
+    references, checked here, so the two cannot drift)."""
+    from reports.references import REFERENCES
+    doi = re.compile(r'^10\.\d{4,9}/\S+$')
+    code = set()
+    for name, (ref, dois) in REFERENCES.items():
+        assert ref and dois, f'{name}: no reference or DOI'
+        for d in dois.split(';'):
+            assert doi.match(d.strip()), f'{name}: {d!r} is not a DOI'
+            code.add(d.strip())
+    listed = set(re.findall(r'doi\.org/(10\.[^)\s]+)\)', (ROOT / 'CITATIONS.md').read_text()))
+    assert code - listed == set(), 'in bin/reports/references.py, not in CITATIONS.md'
+    assert listed - code - NOT_IN_REPORTS == set(), 'in CITATIONS.md, not in bin/reports/references.py'
+
+
+def test_cite_versions_by_role():
+    """A tool that ran without a recorded version says so; emulated methods and resource data show a dash; a method
+    inside another tool shows that tool's version."""
+    from reports.references import cite, inside
+    rows = {r[0]: r[1] for r in cite({'edgeR': (None, 'used'), 'Kneedle': (None, 'emulated'),
+                                      'PROGENy': (None, 'data'), 'TREAT': (inside('edgeR', '4.8.2'), 'used')})}
+    assert rows == {'edgeR': 'not recorded', 'Kneedle': '–', 'PROGENy': '–', 'TREAT': 'in edgeR 4.8.2'}

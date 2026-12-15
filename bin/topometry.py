@@ -228,7 +228,9 @@ def main():
         'eigen': json.dumps(eigenvalues(tg)),
         'resolutions': resolutions, 'resolution': args.resolution if resolutions else '', 'leiden': args.leiden,
         'settings': {s: (v if v is not None else '') for s, v in vars(args).items() if s not in ('adata', 'out')},
-        'versions': {'topometry': version('topometry'), 'scanpy': version('scanpy')},
+        # the libraries behind the graph, the clusters and the maps, for the reports' References
+        'versions': {p: version(p) for p in ('topometry', 'scanpy', 'igraph', 'hnswlib', 'pacmap')}
+                    | ({'leidenalg': version('leidenalg')} if args.leiden == 'leidenalg' else {}),
     }
 
     if args.cnmf_outputs:
