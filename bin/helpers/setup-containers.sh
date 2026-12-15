@@ -80,6 +80,16 @@ for name in "${images[@]}"; do
     image=$dest/$name.sif
     if [[ -e "$image" && $force == false ]]; then
         echo "keeping $image (exists; --force to replace it)"
+        # its sha256 as the download or a run recorded it (<image>.sha256: "size mtime_ms", then the sha256; valid only
+        # while size and time still match, as provenance reads it): an old image stays after an update
+        old=''
+        if [[ -f $image.sha256 && $(sed -n 1p "$image.sha256") == "$(stat -c %s "$image") $(date -r "$image" +%s%3N)" ]]; then
+            old=$(sed -n 2p "$image.sha256")
+        fi
+        if [[ $build == false && -n $old && -n "${sha256[$name]:-}" && $old != "${sha256[$name]}" ]]; then
+            echo "warning: $image is not the registry's $TAG image (built here, or from an older version);" \
+                "to replace it: $0 --force --dest $dest $name" >&2
+        fi
         continue
     fi
     read -r verb rest <<< "${how[$name]}"

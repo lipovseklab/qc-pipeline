@@ -34,18 +34,30 @@ if [[ -z $species || -z $dest ]]; then
     exit 1
 fi
 
+[[ $species =~ ^[A-Za-z0-9_-]+$ ]] || { echo "--species takes a name from assets/species, e.g. mouse" >&2; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)       # the pipeline
 [[ -f $root/assets/species/$species.yaml ]] ||
     { echo "No species file assets/species/$species.yaml (choose from: $(cd "$root/assets/species" && ls ./*.yaml | sed 's|^\./||; s/\.yaml$//' | xargs))" >&2; exit 1; }
 command -v apptainer > /dev/null ||
     { echo "apptainer is not on PATH: install it (https://apptainer.org/docs/admin/main/installation.html) or load its module" >&2; exit 1; }
+dest=$(realpath -m "$dest")
+# the pipeline refuses settings with spaces, quotes or shell characters (checkTextSettings in
+# subworkflows/local/utils_pipeline), and apptainer --bind reads ',' and ':' as separators: check before downloading
+unsafe='[][[:space:]'\''"`;$\|&<>()*?{}!#~,:]'
+if [[ $dest =~ $unsafe ]]; then
+    echo "--dest $dest: the folder may not contain spaces, quotes or the characters ; \$ | & < > ( ) * ? [ ] { } ! # ~ , :" >&2
+    exit 1
+fi
+[[ ! $root =~ [,:] ]] || { echo "$root: apptainer cannot bind a path with ',' or ':'; move the pipeline" >&2; exit 1; }
 mkdir -p "$dest"
-dest=$(realpath "$dest")
 containers=$dest/containers
 resources=$dest/resources
 params=$dest/scstages.yaml
 
 exec > >(tee -a "$dest/setup.log") 2>&1
+tee_pid=$!
+# on exit, let tee write the last lines (to the screen and setup.log) before the prompt comes back
+trap 'exec >&- 2>&-; wait "$tee_pid"' EXIT
 options="--species $species --dest $dest${pass[*]:+ ${pass[*]}}$($vaeda && echo ' --vaeda' || true)"
 echo "=== setup.sh $(date '+%Y-%m-%d %H:%M:%S'): $options"
 
@@ -69,37 +81,51 @@ mkdir -p "$resources"
 in_image() { apptainer exec --bind "$root" --bind "$dest" --pwd "$root" "$containers/$1.sif" python "${@:2}"; }
 in_image programmes bin/helpers/fetch_resources.py --species "$species" --outdir "$resources" ||
     fail resources fetch_resources.py
-liana=$(grep -E '^\s+liana:' "$root/assets/species/$species.yaml" | awk '{print $2}' || true)
+# the file name, as fetch_resources.py reads and checks it
+liana=$(in_image programmes -c 'import sys; sys.path.insert(0, "bin/helpers")
+from fetch_resources import species_resources
+print(species_resources(sys.argv[1]).get("liana") or "")' "$species") || fail resources "reading assets/species/$species.yaml"
 if [[ -z $liana ]]; then
     echo "The species file names no ligand-receptor resource: the communication stage has none to use"
 elif [[ -e $resources/$liana ]]; then
     echo "$resources/$liana already exists, skipping"
 else
+    echo "setup.sh builds the ligand-receptor resource $liana now (a few minutes)"
     in_image communication bin/helpers/build_liana_resource.py --species "$species" --out "$resources/$liana" \
         --cache-dir "$resources/build_cache" || fail resources build_liana_resource.py
 fi
 
 # --- params file
 want=$(printf 'container_dir: %s\nresources_dir: %s\n' "$containers" "$resources")
+# same_params: the file sets both settings to this setup's folders (other settings may be there too)
+same_params() {
+    in_image programmes -c 'import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+sys.exit(not (isinstance(d, dict) and d.get("container_dir") == sys.argv[2] and d.get("resources_dir") == sys.argv[3]))' \
+        "$params" "$containers" "$resources" 2> /dev/null
+}
 if [[ ! -e $params ]]; then
     printf '%s\n' "$want" > "$params"
-elif [[ $(cat "$params") != "$want" ]]; then
+elif ! same_params; then
     echo "settings: $params exists with other values; it was not changed." >&2
     echo "--- it holds:" >&2
     cat "$params" >&2
     echo "--- this setup needs:" >&2
     printf '%s\n' "$want" >&2
-    echo "Edit $params to hold the second version, or remove it and run setup.sh again." >&2
+    echo "Edit $params to hold these two settings, or remove it and run setup.sh again." >&2
     exit 1
 fi
 
 version=$(grep -E "^\s*version\s*=" "$root/nextflow.config" | head -1 | sed -E "s/.*'(.*)'.*/\1/")
+# a release runs from its tag; a development version (no tag yet) from this clone, whose images setup.sh got
+if [[ $version == *dev* ]]; then pipeline=$(printf '%q' "$root"); else pipeline="lipovseklab/scstages -r v$version"; fi
 cat <<EOF
 Setup done.
   Images:         $containers
   Resource files: $resources ($species)
   Settings:       $params
 Test the setup:
-  nextflow run lipovseklab/scstages -r v$version -profile test,local -params-file $params
+  nextflow run $pipeline -profile test,local -params-file $params
+  (on a cluster, use its profile in place of local)
 For your own data, copy the two lines from scstages.yaml into your params file.
 EOF
