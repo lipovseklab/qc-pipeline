@@ -148,6 +148,10 @@ def references(payload: dict, versions: dict, leiden: str = 'igraph') -> list:
              'edgeR': (versions.get('edgeR'), 'used'), 'TREAT': (inside('edgeR', versions.get('edgeR')), 'used')}
     if (payload.get('cluster_checks') or {}).get('camera') is not None:
         tools['camera'] = (versions.get('limma'), 'used')
+    topo = payload.get('topometry') or {}
+    shown = [m.get('name', '') for m in topo.get('maps', [])] + [str(topo.get('projection') or '')]
+    if any('PaCMAP' in m for m in shown):          # a PaCMAP map is in the report (topometry.py --projections)
+        tools['PaCMAP'] = (versions.get('pacmap'), 'used')
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used'),
                   **plotting()})
     return cite(tools)

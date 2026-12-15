@@ -20,8 +20,8 @@ Versions below are those in the v2.0.0 images.
 | Tool | Stage | Role | Version | Reference | Licence |
 |---|---|---|---|---|---|
 | CellBender | cellbender | used | 0.3.2 | Fleming SJ, et al. *Nat Methods* 20:1323–1335 (2023). [doi:10.1038/s41592-023-01943-7](https://doi.org/10.1038/s41592-023-01943-7) | BSD-3-Clause |
-| Scanpy | all | used | 1.12.5 | Wolf FA, Angerer P, Theis FJ. *Genome Biol* 19:15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0) | BSD-3-Clause |
-| anndata | all | used | 0.12.10 | Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. *J Open Source Softw* 9:4371 (2024). [doi:10.21105/joss.04371](https://doi.org/10.21105/joss.04371) | BSD-3-Clause |
+| Scanpy | all | used | 1.12.5 (vaeda image: 1.8.0) | Wolf FA, Angerer P, Theis FJ. *Genome Biol* 19:15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0) | BSD-3-Clause |
+| anndata | all | used | 0.12.10 (communication image: 0.13.5; vaeda image: 0.11.4) | Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. *J Open Source Softw* 9:4371 (2024). [doi:10.21105/joss.04371](https://doi.org/10.21105/joss.04371) | BSD-3-Clause |
 | Matplotlib | all reports | used | 3.10.8 | Hunter JD. *Comput Sci Eng* 9:90–95 (2007). [doi:10.1109/MCSE.2007.55](https://doi.org/10.1109/MCSE.2007.55) | Matplotlib licence (PSF-based, BSD-compatible) |
 | TopOMetry | qc, clusters | used | 1.0.2 | Sidarta-Oliveira D, Domingos AI, Velloso LA. *eLife* 13:100361 (2026). [doi:10.7554/eLife.100361](https://doi.org/10.7554/eLife.100361) | MIT |
 | Leiden (leidenalg) | qc, clusters | used | 0.10.2 | Traag VA, Waltman L, van Eck NJ. *Sci Rep* 9:5233 (2019). [doi:10.1038/s41598-019-41695-z](https://doi.org/10.1038/s41598-019-41695-z) | GPL-3.0-or-later |

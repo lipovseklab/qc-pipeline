@@ -69,10 +69,12 @@ workflow STAGE_CELLBENDER {
     published = published
 }
 
-// The CellBender version in its logs (the line `CellBender <version>`); 'not in input' when no log gives one.
-// Only the characters a version can hold: the files may come from elsewhere, and the value goes into a command.
+// The CellBender version in its logs: the line that holds only `CellBender <version>` (after CellBender's log prefix),
+// not a path in the command line it logs first; 'not in input' when no log gives one. Only the characters a version
+// can hold: the files may come from elsewhere, and the value goes into a command.
 def cellbenderVersion(List logs) {
-    def found = logs.collect { f -> (f.text =~ /CellBender (\d+\.\d+\.\d+[A-Za-z0-9.+-]*)/).with { m -> m.find() ? m.group(1) : null } }
+    def line = /(?m)^(?:cellbender:remove-background: )?CellBender (\d+\.\d+\.\d+[A-Za-z0-9.+-]*)\s*$/
+    def found = logs.collect { f -> (f.text =~ line).with { m -> m.find() ? m.group(1) : null } }
     found = found.findAll { v -> v }.unique()
     return found ? found.join(', ') : 'not in input'
 }

@@ -466,3 +466,17 @@ def test_cite_versions_by_role():
     rows = {r[0]: r[1] for r in cite({'edgeR': (None, 'used'), 'Kneedle': (None, 'emulated'),
                                       'PROGENy': (None, 'data'), 'TREAT': (inside('edgeR', '4.8.2'), 'used')})}
     assert rows == {'edgeR': 'not recorded', 'Kneedle': '–', 'PROGENy': '–', 'TREAT': 'in edgeR 4.8.2'}
+
+
+def test_clusters_references_cite_pacmap_only_when_a_pacmap_map_is_shown():
+    """The clusters report cites PaCMAP when its TopOMetry tab shows a PaCMAP map, not for a MAP-only run (the pacmap
+    version is recorded on every run, so it cannot decide)."""
+    from reports import clusters_page
+    versions = {'pacmap': '0.9.1'}
+
+    def cited(maps):
+        payload = {'topometry': {'maps': [{'name': m} for m in maps], 'projection': maps[0] if maps else None}}
+        return [r[0] for r in clusters_page.references(payload, versions)]
+    assert 'PaCMAP' in cited(['msTopoMAP', 'msTopoPaCMAP'])
+    assert 'PaCMAP' not in cited(['msTopoMAP'])
+    assert 'PaCMAP' not in [r[0] for r in clusters_page.references({}, versions)]

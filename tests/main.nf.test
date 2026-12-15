@@ -525,7 +525,7 @@ nextflow_pipeline {
         }
     }
 
-    test("cellbender_h5: a log line with shell characters gives only the version") {
+    test("cellbender_h5: a log line with shell characters gives no version") {
         options "-stub-run"
         when {
             new File("$outputDir/cb").mkdirs()
@@ -540,18 +540,20 @@ nextflow_pipeline {
         then {
             assert workflow.success
             def text = new File("$outputDir/../meta/nextflow.log").text
-            assert text =~ /CellBender version, for the reports: 0\.3\.0\s/
+            assert text.contains('CellBender version, for the reports: not in input')
             assert !text.contains('touch pwned')
         }
     }
 
-    test("cellbender_h5 with CellBender's log: the version comes from the log") {
+    test("cellbender_h5 with CellBender's log: the version comes from its version line, not the command") {
         options "-stub-run"
         when {
             new File("$outputDir/cb").mkdirs()
             new File("$outputDir/cb/cellbender_plate1.h5").text = ''
             new File("$outputDir/cb/cellbender_plate1.log").text =
-                'cellbender:remove-background: Command:\ncellbender:remove-background: CellBender 0.3.0\n'
+                'cellbender:remove-background: Command:\n' +
+                'cellbender:remove-background: cellbender remove-background --input /data/CellBender 0.2.0/raw.h5\n' +
+                'cellbender:remove-background: CellBender 0.3.0\n'
             params {
                 outdir        = "$outputDir"
                 cellbender_h5 = "$outputDir/cb"

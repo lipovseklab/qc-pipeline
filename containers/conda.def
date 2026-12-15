@@ -6,6 +6,8 @@
 # package files) and envs/<name>.pip.txt (PyPI, exact versions; packages conda installed are skipped by pip).
 # To change an env: edit envs/<name>.yml, build once with --build-arg from_yml=true, copy the new /opt/env.lock.txt
 # and /opt/env.pip.txt out of the image into envs/, then build again from the lock files.
+# /opt/env.pip.txt comes from `pip list`, which writes a package installed from a URL as name==version: put the
+# URL line of envs/<name>.yml back into envs/<name>.pip.txt (vaeda: its GitHub archive at a fixed commit).
 Bootstrap: docker
 # the base image by tag and digest: a build fails if the tag now points to another image
 From: mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93a7b0a50f7c1448333d5e946d2d1608d0c5f43d

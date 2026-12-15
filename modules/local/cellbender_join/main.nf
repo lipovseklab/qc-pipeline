@@ -19,11 +19,12 @@ process cellbender_join {
     script:
     // the files are read through globs, so their names never become part of the command
     def cb_metrics = metrics ? '--cellbender-metrics metrics/*' : ''
-    // the version can come from a log file (stage_cellbender): quoted for the shell, as utils_pipeline q() does
+    // the version can come from a log file (stage_cellbender): quoted for the shell, as utils_pipeline q() does, and
+    // bound with = so that a value that starts with '-' is not read as an option
     def cb_version = "'" + version.toString().replace("'", "'\\''") + "'"
     """
     cellbender_join.py --adata=${adata} --batch=${meta.batch} ${args} --h5 h5/*.h5 ${cb_metrics} \\
-        --min-probability ${params.cellbender_min_probability} --version ${cb_version} --seed ${params.seed}
+        --min-probability ${params.cellbender_min_probability} --version=${cb_version} --seed ${params.seed}
     """
 
     stub:
