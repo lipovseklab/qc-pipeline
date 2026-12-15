@@ -255,8 +255,9 @@ def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeyp
     assert f'--species {species} --out {tmp_path / spec["liana"]}' in caplog.text
 
 
-def test_fetch_writes_atomically(tmp_path):
-    import fetch_resources
+def test_write_atomically(tmp_path):
+    """core.files.write_atomically (fetch_resources.py, build_liana_resource.py): all or nothing, readable by others."""
+    from core.files import write_atomically
     target = tmp_path / 'r.parquet'
 
     def broken(tmp):
@@ -264,9 +265,9 @@ def test_fetch_writes_atomically(tmp_path):
         raise OSError('connection lost')
 
     with pytest.raises(OSError):
-        fetch_resources.write_atomically(target, broken)
+        write_atomically(target, broken)
     assert list(tmp_path.iterdir()) == []                 # no partial file left that looks ready
-    fetch_resources.write_atomically(target, lambda tmp: Path(tmp).write_text('done'))
+    write_atomically(target, lambda tmp: Path(tmp).write_text('done'))
     assert target.read_text() == 'done' and list(tmp_path.iterdir()) == [target]
     umask = os.umask(0)
     os.umask(umask)

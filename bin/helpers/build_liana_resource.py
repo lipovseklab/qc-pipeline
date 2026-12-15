@@ -62,10 +62,8 @@ import importlib.metadata
 import io
 import json
 import logging
-import os
 import re
 import sys
-import tempfile
 import time
 import warnings
 import xml.etree.ElementTree as ET
@@ -76,6 +74,7 @@ import pandas as pd
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # bin/, for core
+from core.files import write_atomically  # noqa: E402
 from core.log import setup_logging  # noqa: E402
 
 CELLCHAT_COMMIT = '75253cd0c9e68410e6e721a6d3a0419a1d7e358f'   # jinworks/CellChat HEAD; both .rda files from 592ba49
@@ -154,19 +153,6 @@ def sha256(path) -> str:
         for block in iter(lambda: f.read(1 << 20), b''):
             h.update(block)
     return h.hexdigest()
-
-
-def write_atomically(path: Path, write) -> None:
-    """Call `write(temporary path)`, then rename it to `path`, so an interrupted run leaves no partial cache file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.', suffix=''.join(path.suffixes))
-    os.close(fd)
-    try:
-        write(tmp)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
 
 
 def download(url, path: Path, expected=None) -> None:
