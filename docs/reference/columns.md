@@ -2,6 +2,8 @@
 
 <!-- Built from assets/columns.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->
 
+<div class="cols-columns" markdown>
+
 Every column, embedding, and graph that the stages read or write.
 
 - **Your input** lists what you provide. Every later section lists what that stage writes (its outputs).
@@ -9,13 +11,13 @@ Every column, embedding, and graph that the stages read or write.
 
 - Names follow one rule: `<thing>_<scope>[_<detail>]`.
 - `{scope}` stands for `_<subset>` for a subset, and nothing for the whole data. The QC stage's scope is `qc`.
-- **Empty means** says what a missing value means. A dash: values are never missing.
+- **If empty** says what a missing value means. A dash: values are never missing.
 
 ## Your input
 
 You provide these in the input AnnData.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `batch` | obs | category | Processing batch (for example plate, library, or lane). Doublets are called per batch, or per `doublets_unit` if you set it. Named by the samplesheet's batch column. | – |
 | `sample` | obs | category | Sample the nucleus came from. Named by the samplesheet's sample column. | – |
@@ -42,7 +44,7 @@ With `cellbender_h5`, the stage reads these from each `cellbender_<batch>.h5`. C
 
 The CellBender stage writes these.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `background_fraction` | obs | number | CellBender's estimate of the share of the nucleus's counts that is ambient RNA (0-1). Only the estimate is used; the counts stay raw. | CellBender was not run on this nucleus's batch. |
 | `cell_probability` | obs | number | CellBender's probability that the barcode holds a nucleus (0-1). Nuclei above cellbender_min_probability are kept. | CellBender was not run on this nucleus's batch. |
@@ -52,7 +54,7 @@ The CellBender stage writes these.
 
 The qc stage writes these.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `pct_mito` | obs | number | Share of the nucleus's counts from mitochondrial genes (%), by the species file's mito set. | – |
 | `pct_rrna` | obs | number | Share of the nucleus's counts from nuclear rRNA genes (%), by the species file's rrna set. | – |
@@ -75,7 +77,7 @@ The qc stage writes these.
 
 The doublets stage writes these.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `doublet` | obs | category (singlet, doublet) | Doublet call used by the outliers stage: the single method's call, or doublet if either method calls it when doublets_method is both. | – |
 | `doublet_scdblfinder` | obs | category (singlet, doublet) | scDblFinder's call, within each doublet unit (default: the batch). | scDblFinder was not run (doublets_method is vaeda). |
@@ -87,7 +89,7 @@ The doublets stage writes these.
 
 The outliers stage writes these.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `qc_pass` | obs | boolean | True if the nucleus passed every outlier rule. Later stages keep these nuclei; nothing is deleted from the file. | – |
 | `qc_first_fail` | obs | category | The first rule the nucleus failed, in rule order (doublet, reads, genes, reads cap, mito, rRNA). | The nucleus passed every rule. |
@@ -99,7 +101,7 @@ The outliers stage writes these.
 
 The clusters stage writes these.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `counts` | layers | integer matrix | Raw counts, kept next to the normalised X. | – |
 | `cluster{scope}` | obs | category | Clusters kept by the count-split rule (found in at least clusters_min_found splits after merging). | The nucleus is not in this run (outside the subset, or not qc_pass). |
@@ -117,7 +119,7 @@ The clusters stage writes these.
 
 The programmes stage writes these.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `GEP{scope}_<n>` | obs | number | Usage of gene expression programme n (cNMF): the share of the nucleus's expression from this programme. Usages of one nucleus sum to 1. | The nucleus has no counts on the cNMF genes. |
 | `GEP{scope}_usage` | obsm | matrix (nuclei x GEPs) | The usages of every GEP (the same values as the `GEP{scope}_<n>` columns). | – |
@@ -132,9 +134,11 @@ The programmes stage writes these.
 
 The clusters stage writes `log_normalised`. The communication stage writes the rest.
 
-| Name | Where | Type | Meaning | Empty means |
+| Name | Where | Type | Meaning | If empty |
 |---|---|---|---|---|
 | `log_normalised` | X | number matrix | The clusters stage writes it to X: each nucleus's counts are scaled to a total of 10,000, then log1p (natural log of 1 + x). The raw counts stay in `layers['counts']`. Communication (LIANA+) needs this in X. If you start at communication with your own AnnData, put log-normalised counts in X. | – |
 | `labels` | obs | category | Cell-type labels for communication, one column per scope. Named by the labels setting (whole data) or a subset's own labels. A subset without its own labels uses the column `<labels>_<subset>` when it exists, else the column `<labels>`. Here `<labels>` is the name given in the `labels` setting. | The nucleus has no label: it is left out of communication. |
 | `label{scope}` | obs | category | The labels read from a labels CSV (barcode,label or cluster,label), written to the scope's communication AnnData. | The CSV gives the nucleus (or its cluster) no label. |
 | `communication{scope}` | uns | record | The run: the labels column and its source, the replicates and their edge cut-offs, the resource and the databases it names, the number of interactions and edges, the tables written, the settings and the versions. | – |
+
+</div>

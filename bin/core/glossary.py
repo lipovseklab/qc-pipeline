@@ -28,7 +28,7 @@ INTRO = ['Every column, embedding, and graph that the stages read or write.', ''
          '- Names follow one rule: `<thing>_<scope>[_<detail>]`.',
          "- `{scope}` stands for `_<subset>` for a subset, and nothing for the whole data. The QC stage's scope is "
          '`qc`.',
-         '- **Empty means** says what a missing value means. A dash: values are never missing.', '']
+         '- **If empty** says what a missing value means. A dash: values are never missing.', '']
 SUPERSCRIPT = '¹²³⁴⁵⁶⁷⁸⁹'
 
 
@@ -53,7 +53,7 @@ def _written_by(entry: Dict[str, Any], group: str) -> str:
 
 
 def _table(group: str, entries: Dict[str, Any]) -> List[str]:
-    out = ['| Name | Where | Type | Meaning | Empty means |', '|---|---|---|---|---|']
+    out = ['| Name | Where | Type | Meaning | If empty |', '|---|---|---|---|---|']
     notes: List[str] = []
     for key, e in entries.items():
         name = f'`{e.get("shown_as", key)}`'
@@ -84,7 +84,7 @@ def docs(glossary: Dict[str, Any]) -> str:
     """docs/reference/columns.md: one section per group, the input's sub-tables under it."""
     out = ['# Columns', '',
            '<!-- Built from assets/columns.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->', '',
-           *INTRO]
+           '<div class="cols-columns" markdown>', '', *INTRO]
     for group, entries in glossary.items():
         if group in SUBSECTIONS:
             continue
@@ -93,4 +93,4 @@ def docs(glossary: Dict[str, Any]) -> str:
         for sub, (parent, sub_title, sub_lead) in SUBSECTIONS.items():
             if parent == group and sub in glossary:
                 out += [f'### {sub_title}', '', sub_lead, '', *_subtable(glossary[sub]), '']
-    return '\n'.join(out)
+    return '\n'.join(out + ['</div>', ''])

@@ -211,6 +211,7 @@ def docs(table: Dict[str, Any]) -> str:
         req = 'Required: ' + ', '.join(f'`{r}`' for r in required) + '. Every other setting is optional.'
     out = ['# Settings', '',
            '<!-- Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->', '',
+           '<div class="cols-settings" markdown>', '',
            'This page gives the default of every setting, by stage. The pipeline uses these defaults unless you change '
            'them in', 'your params file.', '', req, '']
     for group, block in table.items():
@@ -218,7 +219,8 @@ def docs(table: Dict[str, Any]) -> str:
                 '|---|---|---|']
         for name, spec in block['settings'].items():
             limits = _range(spec)
-            text = spec['description'] + (f' {limits}' if limits else '')
+            # a blank line between the paragraphs of a cell
+            text = spec['description'].replace('<br>', '<br><br>') + (f' {limits}' if limits else '')
             out.append(f'| `{param_name(group, name)}` | {_show(spec.get("default"))} | {text} |')
         out.append('')
-    return '\n'.join(out)
+    return '\n'.join(out + ['</div>', ''])
