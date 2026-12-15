@@ -1,4 +1,5 @@
-"""The subset rule: which nuclei a subset's `where` selects (clusters and communication stages).
+"""The subset rule: which nuclei a subset's `where` selects (clusters and communication stages), and the QC filter
+the later stages share (passed_qc).
 
 `where` is {column: value or [values]}: a nucleus is kept if it matches every column (any of its values). Numbers are
 compared as numbers when the column is numeric, true/false when it is boolean.
@@ -6,6 +7,7 @@ compared as numbers when the column is numeric, true/false when it is boolean.
 import logging
 import sys
 
+import numpy as np
 import pandas as pd
 
 log = logging.getLogger(__name__)
@@ -41,3 +43,21 @@ def select(obs: pd.DataFrame, where: dict):
         keep &= hit
         log.info(f'{col} in {values}: {int(hit.sum())} cells')
     return keep.to_numpy()
+
+
+def passed_qc(obs: pd.DataFrame, labelled: np.ndarray, what: str) -> tuple:
+    """The nuclei that pass QC (obs qc_pass), as the clusters stage keeps them, for a later stage that selects nuclei
+    by a label (`labelled`: a cluster or a cell-type label; `what` names it in the messages). An AnnData from outside
+    the pipeline, or a barcode labels CSV, can label nuclei that failed QC: they are left out.
+
+    Returns (passed per nucleus, record): without a qc_pass column every nucleus passes (with a warning), and the
+    record says so."""
+    if 'qc_pass' not in obs:
+        log.warning('no qc_pass column: every nucleus is used')
+        return np.ones(len(obs), bool), {'qc_pass column': False}
+    ok = obs['qc_pass'].astype('boolean').fillna(False).to_numpy(bool)
+    failed = int((np.asarray(labelled, bool) & ~ok).sum())
+    log.info(f'qc_pass: {int(ok.sum()):,} of {len(obs):,} nuclei')
+    if failed:
+        log.warning(f'{what} on {failed:,} nuclei that failed QC: left out')
+    return ok, {'qc_pass column': True, 'nuclei': len(obs), 'qc_pass': int(ok.sum()), 'labelled, failed QC': failed}

@@ -154,6 +154,17 @@ def facts(payload: dict, record: dict) -> list:
             [f'{record["interactions"]:,}', 'interactions scored'], [f'{edges:,}', 'edges (signalling)']]
 
 
+def qc_text(qc: dict) -> str:
+    """The Methods line on qc_pass (communication.py prepare's record; empty in a record made before it)."""
+    if not qc:
+        return ''
+    if not qc.get('qc_pass column'):
+        return 'obs has no qc_pass column: every labelled nucleus is used.'
+    failed = int(qc.get('labelled, failed QC', 0))
+    return (f'Only nuclei that pass QC (qc_pass): {int(qc["qc_pass"]):,} of {int(qc["nuclei"]):,} in the scope.'
+            + (f' Labels on {failed:,} nuclei that failed QC are left out.' if failed else ''))
+
+
 def methods(record: dict, payload: dict) -> list:
     """The Methods tab: one block per step, one fact per bullet."""
     s = record['settings']
@@ -162,6 +173,7 @@ def methods(record: dict, payload: dict) -> list:
     rule = s.get('communication_edges')
     out = [['Groups and replicates', [
         f'Labels: {record["labels_source"]}. Nuclei without a label are left out.',
+        qc_text(record.get('qc') or {}),
         (f'One LIANA+ run per replicate ({rep}). Each run compares the groups with at least '
          f'{s.get("communication_min_nuclei")} nuclei in that replicate.' if rep else
          f'No replicate column: one LIANA+ run. Groups with fewer than {s.get("communication_min_nuclei")} nuclei '
@@ -197,5 +209,6 @@ def methods(record: dict, payload: dict) -> list:
               'weaker: ' + (', '.join(payload['weak']) or 'none') + ').' if payload['has']['evidence'] else None,
               'caveat: a contact-type interaction between groups that do not touch (adjacency table), a type the '
               'databases dispute, or a pair connectomeDB2020 excluded. A label only.']
+    out[0][1] = [x for x in out[0][1] if x]          # no qc line in a record made before it
     out.append(['Labels', [x for x in labels if x]])
     return out

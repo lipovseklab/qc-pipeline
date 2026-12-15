@@ -271,9 +271,9 @@ def test_scope_nuclei_are_those_with_a_cluster_label(tmp_path):
     from programmes import safe, scope_nuclei
     a = ad.AnnData(np.zeros((4, 1)), obs=pd.DataFrame({'cluster_x': ['1', '', 'nan', '2']}, index=list('abcd')))
     a.write_h5ad(tmp_path / 'x.h5ad')
-    assert list(scope_nuclei(tmp_path / 'x.h5ad', 'x').obs_names) == ['a', 'd']
+    assert list(scope_nuclei(tmp_path / 'x.h5ad', 'x')[0].obs_names) == ['a', 'd']
     ad.AnnData(np.zeros((1, 1)), obs=pd.DataFrame({'cluster_y': ['']}, index=['a'])).write_h5ad(tmp_path / 'y.h5ad')
-    with pytest.raises(SystemExit, match="no nucleus has a 'cluster_y'"):
+    with pytest.raises(SystemExit, match="no nucleus that passes QC has a 'cluster_y'"):
         scope_nuclei(tmp_path / 'y.h5ad', 'y')
     assert safe('Tide pool 1') == 'Tide_pool_1' and safe('---') == 'x'
 
@@ -305,3 +305,20 @@ def test_clashing_cluster_labels_are_refused(tmp_path):
                            '--consensus', tmp_path / 'consensus', '--out', 'out.h5ad'],
                           cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode != 0 and 'same column name' in done.stderr
+
+
+def test_scope_nuclei_keeps_clustered_nuclei_that_pass_qc(tmp_path):
+    """An AnnData from outside the pipeline can give a cluster to nuclei that failed QC: they are left out, as the
+    clusters stage leaves them out. Without qc_pass every clustered nucleus is used."""
+    import programmes
+    a = ad.AnnData(X=np.ones((5, 2), dtype=np.float32),
+                   obs=pd.DataFrame({'cluster': ['0', '0', '1', '1', None],
+                                     'qc_pass': [True, False, True, True, True]}, index=list('abcde')))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    kept, qc = programmes.scope_nuclei(tmp_path / 'in.h5ad', '')
+    assert list(kept.obs_names) == ['a', 'c', 'd']
+    assert qc == {'qc_pass column': True, 'nuclei': 5, 'qc_pass': 4, 'labelled, failed QC': 1}
+    del a.obs['qc_pass']
+    a.write_h5ad(tmp_path / 'no_qc.h5ad')
+    kept, qc = programmes.scope_nuclei(tmp_path / 'no_qc.h5ad', '')
+    assert list(kept.obs_names) == ['a', 'b', 'c', 'd'] and qc == {'qc_pass column': False}

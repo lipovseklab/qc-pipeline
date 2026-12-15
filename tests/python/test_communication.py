@@ -204,6 +204,24 @@ def test_prepare_lists_replicates_and_tested_groups(labelled, tmp_path, monkeypa
     assert scope.uns['communication_prepare']['n_labelled'] == len(scope) - 20
 
 
+def test_prepare_leaves_out_labelled_nuclei_that_failed_qc(labelled, tmp_path, monkeypatch):
+    """An AnnData from outside the pipeline can label nuclei that failed QC: prepare leaves them out and records the
+    counts. Without a qc_pass column every nucleus is used (the record says so)."""
+    a = ad.read_h5ad(labelled)
+    a.obs['qc_pass'] = True
+    a.obs.loc[a.obs_names[20:50], 'qc_pass'] = False                # 30 labelled nuclei fail QC
+    path = tmp_path / 'qc.h5ad'
+    a.write_h5ad(path)
+    monkeypatch.chdir(tmp_path)
+    cm.cmd_prepare(prepare_args(path))
+    prep = ad.read_h5ad('scope.h5ad').uns['communication_prepare']
+    assert prep['n_labelled'] == a.n_obs - 20 - 30
+    assert prep['qc'] == {'qc_pass column': True, 'nuclei': a.n_obs, 'qc_pass': a.n_obs - 30,
+                          'labelled, failed QC': 30}
+    cm.cmd_prepare(prepare_args(labelled))
+    assert not ad.read_h5ad('scope.h5ad').uns['communication_prepare']['qc']['qc_pass column']
+
+
 def test_prepare_skips_a_subset_that_inherits_no_labels(labelled, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     cm.cmd_prepare(prepare_args(labelled, scope='none', where=json.dumps({'plate': ['no such plate']})))

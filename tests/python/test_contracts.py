@@ -121,6 +121,12 @@ def test_clusters_without_qc_pass_uses_every_nucleus(tmp_path):
     assert any('qc_pass' in w for w in r.warnings)
 
 
+@pytest.mark.parametrize('stage', ['clusters', 'programmes', 'communication'])
+def test_qc_pass_is_optional_for_the_stages_after_outliers(stage):
+    """Clusters, programmes and communication keep the nuclei that pass QC: without qc_pass, a launch warning."""
+    assert 'qc_pass' in contracts.needs(stage, contracts.Inputs(batch='plate', sample='sample'))['optional']
+
+
 def test_clusters_need_no_qc_clusters_but_need_a_named_dispersion_column(tmp_path):
     path = make(tmp_path, lambda a: a.obs.drop(columns=['cluster_qc'], inplace=True))
     r = check(path, 'clusters')

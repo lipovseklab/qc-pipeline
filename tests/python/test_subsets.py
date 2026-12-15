@@ -38,3 +38,16 @@ def test_select_wrong_type_stops():
 def test_select_unknown_column_stops():
     with pytest.raises(SystemExit):
         select(annotations(), {'stage': ['x']})
+
+
+def test_passed_qc_counts_labels_on_failed_nuclei():
+    """qc_pass (nullable: missing = failed) and the labelled nuclei; no column: every nucleus passes."""
+    import numpy as np
+
+    from core.subsets import passed_qc
+    obs = pd.DataFrame({'qc_pass': pd.array([True, False, None, True], dtype='boolean')})
+    ok, rec = passed_qc(obs, np.array([True, True, True, False]), 'labels')
+    assert ok.tolist() == [True, False, False, True]
+    assert rec == {'qc_pass column': True, 'nuclei': 4, 'qc_pass': 2, 'labelled, failed QC': 2}
+    ok, rec = passed_qc(obs.drop(columns='qc_pass'), np.ones(4, bool), 'labels')
+    assert ok.all() and rec == {'qc_pass column': False}
