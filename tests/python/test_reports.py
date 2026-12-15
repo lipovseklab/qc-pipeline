@@ -489,14 +489,17 @@ def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(t
     assert 'theta infinite): 12.0%' in html and 'Median theta of the other genes: 2.1' in html
     assert 'look too coarse: 2 (31% of genes, 2 of 2 splits)' in html
     # checked of total, and why the rest were skipped
-    assert '3 of 4 dispersion groups checked; 1 too small (a group needs 20 nuclei in a half-A cluster × pool).' in html
+    assert ('3 of 4 dispersion groups checked in at least one split. 1 not checked: too few nuclei (each needs 20 in'
+            ' a half-A cluster × pool) or no gene in 10% of them.') in html
     methods = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}")
     check.update({'coarse groups': [], 'coarse negative share': [], 'coarse splits': []})
     assert 'No dispersion group is flagged in half or more of the 2 splits.' in methods.render(cc=cc)
     check.update({'groups checked': 0, 'min nuclei': 20})
     html = methods.render(cc=cc)
-    assert '0 of 4 dispersion groups checked; 4 too small (a group needs 20 nuclei in a half-A cluster × pool).' in html
+    assert '0 of 4 dispersion groups checked in at least one split. 4 not checked: too few nuclei' in html
     assert 'No dispersion group is flagged' not in html
+    del cc['meta']['dispersion']                                        # an older record: no group count
+    assert 'No dispersion group checked: too few nuclei (each needs 20' in methods.render(cc=cc)
     # all genes Poisson-like: no median theta; the payload still serialises (the report writes JSON without NaN)
     del check['median theta']
     assert 'Median theta' not in methods.render(cc=cc)
