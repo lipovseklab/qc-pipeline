@@ -31,7 +31,7 @@
         },
         "overwrite": {
           "type": "boolean",
-          "description": "Write over an earlier run in outdir (its pipeline_info/provenance.json). Default: a run stops at launch if outdir holds an earlier run, unless it is started with -resume.",
+          "description": "true: write over an earlier run in outdir. false (default): a run stops at launch if outdir holds an earlier run (pipeline_info/provenance.json), unless it is started with -resume. Files the new run does not make stay.",
           "default": false
         },
         "start": {
