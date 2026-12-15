@@ -85,7 +85,7 @@ tqdm==4.67.3
 typing-extensions==3.10.0.2
 umap-learn==0.5.11
 urllib3==2.6.3
-vaeda @ https://github.com/kostkalab/vaeda/archive/7b4979c12d92ce9b01256e106f4bb0f2b814b0b2.tar.gz
+vaeda @ https://github.com/kostkalab/vaeda/archive/7b4979c12d92ce9b01256e106f4bb0f2b814b0b2.tar.gz#sha256=1f6b7cf19d109a9089073b5530f9fa7cd3de597f7fe74e3defd66de5eab1b8ee
 Werkzeug==3.1.6
 wheel==0.48.0
 wrapt==1.12.1

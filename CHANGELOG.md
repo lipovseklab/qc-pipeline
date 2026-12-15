@@ -66,6 +66,12 @@
   other images, on a base image pinned by tag and digest. vaeda itself comes from its repository at commit
   7b4979c12d92 (0.0.30 was on test.pypi only). Its simulated doublets now use a seeded NumPy Generator, so **vaeda's
   doublet calls differ from v1**. No CUDA packages: the pipeline runs vaeda on the CPU.
+- **Release images** `v2.0.0` (`bin/helpers/setup-containers.sh`).
+  - R in the images uses only the image's library, also when the host sets `R_LIBS`, `R_LIBS_USER` or `R_LIBS_SITE`
+    and with `Rscript --vanilla` (a direct `apptainer exec` passes host variables in; pipeline tasks never had them).
+  - pip checks the vaeda source archive against its sha256; `/licenses/packages.tsv` names its commit as the version.
+  - The pip record of a build (`envs/<name>.pip.txt`) keeps a package installed from a URL as `name @ URL`
+    (`containers/pip_record.py`).
 
 ### `Fixed`
 
