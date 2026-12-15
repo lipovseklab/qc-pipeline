@@ -31,7 +31,8 @@
 <section role="tabpanel" id="panel-network" class="page" hidden>
   <div class="controls">
     <span class="note">Show</span>
-    <div class="segmented" id="net-view"><button type="button" data-value="top" aria-pressed="true">strongest pairings</button><button type="button" data-value="all" aria-pressed="false">all pairings</button><button type="button" data-value="sends" aria-pressed="false">what a group sends</button><button type="button" data-value="receives" aria-pressed="false">what a group receives</button></div>
+    <div class="segmented" id="net-view"><button type="button" data-value="top" aria-pressed="true">each sender's strongest {{ '%g' | format(payload.top_share * 100) }}%</button><button type="button" data-value="top_in" aria-pressed="false">each receiver's strongest {{ '%g' | format(payload.top_share * 100) }}%</button><button type="button" data-value="all" aria-pressed="false">all pairings</button><button type="button" data-value="sends" aria-pressed="false">what a group sends</button><button type="button" data-value="receives" aria-pressed="false">what a group receives</button></div>
+    <label>Receiver <select id="net-receiver"></select></label>
     <label>Group <select id="net-group"></select></label>
     <span class="note">Weight</span>
     <div class="segmented" id="net-weight"><button type="button" data-value="both" aria-pressed="true">observed / expected</button><button type="button" data-value="count" aria-pressed="false">edges</button></div>
