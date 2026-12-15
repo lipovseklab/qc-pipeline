@@ -34,7 +34,7 @@ fi
 # packages pip installed (conda's own say INSTALLER=conda): list them and copy their licence files
 if [ -x "$env/bin/python" ]; then
     "$env/bin/python" - "$out" >> "$out/packages.tsv" <<'PY'
-import shutil, sys
+import json, shutil, sys
 from importlib import metadata
 from pathlib import Path
 out = Path(sys.argv[1])
@@ -46,7 +46,9 @@ for dist in metadata.distributions():
     licence = m.get('License-Expression') or '; '.join(classifiers) or (m.get('License') or '').splitlines()[0:1]
     licence = licence if isinstance(licence, str) else (licence[0] if licence else 'not given')
     name, version = m['Name'], dist.version
-    print(f'{name}\t{version}\t{licence[:80]}\tPyPI')
+    # installed from a URL (e.g. a source archive at a fixed commit), not from PyPI: name the URL
+    direct = json.loads(dist.read_text('direct_url.json') or '{}').get('url', '')
+    print(f'{name}\t{version}\t{licence[:80]}\t{direct if direct.startswith("https://") else "PyPI"}')
     for f in dist.files or []:
         source = Path(dist.locate_file(f))
         if not source.is_file():          # RECORD can list files that are no longer there
@@ -71,10 +73,9 @@ Image \`$image\` $tag of https://github.com/lipovseklab/scstages (the pipeline c
 Build source, in the repository (the pipeline version whose bin/helpers/setup-containers.sh names image tag $tag):
 $recipe.
 
-Source code of the packages: every package is a public release at the version listed, from the conda channel or
-PyPI named in packages.tsv (CRAN and Bioconductor packages come through conda-forge and bioconda); their recipes
-name the upstream source. We also give
-the source of any GPL package in this image on request: open an issue at
-https://github.com/lipovseklab/scstages/issues.
+Source code of the packages: every package is a public release at the version listed, from the conda channel, PyPI
+or source archive URL named in packages.tsv (CRAN and Bioconductor packages come through conda-forge and bioconda);
+their recipes name the upstream source. We also give the source of any GPL package in this image on request: open an
+issue at https://github.com/lipovseklab/scstages/issues.
 README
 echo "licences: $(($(wc -l < "$out/packages.tsv") - 1)) packages, $(grep -c GPL "$out/packages.tsv" || true) GPL"

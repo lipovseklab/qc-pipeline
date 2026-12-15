@@ -7,8 +7,8 @@
 #   only `doublets: vaeda` or `both` needs: add it by name, e.g. setup-containers.sh --dest ~/Scratch/containers vaeda)
 # By default every image is downloaded: ours from the lab's GitHub registry (ghcr.io, a few minutes), each checked
 # against its sha256 below, the others from their public registries. --build builds ours instead (an hour or more, and
-# needs `apptainer build` to work on the machine): every conda image from containers/conda.def and its lock files in
-# envs/, vaeda by adding /licenses/ to the published v1.1.0 image (no rebuild of its software; below).
+# needs `apptainer build` to work on the machine): every image of ours from containers/conda.def and its lock files in
+# envs/.
 # Every image of ours holds /licenses/ (the licence of each package, their licence texts, where the sources are).
 # Images that already exist are kept, so a rerun after a failure carries on where it stopped; --force replaces them.
 # Extra options for `apptainer build` (not pull) go in APPTAINER_BUILD_OPTS, e.g. on WSL, where builds can stop with
@@ -24,7 +24,7 @@ set -euo pipefail
 start=$PWD                          # a relative --dest is taken from where the script was started
 cd "$(dirname "$0")/../.."
 
-# how to get each image: pull <URI>, conda [<build argument>=<value> ...] (containers/conda.def), or vaeda
+# how to get each image: pull <URI>, or conda [<build argument>=<value> ...] (containers/conda.def)
 declare -A how=(
     [cellbender]="pull docker://us.gcr.io/broad-dsde-methods/cellbender:0.3.2"   # cell calling
     [scanpy]="conda build_packages=g++"     # cellbender join, qc, doublet inputs, outliers, QC report, clusters (Python); g++ builds nmslib
@@ -32,7 +32,7 @@ declare -A how=(
     [doublets]="conda"                      # scDblFinder (doublets)
     [programmes]="conda"                    # programmes (cNMF, GEP analysis, report)
     [communication]="conda"                 # communication (LIANA+, report)
-    [vaeda]="vaeda"                         # vaeda (optional doublets): the v1.1.0 image with /licenses/ added
+    [vaeda]="conda"                         # vaeda (optional doublets)
 )
 all=(cellbender scanpy clusters doublets programmes communication)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/scstages
@@ -43,12 +43,8 @@ declare -A sha256=(                 # of the images in the registry (tag TAG)
     [doublets]=204565d7dcc9880ab71292e1c00ccb68eb6b231bf1b0245511a7fa3d00e35e01
     [programmes]=cf8ee7f44529cdea34c4d5192d4a738b8b2b4986ca2c5a6e3b3ae2920cd2cbaf
     [communication]=3146479f3571eed668f27f2158b198cccb58554c5eb8db62f84f71042653605e
-    [vaeda]=4659b9dccded81b58c4cfa5a49dd7b044f0779fab7f45ee2e17ddb72f159d174
+    [vaeda]=0fb72ce5d4d271de6349348478472ff5bd83c43521c2410b14230f5ac827fae9
 )
-# vaeda: the published v1.1.0 image (built from containers/vaeda-base.def; no lock file, so it is not rebuilt), checked
-# before use. /licenses/ is added in a sandbox, which needs no fakeroot (the image's files keep their owners).
-VAEDA_BASE=oras://ghcr.io/lipovseklab/qc-pipeline/vaeda:v1.1.0
-VAEDA_BASE_SHA256=fd77b5c1918c705a11c3ff793a7431fc5d1616f1c50217574566329d0a04fc6f
 
 build=false
 force=false
@@ -108,30 +104,8 @@ for name in "${images[@]}"; do
     # APPTAINER_BUILD_OPTS may hold several options, e.g. --ignore-subuid
     read -r -a opts <<< "${APPTAINER_BUILD_OPTS:-}"
     args=(--build-arg "tag=$TAG")
-    if [[ $verb == conda ]]; then
-        args+=(--build-arg "image=$name")
-        for a in $rest; do args+=(--build-arg "$a"); done
-    else                                # vaeda: the checked v1.1.0 image with /licenses/ added
-        base=$dest/vaeda-v1.1.0.sif
-        if [[ ! -e $base ]]; then
-            pull_checked "$VAEDA_BASE" "$base.partial" "$VAEDA_BASE_SHA256" || exit 1
-            mv "$base.partial" "$base"
-        elif [[ $(sha256sum "$base" | cut -d' ' -f1) != "$VAEDA_BASE_SHA256" ]]; then
-            echo "$base is not the published vaeda v1.1.0 image (sha256 differs): remove it and run again" >&2
-            exit 1
-        fi
-        sandbox=$dest/vaeda.sandbox
-        rm -rf "$sandbox"
-        apptainer build ${opts[@]+"${opts[@]}"} --sandbox "$sandbox" "$base"
-        cp containers/write_licenses.sh "$sandbox/opt/"
-        apptainer exec --writable --no-home "$sandbox" sh /opt/write_licenses.sh vaeda "$TAG" /opt/env /nonexistent \
-            "containers/vaeda-base.def and envs/vaeda.yml (the v1.1.0 image, sha256 $VAEDA_BASE_SHA256), with /licenses/ added by bin/helpers/setup-containers.sh"
-        rm "$sandbox/opt/write_licenses.sh"
-        apptainer build --force ${opts[@]+"${opts[@]}"} "$image.partial" "$sandbox"
-        rm -rf "$sandbox"
-        mv "$image.partial" "$image"
-        continue
-    fi
+    args+=(--build-arg "image=$name")
+    for a in $rest; do args+=(--build-arg "$a"); done
     apptainer build --force ${opts[@]+"${opts[@]}"} "${args[@]}" "$image.partial" containers/conda.def   # a failed build stops the script (set -e)
     mv "$image.partial" "$image"
 done

@@ -1,4 +1,4 @@
-# One template for every conda image of the pipeline (scanpy, clusters, programmes, communication, doublets).
+# One template for every conda image of the pipeline (scanpy, clusters, doublets, programmes, communication, vaeda).
 # Build (from the repo root; bin/helpers/setup-containers.sh --build does this):
 #   apptainer build --build-arg image=<name> --build-arg tag=<tag> [--build-arg build_packages=g++] \
 #       <name>.sif containers/conda.def
@@ -7,7 +7,8 @@
 # To change an env: edit envs/<name>.yml, build once with --build-arg from_yml=true, copy the new /opt/env.lock.txt
 # and /opt/env.pip.txt out of the image into envs/, then build again from the lock files.
 Bootstrap: docker
-From: mambaorg/micromamba:1.5.10-bookworm-slim
+# the base image by tag and digest: a build fails if the tag now points to another image
+From: mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93a7b0a50f7c1448333d5e946d2d1608d0c5f43d
 
 %arguments
     image=scanpy
