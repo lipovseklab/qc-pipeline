@@ -62,3 +62,30 @@ def test_qc_pass_counts_a_missing_value_as_failed(values, caplog):
     assert qc_pass(pd.DataFrame({'qc_pass': values})).tolist() == [True, False, False, True]
     assert 'qc_pass is missing on 1 nuclei: they count as failed QC' in caplog.text
     assert qc_pass(pd.DataFrame(index=range(3))).tolist() == [True] * 3          # no column: every nucleus passes
+
+
+@pytest.mark.parametrize('values', [
+    [True, False, True],                                           # bool
+    pd.array([True, False, True], dtype='boolean'),                # nullable boolean
+    [1, 0, 1],                                                     # 0/1 integers
+    [1.0, 0.0, 1.0],                                               # 0/1 floats
+    ['True', 'false', ' TRUE '],                                   # text from a CSV: any case, trimmed
+    pd.Categorical(['True', 'False', 'True']),                     # categorical text
+])
+def test_qc_pass_accepts_bool_like_values(values):
+    from core.subsets import qc_pass
+    assert qc_pass(pd.DataFrame({'qc_pass': values})).tolist() == [True, False, True]
+
+
+def test_qc_pass_counts_blank_text_as_missing_and_can_skip_the_warning(caplog):
+    from core.subsets import qc_pass
+    assert qc_pass(pd.DataFrame({'qc_pass': ['true', '', None]}), warn=False).tolist() == [True, False, False]
+    assert 'qc_pass is missing' not in caplog.text
+
+
+@pytest.mark.parametrize('values, shown', [(['yes', 'no', 'True'], "'yes', 'no'"), ([0, 1, 2], '2'),
+                                           (pd.Categorical(['pass', 'fail']), "'pass', 'fail'")])
+def test_qc_pass_refuses_other_values_and_names_them(values, shown):
+    from core.subsets import qc_pass
+    with pytest.raises(SystemExit, match=f'obs column qc_pass must be true/false; found values like {shown}'):
+        qc_pass(pd.DataFrame({'qc_pass': values}))

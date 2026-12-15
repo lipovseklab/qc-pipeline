@@ -277,7 +277,7 @@ def cmd_run(args):
     prep = adata.uns['communication_prepare']
     labels = adata.obs[prep['labels_column']].astype(object).where(~blank(adata.obs[prep['labels_column']]))
     keep = labels.notna().to_numpy()
-    keep &= qc_pass(adata.obs)                  # as prepare: labels on nuclei that failed QC are left out
+    keep &= qc_pass(adata.obs, warn=False)      # labels on nuclei that failed QC are left out (prepare warned)
     if prep['replicate']:
         keep &= (adata.obs[prep['replicate']].astype(str) == args.replicate).to_numpy()
     sizes = labels[keep].astype(str).value_counts()
