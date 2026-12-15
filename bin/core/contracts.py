@@ -132,8 +132,8 @@ def needs(stage: str, inp: Inputs) -> dict:
     if stage == 'clusters':
         optional.append('qc_pass')
         obs.update(inp.settings_obs)
-        # the dispersion groups: blanks outside a scope are allowed, and an empty text is a group name. clusters.py
-        # prepare checks the values within each scope; the launch check needs the column only
+        # the dispersion groups: blanks outside a scope are allowed. clusters.py prepare refuses blanks within each
+        # scope (refuse_missing); the launch check needs the column only
         others = {c for role, c in obs.items() if role != 'dispersion groups'}
         presence_only = [c for role, c in obs.items() if role == 'dispersion groups' and c and c not in others]
     if stage == 'programmes':
@@ -154,8 +154,21 @@ def needs(stage: str, inp: Inputs) -> dict:
             'counts': counts, 'log_normalised': log_norm, 'species_sets': sets}
 
 
-def _blank(col: pd.Series) -> pd.Series:
+def blank(col: pd.Series) -> pd.Series:
+    """True where a value is missing: NA, or text that plain-string writes store for it (BLANK)."""
     return col.isna() | col.astype(str).str.strip().isin(BLANK)
+
+
+def refuse_missing(obs: pd.DataFrame, column: str, what: str, scope: str = '') -> None:
+    """Stop unless obs has `column` with a value for every nucleus of this scope. Used for the replicate (and the
+    clusters_dispersion_groups column): a missing replicate would otherwise become a replicate of its own ('nan' or '')
+    or be dropped from the tests, with no message."""
+    if column not in obs:
+        raise SystemExit(f'no obs column {column!r} ({what})')
+    n = int(blank(obs[column]).sum())
+    if n:
+        raise SystemExit(f'obs column {column!r} ({what}) has {n:,} missing values in scope {scope or "whole data"}: '
+                         'give every nucleus a value, or leave those nuclei out of the scope')
 
 
 def _head_rows(node, n: int) -> np.ndarray:
@@ -239,15 +252,15 @@ def check(f: h5py.File, stage: str, inp: Inputs) -> Result:
     for c in need['obs']:
         if c not in obs.columns or c in need['presence_only']:
             continue
-        blank = _blank(obs[c])
+        empty = blank(obs[c])
         # clusters may be empty for nuclei outside the run (not qc_pass, or outside the subset)
         partial_ok = c in {key('cluster', s) for s in [inp.scope, *inp.subsets]}
-        if blank.all():
+        if empty.all():
             r.problems.append(f"obs['{c}'] is empty for every nucleus")
-        elif blank.any() and partial_ok:
-            r.warnings.append(f"obs['{c}'] is empty for {int(blank.sum()):,} nuclei; they are left out of this stage")
-        elif blank.any():
-            r.problems.append(f"obs['{c}'] has {int(blank.sum()):,} empty values")
+        elif empty.any() and partial_ok:
+            r.warnings.append(f"obs['{c}'] is empty for {int(empty.sum()):,} nuclei; they are left out of this stage")
+        elif empty.any():
+            r.problems.append(f"obs['{c}'] has {int(empty.sum()):,} empty values")
     r.found.append(f'obs columns needed: {need["obs"] or "none"}')
     if stage == 'communication':
         r.problems += _label_problems(r, obs, inp.label_options, inp.labels_inherited)
@@ -350,11 +363,11 @@ def _label_problems(r: Result, obs: pd.DataFrame, options: Dict[str, List[str]],
         if col is None:
             out.append(f'{scope}: obs has no labels column {" or ".join(repr(c) for c in columns)}'
                          + (' (this subset is skipped)' if scope in inherited else ''))
-        elif _blank(obs[col]).all():
+        elif blank(obs[col]).all():
             out.append(f"{scope}: obs['{col}'] (labels) is empty for every nucleus"
                          + (' (this subset is skipped)' if scope in inherited else ''))
         else:
-            r.found.append(f'{scope}: labels from obs[{col!r}], {int((~_blank(obs[col])).sum()):,} nuclei labelled')
+            r.found.append(f'{scope}: labels from obs[{col!r}], {int((~blank(obs[col])).sum()):,} nuclei labelled')
     return problems
 
 

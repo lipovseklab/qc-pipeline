@@ -15,7 +15,10 @@
 #       The final clusters on the medoid split's half B (dge_counts.mtx.gz, dge_samples.csv, genes.txt): every pair
 #       of clusters (glmQLFTest and glmTreat), each cluster against the mean of the others (markers), unique markers
 #       (up against every other cluster), mean log2 CPM per cluster, and camera (GO BP sets of 15-500 tested genes)
-#       for every pair and every cluster against the rest when a GMT file is given.
+#       for every pair and every cluster against the rest when a GMT file is given. A pair that shares no replicate
+#       is not tested (test "sharing no replicate (cannot be tested)"): no gene rows, no camera, NA counts in
+#       pair_summary; its contrast would be indirect, through other clusters (see mode pairs). Unique markers are up
+#       against every other cluster the cluster was tested against.
 #       Writes dge_pairs.csv.gz, dge_markers.csv.gz, camera_go.csv.gz, pair_summary.csv, logcpm.csv, fit_info.txt.
 #
 # Samples. With a replicate column, a sample is the half-B counts of one cluster in one replicate (pseudobulk), and
@@ -40,6 +43,7 @@ cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
 SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
 # the test labels of the tables; reports/clusters_tables.py TESTS holds the same strings for the report
 PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
+NO_SHARED <- "sharing no replicate (cannot be tested)"
 
 # log lines as the Python scripts write them (bin/core/log.py): `<time> INFO <message>` on stderr
 log_info <- function(...) {
@@ -214,9 +218,13 @@ if (mode == "pairs") {
   # rep(): one final cluster gives no pairs, and a 0-row table takes no length-1 value
   pairs$replicates_shared <- if (d$nucleus) rep(NA_integer_, nrow(pairs)) else
     vapply(seq_len(nrow(pairs)), function(i) shared(d, pairs$group1[i], pairs$group2[i]), 0L)
-  pairs$test <- if (d$nucleus) rep(NUCLEUS, nrow(pairs)) else ifelse(pairs$replicates_shared >= MIN_REP, PAIRED, ACROSS)
+  # no shared replicate: not tested, as in rule 1 (the contrast would be indirect, through other clusters' replicate
+  # effects, or set by the replicate name order); markers against the rest still include the cluster
+  pairs$test <- if (d$nucleus) rep(NUCLEUS, nrow(pairs)) else
+    ifelse(pairs$replicates_shared >= MIN_REP, PAIRED, ifelse(pairs$replicates_shared >= 1, ACROSS, NO_SHARED))
 
   one_pair <- function(i) {
+    if (pairs$test[i] == NO_SHARED) return(list(de = NULL, cam = NULL))
     a <- pairs$group1[i]; b <- pairs$group2[i]; m <- pair_fit(a, b)
     if (is.null(m$fit)) return(list(de = NULL, cam = NULL))
     con <- contrast(m, a, b)
@@ -246,9 +254,12 @@ if (mode == "pairs") {
   pairs$up_in_group1 <- as.integer(table(factor(paste(sig$group1, sig$group2)[sig$logFC > 0], levels = k)))
   pairs$up_in_group2 <- as.integer(table(factor(paste(sig$group1, sig$group2)[sig$logFC < 0], levels = k)))
   pairs$total <- pairs$up_in_group1 + pairs$up_in_group2
+  untested <- pairs$test == NO_SHARED
+  pairs[untested, c("up_in_group1", "up_in_group2", "total")] <- NA_integer_
   write.csv(pairs, "pair_summary.csv", row.names = FALSE)
 
-  # markers: each cluster against the rest, with `unique` = up (QL F, FDR < fdr) against every other cluster
+  # markers: each cluster against the rest, with `unique` = up (QL F, FDR < fdr) against every other cluster it was
+  # tested against (a pair sharing no replicate is not tested)
   mk <- do.call(rbind, lapply(rest_out, `[[`, "de"))
   if (is.null(mk)) mk <- data.frame(cluster = character(), test = character(), gene = character(), logFC = numeric(),
                                     logCPM = numeric(), F = numeric(), p = numeric(), FDR = numeric(),
@@ -261,7 +272,8 @@ if (mode == "pairs") {
     if (!nrow(dd)) next
     lfc <- tapply(dd$logFC, list(dd$gene, dd$other), identity)
     fdr <- tapply(dd$FDR, list(dd$gene, dd$other), identity)
-    up <- rownames(lfc)[rowSums(lfc > 0 & fdr < FDR, na.rm = TRUE) == length(levs) - 1]
+    n_tested <- sum((pairs$group1 == c | pairs$group2 == c) & !untested)
+    up <- rownames(lfc)[rowSums(lfc > 0 & fdr < FDR, na.rm = TRUE) == n_tested]
     rows <- mk$cluster == c & mk$gene %in% up
     mk$unique[rows] <- TRUE
     mk$min_logFC_vs_others[rows] <- round(apply(lfc[mk$gene[rows], , drop = FALSE], 1, min, na.rm = TRUE), 3)
@@ -289,7 +301,8 @@ if (mode == "pairs") {
                                      global$aliased, "; QL prior df median",
                                      if (is.null(global$fit)) "none" else round(median(global$fit$df.prior), 2)),
                paste("GO BP sets in the GMT", if (is.null(sets)) 0 else length(sets))), "fit_info.txt")
-  log_info(length(levs), " clusters, ", nrow(pairs), " pairs (", sum(pairs$test == ACROSS), " across replicates), ",
+  log_info(length(levs), " clusters, ", nrow(pairs), " pairs (", sum(pairs$test == ACROSS), " across replicates, ",
+          sum(pairs$test == NO_SHARED), " sharing no replicate: not tested), ",
           sum(mk$unique), " unique markers")
 } else {
   stop("mode must be pairs or dge")

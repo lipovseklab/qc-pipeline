@@ -74,7 +74,7 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 - every pair of final clusters;
 - each cluster against the rest (markers): with replicates, the mean of the other clusters; without, the pooled
   nuclei of the other clusters (one group, so large clusters weigh more). And the genes higher in a cluster than in every other
-  cluster (`unique`);
+  cluster it was tested against (`unique`; `min_logFC_vs_others` covers the same clusters);
 - camera on GO biological process, for each pair and each cluster against the rest, when the species file gives the
   GO gene sets (`bin/helpers/fetch_resources.py`). Only sets of 15–500 tested genes are used (fixed in
   `bin/clusters_edger.R`).
@@ -93,9 +93,14 @@ Each test has a label in the `test` column of the tables:
 | `paired` | the two clusters share at least `clusters_min_replicates` replicates | the nuclei of one cluster in one replicate (pseudobulk) | `~ 0 + cluster + replicate` |
 | `across replicates` | they share fewer | the same | the same; the replicate columns that cannot be estimated are dropped (`fit_info.txt`) |
 | `nucleus-level` | there is no replicate column | one nucleus | `~ 0 + cluster` |
+| `sharing no replicate (cannot be tested)` | cluster DGEs only: they share no replicate | – | not tested |
 
 A pair `across replicates` is not merged by rule 1: its difference can also be a difference between replicates.
-Rule 1 does not use its test. The cluster DGEs do test it, and label it `across replicates`.
+Rule 1 does not use its test. The cluster DGEs do test it, and label it `across replicates`, if the two clusters share
+at least 1 replicate. A pair that shares none is not tested in the cluster DGEs either: no gene or GO rows, empty
+counts in `pair_summary.csv.gz`, and the label `sharing no replicate (cannot be tested)`. The rule 1 table
+(`merge_tests.csv.gz`) keeps the label `across replicates` for it, with `replicates` 0. The cluster's markers against
+the rest still use every cluster.
 
 The rule 1 step still tests each `across replicates` pair that shares at least 1 replicate, with the same fit as the
 `paired` pairs, and writes its glmTreat gene count to `de_treat_unpaired` (`merge_tests.csv.gz`; empty for every

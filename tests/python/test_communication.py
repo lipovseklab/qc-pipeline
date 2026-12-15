@@ -263,7 +263,7 @@ def test_names_such_as_na_are_read_back_as_names(tmp_path):
     assert t['target'].tolist() == ['C', 'None'] and pd.isna(t['specificity_rank'].iloc[1])
 
 
-@pytest.mark.parametrize('column', ['plate', 'subset', 'source'])
+@pytest.mark.parametrize('column', ['plate', 'subset', 'source', 'edge', 'edge_rule'])
 def test_compare_within_may_not_name_the_replicate_or_a_table_column(labelled, tmp_path, monkeypatch, column):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='not the replicate column'):
@@ -288,6 +288,31 @@ def test_a_subset_file_gets_the_whole_data_clusters_for_an_inherited_cluster_csv
     expected = sub.obs['cell_type'].where(sub.obs['cell_type'].isin(['A', 'B', 'C']))
     assert scope.obs['label_p1'].astype(object).where(scope.obs['label_p1'].notna()).equals(expected.astype(object))
     assert 'cluster' not in scope.obs.columns               # used for the labels only, not written
+
+
+def test_prepare_refuses_labelled_nuclei_without_a_replicate(labelled, tmp_path, monkeypatch):
+    """A labelled nucleus with no replicate would be a replicate 'nan' of its own; unlabelled ones are left out, also
+    from the compare_within check (two without a plate, one with plate1 but age P2). A labelled nucleus without a
+    compare_within value is refused."""
+    monkeypatch.chdir(tmp_path)
+    a = ad.read_h5ad(labelled)
+    a.obs['plate'] = a.obs['plate'].astype(str)
+    a.obs['age'] = a.obs['plate'].map({'plate1': 'P1', 'plate2': 'P2'})
+    a.obs.loc[a.obs_names[:2], 'plate'] = ''                      # unlabelled (the first 20 have no label)
+    a.obs.loc[a.obs_names[:2], 'age'] = ['P1', 'P2']
+    a.obs.loc[a.obs_names[2], ['plate', 'age']] = ['plate1', 'P2']
+    a.write_h5ad('one.h5ad')
+    cm.cmd_prepare(prepare_args('one.h5ad', compare_within='age'))
+    a.obs['age'] = a.obs['age'].astype(str)
+    a.obs.loc[a.obs_names[-1], 'age'] = ''                         # labelled
+    a.write_h5ad('no_age.h5ad')
+    with pytest.raises(SystemExit, match=r"'age' \(compare_within: .*\) has 1 missing values"):
+        cm.cmd_prepare(prepare_args('no_age.h5ad', compare_within='age'))
+    a.obs['plate'] = a.obs['plate'].astype(str)                    # write_h5ad made it categorical again
+    a.obs.loc[a.obs_names[-1], 'plate'] = 'nan'                   # labelled
+    a.write_h5ad('two.h5ad')
+    with pytest.raises(SystemExit, match=r"'plate' \(the replicate\) has 1 missing values in scope whole data"):
+        cm.cmd_prepare(prepare_args('two.h5ad'))
 
 
 def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monkeypatch):
@@ -323,8 +348,12 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     assert (inter.loc[a_to_b, 'caveat'] == 'contact, not adjacent').all()
     assert set(inter['tested_in']) == {2}
     reps = pd.read_csv('replicates.csv.gz')
+    assert list(reps.columns) == ['subset', 'replicate', *cm.REPLICATE_COLUMNS]       # the names prepare reserves
+    assert tuple(inter.columns[2:2 + len(cm.INTERACTION_FIRST)]) == cm.INTERACTION_FIRST
     assert reps['edge_cutoff'].tolist() == [0.003, 0.003] and reps['tied_at_cutoff'].tolist() == [30, 30]
-    assert Path('communication.xlsx').exists()
+    # the info tab shows this scope's compare_within (a subset's own value may replace the run's setting)
+    info = pd.read_excel('communication.xlsx', sheet_name='info').set_index('setting')['value']
+    assert info['compare within'] == 'none'
     out = ad.read_h5ad('out.h5ad')
     rec = out.uns['communication']
     assert rec['labels_column'] == 'cell_type' and rec['resource_pairs'] == 12

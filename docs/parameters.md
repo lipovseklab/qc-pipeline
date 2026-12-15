@@ -16,7 +16,7 @@ What to run, on what, and where the results go.
 | `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again). (one of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `labels` | – | Cell-type labels for communication on the whole data: the name of an obs column that holds them, or a CSV (barcode,label or cluster,label; cluster = the whole-data clusters). A subset uses its own labels when its entry has them, else these (an obs column <name>_<subset> first, when present). Nuclei without a label are left out. |
-| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
+| `subsets` | – | Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters) and compare_within (an obs column, or null for none; default: communication_compare_within). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`. |
 | `species` | `mouse` | Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources. |
 | `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches). |
 | `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |
@@ -105,7 +105,7 @@ Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole d
 | `clusters_min_share` | `0.02` | Neighbouring clusters: share of half-A graph weight to the other. (≥ 0; ≤ 1) |
 | `clusters_lfc` | `1` | Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ... (≥ 0) |
 | `clusters_fdr` | `0.05` | ... at this FDR; a pair with none is merged. (≥ 0; ≤ 1) |
-| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). (≥ 1) |
+| `clusters_min_replicates` | `3` | A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded), unless the two clusters share no replicate: then it is not tested there either. (≥ 1) |
 | `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (≥ 0; ≤ 1) |
 | `clusters_min_found` | `6` | A cluster is kept if found in at least this many splits (at most clusters_splits). (≥ 1) |
 | `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged. (≥ 1) |
@@ -149,7 +149,7 @@ Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. 
 | `communication_n_perms` | `1000` | Permutations for the specificity p-values. (≥ 0) |
 | `communication_edges` | `below_tie` | Edge rule. below_tie: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). rank: specificity_rank below 0.01. (one of `below_tie`, `rank`) |
 | `communication_top_n` | `10` | Interactions per sender-receiver pairing in the report table and dot plots (ties kept). (≥ 1) |
-| `communication_compare_within` | – | Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope. |
+| `communication_compare_within` | – | Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope. A subset's own compare_within replaces it for that subset. |
 | `communication_adjacency` | – | Optional CSV of which groups touch (group_a, group_b, relation: contact, near, distant or unsure), for caveat labels. Tissue-specific. |
 
 ## Reports

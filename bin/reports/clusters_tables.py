@@ -27,7 +27,8 @@ CLOSEST_GENES = 6         # genes per direction in a closest-cluster dot plot
 
 # the test labels bin/clusters_edger.R writes in the `test` column (it defines the same strings); the report reads
 # them from the payload, so the page has no copy of its own
-TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level'}
+TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-level',
+         'none': 'sharing no replicate (cannot be tested)'}
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
 # the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
 # A column that is empty for every split (the two across-replicates columns without a replicate column) is left out.
@@ -129,6 +130,12 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     if pairs is None or dge is None:
         return out
     pairs = pairs[pairs['group1'].isin(labels) & pairs['group2'].isin(labels)].reset_index(drop=True)
+    # pairs sharing no replicate were not tested (NA counts): listed per cluster, not as contrasts
+    untested = pairs['test'] == TESTS['none']
+    out['not_tested'] = {c: sorted({b if a == c else a for a, b in zip(pairs.loc[untested, 'group1'],
+                                                                       pairs.loc[untested, 'group2'], strict=True)
+                                    if c in (a, b)}, key=labels.index) for c in labels}
+    pairs = pairs[~untested].reset_index(drop=True)
     pi = {(a, b): i for i, (a, b) in enumerate(zip(pairs['group1'], pairs['group2'], strict=True))}
     shared = pairs['replicates_shared'] if 'replicates_shared' in pairs else pd.Series(np.nan, index=pairs.index)
     out['tests'] = sorted(pairs['test'].dropna().unique())

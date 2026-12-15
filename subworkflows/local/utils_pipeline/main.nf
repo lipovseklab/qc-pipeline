@@ -223,7 +223,7 @@ def checkSubsets() {
     def names = []
     subsets.eachWithIndex { s, i ->
         if( !(s instanceof Map) ) badSubsets("subset ${i + 1} is not a {name, ...} entry")
-        def extra = s.keySet() - ['name', 'column', 'values', 'where', 'labels']
+        def extra = s.keySet() - ['name', 'column', 'values', 'where', 'labels', 'compare_within']
         if( extra ) badSubsets("subset ${i + 1} has unknown keys ${extra}")
         if( !(s.name ==~ /[A-Za-z0-9_]+/) ) badSubsets("subset ${i + 1}: the name '${s.name ?: ''}' must be letters, digits or _")
         if( s.name == 'all' ) badSubsets("a subset may not be called 'all' (the tables use it for the whole data)")
@@ -237,6 +237,11 @@ def checkSubsets() {
             badSubsets("subset ${s.name}: labels must be an obs column name or a CSV path")
         if( s.labels && (s.labels.toString() =~ /[\s'"`;$\\|&<>()*?\[\]{}!#~]/).find() )
             badSubsets("subset ${s.name}: labels may not contain spaces, quotes or shell characters")
+        // compare_within: an obs column, or null for none in this subset (when communication_compare_within is set)
+        if( s.compare_within != null && !(s.compare_within instanceof CharSequence && s.compare_within) )
+            badSubsets("subset ${s.name}: compare_within must be an obs column name, or null for none")
+        if( s.compare_within && (s.compare_within.toString() =~ /[\s'"`;$\\|&<>()*?\[\]{}!#~]/).find() )
+            badSubsets("subset ${s.name}: compare_within may not contain spaces, quotes or shell characters")
         // the subset goes into a task command as JSON in single quotes
         if( groovy.json.JsonOutput.toJson(s).contains("'") ) badSubsets("subset ${s.name}: values may not contain a single quote")
         names << s.name.toString()          // name: 123 and name: '123' write the same folder
@@ -245,8 +250,8 @@ def checkSubsets() {
 }
 
 def badSubsets(String why) {
-    error "subsets: ${why}. Each subset is {name, column, values} or {name, where}, with optional labels, e.g. " +
-          "{name: coastal, column: habitat, values: [coast, estuary], labels: cell_type}"
+    error "subsets: ${why}. Each subset is {name, column, values} or {name, where}, with optional labels and " +
+          "compare_within, e.g. {name: coastal, column: habitat, values: [coast, estuary], labels: cell_type}"
 }
 
 // the obs columns the clusters settings name: subset columns, and dispersion groups and describe when set
@@ -262,10 +267,11 @@ def clustersObs() {
 
 def resolutionList(values) { values.collect { r -> plain(r) }.join(',') }
 
-// the clusters stage: the scope's nuclei and genes (bin/clusters.py prepare); the clusters_dispersion_groups column is
-// checked there, before the TopOMetry fit
-def clustersPrepareArgs() {
-    opts(['min-cells': params.clusters_min_cells, 'dispersion-groups': params.clusters_dispersion_groups ?: ''])
+// the clusters stage: the scope's nuclei and genes (bin/clusters.py prepare); the replicate and the
+// clusters_dispersion_groups column are checked there (no missing values in the scope), before the TopOMetry fit
+def clustersPrepareArgs(Map meta) {
+    opts(['min-cells': params.clusters_min_cells, replicate: meta.replicate ?: '',
+          'dispersion-groups': params.clusters_dispersion_groups ?: ''])
 }
 
 // the clusters stage: TopOMetry on the full counts of a scope (no Leiden: the clusters come from the splits)
@@ -550,10 +556,19 @@ def communicationResource() {
           "with ligand and receptor columns"
 }
 
+// the obs column a scope's replicates are compared within: the subset's own compare_within when its entry has one
+// (null: none), else communication_compare_within; '' = every replicate of the scope
+def compareWithin(String scope) {
+    def entry = scope ? (params.subsets ?: []).find { s -> s instanceof Map && s.name?.toString() == scope } : null
+    def value = entry != null && entry.containsKey('compare_within') ? entry.compare_within
+                                                                    : params.communication_compare_within
+    return value ? value.toString() : ''
+}
+
 // the communication stage: one scope's labelled nuclei and replicates (bin/communication.py prepare)
 def communicationPrepareArgs(Map meta) {
     def named = [scope: meta.scope, where: meta.scope ? groovy.json.JsonOutput.toJson(meta.where) : '',
-                 replicate: meta.replicate ?: '', 'compare-within': params.communication_compare_within ?: '',
+                 replicate: meta.replicate ?: '', 'compare-within': compareWithin(meta.scope),
                  'min-nuclei': params.communication_min_nuclei]
     named[meta.labels_csv ? 'labels-csv' : 'labels-column'] = meta.labels_csv ? "labels/${file(meta.labels).name}" : meta.labels
     def args = opts(named)
@@ -569,7 +584,7 @@ def communicationRunArgs(Map meta) {
 // the communication stage: edges, labels, agreement and tables (bin/communication.py finish)
 def communicationFinishArgs(Map meta) {
     opts(edges: params.communication_edges, 'top-n': params.communication_top_n,
-         'compare-within': params.communication_compare_within ?: '', 'subset-name': meta.subset, record: meta.record,
+         'compare-within': compareWithin(meta.scope), 'subset-name': meta.subset, record: meta.record,
          seed: params.seed)
 }
 

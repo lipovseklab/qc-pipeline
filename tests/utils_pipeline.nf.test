@@ -1,0 +1,65 @@
+/*
+* Functions of subworkflows/local/utils_pipeline that choose a setting per scope.
+*/
+
+nextflow_function {
+
+    name "utils_pipeline: settings per scope"
+    script "../subworkflows/local/utils_pipeline/main.nf"
+    function "compareWithin"
+
+    test("compareWithin: a subset's own value is used") {
+        when {
+            params {
+                communication_compare_within = 'age'
+                subsets = [[name: 'mature', where: [stage: 'mature'], compare_within: 'sex']]
+            }
+            function { """input[0] = 'mature'""" }
+        }
+        then { assert function.success; assert function.result == 'sex' }
+    }
+
+    test("compareWithin: a subset without its own value takes communication_compare_within") {
+        when {
+            params {
+                communication_compare_within = 'age'
+                subsets = [[name: 'mature', where: [stage: 'mature']]]
+            }
+            function { """input[0] = 'mature'""" }
+        }
+        then { assert function.success; assert function.result == 'age' }
+    }
+
+    test("compareWithin: the whole data takes communication_compare_within") {
+        when {
+            params {
+                communication_compare_within = 'age'
+                subsets = [[name: 'mature', where: [stage: 'mature'], compare_within: 'sex']]
+            }
+            function { """input[0] = ''""" }
+        }
+        then { assert function.success; assert function.result == 'age' }
+    }
+
+    test("compareWithin: unset everywhere gives none") {
+        when {
+            params {
+                communication_compare_within = null
+                subsets = [[name: 'mature', where: [stage: 'mature']]]
+            }
+            function { """input[0] = 'mature'""" }
+        }
+        then { assert function.success; assert function.result == '' }
+    }
+
+    test("compareWithin: a subset's null turns the global value off for that subset") {
+        when {
+            params {
+                communication_compare_within = 'age'
+                subsets = [[name: 'mature', where: [stage: 'mature'], compare_within: null]]
+            }
+            function { """input[0] = 'mature'""" }
+        }
+        then { assert function.success; assert function.result == '' }
+    }
+}

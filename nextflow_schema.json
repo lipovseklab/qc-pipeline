@@ -73,7 +73,7 @@
             "array",
             "null"
           ],
-          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`.",
+          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters) and compare_within (an obs column, or null for none; default: communication_compare_within). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`.",
           "items": {
             "type": "object",
             "required": [
@@ -130,6 +130,12 @@
               },
               "labels": {
                 "type": "string"
+              },
+              "compare_within": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -574,7 +580,7 @@
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded).",
+          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded), unless the two clusters share no replicate: then it is not tested there either.",
           "default": 3,
           "minimum": 1
         },
@@ -809,7 +815,7 @@
             "string",
             "null"
           ],
-          "description": "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope."
+          "description": "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope. A subset's own compare_within replaces it for that subset."
         },
         "communication_adjacency": {
           "type": [
