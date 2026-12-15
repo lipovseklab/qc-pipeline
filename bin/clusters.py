@@ -66,14 +66,17 @@ def res_key(r: float) -> str:
 
 
 # ---- prepare ---------------------------------------------------------------------------------------------------
-def check_group_column(obs: pd.DataFrame, column: str):
-    """Stop unless the clusters_dispersion_groups column is in obs with no missing values in this scope. prepare
-    checks it before TopOMetry, so a bad column stops the task before the long fit; groups checks it again."""
+def check_group_column(obs: pd.DataFrame, column: str, what: str = 'clusters_dispersion_groups', scope: str = ''):
+    """Stop unless `column` is in obs with no missing values in this scope. prepare checks the
+    clusters_dispersion_groups column and the replicate before TopOMetry, so a bad column stops the task before the
+    long fit; groups checks the dispersion groups again. A missing replicate would otherwise become a replicate
+    named 'nan' (pandas 2) or be dropped from the tests (pandas 3), with no message."""
     if column not in obs:
-        raise SystemExit(f'no obs column {column!r} (clusters_dispersion_groups)')
+        raise SystemExit(f'no obs column {column!r} ({what})')
     if obs[column].isna().any():
-        raise SystemExit(f'obs column {column!r} (clusters_dispersion_groups) has '
-                         f'{int(obs[column].isna().sum()):,} missing values in this scope')
+        raise SystemExit(f'obs column {column!r} ({what}) has {int(obs[column].isna().sum()):,} missing values in '
+                         f'scope {scope or "whole data"}: give every nucleus a value, or leave those nuclei out of '
+                         'the scope')
 
 
 def check_counts(X, what: str):
@@ -100,8 +103,11 @@ def cmd_prepare(args):
         keep &= select(adata.obs, {c: v if isinstance(v, list) else [v] for c, v in where.items()})
     if not keep.any():
         raise SystemExit(f'scope {args.scope or "whole data"}: no nucleus left (qc_pass, then {where or "no subset"})')
+    scoped = adata.obs.iloc[np.flatnonzero(keep)]
+    if args.replicate:
+        check_group_column(scoped, args.replicate, 'the replicate', args.scope)
     if args.dispersion_groups:
-        check_group_column(adata.obs.iloc[np.flatnonzero(keep)], args.dispersion_groups)
+        check_group_column(scoped, args.dispersion_groups, scope=args.scope)
     X, genes = counts_of(adata)
     X = sp.csr_matrix(X)[keep]
     check_counts(X, 'the counts')
@@ -139,7 +145,7 @@ def cmd_groups(args):
         raise SystemExit(f'the replicate column {column!r} has the name of the dispersion groups column, '
                          'which this step writes: rename the replicate column')
     if args.column:
-        check_group_column(adata.obs, args.column)
+        check_group_column(adata.obs, args.column, scope=args.scope)
         groups = adata.obs[args.column].astype(str)
         source = {'source': 'obs column', 'column': args.column}
     else:
@@ -656,6 +662,7 @@ def build_parser():
     pr.add_argument('--scope', default='', help='subset name; empty for the whole data')
     pr.add_argument('--where', default='', help='JSON {column: value or [values]}; empty for the whole data')
     pr.add_argument('--min-cells', type=int, default=3)
+    pr.add_argument('--replicate', default='', help='obs column with the replicate; empty = none')
     pr.add_argument('--dispersion-groups', default='',
                     help='clusters_dispersion_groups column, checked here before TopOMetry')
     pr.add_argument('--out', required=True)

@@ -246,6 +246,24 @@ def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_
         cs.main(run + ['--dispersion-groups', 'cell_type'])
 
 
+def test_prepare_refuses_missing_replicate_values_in_the_scope(tmp_path):
+    """A missing replicate stops prepare with the column, the scope and the count: pandas 2 would make it a replicate
+    named 'nan', pandas 3 would drop it from the tests. Outside the scope it does not matter."""
+    X = sp.csr_matrix(np.ones((4, 2), dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'age': ['a', 'a', 'b', 'b'], 'pool': ['p1', 'p2', None, np.nan]},
+                                         index=['n0', 'n1', 'n2', 'n3']), var=pd.DataFrame(index=['g0', 'g1']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    run = ['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')]
+    cs.main(run + ['--scope', 'young', '--where', '{"age": "a"}', '--replicate', 'pool'])   # missing ones are outside
+    with pytest.raises(SystemExit, match=r"'pool' \(the replicate\) has 2 missing values in scope old"):
+        cs.main(run + ['--scope', 'old', '--where', '{"age": "b"}', '--replicate', 'pool'])
+    with pytest.raises(SystemExit, match='missing values in scope whole data'):
+        cs.main(run + ['--replicate', 'pool'])
+    with pytest.raises(SystemExit, match=r"no obs column 'donor' \(the replicate\)"):
+        cs.main(run + ['--replicate', 'donor'])
+    cs.main(run)                                                 # no replicate column: nothing to check
+
+
 def test_test_labels_match_the_r_script():
     """The report reads the test labels from reports.clusters_tables.TESTS; clusters_edger.R writes them: the same
     strings."""
