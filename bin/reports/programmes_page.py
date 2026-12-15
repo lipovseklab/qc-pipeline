@@ -128,7 +128,7 @@ def programme_payload(view, geps, programme, enrichment, rule) -> dict:
     rows, curves, genes, terms = {}, {}, {}, {}
     for row in geps.to_dict('records'):
         g = int(row['gep'])
-        used = [u for u in str(row['using clusters']).split(';') if u and u != 'nan']
+        used = [u for u in str(row['active clusters']).split(';') if u and u != 'nan']
         means = view.obs[f'GEP_{g}'].groupby(lab).mean()
         means = means[[c for c in means.index if sizes[c] >= min_cells]].sort_values(ascending=False)
         curves[str(g)] = {'clusters': [str(c) for c in means.index], 'means': _numbers(means.to_numpy()),

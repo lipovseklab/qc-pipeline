@@ -196,8 +196,8 @@ def test_finish_tables_have_a_subset_column(whole):
                  'k_rule_geps'):
         t = pd.read_csv(whole / f'{name}.csv.gz')
         assert t.columns[0] == 'subset' and (t['subset'] == 'all').all(), name
-    geps = pd.read_csv(whole / 'geps.csv.gz', dtype={'using clusters': str})
-    assert geps.loc[geps['gep'] == 1, 'using clusters'].item() == '0'
+    geps = pd.read_csv(whole / 'geps.csv.gz', dtype={'active clusters': str})
+    assert geps.loc[geps['gep'] == 1, 'active clusters'].item() == '0'
     assert geps['eta2'].between(0, 1).all()
     usage = pd.read_csv(whole / 'usage_summary.csv.gz')
     assert {'cluster', 'plate', 'sample', 'mean_usage', 'n_nuclei'} <= set(usage.columns)

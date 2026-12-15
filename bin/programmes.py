@@ -299,7 +299,7 @@ def cmd_finish(args):
     # long tables, each with a subset column
     rel = pd.read_csv(cons / 'reliability.csv')
     summary = pd.DataFrame({'gep': range(1, k + 1), 'eta2': eta.to_numpy().round(4),
-                            'using clusters': [';'.join(using[g]) for g in geps],
+                            'active clusters': [';'.join(using[g]) for g in geps],
                             'marker genes': [len(marker_genes.get(i, [])) for i in range(1, k + 1)],
                             'programme genes': [sum(len(v) for v in prog_genes.get(g, {}).values()) for g in geps],
                             'top genes': [', '.join(top[g][:5]) for g in geps]}).merge(rel, on='gep', how='left')

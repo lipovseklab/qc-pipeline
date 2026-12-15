@@ -51,7 +51,7 @@ Versions below are those in the v2.0.0 images.
 |---|---|---|---|---|
 | cNMF | used | 1.7.1 | Kotliar D, et al. *eLife* 8:e43803 (2019). [doi:10.7554/eLife.43803](https://doi.org/10.7554/eLife.43803) | MIT |
 | Otsu's method | emulated (density threshold per k) | – | Otsu N. *IEEE Trans Syst Man Cybern* 9:62–66 (1979). [doi:10.1109/TSMC.1979.4310076](https://doi.org/10.1109/TSMC.1979.4310076) | – |
-| Kneedle | emulated (using clusters) | – | Satopää V, Albrecht J, Irwin D, Raghavan B. *ICDCS Workshops* 166–171 (2011). [doi:10.1109/ICDCSW.2011.20](https://doi.org/10.1109/ICDCSW.2011.20) | – |
+| Kneedle | emulated (active clusters) | – | Satopää V, Albrecht J, Irwin D, Raghavan B. *ICDCS Workshops* 166–171 (2011). [doi:10.1109/ICDCSW.2011.20](https://doi.org/10.1109/ICDCSW.2011.20) | – |
 | seaborn boxenplot | emulated (the usage plots' boxen) | – | Waskom ML. *J Open Source Softw* 6:3021 (2021). [doi:10.21105/joss.03021](https://doi.org/10.21105/joss.03021) | BSD-3-Clause |
 | SuperPlots | emulated (usage by cluster × condition: decile boxen of all nuclei plus each replicate's mean) | – | Lord SJ, et al. *J Cell Biol* 219:e202001064 (2020). [doi:10.1083/jcb.202001064](https://doi.org/10.1083/jcb.202001064) | – |
 | membership rule | emulated (marker genes) | – | Tsukahara T, et al. *Cell* 184:6326–6343 (2021). [doi:10.1016/j.cell.2021.11.022](https://doi.org/10.1016/j.cell.2021.11.022); Brann DH, et al. *Cell* 189:3358–3379 (2026). [doi:10.1016/j.cell.2026.03.051](https://doi.org/10.1016/j.cell.2026.03.051) | – |
