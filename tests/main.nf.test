@@ -655,6 +655,20 @@ nextflow_pipeline {
         }
     }
 
+    test("cellbender_min_probability 1 is refused with a message that explains the limit") {
+        options "-stub-run"
+        when {
+            params {
+                outdir                     = "$outputDir"
+                cellbender_min_probability = 1
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('up to, but not including, 1: a cell probability is never above 1') }
+        }
+    }
+
     test("a subset with neither column and values nor where is refused") {
         options "-stub-run"
         when {

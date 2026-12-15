@@ -17,7 +17,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'assets' / 'settings.yaml'
 TYPES = {'string', 'integer', 'number', 'boolean', 'array', 'object'}
-CHECKS = {'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'enum', 'pattern', 'format', 'minItems'}
+CHECKS = {'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'enum', 'pattern', 'format', 'minItems',
+          'errorMessage'}       # errorMessage: nf-schema's own message for a value the checks refuse
 NESTED = {'items', 'properties', 'additionalProperties'}   # JSON Schema for list entries and object members
 # every JSON Schema keyword the table may use, at any depth (anything else is taken for a typo)
 KEYWORDS = CHECKS | NESTED | {'type', 'description', 'default', 'required', 'oneOf', 'anyOf', 'allOf', 'not',
@@ -120,7 +121,8 @@ def _keywords(node: Any) -> Iterator[str]:
 def _property(spec: Dict[str, Any]) -> Dict[str, Any]:
     """One setting as a JSON Schema property. A setting with no default and not required also accepts null."""
     nullable = spec.get('default') is None and not spec.get('required')
-    prop = {'type': [spec['type'], 'null'] if nullable else spec['type'], 'description': spec.get('description', '')}
+    prop = {'type': [spec['type'], 'null'] if nullable else spec['type'],
+            'description': plain_text(spec.get('description', ''))}
     if spec.get('default') is not None:
         prop['default'] = spec['default']
     for k in sorted((CHECKS | NESTED) & set(spec)):
@@ -136,7 +138,7 @@ def schema(table: Dict[str, Any]) -> Dict[str, Any]:
     for group, block in table.items():
         props = {param_name(group, name): _property(spec) for name, spec in block['settings'].items()}
         required = [param_name(group, n) for n, spec in block['settings'].items() if spec.get('required')]
-        defs[group] = {'title': block['title'], 'type': 'object', 'description': block['description'],
+        defs[group] = {'title': block['title'], 'type': 'object', 'description': plain_text(block['description']),
                        'properties': props}
         if required:
             defs[group]['required'] = required
@@ -182,28 +184,38 @@ def _show(value: Any) -> str:
     return f'`{json.dumps(value) if isinstance(value, (list, dict, bool)) else value}`'
 
 
+def _range(spec: Dict[str, Any]) -> str:
+    """The limits of a number as the Settings page writes them: '(0–1)' for a range (a closed one, or ≥ a and < b),
+    '(≥ 1)' or '(> 0)' for a single bound. Empty without limits."""
+    low = spec.get('minimum')
+    high = spec.get('maximum', spec.get('exclusiveMaximum'))
+    if low is not None and high is not None:
+        return f'({low}–{high})'
+    for k, sign in (('minimum', '≥'), ('exclusiveMinimum', '>'), ('maximum', '≤'), ('exclusiveMaximum', '<')):
+        if k in spec:
+            return f'({sign} {spec[k]})'
+    return ''
+
+
+def plain_text(description: str) -> str:
+    """A description for the schema (and so the command-line help): the page's line breaks become spaces."""
+    return description.replace('<br>', ' ')
+
+
 def docs(table: Dict[str, Any]) -> str:
-    """docs/reference/settings.md: one table per group."""
+    """docs/reference/settings.md: one table per group (Setting, Required, Default, Description)."""
     out = ['# Settings', '',
            '<!-- Built from assets/settings.yaml by bin/helpers/build_schema.py. Edit that file, not this one. -->', '',
-           'Every setting, by stage. Write the ones you change in your params file; the rest keep these defaults.', '']
+           'This page gives the default of every setting, by stage. The pipeline uses these defaults unless you change '
+           'them in', 'your params file.', '',
+           'Each table has a Required column. A setting with no entry there is optional.', '']
     for group, block in table.items():
-        out += [f'## {block["title"]}', '', block['description'], '', '| Setting | Default | Description |',
-                '|---|---|---|']
+        out += [f'## {block["title"]}', '', block['description'], '',
+                '| Setting | Required | Default | Description |', '|---|---|---|---|']
         for name, spec in block['settings'].items():
-            limits = []
-            if 'enum' in spec:
-                limits.append('one of ' + ', '.join(f'`{v}`' for v in spec['enum']))
-            if 'minimum' in spec:
-                limits.append(f'≥ {spec["minimum"]}')
-            if 'exclusiveMinimum' in spec:
-                limits.append(f'> {spec["exclusiveMinimum"]}')
-            if 'maximum' in spec:
-                limits.append(f'≤ {spec["maximum"]}')
-            if 'exclusiveMaximum' in spec:
-                limits.append(f'< {spec["exclusiveMaximum"]}')
-            text = spec['description'] + (f' ({"; ".join(limits)})' if limits else '')
-            req = ' (required)' if spec.get('required') else ''
-            out.append(f'| `{param_name(group, name)}`{req} | {_show(spec.get("default"))} | {text} |')
+            limits = _range(spec)
+            text = spec['description'] + (f' {limits}' if limits else '')
+            req = ' yes ' if spec.get('required') else ' '
+            out.append(f'| `{param_name(group, name)}` |{req}| {_show(spec.get("default"))} | {text} |')
         out.append('')
     return '\n'.join(out)
