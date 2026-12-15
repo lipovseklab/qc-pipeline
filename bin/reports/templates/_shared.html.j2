@@ -203,7 +203,8 @@
         {% if lab.nucleus in tests %}<li>A cluster with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out, so its pairs are not tested. Rule 1 does not merge a pair that was not tested.</li>
         {% else %}<li>A pseudobulk sample with fewer than {{ cc.meta['min nuclei'] }} nuclei is left out. A pair that is not tested is not merged by rule 1.</li>{% endif %}
       </ul></li>
-    <li>Unique genes: higher in a cluster than in every other cluster (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
+    {% if cc.not_tested and (cc.not_tested.values() | select | list) %}<li>Gene tables: a pair of clusters that shares no {{ rep }} is not tested ("{{ cc.labels.none }}"): its contrast could only be estimated through other clusters, and it would depend on the order of the {{ rep }} names. Its counts are empty (NA) in the pair summary. Markers against the rest still include both clusters.</li>{% endif %}
+    <li>Unique genes: higher in a cluster than in every other cluster it was tested against (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
     <li>Markers: each cluster against {{ "the pooled nuclei of the other clusters (one group, so large clusters weigh more)" if cc.meta.get('test') == cc.labels.nucleus else 'the mean of the other clusters' }}.</li>
     <li>GO: camera on GO biological process, for each pair and for each cluster against the rest.</li>
     <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>

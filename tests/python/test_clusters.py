@@ -269,8 +269,8 @@ def test_test_labels_match_the_r_script():
     strings."""
     from reports.clusters_tables import REST, TESTS
     r = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').read_text()
-    for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS'), (TESTS['paired'], TESTS['across'], TESTS['nucleus']),
-                           strict=True):
+    for name, label in zip(('PAIRED', 'ACROSS', 'NUCLEUS', 'NO_SHARED'),
+                           (TESTS['paired'], TESTS['across'], TESTS['nucleus'], TESTS['none']), strict=True):
         assert f'{name} <- "{label}"' in r
     assert f'"{REST}"' in r and cs.NUCLEUS == TESTS['nucleus']
     assert 'paste("GO BP sets in the GMT", if (is.null(sets)) 0' in r and cs.NO_GMT == 'GO BP sets in the GMT 0'
@@ -343,3 +343,42 @@ def test_edger_pairs_reports_across_replicates_pairs_only_as_de_treat_unpaired(t
     assert across[['de_treat', 'genes_tested', 'de_qlf_lfc']].isna().all().all()    # rule 1 never merges them
     assert across.loc[('0', '2'), 'de_treat_unpaired'] == 0 and across.loc[('1', '2'), 'de_treat_unpaired'] > 0
     assert pd.isna(across.loc[('0', '3'), 'de_treat_unpaired'])                    # no shared replicate: no test
+
+
+@pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
+def test_edger_dge_does_not_test_pairs_that_share_no_replicate(tmp_path):
+    """Mode dge, the design of the test above. Cluster 3 (r6 alone) shares no replicate with any cluster: its pairs
+    get the label 'sharing no replicate (cannot be tested)', NA counts and no gene or GO rows. Pairs with 1 or more
+    shared replicates are tested as before. Cluster 3 still has markers against the rest, and a cluster's unique
+    genes are up against every cluster it was tested against."""
+    from reports.clusters_tables import TESTS
+    rng = np.random.default_rng(1)
+    rows = [(c, f'r{i}') for c in '01' for i in range(1, 5)] + [('2', 'r4'), ('2', 'r5'), ('3', 'r6')]
+    table = pd.DataFrame({'sample': [f'{c}|{r}' for c, r in rows], 'cluster': [c for c, _ in rows],
+                          'replicate': [r for _, r in rows], 'nuclei': 100})
+    n_genes = 300
+    mean = np.full(n_genes, 200.0)
+    up = mean.copy()
+    up[:40] *= 16                                                                    # cluster 1: 40 genes 16-fold up
+    counts = np.column_stack([rng.negative_binomial(20, 20 / (20 + (up if c == '1' else mean)))
+                              for c in table['cluster']])
+    (tmp_path / 'genes.txt').write_text('\n'.join(f'g{i}' for i in range(n_genes)) + '\n')
+    cs.write_test_input(str(tmp_path / 'dge'), counts, table)
+    script = str(Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R')
+    r = subprocess.run(_rscript() + [script, 'dge', '1', '0.05', '3', '50', '100', '1'], cwd=tmp_path,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    ps = pd.read_csv(tmp_path / 'pair_summary.csv', dtype={'group1': str, 'group2': str})
+    ps = ps.set_index(['group1', 'group2'])
+    none = [p for p in ps.index if '3' in p]
+    assert (ps.loc[none, 'test'] == TESTS['none']).all() and (ps.loc[none, 'replicates_shared'] == 0).all()
+    assert ps.loc[none, ['up_in_group1', 'up_in_group2', 'total']].isna().all().all()
+    assert ps.loc[('0', '1'), 'test'] == 'paired' and ps.loc[('0', '1'), 'total'] > 0
+    assert ps.loc[('0', '2'), 'test'] == 'across replicates' and ps.loc[('1', '2'), 'total'] > 0   # 1 shared: tested
+    de = pd.read_csv(tmp_path / 'dge_pairs.csv.gz', dtype={'group1': str, 'group2': str})
+    assert not ((de['group1'] == '3') | (de['group2'] == '3')).any()
+    assert {('0', '1'), ('0', '2'), ('1', '2')} == set(zip(de['group1'], de['group2'], strict=True))
+    mk = pd.read_csv(tmp_path / 'dge_markers.csv.gz', dtype={'cluster': str})
+    assert set(mk['cluster']) == {'0', '1', '2', '3'}
+    # cluster 1's 40 up genes are up against 0 and 2 (the clusters it was tested against): unique
+    assert mk[(mk['cluster'] == '1') & mk['unique']]['gene'].isin([f'g{i}' for i in range(40)]).sum() > 20
