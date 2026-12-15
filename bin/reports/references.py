@@ -6,7 +6,7 @@
 - 'compared': shown for comparison only
 - 'data': a resource file the run read (no version: the resources record their own source)
 A method that runs inside another tool gets that tool's version: `inside('edgeR', versions.get('edgeR'))`.
-Every entry has a DOI: PubMed checked (10-11 and 14 Dec 2026); IEEE, Zenodo and arXiv DOIs checked at doi.org
+Every entry has a DOI: PubMed checked (10-11, 14 and 15 Dec 2026); IEEE, Zenodo and arXiv DOIs checked at doi.org
 (15 Dec 2026). A paper with no DOI of its own is cited with its arXiv DOI. A source that is not a paper (URL_ONLY)
 has a web address in place of the DOI. CITATIONS.md lists the same references
 (tests/python/test_reports.py checks that the two agree).
@@ -72,6 +72,12 @@ REFERENCES = {
                 '10.1109/TPAMI.2018.2889473'),
     'Kneedle': ('Satopää V, Albrecht J, Irwin D, Raghavan B. Finding a "Kneedle" in a haystack: detecting knee points '
                 'in system behavior. ICDCS Workshops, 166-171 (2011)', '10.1109/ICDCSW.2011.20'),
+    'damage panel: MALAT1': ('Montserrat-Ayuso T, Esteve-Codina A. High content of nuclei-free low-quality cells in '
+                             'reference single-cell atlases: a call for more stringent quality control using nuclear '
+                             'fraction. BMC Genomics 25, 1124 (2024)', '10.1186/s12864-024-11015-5'),
+    'damage panel: CDK8': ('Friedson B et al. The CDK8 kinase module: a novel player in the transcription of '
+                           'translation initiation and ribosomal genes. Mol Biol Cell 36, ar2 (2025)',
+                           '10.1091/mbc.E24-04-0164'),
     'Leiden': ('Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected communities. '
                'Sci Rep 9, 5233 (2019)', '10.1038/s41598-019-41695-z'),
     'LIANA+': ('Dimitrov D et al. LIANA+ provides an all-in-one framework for cell-cell communication inference. Nat '

@@ -253,6 +253,9 @@ def main():
     well = unit if unit != batch else ''
     dbl = qc_page.doublets(obs, calls, batch, well, emb, take, shown)
 
+    # --- damage panel: shown only (qc_filter.py computes it; no rule reads it); none in an older AnnData
+    damage = qc_page.damage_panel(adata.obsm.get('qc_damage_panel'), dict(U.get('damage_panel', {})), take)
+
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}
     local = U.get('local_id') or None
@@ -290,7 +293,7 @@ def main():
         'labels': {'batch': batch, 'unit': unit or batch,
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
-        'outliers': outl, 'topometry': topo, 'clusters': clus,
+        'outliers': outl, 'damage': damage, 'topometry': topo, 'clusters': clus,
         'methods': methods(adata, batch, settings, rules, ambient),
     }
     versions = {**dict(U.get('versions', {})), **dict(adata.uns.get('doublets', {}).get('versions', {}))}
@@ -316,6 +319,9 @@ def main():
         tools['PaCMAP'] = (versions.get('pacmap'), 'used')
     for m in adata.uns.get('doublets', {}).get('methods', []):
         tools[METHOD_NAME.get(m, m)] = (versions.get(m), 'used')
+    # the papers behind the damage-panel genes the tab shows (role 'data': the species file names the genes)
+    panel_genes = {g.upper() for g in damage['genes']} if damage else set()
+    tools.update({f'damage panel: {g}': (None, 'data') for g in ('MALAT1', 'CDK8') if g in panel_genes})
     tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated'), **plotting()})
     html = render_page('qc_report.html.j2', 'qc_report.js', payload, 'QC report', run, cite(tools))
     Path(args.out).write_text(html, encoding='utf-8')
@@ -362,6 +368,10 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                                       'CellBender estimates to be ambient RNA.',
                                       f'A QC cluster is labelled if the median ambient share of its passing nuclei is '
                                       f'above {ambient["max_median"]:g}. No nucleus is removed by this label.']])
+    panel = dict(U.get('damage_panel', {}))
+    if panel and 'qc_damage_panel' in adata.obsm:
+        out.append(['Damage panel', [f'Each gene\'s share of the nucleus\'s counts (%), for the species file\'s '
+                                     f'damage panel: {", ".join(panel)}. Shown only: no rule reads it.']])
     out.append(['Limits', ['Local eccentricity is computed for this report from each map (30 nearest neighbours on '
                            'the map).']])
     return out

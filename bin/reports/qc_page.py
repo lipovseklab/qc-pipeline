@@ -1,7 +1,8 @@
 """The QC report: payload parts for `templates/qc_report.html.j2` + `qc_report.js`, built by bin/qc_report.py and
 rendered by `report.render_page`.
 
-Tabs in pipeline order: Steps (funnel), CellBender, Doublets, Outliers, TopOMetry, Clusters, Methods, Provenance.
+Tabs in pipeline order: Steps (funnel), CellBender, Doublets, Outliers, Damage panel, TopOMetry, Clusters, Methods,
+Provenance.
 Every function takes plain tables (obs, 2-D embeddings), so it can be called with `adata.obs` or with cached tables.
 No barcodes are written; per-nucleus values are kept for a sample of nuclei only (embeddings, violins). The outlier
 rule itself is bin/core/outliers.py; this module only draws its labels and limits.
@@ -13,7 +14,7 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from .summaries import _sorted_categories
+from .summaries import _sorted_categories, colour_limit
 from .style import categorical_palette
 
 VIOLIN_MAX = 600           # nuclei per cluster and metric in the outlier violins (display limit)
@@ -48,6 +49,24 @@ def _cat(values: pd.Series, colours: Optional[Sequence[str]] = None) -> dict:
 def _xy(arr: np.ndarray, take: np.ndarray) -> dict:
     a = np.asarray(arr)[take, :2]
     return {'x': np.round(a[:, 0], 3).tolist(), 'y': np.round(a[:, 1], 3).tolist()}
+
+
+# --- Damage panel ----------------------------------------------------------------------------------------------------
+def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[dict]:
+    """The Damage panel tab: each panel gene's share of the nucleus's counts (%) for the sampled nuclei, with its
+    colour limit (summaries.colour_limit: a rare gene keeps a visible scale) and the species file's reason.
+    `panel`: obsm['qc_damage_panel'] (a table, one column per gene), or None for an AnnData without it (no tab)."""
+    if panel is None:
+        return None
+    if not isinstance(panel, pd.DataFrame):                # a plain matrix: the columns follow the recorded genes
+        panel = pd.DataFrame(np.asarray(panel), columns=list(reasons))
+    if panel.shape[1] == 0:
+        return None
+    genes = [str(g) for g in panel.columns]
+    values = panel.to_numpy(dtype=float)
+    return {'genes': genes, 'reasons': [str(reasons.get(g, '')) for g in genes],
+            'vmax': [colour_limit(values[:, j]) for j in range(len(genes))],
+            'values': [np.round(values[take, j], 3).tolist() for j in range(len(genes))]}
 
 
 # --- Doublets --------------------------------------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 {% extends "base.html.j2" %}
 {% import "_shared.html.j2" as shared %}
-{# the CellBender tab only when the cellbender stage ran #}
+{# the CellBender tab only when the cellbender stage ran; Damage panel only when the AnnData has the panel #}
 {% set tabs = [('steps', 'Steps')] + ([('cellbender', 'CellBender')] if payload.cellbender else []) + [('doublets', 'Doublets'),
-               ('outliers', 'Outliers'),
+               ('outliers', 'Outliers')] + ([('damage', 'Damage panel')] if payload.damage else []) + [
                ('topometry', 'TopOMetry'), ('clusters', 'Clusters'), ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
 
 {% block sub %}
@@ -89,6 +89,16 @@
     <div class="table-wrap" id="ol-table" data-name="outliers_by_cluster"></div>
   </div>
 </section>
+
+{% if payload.damage %}
+<section role="tabpanel" id="panel-damage" class="page" hidden>
+  <ul class="note" id="dm-note"></ul>
+  <div class="controls"><div class="segmented" id="dm-gene"></div></div>
+  <div id="dm-grid" style="height:{{ 270 * (((payload.damage.genes | length) + 4) // 5) }}px"></div>
+  <div id="dm-map" style="height:640px; max-width:900px" hidden></div>
+  <ul class="note" id="dm-read"></ul>
+</section>
+{% endif %}
 
 {{ shared.topometry_panel() }}
 

@@ -204,3 +204,22 @@ def test_report_steps_keep_a_batch_the_minimal_filter_emptied():
     rows = qc_report.step_rows(adata, 'plate', metrics, [], {}, None, 'A')
     assert [(r[0], r[3], r[4], r[5]) for r in rows] == [('input', None, 2, None), ('minimal filter', 2, 0, 2),
                                                          ('Doublets', 0, 0, 0)]
+
+
+def test_damage_panel_tab_keeps_rare_genes_visible_and_is_left_out_without_the_panel():
+    """The Damage panel tab: per gene, the sampled values, the species file's reason and a colour limit above 0 for
+    a gene in fewer than 1% of nuclei; no tab for an AnnData without obsm['qc_damage_panel']."""
+    import numpy as np
+    import pandas as pd
+
+    from reports import qc_page
+    rare = np.zeros(1000)
+    rare[:5] = [2.0, 4.0, 6.0, 8.0, 10.0]                     # in 0.5% of nuclei: the 99th percentile of all is 0
+    panel = pd.DataFrame({'Malat1': np.linspace(0, 20, 1000), 'Cdk8': rare})
+    reasons = {'Malat1': 'nuclear lncRNA', 'Cdk8': 'stress'}
+    take = np.arange(0, 1000, 10)
+    out = qc_page.damage_panel(panel, reasons, take)
+    assert out['genes'] == ['Malat1', 'Cdk8'] and out['reasons'] == ['nuclear lncRNA', 'stress']
+    assert out['vmax'][1] > 0 and len(out['values'][0]) == len(take)
+    assert qc_page.damage_panel(panel.to_numpy(), reasons, take)['genes'] == ['Malat1', 'Cdk8']   # a plain matrix
+    assert qc_page.damage_panel(None, reasons, take) is None

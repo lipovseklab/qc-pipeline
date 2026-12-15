@@ -2,8 +2,8 @@
 """The QC stage's first step: gene-set shares per nucleus, then the minimal filter.
 
 1. Shares of each nucleus's counts from the species file's gene sets (%): pct_mito, pct_rrna, and pct_ribo / pct_hemo
-   when the species has them. Computed on all genes, before any gene is removed. The damage panel (genes shown next to
-   the QC metrics, never used to remove nuclei) goes to obsm['qc_damage_panel'] as % of counts per gene.
+   when the species has them. Computed on all genes, before any gene is removed. The damage panel (genes shown on the
+   QC report's Damage panel tab, never used to remove nuclei) goes to obsm['qc_damage_panel'] as % of counts per gene.
 2. Minimal filter: nuclei with fewer than --min-genes genes, then genes in fewer than --min-cells nuclei, are removed.
 
 The nuclei, reads and median genes / transcripts per batch, before and after the filter, go to uns['qc']['steps'] for

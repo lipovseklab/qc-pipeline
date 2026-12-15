@@ -279,6 +279,55 @@
     },
   });
 
+  // --- Damage panel --------------------------------------------------------------------------------------------------
+  // Each panel gene's % of the nucleus's counts on the QC map (the Clusters tab's sample). Shown only: no rule reads it.
+  // Colour limit per gene: dm.vmax (a rare gene keeps a visible scale); colour as on every QC scale, white at the median.
+  const DM = D.damage;
+  if (DM) {
+    const GRID = '';
+    const curGene = buttons('dm-gene', [[GRID, 'Grid'], ...DM.genes.map((g, j) => [String(j), g])], () => Report.redraw());
+    // median 0 (a gene absent from most nuclei): the purple half only, so a nucleus without the gene is white
+    const UPPER = DIVS.slice(3).map((c, i, all) => [i / (all.length - 1), c]);
+    const XY = D.clusters.map, scale = j => { const hi = DM.vmax[j] ?? 1;
+      return median(DM.values[j]) > 0 ? cscale(DM.values[j], 0, hi) : {colorscale: UPPER, lo: 0, hi}; };
+    const hover = j => DM.values[j].map(v => `${DM.genes[j]} ${v}% of counts`);
+    // the grid is one figure with a subplot per gene: one WebGL context (a browser keeps only a few)
+    const COLS = Math.min(5, DM.genes.length), ROWS = Math.ceil(DM.genes.length / COLS);
+    function gridFigure() {
+      const layout = {margin: {l: 4, r: 4, t: 20, b: 4}, annotations: []};
+      const traces = DM.genes.map((g, j) => {
+        const c = j % COLS, r = Math.floor(j / COLS), n = j ? j + 1 : '', s = scale(j);
+        const x0 = c / COLS, x1 = (c + 1) / COLS - 0.045, y1 = 1 - r / ROWS - 0.06, y0 = 1 - (r + 1) / ROWS + 0.02;
+        layout[`xaxis${n}`] = Object.assign({domain: [x0, x1]}, blank);
+        layout[`yaxis${n}`] = Object.assign({domain: [y0, y1], scaleanchor: `x${n}`}, blank);
+        layout[`coloraxis${n}`] = {colorscale: s.colorscale, cmin: s.lo, cmax: s.hi,
+          colorbar: {thickness: 8, len: 0.55 / ROWS, x: x1 + 0.005, xanchor: 'left', y: (y0 + y1) / 2, outlinewidth: 0}};
+        layout.annotations.push({text: esc(g), x: x0, y: y1 + 0.01, xref: 'paper', yref: 'paper', xanchor: 'left',
+          yanchor: 'bottom', showarrow: false, font: {size: 12}});
+        return {type: 'scattergl', mode: 'markers', x: XY.x, y: XY.y, xaxis: `x${n}`, yaxis: `y${n}`, text: hover(j),
+          hoverinfo: 'text', marker: {size: 2.5, opacity: 0.5, color: DM.values[j], coloraxis: `coloraxis${n}`}};
+      });
+      draw('dm-grid', traces, layout);
+    }
+    const oneMap = j => { const s = scale(j);
+      map('dm-map', XY, {color: DM.values[j], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, opacity: 0.5,
+        colorbar: {thickness: 8, len: 0.5, title: {text: '%', side: 'top'}}}, hover(j),
+        {title: {text: DM.genes[j], font: {size: 12}, x: 0.02}}); };
+    Report.onShow('damage', () => {
+      const pick = curGene();
+      bullets('dm-note', ['The damage panel: genes the species file lists as signs of damaged nuclei, debris or stress.',
+        'The panel is only shown. No rule reads it, and it removes no nucleus.',
+        'Use the buttons to show every gene as a small map (Grid), or one gene on a large map.']);
+      $('dm-grid').hidden = pick !== GRID; $('dm-map').hidden = pick === GRID;
+      if (pick === GRID) gridFigure(); else oneMap(+pick);
+      const why = (j => `${DM.genes[j]}: ${DM.reasons[j] || 'no reason given in the species file'}`);
+      bullets('dm-read', [`The QC map (${L.map}). One dot = one nucleus (a sample). Colour: the gene's share of the nucleus's counts (%).`,
+        'Colour limit: the 99th percentile of each gene, or of the nuclei with the gene when most have none. Nuclei above it get the top colour.',
+        'Colour: centred on the median (white). Blue = below the median, purple = above. A gene absent from most nuclei is white to purple.',
+        ...(pick === GRID ? DM.genes.map((_, j) => why(j)) : [why(+pick)])]);
+    });
+  }
+
   // --- TopOMetry: shared tab (topometry_tab.js) -------------------------------------------------------------------
   TopoTab.init(D.topometry && Object.assign({diverging: true, cluster_label: 'QC cluster'}, D.topometry));
 
