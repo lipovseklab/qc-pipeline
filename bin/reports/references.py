@@ -4,8 +4,15 @@
 - 'used': the tool ran (version = the version that ran; None if not recorded)
 - 'emulated': the report re-implements the tool's method or plot (version = the version the method follows)
 - 'compared': shown for comparison only
-DOIs were checked against PubMed (10-11 and 14 Dec 2026), except Kneedle and Otsu (IEEE, not in PubMed).
+- 'data': a resource file the run read (no version: the resources record their own source)
+A method that runs inside another tool gets that tool's version: `inside('edgeR', versions.get('edgeR'))`.
+Every entry has a DOI: PubMed checked (10-11 and 14 Dec 2026); IEEE, Zenodo and arXiv DOIs checked at doi.org
+(15 Dec 2026). A paper with no DOI of its own is cited with its arXiv DOI. CITATIONS.md lists the same references
+(tests/python/test_reports.py checks that the two agree).
 """
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as installed
+
 REFERENCES = {
     'anndata': ('Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. anndata: Access and store annotated data '
                 'matrices. J Open Source Softw 9, 4371 (2024)', '10.21105/joss.04371'),
@@ -33,7 +40,7 @@ REFERENCES = {
     'count splitting': ('Neufeld A, Gao LL, Popp J, Battle A, Witten D. Inference after latent variable estimation '
                         'for single-cell RNA sequencing data. Biostatistics 25, 270-287 (2024); Neufeld A, Popp J, '
                         'Gao LL, Battle A, Witten D. Negative binomial count splitting for single-cell RNA sequencing '
-                        'data. arXiv:2307.12985 (2023, not on PubMed)', '10.1093/biostatistics/kxac047'),
+                        'data. arXiv:2307.12985 (2023)', '10.1093/biostatistics/kxac047; 10.48550/arXiv.2307.12985'),
     'CollecTRI': ('Müller-Dott S et al. Expanding the coverage of regulons from high-confidence prior knowledge for '
                   'accurate estimation of transcription factor activities. Nucleic Acids Res 51, 10934-10949 (2023)',
                   '10.1093/nar/gkad841'),
@@ -53,20 +60,30 @@ REFERENCES = {
                             'receptor choice and aligns sensory maps in the nose and brain. Cell 189, 3358-3379 (2026)',
                             '10.1016/j.cell.2021.11.022; 10.1016/j.cell.2026.03.051'),
     'HCOP': ('Yates B, Gray KA, Jones TEM, Bruford EA. Updates to HCOP: the HGNC comparison of orthology predictions '
-             'tool. Brief Bioinform 22, bbab155 (2021)', '10.1093/bib/bbab155'),
+             'tool. Brief Bioinform 22, bbab155 (2021); Eyre TA, Wright MW, Lush MJ, Bruford EA. HCOP: a searchable '
+             'database of human orthology predictions. Brief Bioinform 8, 2-5 (2007)',
+             '10.1093/bib/bbab155; 10.1093/bib/bbl030'),
     'igraph': ('Csardi G, Nepusz T. The igraph software package for complex network research. InterJournal Complex '
-               'Systems 1695 (2006)', None),
+               'Systems 1695 (2006); Csardi G, Nepusz T, Horvát S et al. igraph (C library). Zenodo',
+               '10.5281/zenodo.3630268'),
+    'hnswlib': ('Malkov YA, Yashunin DA. Efficient and robust approximate nearest neighbor search using hierarchical '
+                'navigable small world graphs. IEEE Trans Pattern Anal Mach Intell 42, 824-836 (2020)',
+                '10.1109/TPAMI.2018.2889473'),
     'Kneedle': ('Satopää V, Albrecht J, Irwin D, Raghavan B. Finding a "Kneedle" in a haystack: detecting knee points '
                 'in system behavior. ICDCS Workshops, 166-171 (2011)', '10.1109/ICDCSW.2011.20'),
     'Leiden': ('Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected communities. '
                'Sci Rep 9, 5233 (2019)', '10.1038/s41598-019-41695-z'),
     'LIANA+': ('Dimitrov D et al. LIANA+ provides an all-in-one framework for cell-cell communication inference. Nat '
                'Cell Biol 26, 1613-1622 (2024)', '10.1038/s41556-024-01469-w'),
+    'Matplotlib': ('Hunter JD. Matplotlib: a 2D graphics environment. Comput Sci Eng 9, 90-95 (2007)',
+                   '10.1109/MCSE.2007.55'),
     'MAD outlier rule': ('Heumos L et al. Best practices for single-cell analysis across modalities. Nat Rev Genet 24, '
                          '550-572 (2023); McCarthy DJ et al. Scater: pre-processing, quality control, '
                          'normalization and visualization of single-cell RNA-seq data in R. Bioinformatics 33, '
-                         '1179-1186 (2017)',
-                         '10.1038/s41576-023-00586-w; 10.1093/bioinformatics/btw777'),
+                         '1179-1186 (2017); Subramanian A et al. Biology-inspired data-driven quality control for '
+                         'scientific discovery in single-cell transcriptomics (ddqc: MAD limits per cluster). Genome '
+                         'Biol 23, 267 (2022)',
+                         '10.1038/s41576-023-00586-w; 10.1093/bioinformatics/btw777; 10.1186/s13059-022-02820-w'),
     'Nextflow': ('Di Tommaso P et al. Nextflow enables reproducible computational workflows. Nat Biotechnol 35, '
                  '316-319 (2017)', '10.1038/nbt.3820'),
     'NATMI': ('Hou R, Denisenko E, Ong HT, Ramilowski JA, Forrest ARR. Predicting cell-to-cell communication networks '
@@ -75,19 +92,28 @@ REFERENCES = {
                  'analysis. Mol Syst Biol 17, e9923 (2021)', '10.15252/msb.20209923'),
     "Otsu's method": ('Otsu N. A threshold selection method from gray-level histograms. IEEE Trans Syst Man Cybern 9, '
                       '62-66 (1979)', '10.1109/TSMC.1979.4310076'),
+    'PaCMAP': ('Wang Y, Huang H, Rudin C, Shaposhnik Y. Understanding how dimension reduction tools work: an '
+               'empirical approach to deciphering t-SNE, UMAP, TriMAP, and PaCMAP for data visualization. J Mach '
+               'Learn Res 22, 1-73 (2021); arXiv:2012.04456', '10.48550/arXiv.2012.04456'),
     'PROGENy': ('Schubert M et al. Perturbation-response genes reveal signaling footprints in cancer gene expression. '
-                'Nat Commun 9, 20 (2018)', '10.1038/s41467-017-02391-6'),
+                'Nat Commun 9, 20 (2018); Holland CH et al. Robustness and applicability of transcription factor and '
+                'pathway analysis tools on single-cell RNA-seq data (the top 500 genes per pathway). Genome Biol 21, '
+                '36 (2020)', '10.1038/s41467-017-02391-6; 10.1186/s13059-020-1949-z'),
     'robust rank aggregation': ('Kolde R, Laur S, Adler P, Vilo J. Robust rank aggregation for gene list integration '
                                 'and meta-analysis. Bioinformatics 28, 573-580 (2012)',
                                 '10.1093/bioinformatics/btr709'),
     'Scanpy': ('Wolf FA, Angerer P, Theis FJ. SCANPY: large-scale single-cell gene expression data analysis. '
                'Genome Biol 19, 15 (2018)', '10.1186/s13059-017-1382-0'),
+    'seaborn boxenplot': ('Waskom ML. seaborn: statistical data visualization. J Open Source Softw 6, 3021 (2021)',
+                          '10.21105/joss.03021'),
     'SingleCellSignalR': ('Cabello-Aguilar S et al. SingleCellSignalR: inference of intercellular networks from '
                           'single-cell transcriptomics. Nucleic Acids Res 48, e55 (2020)', '10.1093/nar/gkaa183'),
     'scikit-learn': ('Pedregosa F et al. Scikit-learn: machine learning in Python. J Mach Learn Res 12, 2825-2830 '
-                     '(2011)', None),
+                     '(2011); arXiv:1201.0490', '10.48550/arXiv.1201.0490'),
     'scDblFinder': ('Germain PL et al. Doublet identification in single-cell sequencing data using scDblFinder. '
                     'F1000Research 10, 979 (2021)', '10.12688/f1000research.73600.2'),
+    'SuperPlots': ('Lord SJ, Velle KB, Mullins RD, Fritz-Laylin LK. SuperPlots: communicating reproducibility and '
+                   'variability in cell biology. J Cell Biol 219, e202001064 (2020)', '10.1083/jcb.202001064'),
     'TopOMetry': ('Sidarta-Oliveira D, Domingos AI, Velloso LA. TopoMetry systematically learns and evaluates '
                   'the latent geometry of single-cell data. eLife 13, 100361 (2026)', '10.7554/eLife.100361'),
     'TREAT': ('McCarthy DJ, Smyth GK. Testing significance relative to a fold-change threshold is a TREAT. '
@@ -97,10 +123,24 @@ REFERENCES = {
 }
 
 
+def inside(tool: str, version) -> str:
+    """The version of a method that runs inside `tool`: 'in <tool> <version>'."""
+    return f'in {tool} {version}' if version else f'in {tool}'
+
+
+def plotting() -> dict:
+    """The plotting library every report uses (palettes, colour scales, figures), at the version that made the
+    report."""
+    try:
+        return {'Matplotlib': (installed('matplotlib'), 'used')}
+    except PackageNotFoundError:
+        return {'Matplotlib': (None, 'used')}
+
+
 def cite(tools: dict) -> list:
     """Rows [tool, version, role, reference, doi] for {tool: (version, role)}; unknown tools get no reference."""
     rows = []
     for name, (version, role) in tools.items():
         ref, doi = REFERENCES.get(name, ('', None))
-        rows.append([name, version or ('–' if role == 'emulated' else 'not recorded'), role, ref, doi or ''])
+        rows.append([name, version or ('–' if role in ('emulated', 'data') else 'not recorded'), role, ref, doi or ''])
     return rows

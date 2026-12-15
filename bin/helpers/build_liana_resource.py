@@ -45,6 +45,15 @@ Labels
 
 All downloads and the PubMed cache stay in --cache-dir. When the cache is complete, a rerun is offline. PMIDs that
 PubMed did not find are asked for again only with --refetch-missing.
+
+References
+- Jin S et al. (2021). Nat Commun 12:1088. doi:10.1038/s41467-021-21246-9 (CellChat, CellChatDB)
+- Jin S, Plikus MV, Nie Q (2025). Nat Protoc 20:180-219. doi:10.1038/s41596-024-01045-4 (CellChatDB v2)
+- Hou R et al. (2020). Nat Commun 11:5011. doi:10.1038/s41467-020-18873-z (connectomeDB2020)
+- Eyre TA et al. (2007). Brief Bioinform 8:2-5. doi:10.1093/bib/bbl030 (HCOP)
+- Yates B et al. (2021). Brief Bioinform 22:bbab155. doi:10.1093/bib/bbab155 (HCOP)
+- Türei D et al. (2021). Mol Syst Biol 17:e9923. doi:10.15252/msb.20209923 (OmniPath)
+- Dimitrov D et al. (2024). Nat Cell Biol 26:1613-1622. doi:10.1038/s41556-024-01469-w (LIANA+)
 """
 import argparse
 import datetime

@@ -1,4 +1,4 @@
-# utricleqc: Changelog
+# scstages: Changelog
 
 ## [Unreleased]
 
@@ -19,6 +19,13 @@
     analysis warn when they may belong to an earlier k.
   - A resumed run that reuses a cached k rule or reliability task copies its results again (`overwrite: true`).
   - The neighbour matches in `reliability.csv` are rebuilt as the k rule builds them (`k_rule_threshold`).
+
+### `Changed`
+
+- **vaeda image** rebuilt from conda-forge and PyPI (no Anaconda `defaults`, no test.pypi), from lock files like the
+  other images, on a base image pinned by tag and digest. vaeda itself comes from its repository at commit
+  7b4979c12d92 (0.0.30 was on test.pypi only). Its simulated doublets now use a seeded NumPy Generator, so **vaeda's
+  doublet calls differ from v1**. No CUDA packages: the pipeline runs vaeda on the CPU.
 
 ## [1.2.0] - 2026-12-08
 

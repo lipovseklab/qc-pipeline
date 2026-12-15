@@ -33,7 +33,11 @@ workflow STAGE_CELLBENDER {
                           f }
         h5s     = channel.fromPath("${dir}/cellbender_*.h5", checkIfExists: true).map(safe).collect()
         metrics = channel.fromPath("${dir}/cellbender_*_metrics.csv").map(safe).collect().ifEmpty([])
-        version = channel.value('')
+        // the version, for the reports: the setting, else CellBender's own logs (`CellBender 0.3.0`), else unknown
+        version = (params.cellbender_version
+            ? channel.value(params.cellbender_version)
+            : channel.fromPath("${dir}/cellbender_*.log").collect().ifEmpty([]).map { logs -> cellbenderVersion(logs) })
+            .map { v -> log.info("CellBender version, for the reports: ${v}"); v }
     } else {
         // one run per batch, with the settings of that batch from the CSV (a batch without a row, or a blank
         // value: CellBender's own estimate)
@@ -63,4 +67,14 @@ workflow STAGE_CELLBENDER {
     emit:
     adata     = cellbender_join.out.adata
     published = published
+}
+
+// The CellBender version in its logs: the line that holds only `CellBender <version>` (after CellBender's log prefix),
+// not a path in the command line it logs first; 'not in input' when no log gives one. Only the characters a version
+// can hold: the files may come from elsewhere, and the value goes into a command.
+def cellbenderVersion(List logs) {
+    def line = /(?m)^(?:cellbender:remove-background: )?CellBender (\d+\.\d+\.\d+[A-Za-z0-9.+-]*)\s*$/
+    def found = logs.collect { f -> (f.text =~ line).with { m -> m.find() ? m.group(1) : null } }
+    found = found.findAll { v -> v }.unique()
+    return found ? found.join(', ') : 'not in input'
 }

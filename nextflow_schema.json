@@ -196,8 +196,16 @@
             "string",
             "null"
           ],
-          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv.",
+          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version).",
           "format": "directory-path"
+        },
+        "cellbender_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "With cellbender_h5: the CellBender version that made the files, for the reports. Default: read from the cellbender_<batch>.log files in the folder; without them the reports say 'not in input'.",
+          "pattern": "^[0-9A-Za-z.+-]+$"
         },
         "cellbender_learning_rate": {
           "type": "number",

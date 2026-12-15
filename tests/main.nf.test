@@ -520,6 +520,49 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/cellbender/anndatas/adata_cellbender.h5ad").exists()
             assert !path("$outputDir/cellbender/reports").exists()
+            // no log and no cellbender_version: the reports say so
+            assert new File("$outputDir/../meta/nextflow.log").text.contains('CellBender version, for the reports: not in input')
+        }
+    }
+
+    test("cellbender_h5: a log line with shell characters gives no version") {
+        options "-stub-run"
+        when {
+            new File("$outputDir/cb").mkdirs()
+            new File("$outputDir/cb/cellbender_plate1.h5").text = ''
+            new File("$outputDir/cb/cellbender_plate1.log").text = "cellbender:remove-background: CellBender 0.3.0';touch pwned;'\n"
+            params {
+                outdir        = "$outputDir"
+                cellbender_h5 = "$outputDir/cb"
+                stop          = 'cellbender'
+            }
+        }
+        then {
+            assert workflow.success
+            def text = new File("$outputDir/../meta/nextflow.log").text
+            assert text.contains('CellBender version, for the reports: not in input')
+            assert !text.contains('touch pwned')
+        }
+    }
+
+    test("cellbender_h5 with CellBender's log: the version comes from its version line, not the command") {
+        options "-stub-run"
+        when {
+            new File("$outputDir/cb").mkdirs()
+            new File("$outputDir/cb/cellbender_plate1.h5").text = ''
+            new File("$outputDir/cb/cellbender_plate1.log").text =
+                'cellbender:remove-background: Command:\n' +
+                'cellbender:remove-background: cellbender remove-background --input /data/CellBender 0.2.0/raw.h5\n' +
+                'cellbender:remove-background: CellBender 0.3.0\n'
+            params {
+                outdir        = "$outputDir"
+                cellbender_h5 = "$outputDir/cb"
+                stop          = 'cellbender'
+            }
+        }
+        then {
+            assert workflow.success
+            assert new File("$outputDir/../meta/nextflow.log").text.contains('CellBender version, for the reports: 0.3.0')
         }
     }
 

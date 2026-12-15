@@ -27,7 +27,7 @@ import pandas as pd
 
 from core.log import setup_logging
 from reports import qc_page
-from reports.references import cite
+from reports.references import cite, inside, plotting
 from reports.report import render_page
 
 log = logging.getLogger('qc_report')
@@ -307,11 +307,16 @@ def main():
            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
     tools = {'CellBender': (versions.get('cellbender'), 'used')} if CB is not None else {}
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),
-                  'TopOMetry': (versions.get('topometry'), 'used'), 'Leiden': (None, 'used'),
-                  'igraph': (None, 'used')})
+                  'TopOMetry': (versions.get('topometry'), 'used'), 'hnswlib': (versions.get('hnswlib'), 'used'),
+                  'igraph': (versions.get('igraph'), 'used'),
+                  # Leiden: the leidenalg package, or igraph's own implementation (the qc_leiden setting)
+                  'Leiden': (versions.get('leidenalg') if U.get('leiden') == 'leidenalg'
+                             else inside('igraph', versions.get('igraph')), 'used')})
+    if any('PaCMAP' in str(m) for m in np.atleast_1d(U['maps'])):      # a PaCMAP map was made (qc_projections)
+        tools['PaCMAP'] = (versions.get('pacmap'), 'used')
     for m in adata.uns.get('doublets', {}).get('methods', []):
         tools[METHOD_NAME.get(m, m)] = (versions.get(m), 'used')
-    tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated')})
+    tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated'), **plotting()})
     html = render_page('qc_report.html.j2', 'qc_report.js', payload, 'QC report', run, cite(tools))
     Path(args.out).write_text(html, encoding='utf-8')
     log.info(f'{args.out}: {len(html) / 1e6:.1f} MB')

@@ -11,7 +11,7 @@ Like the clusters stage, it runs on the whole data and on each subset in `subset
 1. Run the clusters stage first, or start from an AnnData that has its outputs ([see below](#start-at-programmes)).
 2. Optional: set `programmes_order` to an obs column with an ordered condition (for example age), and
    `programmes_group` to a column that splits the heatmap rows into blocks (for example tissue).
-3. Optional: download the gene sets for the enrichment (`bin/fetch_resources.py --species <species> --outdir <folder>`)
+3. Optional: download the gene sets for the enrichment (`bin/helpers/fetch_resources.py --species <species> --outdir <folder>`)
    and set `resources_dir` to that folder. Without them, the stage skips the enrichment.
 4. Run the pipeline with `stop: programmes`, or with a later stop.
 5. Open `programmes/reports/programmes_report.html` (or `programmes_<subset>/reports/programmes_report_<subset>.html`).
@@ -162,7 +162,7 @@ A job that stops for memory or time runs once more, with twice the memory and ti
 
 ## Reference data and licences
 
-`bin/fetch_resources.py --species <species>` downloads the gene set files into one folder (`--outdir`; the pipeline
+`bin/helpers/fetch_resources.py --species <species>` downloads the gene set files into one folder (`--outdir`; the pipeline
 reads `resources_dir`, by default its own `assets/resources`). They are not part of this repository. The species file
 (`assets/species/<species>.yaml`, `resources:`) names each file and the GO URL, so the script and the pipeline agree.
 Mouse and human are supported (decoupler gives human natively and translates it to mouse).

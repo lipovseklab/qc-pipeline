@@ -46,7 +46,7 @@
 
 {% macro ref_table(references) %}
   <h3>References</h3>
-  <p class="note">Every tool the report used or emulated. Used: the tool ran, at this version. Emulated: the report re-implements its method or plot. Compared: shown for comparison only.</p>
+  <p class="note">Every tool the report used or emulated. Used: the tool ran, at this version. Emulated: the report re-implements its method or plot. Compared: shown for comparison only. Data: a resource file the run read.</p>
   <table><thead><tr><th>tool</th><th>version</th><th>role</th><th>reference</th></tr></thead>
     <tbody>{% for name, version, role, ref, doi in references %}<tr><td>{{ name }}</td><td>{{ version }}</td><td>{{ role }}</td><td>{{ ref }}{% if doi %} {% for d in doi.split('; ') %}<a href="https://doi.org/{{ d }}" target="_blank" rel="noopener">doi:{{ d }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}</tbody></table>
   {% endmacro %}

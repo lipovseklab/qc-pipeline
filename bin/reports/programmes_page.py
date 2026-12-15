@@ -20,7 +20,7 @@ import pandas as pd
 from . import summaries as su
 from .clusters_page import cluster_names, key, plain
 from programme_rules.membership import MIN_GROUPS
-from .references import cite
+from .references import cite, plotting
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
                      render_page, subsample)
 
@@ -323,12 +323,15 @@ def references(payload: dict, versions: dict) -> list:
     tools = {'cNMF': (versions.get('cnmf'), 'used'), 'scikit-learn': (versions.get('scikit-learn'), 'used'),
              'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used'),
              'decoupler': (versions.get('decoupler'), 'used'), 'Kneedle': (None, 'emulated'),
-             "Otsu's method": (None, 'emulated'), 'GEP membership rule': (None, 'emulated')}
+             "Otsu's method": (None, 'emulated'), 'GEP membership rule': (None, 'emulated'),
+             'seaborn boxenplot': (None, 'emulated'),       # the usage plots' boxen
+             'SuperPlots': (None, 'emulated'),              # usage by cluster x condition: boxen + replicate means
+             **plotting()}
     names = {n for n, _ in payload.get('databases', [])}
     for db, refs in (('progeny', ['PROGENy']), ('collectri', ['CollecTRI']),
                      ('gobp', ['Gene Ontology', 'Bader lab gene sets'])):
         if db in names:
-            tools.update({ref: (None, 'used') for ref in refs})
+            tools.update({ref: (None, 'data') for ref in refs})
     return cite(tools)
 
 
