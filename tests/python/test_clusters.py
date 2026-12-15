@@ -53,6 +53,51 @@ def test_theta_within_is_inf_for_poisson_and_finite_for_overdispersed_genes():
     assert 1.5 < theta[1] < 2.7
 
 
+def _two_types(n=1500, genes=300, fold=8, theta=5, seed=0):
+    """Counts of two cell types (n nuclei each): the first 60 genes are `fold` times higher in type 1."""
+    rng = np.random.default_rng(seed)
+    base = rng.gamma(2, 1, genes) * 0.5
+    other = base.copy()
+    other[:60] *= fold
+    typ = np.repeat([0, 1], n)
+    mu = np.where(typ[:, None] == 0, base, other) * rng.lognormal(0, 0.3, 2 * n)[:, None]
+    return sp.csr_matrix(rng.negative_binomial(theta, theta / (theta + mu))), typ.astype(str)
+
+
+def test_split_check_flags_a_dispersion_group_that_holds_two_cell_types():
+    """One dispersion group for two cell types: theta is too low for the genes that differ, and their halves are
+    negatively correlated within the cell types, so the group is flagged. One group per type: nothing is flagged.
+    (The reference groups are the true types here; the pipeline uses half-A clusters.)"""
+    X, typ = _two_types()
+    one = np.zeros(len(typ), dtype=int)
+    A, B, theta = cs.split_counts(X, one, 1, with_theta=True)
+    check = cs.split_check(A, B, np.full(len(typ), 'g0'), typ, 1)
+    assert check['g0']['coarse']                                     # 60 of 300 genes differ
+    assert set(cs.theta_summary(theta)) == {'poisson-like genes', 'median theta'}
+    A, B = cs.split_counts(X, typ.astype(int), 1)
+    check = cs.split_check(A, B, typ, typ, 1)
+    assert not any(v['coarse'] for v in check.values())
+    assert all(v['negative share'] < 0.01 for v in check.values())
+
+
+def test_split_check_summary_keeps_groups_flagged_in_half_the_splits(tmp_path):
+    """A group counts as too coarse when at least half of the splits flag it. The record is flat (uns holds it)."""
+    import json
+    folders = {}
+    for seed, coarse in ((1, True), (2, True), (3, False), (4, False)):
+        f = tmp_path / f'split_{seed}'
+        f.mkdir()
+        groups = {'0': {'nuclei': 100, 'genes': 50, 'negative share': 0.2 if coarse else 0.01, 'coarse': coarse},
+                  '1': {'nuclei': 100, 'genes': 50, 'negative share': 0.0, 'coarse': seed == 1}}
+        (f / 'split_check.json').write_text(json.dumps({'seed': seed, 'poisson-like genes': 0.1,
+                                                        'median theta': 2.5, 'groups': groups}))
+        folders[seed] = f
+    out = cs.split_check_summary(folders)
+    assert out['coarse groups'] == ['0'] and out['coarse splits'] == [2] and out['coarse negative share'] == [0.105]
+    assert out['groups checked'] == 2 and out['splits checked'] == 4 and out['median theta'] == 2.5
+    assert cs.split_check_summary({1: tmp_path}) == {}                  # splits from before the check: nothing
+
+
 def test_union_find_keeps_the_lowest_number_and_chains():
     m = cs.union_find(['0', '1', '2', '3', '10'], [('3', '10'), ('1', '3'), ('2', '2')])
     assert m == {'0': '0', '1': '1', '2': '2', '3': '1', '10': '1'}
