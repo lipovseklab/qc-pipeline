@@ -3,7 +3,7 @@
 */
 process doublets_scdblfinder {
     label 'process_high_memory'
-    container "${params.container_dir}/r-clustering.sif"
+    container "${params.container_dir}/doublets.sif"
 
     input:
     path adata

@@ -4,7 +4,7 @@
 */
 process outliers_flag {
     label 'process_low'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
 
     input:
     tuple val(meta), path(adata)

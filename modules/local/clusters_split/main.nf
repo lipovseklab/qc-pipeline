@@ -5,7 +5,7 @@
 process clusters_split {
     tag "${meta.subset} split ${seed}"
     label 'process_high'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
 
     input:
     tuple val(meta), path(adata), val(seed)

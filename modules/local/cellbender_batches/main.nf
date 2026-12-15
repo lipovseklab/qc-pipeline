@@ -3,7 +3,7 @@
 */
 process cellbender_batches {
     label 'process_single'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
 
     input:
     tuple val(meta), path(adata)

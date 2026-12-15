@@ -4,7 +4,7 @@
 process clusters_report {
     tag "${meta.subset}"
     label 'process_low'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
 
     input:
     tuple val(meta), path(adata), path(tables, stageAs: 'tables/*')

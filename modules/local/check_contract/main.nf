@@ -7,7 +7,7 @@
 process check_contract {
     tag "${stage}"
     label 'process_single'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
     publishDir "${params.outdir}/pipeline_info", mode: 'copy', pattern: 'contract_check_*.txt'
 
     input:

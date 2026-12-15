@@ -5,7 +5,7 @@
 process clusters_finish {
     tag "${meta.subset}"
     label 'process_low'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
 
     input:
     // staged in in/: the outputs below have the same names as some inputs
