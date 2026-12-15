@@ -1,5 +1,5 @@
 // The communication report. All numbers come from the JSON in #report-data (bin/communication_report.py,
-// gep_lib/communication_page.py). The replicate list chooses the run every tab shows; "research-backed only" (when
+// reports/communication_page.py). The replicate list chooses the run every tab shows; "research-backed only" (when
 // the resource has evidence labels) redraws every tab from those interactions. Shared helpers: Report.ui (base.js).
 (async () => {
   await Report.library('plotly-gz');

@@ -1,14 +1,8 @@
 """Tests of bin/core/subsets.py: `pytest tests/python`. Data are made up here."""
-import sys
-from pathlib import Path
-
 import pandas as pd
 import pytest
 
-BIN = Path(__file__).resolve().parents[2] / 'bin'
-sys.path.insert(0, str(BIN))
-
-from core.subsets import select   # noqa: E402
+from core.subsets import select
 
 
 def annotations() -> pd.DataFrame:

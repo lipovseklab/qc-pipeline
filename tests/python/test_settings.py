@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from core import settings
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
-from core import settings  # noqa: E402
 
 TABLE = settings.load()
 

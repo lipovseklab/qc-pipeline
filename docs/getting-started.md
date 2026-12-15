@@ -39,14 +39,14 @@ downloads its own copy of the pipeline.
 
 ```bash
 mkdir -p ~/Scratch && cd ~/Scratch
-git clone https://github.com/lipovseklab/qc-pipeline.git
+git clone https://github.com/lipovseklab/scstages.git
 ```
 
 **Download the container images.** Every step runs in an Apptainer image. The images are not in git. Download them
 once into `~/Scratch/containers`. The profile `ucl_myriad` looks for them in that folder.
 
 ```bash
-cd ~/Scratch/qc-pipeline
+cd ~/Scratch/scstages
 bin/helpers/setup-containers.sh --dest ~/Scratch/containers
 ```
 
@@ -63,7 +63,7 @@ download needs internet, so do it on a login node, once per species. The command
 downloaded:
 
 ```bash
-cd ~/Scratch/qc-pipeline
+cd ~/Scratch/scstages
 apptainer exec ~/Scratch/containers/programmes.sif python bin/fetch_resources.py --species mouse \
     --outdir ~/Scratch/resources
 ```
@@ -86,11 +86,11 @@ that Nextflow, Slurm and the images work before you use hours on real data.
 
 ```bash
 mkdir -p ~/Scratch/qc-test && cd ~/Scratch/qc-test
-nextflow run lipovseklab/qc-pipeline -r <version> -profile test,ucl_myriad --outdir results_test
+nextflow run lipovseklab/scstages -r <version> -profile test,ucl_myriad --outdir results_test
 ```
 
 `-r` sets the pipeline version. Replace `<version>` with the newest version on the
-[releases page](https://github.com/lipovseklab/qc-pipeline/tags). Always give `-r`. Without it,
+[releases page](https://github.com/lipovseklab/scstages/tags). Always give `-r`. Without it,
 Nextflow runs the copy that it downloaded the first time, which is not always the newest release.
 
 The setup works when both of these are true:
@@ -170,7 +170,7 @@ Make a folder for the analysis, and copy an example from the clone:
 
 ```bash
 mkdir -p ~/Scratch/my-analysis && cd ~/Scratch/my-analysis
-cp ~/Scratch/qc-pipeline/examples/qc.yaml run.yaml
+cp ~/Scratch/scstages/examples/qc.yaml run.yaml
 ```
 
 Then edit `run.yaml`:
@@ -188,7 +188,7 @@ Every step uses the same command. Run it from the analysis folder, in `tmux`:
 
 ```bash
 module load openjdk/21.0.3_9/gcc-12.3.0-kx7sucd
-nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
+nextflow run lipovseklab/scstages -r <version> -profile ucl_myriad -params-file run.yaml
 ```
 
 Write down the login node name (`hostname`). You need it to return to `tmux` later.
@@ -279,7 +279,7 @@ choose after each step.
 | message or symptom | cause and correction |
 |---|---|
 | `java: command not found`, or a Java version error | Load Java first: `module load openjdk/21.0.3_9/gcc-12.3.0-kx7sucd`. Do this in every new `tmux` window. |
-| `The pipeline code has uncommitted changes` | You ran a local copy that you changed. Run from GitHub (`nextflow run lipovseklab/qc-pipeline -r <version>`), or commit the change. |
+| `The pipeline code has uncommitted changes` | You ran a local copy that you changed. Run from GitHub (`nextflow run lipovseklab/scstages -r <version>`), or commit the change. |
 | `needs these container images, not found` | The message names the images and gives the command that gets them. Also check that `container_dir` is the **absolute** path of the image folder. On Myriad, remove the line. The profile then uses `~/Scratch/containers`. |
 | `The input AnnData ... is not ready` | The input check found a problem in the AnnData. It lists each one: duplicate barcodes or gene names, a missing obs column, counts that are not raw, or no `mt-` genes. Correct the AnnData (see [step 3](#3-make-the-input-anndata)) and run again. The error message has the full list. |
 | the run stops at the start with a list of settings | The check of `run.yaml` found a problem. Correct what it names: a spelling, a missing setting, or a path that does not exist. |

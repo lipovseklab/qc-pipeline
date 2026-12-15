@@ -1,4 +1,4 @@
-# utricleqc: Citations
+# lipovseklab/scstages: Citations
 
 ## Pipeline tools
 

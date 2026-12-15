@@ -1,14 +1,13 @@
 """bin/core/species.py: species files and the gene sets for the QC metrics."""
 import gzip
-import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from core import species
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
-from core import species  # noqa: E402
 
 
 def genes(*names):

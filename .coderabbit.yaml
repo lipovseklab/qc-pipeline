@@ -31,8 +31,8 @@ reviews:
         any profile that points an input at its own output directory.
     - path: "bin/**/*.py"
       instructions: >-
-        Python scripts run by Nextflow processes on large AnnData objects (single-nucleus RNA-seq of the mouse
-        utricle). Check the statistics and filtering logic, memory use (avoid unnecessary .copy() of large
+        Python scripts run by Nextflow processes on large AnnData objects (single-cell or single-nucleus
+        RNA-seq). Check the statistics and filtering logic, memory use (avoid unnecessary .copy() of large
         objects), that thresholds are command-line arguments rather than constants, and that logging uses
         {}-style formatting (logging.Formatter(..., style='{')).
     - path: "bin/**/*.R"

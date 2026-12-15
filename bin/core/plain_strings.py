@@ -7,10 +7,13 @@ plain names, pandas aligns the two by sorting the genes alphabetically, and the 
 (docs/programmes.md, technical note). The scripts convert to plain strings when they read their input and again right
 before they write an h5ad file (``write_plain``), so no pipeline output holds ``string`` arrays.
 """
+import logging
 from collections.abc import MutableMapping
 
 import numpy as np
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 
 # pandas 3 stores text in its own ``str`` type by default (a string type whose missing value is NaN); anndata writes
@@ -31,7 +34,7 @@ def _is_text(values) -> bool:
     strings."""
     dtype = values.dtype
     return isinstance(dtype, pd.StringDtype) or (
-        dtype == object and pd.api.types.infer_dtype(values, skipna=True) == 'string')
+        pd.api.types.is_object_dtype(dtype) and pd.api.types.infer_dtype(values, skipna=True) == 'string')
 
 
 def _needs_plain(values) -> bool:
@@ -174,7 +177,7 @@ def report(path, changed) -> None:
     """Print one line saying what was converted, so the task log shows it."""
     if changed:
         shown = ', '.join(changed[:8]) + (f' and {len(changed) - 8} more' if len(changed) > 8 else '')
-        print(f'{path}: stored as plain strings: {shown}')
+        log.info(f'{path}: stored as plain strings: {shown}')
 
 
 def write_plain(adata, path, **kwargs) -> None:

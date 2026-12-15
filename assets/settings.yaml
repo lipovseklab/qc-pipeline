@@ -11,6 +11,8 @@ run:
   settings:
     input:        {type: string, format: file-path, default: null, required: true,
                    description: "Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now."}
+    adata:        {type: string, format: file-path, default: null,
+                   description: "An AnnData to start from instead of the samplesheet's, e.g. one a run wrote. The samplesheet still gives the batch, sample and other column names. Only for a run that starts after its first stage (set start); checked against the start stage's contract."}
     outdir:       {type: string, format: directory-path, default: results, description: "Folder for all results."}
     start:        {type: string, default: null, enum: [cellbender, qc, doublets, outliers, clusters, programmes, communication],
                    description: "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again)."}
@@ -33,7 +35,7 @@ run:
     seed:         {type: integer, default: 444, minimum: 0, description: "One seed for every random step; each stage records it."}
     container_dir: {type: string, format: directory-path, default: null, description: "Folder holding the apptainer images."}
     resources_dir: {type: string, format: directory-path, default: null,
-                    description: "Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files."}
+                    description: "Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/scstages), whose copy has no reference files."}
     allow_dirty:  {type: boolean, default: false, description: "Run even if the pipeline code has uncommitted changes (test runs only)."}
 
 cellbender:
@@ -71,7 +73,7 @@ qc:
     pca_comps:           {type: integer, default: 100, minimum: 2, description: "PCA baseline: components computed."}
     pca_npcs:            {type: integer, default: 40, minimum: 2, description: "PCA baseline: components used for its graph and map."}
     n_jobs:              {type: integer, default: null, minimum: 1,
-                          description: "TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset."}
+                          description: "Threads for TopOMetry in the qc stage; default: all the task's cores. With more than one thread, the graph, the QC clusters and the 2-D maps can differ slightly between runs (the maps more so). 1 builds the neighbour index on one core, so the QC graph is expected to be the same between runs, but this is not tested and is much slower. The clusters stage always uses all its cores."}
 
 doublets:
   title: Doublets

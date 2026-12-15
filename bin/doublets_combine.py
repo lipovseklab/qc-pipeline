@@ -11,15 +11,14 @@ The script removes doublet columns from an earlier run first, so a re-run (start
 """
 import argparse
 import logging
-import sys
 from pathlib import Path
 
 import anndata as ad
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.obs_table import ObsTableError, match_to_obs, read_obs_table  # noqa: E402
-from core.plain_strings import write_plain  # noqa: E402
+from core.log import setup_logging
+from core.obs_table import ObsTableError, match_to_obs, read_obs_table
+from core.plain_strings import write_plain
 
 log = logging.getLogger('doublets')
 CALLS = ['singlet', 'doublet']
@@ -72,7 +71,5 @@ def main():
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

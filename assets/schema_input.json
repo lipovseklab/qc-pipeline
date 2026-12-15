@@ -1,7 +1,7 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://raw.githubusercontent.com/lipovseklab/qc-pipeline/v2/assets/schema_input.json",
-    "title": "qc-pipeline samplesheet",
+    "$id": "https://raw.githubusercontent.com/lipovseklab/scstages/v2/assets/schema_input.json",
+    "title": "scstages samplesheet",
     "description": "One row per dataset: its AnnData and the names of its obs columns. Column meanings: assets/columns.yaml.",
     "type": "array",
     "items": {

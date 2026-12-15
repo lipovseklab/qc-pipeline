@@ -3,9 +3,12 @@
 `where` is {column: value or [values]}: a nucleus is kept if it matches every column (any of its values). Numbers are
 compared as numbers when the column is numeric, true/false when it is boolean.
 """
+import logging
 import sys
 
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 
 def as_column_type(column: pd.Series, values: list) -> list:
@@ -34,7 +37,7 @@ def select(obs: pd.DataFrame, where: dict):
         hit = obs[col].isin(values)
         missing = [v for v in values if not (obs[col] == v).any()]
         if missing:
-            print(f'warning: {col} has no cells with {missing}', file=sys.stderr)
+            log.warning(f'{col} has no cells with {missing}')
         keep &= hit
-        print(f'{col} in {values}: {int(hit.sum())} cells')
+        log.info(f'{col} in {values}: {int(hit.sum())} cells')
     return keep.to_numpy()

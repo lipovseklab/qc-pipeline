@@ -6,7 +6,6 @@ LIANA+ itself runs in the end-to-end test (tests/main.nf.test, the communication
 agreement between replicates, the tables, the workbook and the report.
 """
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,11 +15,10 @@ import pandas as pd
 import pytest
 import scanpy as sc
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
+import communication as cm
+import communication_report
 
-import communication as cm  # noqa: E402
-import communication_report  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 GROUPS = ['A', 'B', 'C']
 

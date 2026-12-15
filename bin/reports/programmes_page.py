@@ -45,7 +45,7 @@ def _read(folder: Path, name: str) -> pd.DataFrame:
 def _view(adata, names, clusters, order, replicate, group) -> ad.AnnData:
     """An obs-only AnnData with usage as GEP_<n>, the cluster as 'cluster', the order as 'order' (a constant
     column when no order is set), and the replicate and group, when set, as 'replicate' and 'group', for the summaries
-    in gep_lib.summaries. Fixed names, so a source column called e.g. 'order' cannot take the place of another."""
+    in reports.summaries. Fixed names, so a source column called e.g. 'order' cannot take the place of another."""
     obs = pd.DataFrame({f'GEP_{i}': adata.obs[n].to_numpy(dtype=float) for i, n in enumerate(names, start=1)},
                        index=adata.obs_names)
     obs['cluster'] = adata.obs[clusters].to_numpy()

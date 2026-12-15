@@ -4,6 +4,7 @@ The report draws every figure itself (and offers them all as SVG + PNG), so this
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Dict, List, Optional, Sequence
 
@@ -16,6 +17,8 @@ from scipy.cluster.hierarchy import leaves_list, linkage
 
 from .blocks import block_labels, block_order, cluster_blocks
 from .style import age_palette, categorical_palette, projection_palette
+
+log = logging.getLogger(__name__)
 
 MIN_CELLS = 20       # smallest group of cells summarised anywhere (heatmaps, deciles, membership groups)
 _AGE = re.compile(r'^([EP])(\d+)$')   # embryonic (E14) before postnatal (P0, P4, P119)
@@ -89,7 +92,7 @@ def group_palettes(adata: ad.AnnData, order_col: str, cluster_col: str, other_co
                                if basis is not None and (basis in adata.obsm or f'X_{basis}' in adata.obsm)
                                else categorical_palette(cats))
                 except ValueError as e:                        # more groups than the UCL palette holds
-                    print(f'WARNING: {col}: {e}; using husl colours for its {len(cats)} groups')
+                    log.warning(f'{col}: {e}; using husl colours for its {len(cats)} groups')
                     palette = dict(zip(cats, sb.color_palette('husl', len(cats)).as_hex(), strict=True))
         palettes[col] = {c: palette[c] for c in cats}
         # category order = colour order

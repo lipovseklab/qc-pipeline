@@ -11,6 +11,7 @@ What to run, on what, and where the results go.
 | Parameter | Default | Description |
 |---|---|---|
 | `input` (required) | – | Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now. |
+| `adata` | – | An AnnData to start from instead of the samplesheet's, e.g. one a run wrote. The samplesheet still gives the batch, sample and other column names. Only for a run that starts after its first stage (set start); checked against the start stage's contract. |
 | `outdir` | `results` | Folder for all results. |
 | `start` | – | First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again). (one of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, `communication`) |
 | `stop` | – | Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc. (one of `cellbender`, `outliers`, `clusters`, `programmes`, `communication`) |
@@ -20,7 +21,7 @@ What to run, on what, and where the results go.
 | `genes_gtf` | – | Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches). |
 | `seed` | `444` | One seed for every random step; each stage records it. (≥ 0) |
 | `container_dir` | – | Folder holding the apptainer images. |
-| `resources_dir` | – | Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/qc-pipeline), whose copy has no reference files. |
+| `resources_dir` | – | Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/scstages), whose copy has no reference files. |
 | `allow_dirty` | `false` | Run even if the pipeline code has uncommitted changes (test runs only). |
 
 ## CellBender (optional)
@@ -58,7 +59,7 @@ QC metrics, minimal filter, TopOMetry and QC clusters.
 | `qc_id_max_components` | `1024` | Most components the basis keeps. (≥ 2) |
 | `qc_pca_comps` | `100` | PCA baseline: components computed. (≥ 2) |
 | `qc_pca_npcs` | `40` | PCA baseline: components used for its graph and map. (≥ 2) |
-| `qc_n_jobs` | – | TopOMetry threads; default: all the task's cores. 1 makes the graph exactly reproducible but is not recommended: it takes many hours on a large dataset. (≥ 1) |
+| `qc_n_jobs` | – | Threads for TopOMetry in the qc stage; default: all the task's cores. With more than one thread, the graph, the QC clusters and the 2-D maps can differ slightly between runs (the maps more so). 1 builds the neighbour index on one core, so the QC graph is expected to be the same between runs, but this is not tested and is much slower. The clusters stage always uses all its cores. (≥ 1) |
 
 ## Doublets
 

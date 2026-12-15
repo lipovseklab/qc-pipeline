@@ -27,9 +27,7 @@ bin/clusters.py split calls fit_graph() and leiden() on each half A, so the spli
 import argparse
 import json
 import logging
-import sys
 from importlib.metadata import version
-from pathlib import Path
 
 import anndata as ad
 import numpy as np
@@ -37,10 +35,10 @@ import pandas as pd
 import scanpy as sc
 import scipy.sparse as sp
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.contracts import counts_of, key  # noqa: E402
-from core.graph_args import add_graph_args  # noqa: E402
-from core.plain_strings import write_plain  # noqa: E402
+from core.contracts import counts_of, key
+from core.graph_args import add_graph_args
+from core.log import setup_logging
+from core.plain_strings import write_plain
 
 log = logging.getLogger('topometry')
 
@@ -242,7 +240,5 @@ def main():
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

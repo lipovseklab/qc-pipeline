@@ -8,7 +8,7 @@
 *                              so that several runs into one outdir (e.g. up to programmes, then communication) each
 *                              keep their own record; the suffix is the one on this run's execution trace and report
 *
-* With `nextflow run lipovseklab/qc-pipeline -r <tag>` the code is a clean checkout of that tag, so the check passes and
+* With `nextflow run lipovseklab/scstages -r <tag>` the code is a clean checkout of that tag, so the check passes and
 * provenance.json names the tag and commit. Running a local folder with edits needs --allow_dirty, and the edited
 * files are listed in provenance.json.
 */
@@ -59,10 +59,10 @@ def checkCodeState() {
     }
     if( code.unknown )
         error "The state of the pipeline code can't be checked: ${code.unknown}.\n" +
-              "Run from git (`nextflow run lipovseklab/qc-pipeline -r <tag>`), or add --allow_dirty true for a test run."
+              "Run from git (`nextflow run lipovseklab/scstages -r <tag>`), or add --allow_dirty true for a test run."
     if( !confirmed )
         error "The pipeline code in ${projectDir} is not a git checkout, so these results could not be tied to a commit.\n" +
-              "Run from git (`nextflow run lipovseklab/qc-pipeline -r <tag>`), or add --allow_dirty true for a test run."
+              "Run from git (`nextflow run lipovseklab/scstages -r <tag>`), or add --allow_dirty true for a test run."
     if( code.changed )
         error "The pipeline code has uncommitted changes:\n  ${code.changed.join('\n  ')}\n" +
               "Commit them (and tag the commit if the results may be used), or add --allow_dirty true for a test run."
@@ -154,7 +154,7 @@ def warnIfNotRelease(Map code) {
                         git(['rev-parse', '-q', '--verify', "refs/tags/${workflow.revision}^{commit}"]) == code.commit
     if( !revisionIsTag && !tags.any { t -> t ==~ release } )
         log.warn "This run is not from a release tag (code: ${code.describe ?: code.commit}). For results you will keep, " +
-                 "run a release: nextflow run lipovseklab/qc-pipeline -r <version, e.g. v2.0.0>"
+                 "run a release: nextflow run lipovseklab/scstages -r <version, e.g. v2.0.0>"
 }
 
 // container images in params.container_dir with their sha256 (skipped for stub runs)

@@ -6,14 +6,12 @@ only. Both run within each unit (--unit: the batch, or a smaller unit such as a 
 """
 import argparse
 import logging
-import sys
-from pathlib import Path
 
 import anndata as ad
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from core.plain_strings import write_plain  # noqa: E402
+from core.log import setup_logging
+from core.plain_strings import write_plain
 
 log = logging.getLogger('prep_doublets')
 MIN_UNIT = 500    # a unit smaller than this gives the doublet model little to learn from: warn (it still runs)
@@ -46,7 +44,5 @@ def main():
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

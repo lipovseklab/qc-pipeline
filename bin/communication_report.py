@@ -4,7 +4,7 @@ Network, Heatmaps, Pathways (with a pathway column in the resource), Dot plot, T
 A replicate list chooses the run every tab shows.
 
 Reads the scope's AnnData (bin/communication.py finish: uns['communication…']) and the folder with the scope's tables
-(interactions, replicates, groups). gep_lib/communication_page.py builds the payload.
+(interactions, replicates, groups). reports/communication_page.py builds the payload.
 
 Writes communication_report[_<scope>].html in the current directory.
 """
@@ -18,12 +18,12 @@ from pathlib import Path
 import anndata as ad
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # bin/ modules, wherever this runs from
-from communication import READ  # noqa: E402
-from core.contracts import key  # noqa: E402
-from reports import communication_page as page  # noqa: E402
-from reports.references import cite  # noqa: E402
-from reports.report import render_page  # noqa: E402
+from communication import READ
+from core.contracts import key
+from core.log import setup_logging
+from reports import communication_page as page
+from reports.references import cite
+from reports.report import render_page
 
 log = logging.getLogger('communication_report')
 TABLES = ('interactions', 'replicates', 'groups')
@@ -95,7 +95,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{asctime} {levelname} {message}', style='{'))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    setup_logging()
     main()

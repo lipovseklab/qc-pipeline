@@ -20,30 +20,29 @@ import pytest
 import scanpy as sc
 from scipy.stats import spearmanr
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'bin'))
+from programme_rules import identity
 
-from programme_rules import identity as gep_checks   # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 K, N = 3, 300
 
 
-# --- gep_checks -------------------------------------------------------------------------------------------------
+# --- identity -------------------------------------------------------------------------------------------------
 def test_eta2_is_the_share_of_variance_between_clusters():
     labels = pd.Series(['a'] * 4 + ['b'] * 4)
     usage = pd.DataFrame({'GEP_1': [1, 1, 1, 1, 0, 0, 0, 0.0],          # all between clusters
                           'GEP_2': [0, 1, 0, 1, 0, 1, 0, 1.0],          # all within
                           'GEP_3': [0.5] * 8})                         # no variance at all
-    eta = gep_checks.eta2(usage, labels)
+    eta = identity.eta2(usage, labels)
     assert eta['GEP_1'] == pytest.approx(1) and eta['GEP_2'] == pytest.approx(0) and np.isnan(eta['GEP_3'])
 
 
 def test_using_clusters_are_the_clusters_before_the_knee():
     means = pd.DataFrame({'GEP_1': [0.9, 0.05, 0.03, 0.02], 'GEP_2': [0.5, 0.49, 0.48, 0.01]}, index=list('abcd'))
-    assert gep_checks.using_clusters(means) == {'GEP_1': ['a'], 'GEP_2': ['a', 'b', 'c']}
+    assert identity.using_clusters(means) == {'GEP_1': ['a'], 'GEP_2': ['a', 'b', 'c']}
     labels = pd.Series(['a'] * 30 + ['b'] * 5)
     usage = pd.DataFrame({'GEP_1': np.linspace(0, 1, 35)})
-    assert list(gep_checks.cluster_means(usage, labels, 20).index) == ['a']      # b: fewer than 20 nuclei
+    assert list(identity.cluster_means(usage, labels, 20).index) == ['a']      # b: fewer than 20 nuclei
 
 
 def test_within_rho_is_spearman_inside_each_using_cluster():
@@ -54,7 +53,7 @@ def test_within_rho_is_spearman_inside_each_using_cluster():
     X[:, 4] = 0
     X[0, 4] = 1                                          # detected in 1 of 60 nuclei of a: below MIN_DETECTED
     genes = [f'g{i}' for i in range(5)]
-    programme, ranking = gep_checks.within_rho(X, genes, usage, labels, {'GEP_1': ['a'], 'GEP_2': ['a', 'b']},
+    programme, ranking = identity.within_rho(X, genes, usage, labels, {'GEP_1': ['a'], 'GEP_2': ['a', 'b']},
                                                {'GEP_1': ['g0', 'g1', 'nope'], 'GEP_2': ['g2']})
     row = programme.set_index(['gep', 'cluster', 'gene'])
     expected = spearmanr(usage['GEP_1'][:60], X[:60, 1]).statistic
@@ -69,9 +68,9 @@ def test_score_on_a_mask_leaves_other_nuclei_empty():
     rng = np.random.default_rng(0)
     a = ad.AnnData(rng.random((100, 60)).astype(np.float32), var=pd.DataFrame(index=[f'g{i}' for i in range(60)]))
     mask = np.r_[np.ones(40, bool), np.zeros(60, bool)]
-    s = gep_checks.score(a, ['g1', 'g2', 'g3'], mask)
+    s = identity.score(a, ['g1', 'g2', 'g3'], mask)
     assert np.isfinite(s[:40]).all() and np.isnan(s[40:]).all()
-    assert np.isnan(gep_checks.score(a, ['nope'])).all()
+    assert np.isnan(identity.score(a, ['nope'])).all()
     assert '_score' not in a.obs
 
 
@@ -79,13 +78,13 @@ def test_score_uses_x_not_raw_counts():
     """Counts in .raw (allowed by the contract) must not be scored: scanpy would use .raw by default."""
     rng = np.random.default_rng(0)
     a = ad.AnnData(rng.random((100, 60)).astype(np.float32), var=pd.DataFrame(index=[f'g{i}' for i in range(60)]))
-    expected = gep_checks.score(a, ['g1', 'g2', 'g3'])
+    expected = identity.score(a, ['g1', 'g2', 'g3'])
     counts = a.copy()
     counts.X = rng.poisson(50, (100, 60)).astype(np.float32)
     a.raw = counts
     mask = np.ones(100, bool)
-    assert gep_checks.score(a, ['g1', 'g2', 'g3']) == pytest.approx(expected)
-    assert gep_checks.score(a, ['g1', 'g2', 'g3'], mask) == pytest.approx(expected)
+    assert identity.score(a, ['g1', 'g2', 'g3']) == pytest.approx(expected)
+    assert identity.score(a, ['g1', 'g2', 'g3'], mask) == pytest.approx(expected)
 
 
 # --- finish and the report on a made-up consensus -----------------------------------------------------------------

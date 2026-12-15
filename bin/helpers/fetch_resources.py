@@ -15,21 +15,27 @@ Writes (names from the species file)
   natively, other species translated). A composite resource: its source databases keep their own licences.
 
 Not this script: the communication stage's ligand-receptor resource (resources: liana). Build it once with
-bin/helpers/build_liana_resource.py, in the communication image; the last line printed gives the command.
+bin/helpers/build_liana_resource.py, in the communication image; the last line it logs gives the command.
 
 The files are not part of the repository; compute nodes may not have internet access, so the analysis reads these
 files instead of downloading anything. See docs/programmes.md for how they are used.
 """
 import argparse
+import logging
 import os
 import re
+import sys
 import tempfile
 import urllib.request
 from pathlib import Path
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # bin/, for core
+from core.log import setup_logging  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]      # the pipeline: assets/species, assets/resources
+log = logging.getLogger('fetch_resources')
 
 
 def species_resources(species: str) -> dict:
@@ -64,10 +70,10 @@ def write_atomically(path: Path, write) -> None:
 
 def fetch(path: Path, write) -> None:
     if path.exists():
-        print(f'{path} already exists, skipping')
+        log.info(f'{path} already exists, skipping')
         return
     write_atomically(path, write)
-    print(f'Wrote {path}')
+    log.info(f'Wrote {path}')
 
 
 def main():
@@ -103,10 +109,11 @@ def main():
         fetch(out / res['progeny'], progeny)
 
     if res.get('liana'):
-        print('The communication stage\'s ligand-receptor resource is not downloaded: build it once with\n'
-              f'  apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py '
-              f'--species {organism} --out {out / res["liana"]}\n(docs/communication.md)')
+        log.info('The communication stage\'s ligand-receptor resource is not downloaded: build it once with\n'
+                 f'  apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py '
+                 f'--species {organism} --out {out / res["liana"]}\n(docs/communication.md)')
 
 
 if __name__ == '__main__':
+    setup_logging()
     main()

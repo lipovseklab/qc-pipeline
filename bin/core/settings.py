@@ -23,7 +23,7 @@ KEYWORDS = CHECKS | NESTED | {'type', 'description', 'default', 'required', 'one
                               'minItems', 'maxItems', 'minProperties', 'maxProperties', 'exclusiveMinimum',
                               'exclusiveMaximum'}
 FORMATS = {'file-path', 'directory-path'}
-SCHEMA_ID = 'https://raw.githubusercontent.com/lipovseklab/qc-pipeline/v2/nextflow_schema.json'
+SCHEMA_ID = 'https://raw.githubusercontent.com/lipovseklab/scstages/v2/nextflow_schema.json'
 
 
 def load(path: Path = TABLE) -> Dict[str, Any]:
@@ -140,7 +140,7 @@ def schema(table: Dict[str, Any]) -> Dict[str, Any]:
         if required:
             defs[group]['required'] = required
     return {'$schema': 'https://json-schema.org/draft/2020-12/schema', '$id': SCHEMA_ID,
-            'title': 'lipovseklab/qc-pipeline parameters',
+            'title': 'lipovseklab/scstages parameters',
             'description': ('Built from assets/settings.yaml by bin/helpers/build_schema.py; '
                             'edit that file, not this one.'),
             'type': 'object', '$defs': defs, 'allOf': [{'$ref': f'#/$defs/{g}'} for g in defs]}

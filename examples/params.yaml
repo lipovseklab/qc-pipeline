@@ -1,5 +1,5 @@
 # A params file for one run: copy it, change what you need, and run
-#   nextflow run lipovseklab/qc-pipeline -r <version> -profile <local|slurm|ucl_myriad> -params-file params.yaml
+#   nextflow run lipovseklab/scstages -r <version> -profile <local|slurm|ucl_myriad> -params-file params.yaml
 # Only settings that differ from the defaults need to be here; every setting is in docs/parameters.md.
 
 input: samplesheet.csv          # the dataset: its AnnData and the names of its obs columns

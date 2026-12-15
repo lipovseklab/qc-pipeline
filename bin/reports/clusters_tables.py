@@ -8,6 +8,7 @@ contrast); the folder keeps the full tables.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import List, Optional
 
@@ -15,6 +16,8 @@ import numpy as np
 import pandas as pd
 
 from .summaries import _sorted_categories
+
+log = logging.getLogger(__name__)
 
 DE_PER_SIDE = 60          # genes per direction and contrast kept in the report (glmTreat FDR < 0.05, by |logFC|)
 CAMERA_PER_SIDE = 40      # GO sets per direction and contrast (FDR < 0.05)
@@ -84,7 +87,7 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                              'merged into')}
     lin = _read(folder, 'lineage.csv', dtype=text)
     if lin is not None and not {'nuclei', 'cluster after rule 1', 'rule 3 (found in splits)'} <= set(lin.columns):
-        print(f'WARNING: {folder} is not a clusters-stage tables folder (v1 cluster_checks?): the report has no '
+        log.warning(f'{folder} is not a clusters-stage tables folder (v1 cluster_checks?): the report has no '
               'cluster tab')
         return None
     if lin is not None:
@@ -93,7 +96,7 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
         # sizes only: the tables hold no barcodes, so two labellings with the same sizes pass (the clusters report
         # reads the stage's own AnnData; a cNMF report must name the clusters column the tables came from)
         if set(sizes.index) != set(labels) or (sizes.reindex(found.index) != found).any():
-            print(f'WARNING: the clusters in {folder} are not the clusters of this analysis ({clusters}): '
+            log.warning(f'the clusters in {folder} are not the clusters of this analysis ({clusters}): '
                   'the report has no cluster tab')
             return None
     fdr, lfc = float(meta.get('fdr', 0.05)), float(meta.get('lfc', 1))

@@ -38,8 +38,11 @@ LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(ar
 if (is.na(MIN_REP) || MIN_REP < 1) stop("min_replicates must be at least 1")
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
 SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
-# the test labels of the tables; gep_lib/checks.py TESTS holds the same strings for the report
+# the test labels of the tables; reports/clusters_tables.py TESTS holds the same strings for the report
 PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
+
+# log lines as the Python scripts write them (bin/core/log.py): `<time> INFO <message>` on stderr
+log_info <- function(...) message(format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"), " INFO ", ...)
 
 checked <- function(r) {
   bad <- vapply(r, function(x) is.null(x) || inherits(x, "try-error"), NA)
@@ -128,7 +131,7 @@ if (mode == "pairs") {
     out <- paste0(res, "_edger.csv")
     if (nrow(pairs) == 0) { write.csv(cbind(pairs, row_of()[0, ]), out, row.names = FALSE); next }
     d <- read_input(res)
-    if (length(d$small)) message(res, ": ", length(d$small), if (d$nucleus) " nuclei of clusters" else " samples",
+    if (length(d$small)) log_info(res, ": ", length(d$small), if (d$nucleus) " nuclei of clusters" else " samples",
                                  " below ", MIN_NUCLEI, " nuclei left out")
     # a pair of an 'across replicates' test (unpaired) keeps only the glmTreat count, as de_treat_unpaired, so only
     # glmTreat runs (BH, as topTags in tables_of)
@@ -166,7 +169,7 @@ if (mode == "pairs") {
     }
     r <- do.call(rbind, checked(mclapply(seq_len(nrow(pairs)), one, mc.cores = cores)))
     write.csv(cbind(pairs, r), out, row.names = FALSE)
-    message(res, ": ", nrow(pairs), " pairs, ", sum(r$de_treat == 0, na.rm = TRUE), " with 0 genes, ",
+    log_info(res, ": ", nrow(pairs), " pairs, ", sum(r$de_treat == 0, na.rm = TRUE), " with 0 genes, ",
             sum(is.na(r$de_treat)), " not tested (", sum(r$de_treat_unpaired == 0, na.rm = TRUE),
             " sharing a replicate with 0 genes, reported only; ", sum(r$test == ACROSS & r$replicates == 0, na.rm = TRUE),
             " sharing no replicate)")
@@ -283,7 +286,7 @@ if (mode == "pairs") {
                                      global$aliased, "; QL prior df median",
                                      if (is.null(global$fit)) "none" else round(median(global$fit$df.prior), 2)),
                paste("GO BP sets in the GMT", if (is.null(sets)) 0 else length(sets))), "fit_info.txt")
-  message(length(levs), " clusters, ", nrow(pairs), " pairs (", sum(pairs$test == ACROSS), " across replicates), ",
+  log_info(length(levs), " clusters, ", nrow(pairs), " pairs (", sum(pairs$test == ACROSS), " across replicates), ",
           sum(mk$unique), " unique markers")
 } else {
   stop("mode must be pairs or dge")
