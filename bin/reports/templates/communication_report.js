@@ -15,13 +15,11 @@
   const V = () => R().views[evidence] || R().views.all;
   $('rep').addEventListener('change', () => { fillGroups(); Report.redraw(); });
   if (HAS.evidence) Report.segmented($('evidence'), v => { evidence = v; Report.redraw(); });
-  const groupSelects = ['net-group', 'dot-group', 'pw-group'].filter(id => $(id));
+  // the group lists, each with its first option ('' = all; null = no such option); a list keeps its choice when it can
+  const groupSelects = {'net-group': null, 'net-receiver': 'all receivers', 'dot-group': null, 'pw-group': 'all groups'};
   function fillGroups() {
-    groupSelects.forEach(id => { const cur = $(id).value; opt($(id), R().groups, id === 'pw-group' ? 'all groups' : null);
+    Object.entries(groupSelects).filter(([id]) => $(id)).forEach(([id, first]) => { const cur = $(id).value; opt($(id), R().groups, first);
       if ([...$(id).options].some(o => o.value === cur)) $(id).value = cur; });
-    const cur = $('net-receiver').value;
-    opt($('net-receiver'), R().groups, 'all receivers');
-    if ([...$('net-receiver').options].some(o => o.value === cur)) $('net-receiver').value = cur;
   }
   fillGroups();
   const breakdown = (v, s, t) => `${v.counts[s][t]} edges` + (v.research ? `: ${v.research[s][t]} research-backed` : '')
@@ -70,19 +68,18 @@
     $('net-receiver').disabled = net.view !== 'top_in';
     const ang = G.map((g, i) => Math.PI / 2 - 2 * Math.PI * i / n), X = ang.map(Math.cos), Y = ang.map(Math.sin);
     const smax = Math.max(...r.size), size = r.size.map(s => 12 + 28 * Math.sqrt(s / smax));
-    const strongest = es => { const k = Math.max(1, Math.ceil(D.top_share * es.length)), cut = es.map(e => e[2]).sort((a, b) => b - a)[k - 1];
+    const strongest = es => { if (!es.length) return es;
+      const k = Math.max(1, Math.ceil(D.top_share * es.length)), cut = es.map(e => e[2]).sort((a, b) => b - a)[k - 1];
       return es.filter(e => e[2] >= cut); };   // ties at the cut-off are kept
+    // the pairings of group a: what it sends (out) or what it receives, as [sender, receiver, weight]
+    const edges = (a, out) => { const es = [];
+      for (let b = 0; b < n; b++) { const [s, t] = out ? [a, b] : [b, a]; if (v.counts[s][t] > 0) es.push([s, t, W[s][t] ?? 0]); }
+      return es; };
     let sel = [];
-    if (net.view === 'top_in') for (let t = 0; t < n; t++) {
-      if (rcv >= 0 && t !== rcv) continue;
-      const col = [];
-      for (let s = 0; s < n; s++) if (v.counts[s][t] > 0) col.push([s, t, W[s][t] ?? 0]);
-      if (col.length) sel.push(...strongest(col));
-    }
-    else for (let s = 0; s < n; s++) {
-      const row = [];
-      for (let t = 0; t < n; t++) if (v.counts[s][t] > 0) row.push([s, t, W[s][t] ?? 0]);
-      if (net.view === 'top') { if (row.length) sel.push(...strongest(row)); }
+    for (let s = 0; s < n; s++) {
+      if (net.view === 'top_in') { if (rcv < 0 || s === rcv) sel.push(...strongest(edges(s, false))); continue; }
+      const row = edges(s, true);
+      if (net.view === 'top') sel.push(...strongest(row));
       else if (net.view === 'all') sel.push(...row);
       else if (net.view === 'sends' && s === grp) sel.push(...row);
       else if (net.view === 'receives') sel.push(...row.filter(e => e[1] === grp));

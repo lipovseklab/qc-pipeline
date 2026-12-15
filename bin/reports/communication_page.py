@@ -185,8 +185,9 @@ def methods(record: dict, payload: dict) -> list:
             'Pathways and uptake receptors: their edges of a pairing / (their total × the sender\'s share × the '
             'receiver\'s share of the signalling edges). So a pathway is compared with the whole network\'s '
             'senders and receivers.',
-            f'Overall network: each sender\'s strongest {payload["top_share"] * 100:g}% of pairings. Receiver view: '
-            f'each receiver\'s strongest {payload["top_share"] * 100:g}% of the pairings it receives.',
+            f'Network, default view: each sender\'s strongest {payload["top_share"] * 100:g}% of the pairings it '
+            f'sends. Receiver view: each receiver\'s strongest {payload["top_share"] * 100:g}% of the pairings it '
+            'receives.',
             f'Pathways listed: at least {payload["min_pathway"]} edges; {payload["top_pairs"]} ligand-receptor pairs '
             'each.']],
         ['Agreement', [
