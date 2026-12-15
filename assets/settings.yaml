@@ -161,7 +161,7 @@ communication:
                           description: "Ligand-receptor resource. Default: the species file's, in `resources_dir` (built by the setup script).<br>Your own: a CSV with ligand and receptor columns. Complex subunits are joined by _. Other columns are labels shown in the tables and the report."}
     expr_prop:           {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Share of a group's nuclei that must express each gene of an interaction."}
     min_nuclei:          {type: integer, default: 60, minimum: 1,
-                          description: "Smallest group in a replicate's run. With `communication_expr_prop` 0.05, a gene counts if at least 3 nuclei of the group express it."}
+                          description: "Smallest group in a replicate's run. For a group of 60 nuclei with `communication_expr_prop` 0.05, a gene counts if at least 3 express it."}
     n_perms:             {type: integer, default: 1000, minimum: 0, description: "Permutations for the specificity p-values."}
     edges:               {type: string, default: below_tie, enum: [below_tie, rank],
                           description: "Edge rule.<br>`below_tie`: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run).<br>`rank`: specificity_rank below 0.01."}

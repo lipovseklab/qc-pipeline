@@ -69,7 +69,7 @@ cellbender_h5:
     written_by: input
     type: number
     meaning: "The share of the barcode's counts that is ambient RNA (0–1)."
-  learning_curve_train_epoch, _train_elbo, _test_epoch, _test_elbo:
+  learning_curve_train_epoch, learning_curve_train_elbo, learning_curve_test_epoch, learning_curve_test_elbo:
     where: metadata/
     written_by: input
     type: number
@@ -311,7 +311,7 @@ programmes:
     where: obsm
     written_by: programmes
     type: matrix (nuclei x GEPs)
-    meaning: "Score of each GEP's marker genes in the nucleus, by Scanpy `score_genes` on X. The marker genes are the genes that pass the membership rule (they follow the GEP's usage across clusters). One column per GEP. Every nucleus is scored."
+    meaning: "Score of each GEP's marker genes in the nucleus, by Scanpy `score_genes` on X. The marker genes are the genes that pass the membership rule (they follow the GEP's usage across clusters). One column per GEP. Every nucleus is scored; the score is NaN for a GEP with no marker genes."
   GEP{scope}_programme_score:
     where: obsm
     written_by: programmes

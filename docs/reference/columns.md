@@ -38,7 +38,7 @@ With `cellbender_h5`, the stage reads these from each `cellbender_<batch>.h5`. C
 | `barcodes_analyzed` | `metadata/` | strings | The barcodes CellBender analysed. |
 | `cell_probability` | `droplet_latents/` | number | The probability that the barcode holds a nucleus (0–1). |
 | `background_fraction` | `droplet_latents/` | number | The share of the barcode's counts that is ambient RNA (0–1). |
-| `learning_curve_train_epoch`, `_train_elbo`, `_test_epoch`, `_test_elbo` | `metadata/` | number | The training curves, for the QC report. Optional. |
+| `learning_curve_train_epoch`, `learning_curve_train_elbo`, `learning_curve_test_epoch`, `learning_curve_test_elbo` | `metadata/` | number | The training curves, for the QC report. Optional. |
 
 ## CellBender
 
@@ -123,7 +123,7 @@ The programmes stage writes these.
 |---|---|---|---|---|
 | `GEP{scope}_<n>` | obs | number | Usage of gene expression programme n (cNMF): the share of the nucleus's expression from this programme. Usages of one nucleus sum to 1. | The nucleus has no counts on the cNMF genes. |
 | `GEP{scope}_usage` | obsm | matrix (nuclei x GEPs) | The usages of every GEP (the same values as the `GEP{scope}_<n>` columns). | – |
-| `GEP{scope}_marker_score` | obsm | matrix (nuclei x GEPs) | Score of each GEP's marker genes in the nucleus, by Scanpy `score_genes` on X. The marker genes are the genes that pass the membership rule (they follow the GEP's usage across clusters). One column per GEP. Every nucleus is scored. | – |
+| `GEP{scope}_marker_score` | obsm | matrix (nuclei x GEPs) | Score of each GEP's marker genes in the nucleus, by Scanpy `score_genes` on X. The marker genes are the genes that pass the membership rule (they follow the GEP's usage across clusters). One column per GEP. Every nucleus is scored; the score is NaN for a GEP with no marker genes. | – |
 | `GEP{scope}_programme_score` | obsm | matrix (nuclei x programme scores) | Score of a GEP's programme genes in one active cluster, by Scanpy `score_genes` on X. The programme genes are the genes whose expression follows the GEP's usage inside the cluster. One column per GEP and active cluster, named `GEP{scope}_<n>_cluster_<c>_programme` in `uns['programmes{scope}']['programme_score_names']`. Only the nuclei of that cluster are scored. | The nucleus is not in that cluster. |
 | `cnmf{scope}_scores` | varm | matrix (genes x GEPs) | cNMF gene scores (z-scored spectra): how specific each gene is to each GEP. | – |
 | `cnmf{scope}_tpm` | varm | matrix (genes x GEPs) | cNMF spectra in transcripts per million: each GEP's expression profile. | – |

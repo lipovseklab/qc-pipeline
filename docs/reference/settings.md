@@ -151,7 +151,7 @@ Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. 
 |---|---|---|
 | `communication_resource` | – | Ligand-receptor resource. Default: the species file's, in `resources_dir` (built by the setup script).<br><br>Your own: a CSV with ligand and receptor columns. Complex subunits are joined by _. Other columns are labels shown in the tables and the report. |
 | `communication_expr_prop` | `0.05` | Share of a group's nuclei that must express each gene of an interaction. (0–1) |
-| `communication_min_nuclei` | `60` | Smallest group in a replicate's run. With `communication_expr_prop` 0.05, a gene counts if at least 3 nuclei of the group express it. (≥ 1) |
+| `communication_min_nuclei` | `60` | Smallest group in a replicate's run. For a group of 60 nuclei with `communication_expr_prop` 0.05, a gene counts if at least 3 express it. (≥ 1) |
 | `communication_n_perms` | `1000` | Permutations for the specificity p-values. (≥ 0) |
 | `communication_edges` | `below_tie` | Edge rule.<br><br>`below_tie`: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run).<br><br>`rank`: specificity_rank below 0.01. |
 | `communication_top_n` | `10` | Interactions per sender-receiver pairing in the report table and dot plots. Ties are kept. (≥ 1) |

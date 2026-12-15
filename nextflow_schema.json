@@ -792,7 +792,7 @@
         },
         "communication_min_nuclei": {
           "type": "integer",
-          "description": "Smallest group in a replicate's run. With `communication_expr_prop` 0.05, a gene counts if at least 3 nuclei of the group express it.",
+          "description": "Smallest group in a replicate's run. For a group of 60 nuclei with `communication_expr_prop` 0.05, a gene counts if at least 3 express it.",
           "default": 60,
           "minimum": 1
         },
