@@ -1,7 +1,8 @@
-# The cellbender-join, qc and outliers stages and the QC report: direct dependencies only, conda-forge (no Anaconda
-# `defaults` channel). Versions as in the v1 QC image.
-# The built image's full solve: envs/qc.lock.txt (conda, its /opt/env.lock.txt) and envs/qc.pip.txt (pip freeze).
-name: qc
+# The scanpy image (was qc): cellbender join and split, qc, doublet inputs and combine, outliers, the clusters stage's
+# Python steps and the QC and clusters reports. Direct dependencies only, conda-forge (no Anaconda `defaults`
+# channel). Versions as in the v1 QC image.
+# The built image's full solve: envs/scanpy.lock.txt (conda, its /opt/env.lock.txt) and envs/scanpy.pip.txt (pip freeze).
+name: scanpy
 channels:
   - conda-forge
   - nodefaults
@@ -25,7 +26,7 @@ dependencies:
   - plotly=7.2.0               # the QC report
   - jinja2=3.1.6
   - adjusttext=1.3.0           # TopOMetry imports it but does not declare it
-  - seaborn-base=0.13.2        # imported by gep_lib, which the report shares with the cNMF report (split in PR 7)
+  - seaborn-base=0.13.2        # imported by bin/reports, the report code every stage shares
   - openpyxl=3.1.5             # the same
   - pip
   - pip:

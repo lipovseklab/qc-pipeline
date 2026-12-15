@@ -1,3 +1,5 @@
+# The recipe the published vaeda v1.1.0 image was built from (no lock file, unpinned base): kept as the record of that
+# image. setup-containers.sh does not build it: it adds /licenses/ to the published image (see the script).
 Bootstrap: docker
 From: mambaorg/micromamba
 

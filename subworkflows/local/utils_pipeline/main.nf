@@ -133,13 +133,13 @@ def speciesFile() {
 
 // The container images each stage uses (modules/local/*/main.nf), so a missing one stops the run at the start
 def requiredImages(List stages) {
-    def images = ['qc']                          // the contract check, qc, doublet inputs, outliers and the QC report
+    def images = ['scanpy']                      // the contract check, qc, doublet inputs, outliers and the QC report
     if( 'cellbender' in stages && params.cellbender ) images += ['cellbender']
-    if( 'clusters' in stages ) images += ['clusters']   // edgeR; the Python steps use qc
+    if( 'clusters' in stages ) images += ['clusters']   // edgeR; the Python steps use scanpy
     if( 'programmes' in stages ) images += ['programmes']
     if( 'communication' in stages ) images += ['communication']
     if( 'doublets' in stages ) {
-        if( params.doublets_method in ['scdblfinder', 'both'] ) images += ['r-clustering']
+        if( params.doublets_method in ['scdblfinder', 'both'] ) images += ['doublets']
         if( params.doublets_method in ['vaeda', 'both'] )       images += ['vaeda']
     }
     return images.unique()

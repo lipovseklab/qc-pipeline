@@ -6,7 +6,7 @@
 process clusters_combine {
     tag "${meta.subset}"
     label 'process_low'
-    container "${params.container_dir}/qc.sif"
+    container "${params.container_dir}/scanpy.sif"
 
     input:
     tuple val(meta), path(adata), path(splits, stageAs: 'splits/*'), path(tests, stageAs: 'tests/*')
