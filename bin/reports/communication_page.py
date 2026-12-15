@@ -32,9 +32,10 @@ NO_TYPE = 'no type'    # the Type list's name for interactions without a type in
 
 
 def type_labels(types: pd.Series) -> pd.Series:
-    """The interaction types as the report shows them: short names (SHORT_TYPE), other types as they are, 'no type'
-    for an empty one."""
-    return types.replace(SHORT_TYPE).astype(object).where(types.notna() & (types.astype(str) != ''), NO_TYPE)
+    """The interaction types as the report shows them, as text: short names (SHORT_TYPE), other types as they are
+    (a number such as 1 becomes '1'), 'no type' for an empty one."""
+    text = types.astype(object).where(types.isna(), types.astype(str))
+    return text.replace(SHORT_TYPE).where(types.notna() & (text != ''), NO_TYPE)
 
 
 def type_order(labels: pd.Series) -> List[str]:
@@ -117,12 +118,13 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
     has = {c: bool(c in inter.columns and inter[c].notna().any()) for c in ('evidence', 'pathway', 'receptor class')}
     has['uptake'] = bool(inter['uptake'].any())
     has['adjacency'] = bool(inter['relation'].notna().any())
-    has['type'] = bool('type' in inter.columns and inter['type'].notna().any())
-    if has['type']:
+    types = []
+    if 'type' in inter.columns:
         inter = inter.assign(type=type_labels(inter['type']))
-    types = type_order(inter['type']) if has['type'] else []
-    if len(types) < 2:          # one type only: the list would add nothing
-        has['type'], types = False, []
+        types = type_order(inter['type'])
+    if len(types) < 2:          # no type, or one type only: the list would add nothing
+        types = []
+    has['type'] = bool(types)
     label_col = record['labels_column']
     labels = adata.obs[label_col] if label_col in adata.obs else pd.Series(dtype=str)
     groups = group_order(labels, set(sizes['group']))

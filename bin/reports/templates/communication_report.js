@@ -32,9 +32,11 @@
     + (v.caveat[s][t] ? `, ${v.caveat[s][t]} with a caveat` : '');
   const purple = () => [[0, css('--bg')], [1, css('--accent')]];          // counts: 0 = background
   // edge counts: 0 = background; the top is at least 1, so a map with no edges is empty, not mid-purple
-  const countScale = m => ({colorscale: purple(), zmin: 0, zmax: Math.max(1, ...m.flat())});
+  // the largest value, at least `lo`; a loop, not Math.max(...xs), which fails on very long arrays (many groups)
+  const maxOf = (xs, lo) => xs.reduce((a, b) => Math.max(a, b), lo);
+  const countScale = m => ({colorscale: purple(), zmin: 0, zmax: maxOf(m.flat(), 1)});
   const magnitude = () => [[0, css('--accent-soft')], [1, css('--accent')]]; // dots: the lowest still shows
-  const divScale = z => { const lim = Math.max(0.5, ...z.flat().filter(v => v !== null).map(Math.abs));
+  const divScale = z => { const lim = maxOf(z.flat().filter(v => v !== null).map(Math.abs), 0.5);
     return {colorscale: DIV.map((c, i) => [i / (DIV.length - 1), c]), zmid: 0, zmin: -lim, zmax: lim}; };
   const log2 = (m, ok) => m.map((r, s) => r.map((v, t) => ok(s, t) && v > 0 ? Math.log2(v) : null));
 
@@ -93,7 +95,7 @@
       else if (net.view === 'sends' && s === grp) sel.push(...row);
       else if (net.view === 'receives') sel.push(...row.filter(e => e[1] === grp));
     }
-    const tw = w => ratio ? Math.max(Math.log2(w), 0) : w, wmax = Math.max(1e-9, ...sel.map(e => tw(e[2])));
+    const tw = w => ratio ? Math.max(Math.log2(w), 0) : w, wmax = maxOf(sel.map(e => tw(e[2])), 1e-9);
     const top4 = new Set(sel.slice().sort((a, b) => b[2] - a[2]).slice(0, 4).map(e => e[0] + ',' + e[1]));
     const ranked = net.view === 'top' || net.view === 'top_in';
     const grey = e => ratio ? (!ranked && e[2] <= 1) : (single && !ranked && !top4.has(e[0] + ',' + e[1]));
@@ -268,7 +270,7 @@
         if (NUM.has(i)) td.className = 'num'; if (i === C.caveat && row[i]) td.title = row[C.caveat_detail]; tr.append(td); });
       tbody.append(tr); });
     t.append(thead, tbody); host.replaceChildren(t);
-    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_' + itype().replace(/\W+/g, '-') : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
+    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_type-' + itype().replace(/\W+/g, '-') : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
     bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}.${topNote()} ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',

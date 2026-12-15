@@ -43,7 +43,7 @@ CONTACT = 'Cell-Cell Contact'   # the resource's contact type (CellChatDB's name
 KEY = ['source', 'target', 'ligand_complex', 'receptor_complex']
 # how the stage's CSVs are read back: names as text (labels such as cluster numbers would otherwise come back as
 # numbers) and only empty cells as missing (a replicate or group called 'NA' or 'null' keeps its name)
-NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}
+NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str, 'type': str}
 READ = {'dtype': NAMES, 'keep_default_na': False, 'na_values': ['']}
 # columns of the stage's tables, which communication_compare_within may not name
 RESERVED = ('subset', 'replicate', 'source', 'target', 'ligand', 'receptor', 'group')

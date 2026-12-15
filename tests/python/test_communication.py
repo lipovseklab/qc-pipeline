@@ -350,11 +350,15 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
             assert views[ev]['n_edges'] > 0
             assert sum(views[f'{ev}|{t}']['n_edges'] for t in typed['types']) == views[ev]['n_edges']
     # no type column, or only one type: no Type list
-    for inter in (tables['interactions'].drop(columns='type'), tables['interactions'].assign(type='ECM-Receptor')):
+    # (an all-empty type column is 'no type' in the table, still with no Type list)
+    for inter in (tables['interactions'].drop(columns='type'), tables['interactions'].assign(type='ECM-Receptor'),
+                  tables['interactions'].assign(type=np.nan)):
         plain_payload = communication_report.page.build_payload(out, dict(tables, interactions=inter),
                                                                  communication_report.page.plain(dict(rec)), 5)
         assert not plain_payload['has']['type'] and plain_payload['types'] == []
         assert not any('|' in k for r in plain_payload['replicates'] for k in plain_payload['per'][r]['views'])
+        if 'type' in plain_payload['cols']:
+            assert len({row[plain_payload['cols'].index('type')] for row in plain_payload['table']}) == 1
     # made again from the outputs with other display rules (no LIANA re-run)
     communication_report.main(['--adata', 'out.h5ad', '--tables', 'tables', '--out', 'again.html', '--top-n', '3',
                                '--top-share', '0.25', '--min-pathway', '1', '--top-pairs', '2'])
@@ -371,6 +375,9 @@ def test_type_labels_are_short_and_name_a_missing_type():
     labels = page.type_labels(pd.Series(['Secreted Signaling', None, 'Non-protein Signaling', 'Cell-Cell Contact', '']))
     assert labels.tolist() == ['secreted', 'no type', 'Non-protein Signaling', 'contact', 'no type']
     assert page.type_order(labels) == ['contact', 'secreted', 'Non-protein Signaling', 'no type']
+    # numbers as types are text (the Type list joins them); NaN stays 'no type'
+    assert page.type_labels(pd.Series([1, 2, np.nan])).tolist() == ['1.0', '2.0', 'no type']
+    assert page.type_labels(pd.Series(['1', '2', None])).tolist() == ['1', '2', 'no type']
 
 
 def test_databases_come_from_the_resource_columns():
