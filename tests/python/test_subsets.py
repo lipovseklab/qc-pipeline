@@ -55,8 +55,10 @@ def test_passed_qc_counts_labels_on_failed_nuclei():
 
 @pytest.mark.parametrize('values', [[True, False, None, True], [True, False, float('nan'), True],
                                     pd.array([True, False, None, True], dtype='boolean')])
-def test_qc_pass_counts_a_missing_value_as_failed(values):
-    """The one qc_pass rule of steps clusters, programmes and communication: missing (None, NaN, NA) = failed."""
+def test_qc_pass_counts_a_missing_value_as_failed(values, caplog):
+    """The one qc_pass rule of steps clusters, programmes and communication: missing (None, NaN, NA) = failed,
+    with a warning that names the column and the count."""
     from core.subsets import qc_pass
     assert qc_pass(pd.DataFrame({'qc_pass': values})).tolist() == [True, False, False, True]
+    assert 'qc_pass is missing on 1 nuclei: they count as failed QC' in caplog.text
     assert qc_pass(pd.DataFrame(index=range(3))).tolist() == [True] * 3          # no column: every nucleus passes

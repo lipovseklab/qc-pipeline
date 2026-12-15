@@ -16,6 +16,8 @@
 - **Report command** on the Provenance tab, with a pointer to `pipeline_info/provenance.json`.
 - `docs/reference/columns.md`, generated from `assets/columns.yaml`.
 - CI: on a tag push, the tag must be `v<manifest.version>` and CHANGELOG.md must have the release heading.
+- **compare_within per subset**: a `subsets` entry can set `compare_within` (an obs column, or null for none). Without
+  it, the subset uses `communication_compare_within`. The Excel info tab shows each scope's value.
 
 - **k rule** (`k_rule: true`, default): step `cnmf` rebuilds the consensus at every `k` of the run and counts the new
   reliable GEPs per step of the grid (reliable = found in >= 0.8 / 0.9 of the runs at cosine >= 0.9; new = no match
@@ -35,13 +37,23 @@
 
 ### `Changed`
 
+- **Cluster DGEs: a pair of clusters that shares no replicate is not tested** (label `sharing no replicate (cannot be
+  tested)`). It has no gene or GO rows, and its `pair_summary` counts are empty. `unique` markers and
+  `min_logFC_vs_others` cover the clusters that were tested. The report lists the untested clusters. **Results
+  differ from earlier runs** with such pairs.
+- **Missing replicate values are refused**: clusters, programmes (before cNMF) and communication (labelled nuclei)
+  stop when a nucleus of the scope has no replicate. Blank text (`''`, `nan`, `None`) counts as missing. A blank
+  `clusters_dispersion_groups` value is refused too.
+- **compare_within** is checked on the labelled nuclei only, and each needs a value. It may not name a column that
+  the stage writes (e.g. `edge`, `edge_rule`).
 - **Settings renamed**: `qc_min_cells` is now `qc_min_cells_per_gene`, `clusters_min_cells` is now
   `clusters_min_cells_per_gene`. The old names stop the run with a message.
 - The `geps.csv` column `using clusters` is now `active clusters`.
 - Cluster markers without replicates: the rest takes an equal share of nuclei from each other cluster (it was a
   random sample of all other nuclei, so the largest clusters supplied most of it).
-- Steps `programmes` and `communication` use only nuclei that pass QC (`qc_pass`); a missing `qc_pass` counts as failed
-  (the same rule as step `clusters`).
+- Steps `programmes` and `communication` use only nuclei that pass QC (`qc_pass`). In all three later stages
+  (clusters, programmes, communication) a missing `qc_pass` counts as failed, with a warning that gives the count
+  (step clusters kept NaN as passed).
 - `docs/parameters.md` is now `docs/reference/settings.md` (generated).
 - The no-replicate warning says that p-values and FDRs are underestimated.
 - **vaeda image** rebuilt from conda-forge and PyPI (no Anaconda `defaults`, no test.pypi), from lock files like the

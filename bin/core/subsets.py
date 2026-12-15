@@ -50,7 +50,11 @@ def qc_pass(obs: pd.DataFrame) -> np.ndarray:
     nuclei that pass QC; every nucleus passes without the column."""
     if 'qc_pass' not in obs:
         return np.ones(len(obs), bool)
-    return obs['qc_pass'].astype('boolean').fillna(False).to_numpy(bool)
+    values = obs['qc_pass'].astype('boolean')
+    missing = int(values.isna().sum())
+    if missing:
+        log.warning(f'qc_pass is missing on {missing:,} nuclei: they count as failed QC')
+    return values.fillna(False).to_numpy(bool)
 
 
 def passed_qc(obs: pd.DataFrame, labelled: np.ndarray, what: str) -> tuple:
