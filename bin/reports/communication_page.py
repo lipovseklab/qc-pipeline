@@ -20,7 +20,7 @@ from .summaries import _sorted_categories, stored_palette
 
 # display rules of the report (not analysis thresholds); communication_report.py --top-share, --min-pathway, --top-pairs
 # change them when a report is made again from the stage's outputs
-TOP_SHARE = 0.10       # the overall network: each sender's strongest 10% of pairings
+TOP_SHARE = 0.10       # the network: each sender's (or receiver's) strongest 10%
 MIN_PATHWAY = 10       # pathways listed: at least this many edges in the replicate shown
 TOP_PAIRS = 8          # ligand-receptor pairs listed under a pathway
 RESEARCH = 'research'  # the evidence label of a pair with a research article behind it
@@ -185,7 +185,8 @@ def methods(record: dict, payload: dict) -> list:
             'Pathways and uptake receptors: their edges of a pairing / (their total × the sender\'s share × the '
             'receiver\'s share of the signalling edges). So a pathway is compared with the whole network\'s '
             'senders and receivers.',
-            f'Overall network: each sender\'s strongest {payload["top_share"] * 100:g}% of pairings.',
+            f'Overall network: each sender\'s strongest {payload["top_share"] * 100:g}% of pairings. Receiver view: '
+            f'each receiver\'s strongest {payload["top_share"] * 100:g}% of the pairings it receives.',
             f'Pathways listed: at least {payload["min_pathway"]} edges; {payload["top_pairs"]} ligand-receptor pairs '
             'each.']],
         ['Agreement', [
