@@ -6,8 +6,9 @@
 # package files) and envs/<name>.pip.txt (PyPI, exact versions; packages conda installed are skipped by pip).
 # To change an env: edit envs/<name>.yml, build once with --build-arg from_yml=true, copy the new /opt/env.lock.txt
 # and /opt/env.pip.txt out of the image into envs/, then build again from the lock files.
-# /opt/env.pip.txt comes from `pip list`, which writes a package installed from a URL as name==version: put the
-# URL line of envs/<name>.yml back into envs/<name>.pip.txt (vaeda: its GitHub archive at a fixed commit).
+# /opt/env.pip.txt comes from containers/pip_record.py: name==version, or name @ URL for a package installed from a
+# URL. Add #sha256=<hash of the archive> to such a URL in envs/<name>.pip.txt, so that pip checks the download
+# (vaeda: its GitHub archive at a fixed commit).
 Bootstrap: docker
 # the base image by tag and digest: a build fails if the tag now points to another image
 From: mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93a7b0a50f7c1448333d5e946d2d1608d0c5f43d
@@ -24,6 +25,7 @@ From: mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93
 %files
     envs /opt/envs
     containers/write_licenses.sh /opt/write_licenses.sh
+    containers/pip_record.py /opt/pip_record.py
 
 %environment
     export PATH="/opt/env/bin:$PATH"
@@ -47,12 +49,18 @@ From: mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93
     fi
     # the solve actually installed, for the record (and for envs/ after a from_yml build)
     micromamba env export -p /opt/env --explicit > /opt/env.lock.txt
-    if [ -x /opt/env/bin/pip ]; then /opt/env/bin/pip list --format=freeze > /opt/env.pip.txt; fi
+    if [ -x /opt/env/bin/pip ]; then /opt/env/bin/python -I /opt/pip_record.py > /opt/env.pip.txt; fi
     cp $env_files.yml /opt/env.yml
-    # R: only the image's library, also when the host sets R_LIBS (apptainer passes host variables in after %environment)
-    if [ -d /opt/env/lib/R/etc ]; then echo '.libPaths(character(0))   # the image library only' >> /opt/env/lib/R/etc/Rprofile.site; fi
+    # R: only the image's library, also when the host sets R_LIBS, R_LIBS_USER or R_LIBS_SITE (apptainer passes host
+    # variables in) and also with Rscript --vanilla, which skips Rprofile.site: R always reads etc/Renviron, and a plain
+    # NAME=value there replaces the host value
+    if [ -d /opt/env/lib/R/etc ]; then
+        sed -i "/^R_LIBS_USER=/d; /^R_LIBS_SITE=/d" /opt/env/lib/R/etc/Renviron
+        printf "R_LIBS=''\nR_LIBS_USER=''\nR_LIBS_SITE=''\n" >> /opt/env/lib/R/etc/Renviron
+        echo '.libPaths(character(0), include.site = FALSE)   # the image library only' >> /opt/env/lib/R/etc/Rprofile.site
+    fi
     sh /opt/write_licenses.sh {{ image }} {{ tag }} /opt/env "${MAMBA_ROOT_PREFIX:-/opt/conda}/pkgs"
-    rm -rf /opt/envs /opt/write_licenses.sh
+    rm -rf /opt/envs /opt/write_licenses.sh /opt/pip_record.py
     micromamba clean -aqy
     if [ -n "{{ build_packages }}" ]; then apt-get purge -y {{ build_packages }} && apt-get autoremove -y; fi
 

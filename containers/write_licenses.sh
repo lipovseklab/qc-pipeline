@@ -9,7 +9,7 @@
 #   image's env, lock and pip files)
 set -eu
 image=$1; tag=$2; env=$3; cache=$4
-recipe=${5:-"containers/conda.def, containers/write_licenses.sh, envs/$image.yml, envs/$image.lock.txt (the exact conda packages) and, where present, envs/$image.pip.txt (the exact PyPI versions)"}
+recipe=${5:-"containers/conda.def, containers/write_licenses.sh, containers/pip_record.py, envs/$image.yml, envs/$image.lock.txt (the exact conda packages) and, where present, envs/$image.pip.txt (the exact PyPI versions)"}
 out=${LICENSES_DIR:-/licenses}           # LICENSES_DIR: for testing the script outside a build
 mkdir -p "$out/texts"
 
@@ -34,7 +34,7 @@ fi
 # packages pip installed (conda's own say INSTALLER=conda): list them and copy their licence files
 if [ -x "$env/bin/python" ]; then
     "$env/bin/python" - "$out" >> "$out/packages.tsv" <<'PY'
-import json, shutil, sys
+import json, re, shutil, sys
 from importlib import metadata
 from pathlib import Path
 out = Path(sys.argv[1])
@@ -46,8 +46,11 @@ for dist in metadata.distributions():
     licence = m.get('License-Expression') or '; '.join(classifiers) or (m.get('License') or '').splitlines()[0:1]
     licence = licence if isinstance(licence, str) else (licence[0] if licence else 'not given')
     name, version = m['Name'], dist.version
-    # installed from a URL (e.g. a source archive at a fixed commit), not from PyPI: name the URL
+    # installed from a URL (e.g. a source archive at a fixed commit), not from PyPI: name the URL, and the commit
+    # in the version column, as the version in the package's own metadata does not name the build
     direct = json.loads(dist.read_text('direct_url.json') or '{}').get('url', '')
+    commit = re.search(r'/archive/([0-9a-f]{40})', direct)
+    version = f'{version} (commit {commit[1][:12]})' if commit else version
     print(f'{name}\t{version}\t{licence[:80]}\t{direct if direct.startswith("https://") else "PyPI"}')
     for f in dist.files or []:
         source = Path(dist.locate_file(f))

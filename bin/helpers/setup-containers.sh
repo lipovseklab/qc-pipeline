@@ -36,7 +36,7 @@ declare -A how=(
 )
 all=(cellbender scanpy clusters doublets programmes communication)    # vaeda: by name only
 REGISTRY=oras://ghcr.io/lipovseklab/scstages
-TAG=v2.0.0-dev.3                    # every image of ours has this tag
+TAG=v2.0.0                          # every image of ours has this tag
 declare -A sha256=(                 # of the images in the registry (tag TAG)
     [scanpy]=c382b8c7bdec37a28403ab2af1eda62be709dc8ab93c249fe54b2fbbac990e05
     [clusters]=b2f683519c013c94fa5048d1978ed05ab1b720eff2622e80e3ea4746ddd53f58
