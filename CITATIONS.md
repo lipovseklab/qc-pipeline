@@ -1,4 +1,4 @@
-# lipovseklab/sn-analysis: Citations
+# lipovseklab/scstages: Citations
 
 ## Pipeline tools
 
