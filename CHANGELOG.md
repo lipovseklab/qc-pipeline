@@ -18,6 +18,12 @@
 - CI: on a tag push, the tag must be `v<manifest.version>` and CHANGELOG.md must have the release heading.
 - **compare_within per subset**: a `subsets` entry can set `compare_within` (an obs column, or null for none). Without
   it, the subset uses `communication_compare_within`. The Excel info tab shows each scope's value.
+- **One-command setup**: `bin/helpers/setup.sh --species <mouse|human> --dest <dir>` gets the images
+  (setup-containers.sh), makes the reference files in them (fetch_resources.py, build_liana_resource.py) and writes
+  `<dir>/scstages.yaml` (`container_dir`, `resources_dir`) for `-params-file`. It logs to `<dir>/setup.log` and is safe
+  to run again: it keeps what is there, and never changes a `scstages.yaml` that sets other folders. `<dir>` may not
+  hold spaces, quotes or shell characters (the pipeline refuses them). `--vaeda`, `--build`, `--force` as for
+  setup-containers.sh, which now warns when a kept image is not the registry's image for this version.
 
 - **k rule** (`k_rule: true`, default): step `cnmf` rebuilds the consensus at every `k` of the run and counts the new
   reliable GEPs per step of the grid (reliable = found in >= 0.8 / 0.9 of the runs at cosine >= 0.9; new = no match
