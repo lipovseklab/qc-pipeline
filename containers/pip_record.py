@@ -1,8 +1,8 @@
 """Writes the pip record of the env it runs in (envs/<name>.pip.txt) to stdout.
 
 The lines of `pip list --format=freeze` (name==version), but a package pip installed from an https URL as
-name @ URL. `pip freeze --all` is no use here: it writes the packages conda installed as file:// paths of conda's
-build machines. pip does not store a URL's #sha256=: add it to such a line in envs/<name>.pip.txt by hand.
+name @ URL#sha256=<hash of the download>, so that a build from the record checks the download. `pip freeze --all` is
+no use here: it writes the packages conda installed as file:// paths of conda's build machines.
 Run it with the env's own Python, from containers/conda.def.
 """
 
@@ -18,9 +18,11 @@ def key(name):
 
 urls = {}
 for dist in metadata.distributions():
-    url = json.loads(dist.read_text("direct_url.json") or "{}").get("url", "")
+    direct = json.loads(dist.read_text("direct_url.json") or "{}")
+    url = direct.get("url", "")
     if url.startswith("https://"):
-        urls[key(dist.metadata["Name"])] = url
+        sha256 = direct.get("archive_info", {}).get("hashes", {}).get("sha256")
+        urls[key(dist.metadata["Name"])] = f"{url}#sha256={sha256}" if sha256 else url
 listed = subprocess.run(
     [sys.executable, "-m", "pip", "list", "--format=freeze"], capture_output=True, text=True, check=True
 ).stdout

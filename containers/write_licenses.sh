@@ -50,8 +50,8 @@ for dist in metadata.distributions():
     # in the version column, as the version in the package's own metadata does not name the build
     direct = json.loads(dist.read_text('direct_url.json') or '{}').get('url', '')
     commit = re.search(r'/archive/([0-9a-f]{40})', direct)
-    version = f'{version} (commit {commit[1][:12]})' if commit else version
-    print(f'{name}\t{version}\t{licence[:80]}\t{direct if direct.startswith("https://") else "PyPI"}')
+    shown = f'{version} (commit {commit[1][:12]})' if commit else version
+    print(f'{name}\t{shown}\t{licence[:80]}\t{direct if direct.startswith("https://") else "PyPI"}')
     for f in dist.files or []:
         source = Path(dist.locate_file(f))
         if not source.is_file():          # RECORD can list files that are no longer there
