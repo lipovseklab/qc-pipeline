@@ -419,7 +419,7 @@
             "string",
             "null"
           ],
-          "description": "obs column with the doublet calls; default: doublet (the qc stage's combined call)."
+          "description": "obs column with the doublet calls; default: doublet (the doublets stage's call)."
         },
         "outliers_nmads": {
           "type": "number",

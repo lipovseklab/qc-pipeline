@@ -161,7 +161,7 @@ def checkImages(List stages) {
               "Get them with: bin/helpers/setup-containers.sh --dest ${params.container_dir} ${missing.join(' ')}"
 }
 
-// the doublet calls the outlier rule reads: outliers_doublet_column, else the column the qc stage writes
+// the doublet calls the outlier rule reads: outliers_doublet_column, else the column the doublets stage writes
 def doubletColumn() { params.outliers_doublet_column ?: 'doublet' }
 
 // the clusters the outlier limits are computed in: outliers_clusters, else the QC clusters (at qc_resolution)
