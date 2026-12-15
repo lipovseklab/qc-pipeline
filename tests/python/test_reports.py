@@ -424,6 +424,49 @@ def test_cluster_methods_name_the_basis_only_when_it_is_known(tmp_path, basis, t
     assert text in html
 
 
+@pytest.mark.parametrize('test, pairs, fires', [
+    ('nucleus-level', [], 'No replicate column'),
+    ('pseudobulk', [['0', '1', 5, 2, 'across replicates', 1], ['0', '2', 5, 2, 'across replicates', 0],
+                    ['1', '2', 5, 2, 'paired', 4]], '2 of 3 cluster pairs share fewer than 3 pools'),
+    ('pseudobulk', [['0', '1', 5, 2, 'across replicates', 1], ['0', '2', 5, 2, 'paired', 3],
+                    ['1', '2', 5, 2, 'paired', 4]], None)])
+def test_replication_warning_fires_without_replicates_or_when_most_pairs_are_across(test, pairs, fires):
+    """The warning at the top of the cluster tabs: no replicate column, or more than half of the tested pairs across
+    replicates (as when the replicate is almost the same as age). One across pair of three: no warning."""
+    from reports.clusters_tables import replication_warning
+    w = replication_warning({'meta': {'test': test, 'replicate': 'pool', 'min replicates': 3}, 'de': {'pairs': pairs}})
+    assert (w is None) if fires is None else fires in w
+
+
+def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(tmp_path):
+    """Most pairs across replicates: the warning is on the Split process and both DE sub-tabs. The Methods tab
+    gives theta per split in plain words and names a dispersion group that looks too coarse."""
+    import jinja2
+
+    from reports.clusters_tables import cluster_payload
+    from reports.report import TEMPLATES
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
+    logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
+                      var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    check = {'splits checked': 2, 'poisson-like genes': 0.12, 'median theta': 2.1, 'groups checked': 3,
+             'coarse share': 0.05, 'coarse groups': ['2'], 'coarse negative share': [0.31], 'coarse splits': [2]}
+    cc = cluster_payload(tmp_path, logn, 'cl', str, {'replicate': 'pool', 'test': 'pseudobulk', 'split check': check})
+    assert 'cluster and pool are confounded' in cc['replication']                    # its one pair is across
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    panel = env.from_string("{% from '_shared.html.j2' import clusters_panel %}{{ clusters_panel(cc, p) }}"
+                            ).render(cc=cc, p={'cluster_column': 'cl'})
+    assert panel.count('cluster and pool are confounded') == 3
+    html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
+                           ).render(cc=cc)
+    assert 'lower = more variable between nuclei than Poisson' in html
+    assert 'theta infinite): 12.0%' in html and 'Median theta of the other genes: 2.1' in html
+    assert 'look too coarse: 2 (31% of genes, 2 of 2 splits)' in html
+    check.update({'coarse groups': [], 'coarse negative share': [], 'coarse splits': []})
+    assert 'No dispersion group looks too coarse' in env.from_string(
+        "{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}").render(cc=cc)
+
+
 def test_clusters_report_helpers():
     import clusters as cs
     from reports.clusters_page import cluster_names, plain, r_versions

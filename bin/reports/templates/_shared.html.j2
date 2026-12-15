@@ -130,6 +130,7 @@
     </div>
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="process" hidden>
+    {% if cc.replication %}<ul class="warnings"><li>{{ cc.replication }}</li></ul>{% endif %}
     {% if cc.resolutions %}
     <h2>Start resolution</h2>
     <ul class="note">
@@ -151,6 +152,7 @@
     <div class="table-wrap" id="lineage-table"></div>
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="dot" hidden>
+    {% if cc.replication %}<ul class="warnings"><li>{{ cc.replication }}</li></ul>{% endif %}
     <h2>Genes unique to each cluster</h2>
     <ul class="note">
       <li>One row = one cluster. One column = a gene higher in that cluster than in every other cluster (edgeR quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}). Up to {{ cc.limits.unique }} genes per cluster, largest smallest fold change first.</li>
@@ -161,6 +163,7 @@
     <div class="hscroll"><div class="plot" id="unique-dot"></div></div>
   </div>
   <div class="subpanel scroll" data-tab="clusters" data-sub="contrasts" hidden>
+    {% if cc.replication %}<ul class="warnings"><li>{{ cc.replication }}</li></ul>{% endif %}
     <div class="controls sticky">
       <label>Cluster <span id="pick-dge-cluster"></span></label>
       <label>Contrast <span id="pick-dge-contrast"></span></label>
