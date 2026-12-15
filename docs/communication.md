@@ -125,6 +125,9 @@ subunit LIANA+ took the expression values from.
 The report has these tabs: Overview, Network (circle plot after CellChat), Heatmaps, Pathways (when the resource has a
 `pathway` column), Dot plot, Table, Methods, Provenance and References. A list in the header chooses the replicate.
 
+The Network tab shows each sender's strongest pairings by default. "Each receiver's strongest" shows the strongest
+pairings into each receiver; its Receiver list shows one receiver, or all receivers.
+
 ## Remake the report
 
 The report reads only the stage's outputs: the scope's AnnData (`anndatas/`) and its tables (`tables/`). To change
@@ -139,7 +142,7 @@ apptainer exec <container_dir>/communication.sif python bin/communication_report
 | option | default | what |
 |---|---|---|
 | `--top-n` | the run's `communication_top_n` | rows per sender-receiver pairing in the table (`top_n_in` keeps the run's) |
-| `--top-share` | 0.1 | the overall network: each sender's strongest share of pairings |
+| `--top-share` | 0.1 | the network: each sender's (or each receiver's) strongest share of pairings |
 | `--min-pathway` | 10 | pathways listed: at least this many edges |
 | `--top-pairs` | 8 | ligand-receptor pairs listed under a pathway |
 
