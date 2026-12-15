@@ -126,7 +126,7 @@ def test_cellbender_join_without_a_reads_metric(tmp_path):
     assert b['reads_called'].isna().all()
 
 
-def test_get_batches_lists_text_values_and_refuses_unsafe_ones(tmp_path):
+def test_cellbender_batches_lists_text_values_and_refuses_unsafe_ones(tmp_path):
     path, _ = make(tmp_path)
     out = run('cellbender_batches.py', '--adata', path, '--batch-col', 'plate', cwd=tmp_path).stdout
     assert out.split() == ['B1', 'B2']
@@ -138,7 +138,7 @@ def test_get_batches_lists_text_values_and_refuses_unsafe_ones(tmp_path):
     assert r.returncode != 0 and "'plate 1'" in r.stderr
 
 
-def test_split_adata_matches_a_number_column_as_text(tmp_path):
+def test_cellbender_split_matches_a_number_column_as_text(tmp_path):
     path, _ = make(tmp_path)
     a = ad.read_h5ad(path)
     a.obs['plate'] = np.where(a.obs['plate'] == 'B1', 1, 2)

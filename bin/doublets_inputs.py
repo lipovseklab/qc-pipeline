@@ -13,7 +13,7 @@ import pandas as pd
 from core.log import setup_logging
 from core.plain_strings import write_plain
 
-log = logging.getLogger('prep_doublets')
+log = logging.getLogger('doublets_inputs')
 MIN_UNIT = 500    # a unit smaller than this gives the doublet model little to learn from: warn (it still runs)
 
 

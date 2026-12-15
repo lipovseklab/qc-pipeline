@@ -143,7 +143,7 @@ apptainer exec <container_dir>/communication.sif python bin/communication_report
 | `--top-pairs` | 8 | ligand-receptor pairs listed under a pathway |
 
 For a subset, add `--scope <subset>` and use its folder (`communication_<subset>/`). In a notebook (Python, with the
-pipeline's `bin/` on the path), `gep_lib.communication_page.build_payload(adata, tables, record, top_n, ...)` returns
+pipeline's `bin/` on the path), `reports.communication_page.build_payload(adata, tables, record, top_n, ...)` returns
 every number the plots use, and the tables are plain CSV files.
 
 ## Start at communication
