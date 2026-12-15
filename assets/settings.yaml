@@ -98,7 +98,7 @@ outliers:
     transform:           {type: string, default: log1p, enum: [log1p, none], description: "Scale the reads and genes limits are computed on. `log1p`: log(1 + x).<br>`none`: the raw counts. The limits are then the same number of counts above and below the median. Read and gene counts are right-skewed, so the lower limit is often below 0: few nuclei fail for low counts, and more fail for high counts."}
     reads_max:           {type: integer, default: 75000, minimum: 0, description: "Hard cap on reads per nucleus. `0`: no cap."}
     mito_max:            {type: number, default: 1, minimum: 0, maximum: 100, description: "Hard cap on the mitochondrial share (%). `100`: no filter."}
-    rrna_max:            {type: number, default: 3, minimum: 0, maximum: 100, description: "Hard cap on the nuclear rRNA share (%). `100`: no filter."}
+    rrna_max:            {type: number, default: 3, minimum: 0, maximum: 100, description: "Hard cap on the nuclear rRNA share (%). `100`: no filter. `0`: the rule is off (not tested)."}
     ambient_column:      {type: string, default: background_fraction, description: "obs column with the ambient estimate per nucleus (CellBender)."}
     ambient_max:         {type: number, default: 0.5, minimum: 0, maximum: 1,
                           description: "A QC cluster whose median ambient estimate is above this is labelled ambient. This is a label only: nothing is removed."}

@@ -14,7 +14,7 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stagesToRun; checkOutdir; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
+include { stagesToRun; checkRenamedSettings; checkOutdir; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
 include { checkCodeState; warnIfNotRelease; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
@@ -36,6 +36,7 @@ workflow {
               "Pipeline options need two dashes (--outdir x). Nextflow options take one, and -resume only accepts a full session id (-resume 1f50da21-...), not a run name."
 
     // ---- before anything runs: settings, code state, stages, input and images ----
+    checkRenamedSettings()                  // old setting names (v1) get the new name, not "unknown setting"
     validateParameters()                    // every setting against nextflow_schema.json
     checkOutdir()                           // no new run over an earlier run's results unless -resume or overwrite
     checkTextSettings()                     // no spaces or shell characters in text that goes into task scripts

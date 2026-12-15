@@ -90,7 +90,7 @@ Limits per QC cluster, on singlets, plus hard caps and an ambient label. Every f
 | `outliers_transform` | `log1p` | Scale the reads and genes limits are computed on. `log1p`: log(1 + x).<br><br>`none`: the raw counts. The limits are then the same number of counts above and below the median. Read and gene counts are right-skewed, so the lower limit is often below 0: few nuclei fail for low counts, and more fail for high counts. |
 | `outliers_reads_max` | `75000` | Hard cap on reads per nucleus. `0`: no cap. (≥ 0) |
 | `outliers_mito_max` | `1` | Hard cap on the mitochondrial share (%). `100`: no filter. (0–100) |
-| `outliers_rrna_max` | `3` | Hard cap on the nuclear rRNA share (%). `100`: no filter. (0–100) |
+| `outliers_rrna_max` | `3` | Hard cap on the nuclear rRNA share (%). `100`: no filter. `0`: the rule is off (not tested). (0–100) |
 | `outliers_ambient_column` | `background_fraction` | obs column with the ambient estimate per nucleus (CellBender). |
 | `outliers_ambient_max` | `0.5` | A QC cluster whose median ambient estimate is above this is labelled ambient. This is a label only: nothing is removed. (0–1) |
 | `outliers_min_nuclei` | `10` | QC clusters with fewer singlets than this get no cluster-wise limits. Their nuclei are 'not tested' for the reads and genes rules. (≥ 1) |

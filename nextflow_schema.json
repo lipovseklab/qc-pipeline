@@ -458,7 +458,7 @@
         },
         "outliers_rrna_max": {
           "type": "number",
-          "description": "Hard cap on the nuclear rRNA share (%). `100`: no filter.",
+          "description": "Hard cap on the nuclear rRNA share (%). `100`: no filter. `0`: the rule is off (not tested).",
           "default": 3,
           "maximum": 100,
           "minimum": 0

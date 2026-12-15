@@ -669,6 +669,20 @@ nextflow_pipeline {
         }
     }
 
+    test("a renamed setting is refused with its new name") {
+        options "-stub-run"
+        when {
+            params {
+                outdir       = "$outputDir"
+                qc_min_cells = 3
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('qc_min_cells is now qc_min_cells_per_gene (v2.0.0). Rename it in your params file.') }
+        }
+    }
+
     test("a subset with neither column and values nor where is refused") {
         options "-stub-run"
         when {
