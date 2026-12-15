@@ -258,12 +258,14 @@ def split_check(A, B, groups, ref, seed) -> dict:
         if len(idx) < CHECK_MIN_NUCLEI:
             continue
         a, b = A[idx], B[idx]
-        top = np.argsort(-np.asarray((a + b).sum(0)).ravel())[:CHECK_MAX_GENES]
-        a, b = a[:, top].toarray().astype(float), b[:, top].toarray().astype(float)
-        keep = (a + b).sum(0) >= 0.1 * len(idx)            # genes seen often enough to correlate
-        a, b = a[:, keep], b[:, keep]
-        if not a.shape[1]:
+        both = (a + b).tocsc()
+        both.eliminate_zeros()
+        # genes seen often enough to correlate: detected in at least 10% of the nuclei, then the most counted
+        seen = np.flatnonzero(np.diff(both.indptr) >= 0.1 * len(idx))
+        if not seen.size:
             continue
+        top = seen[np.argsort(-np.asarray(both[:, seen].sum(0)).ravel(), kind='stable')[:CHECK_MAX_GENES]]
+        a, b = a[:, top].toarray().astype(float), b[:, top].toarray().astype(float)
         r = ref[idx]
         for c in pd.unique(r):                              # residuals: each reference group's own mean removed
             m = r == c

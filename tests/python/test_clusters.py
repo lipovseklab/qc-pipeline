@@ -78,6 +78,15 @@ def test_split_check_flags_a_dispersion_group_that_holds_two_cell_types():
     check = cs.split_check(A, B, typ, typ, 1)
     assert not any(v['coarse'] for v in check.values())
     assert all(v['negative share'] < 0.01 for v in check.values())
+    # a gene with many counts in under 10% of the nuclei is not checked (detection, not mean count)
+    X = X.tolil()
+    X[:5, 0] = 1000
+    X[5:, 0] = 0
+    A, B = cs.split_counts(X.tocsr(), typ.astype(int), 1)
+    genes = {g: v['genes'] for g, v in cs.split_check(A, B, typ, typ, 1).items()}
+    A[:, 0] = 0
+    B[:, 0] = 0
+    assert genes == {g: v['genes'] for g, v in cs.split_check(A, B, typ, typ, 1).items()}
 
 
 def test_split_check_summary_keeps_groups_flagged_in_half_the_splits(tmp_path):
