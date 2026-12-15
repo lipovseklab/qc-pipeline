@@ -1,4 +1,4 @@
-# utricleqc: Changelog
+# scstages: Changelog
 
 ## [Unreleased]
 

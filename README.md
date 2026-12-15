@@ -211,8 +211,8 @@ Rows can have different lengths (see `test/celltype_test.csv`). The pipeline ign
 
 Profiles hold machine settings only. Dataset settings always go in `run.yaml`.
 
-- **`test`**: a small public dataset, `test/adata_test.h5ad`. It has 600 Parse mouse lymph node nuclei and
-  simulated empty droplets (CC BY 4.0, see `test/README.md`). It runs step `all`, and `nf-test` uses it.
+- **`test`**: a small public dataset, `tests/data/adata_test.h5ad`. It has 600 Parse mouse lymph node nuclei and
+  simulated empty droplets (CC BY 4.0, see `tests/data/README.md`). It runs step `all`, and `nf-test` uses it.
 - **`ucl_myriad`**: UCL Myriad with its new operating system and the Slurm scheduler. See [Myriad](#myriad).
 
 ### Myriad
@@ -290,4 +290,4 @@ distribute the tool or data (for example a built container image), not when you 
 | connectomeDB2020 | Hou et al. 2020 | CC BY 4.0 | yes | yes | cite Hou et al. 2020 |
 | OmniPath (location labels) | | each source keeps its own licence | yes | no, by default | the resource uses every source; 5 are CC BY-NC and 1 has no licence. `build_liana_resource.py --commercial-location-sources` leaves them out; see [docs/communication.md](docs/communication.md#reference-data-and-licences) |
 | HCOP orthologs | | CC0 (HGNC data) | yes | yes | for resources of other species |
-| Test data (Parse mouse lymph node nuclei) | | CC BY 4.0 | yes | yes | see `test/README.md` |
+| Test data (Parse mouse lymph node nuclei) | | CC BY 4.0 | yes | yes | see `tests/data/README.md` |

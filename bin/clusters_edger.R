@@ -42,7 +42,10 @@ SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 te
 PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
 
 # log lines as the Python scripts write them (bin/core/log.py): `<time> INFO <message>` on stderr
-log_info <- function(...) message(format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"), " INFO ", ...)
+log_info <- function(...) {
+  now <- Sys.time()                                 # Python's asctime: 2026-12-15 10:00:00,123
+  message(format(now, "%Y-%m-%d %H:%M:%S"), sprintf(",%03d", as.integer(as.numeric(now) %% 1 * 1000)), " INFO ", ...)
+}
 
 checked <- function(r) {
   bad <- vapply(r, function(x) is.null(x) || inherits(x, "try-error"), NA)

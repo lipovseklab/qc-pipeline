@@ -88,7 +88,7 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
     lin = _read(folder, 'lineage.csv', dtype=text)
     if lin is not None and not {'nuclei', 'cluster after rule 1', 'rule 3 (found in splits)'} <= set(lin.columns):
         log.warning(f'{folder} is not a clusters-stage tables folder (v1 cluster_checks?): the report has no '
-              'cluster tab')
+                    'cluster tab')
         return None
     if lin is not None:
         sizes = lin.groupby('final cluster')['nuclei'].sum()
@@ -97,7 +97,7 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
         # reads the stage's own AnnData; a cNMF report must name the clusters column the tables came from)
         if set(sizes.index) != set(labels) or (sizes.reindex(found.index) != found).any():
             log.warning(f'the clusters in {folder} are not the clusters of this analysis ({clusters}): '
-                  'the report has no cluster tab')
+                        'the report has no cluster tab')
             return None
     fdr, lfc = float(meta.get('fdr', 0.05)), float(meta.get('lfc', 1))
     out = {'meta': meta, 'fdr': fdr, 'fold': round(2 ** lfc, 3), 'clusters': labels, 'labels': TESTS,

@@ -48,10 +48,14 @@ for dist in metadata.distributions():
     name, version = m['Name'], dist.version
     print(f'{name}\t{version}\t{licence[:80]}\tPyPI')
     for f in dist.files or []:
+        source = Path(dist.locate_file(f))
+        if not source.is_file():          # RECORD can list files that are no longer there
+            continue
         if f.name.upper().startswith(('LICENSE', 'LICENCE', 'COPYING', 'NOTICE')) or 'licenses/' in str(f):
-            target = out / 'texts' / f'{name}-{version}'
-            target.mkdir(parents=True, exist_ok=True)
-            shutil.copy(dist.locate_file(f), target / f.name)
+            # keep the path inside the package, so two files both called LICENSE do not overwrite each other
+            target = out / 'texts' / f'{name}-{version}' / f
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source, target)
 PY
 fi
 
@@ -67,8 +71,9 @@ Image \`$image\` $tag of https://github.com/lipovseklab/scstages (the pipeline c
 Build source, in the repository (the pipeline version whose bin/helpers/setup-containers.sh names image tag $tag):
 $recipe.
 
-Source code of the packages: every package is a public release at the version listed, from conda-forge, bioconda,
-CRAN / Bioconductor (through conda-forge and bioconda) or PyPI; their recipes name the upstream source. We also give
+Source code of the packages: every package is a public release at the version listed, from the conda channel or
+PyPI named in packages.tsv (CRAN and Bioconductor packages come through conda-forge and bioconda); their recipes
+name the upstream source. We also give
 the source of any GPL package in this image on request: open an issue at
 https://github.com/lipovseklab/scstages/issues.
 README

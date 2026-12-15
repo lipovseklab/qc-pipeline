@@ -308,10 +308,12 @@ def main():
     tools = {'CellBender': (versions.get('cellbender'), 'used')} if CB is not None else {}
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),
                   'TopOMetry': (versions.get('topometry'), 'used'), 'hnswlib': (versions.get('hnswlib'), 'used'),
-                  'PaCMAP': (versions.get('pacmap'), 'used'), 'igraph': (versions.get('igraph'), 'used'),
+                  'igraph': (versions.get('igraph'), 'used'),
                   # Leiden: the leidenalg package, or igraph's own implementation (the qc_leiden setting)
                   'Leiden': (versions.get('leidenalg') if U.get('leiden') == 'leidenalg'
                              else inside('igraph', versions.get('igraph')), 'used')})
+    if any('PaCMAP' in str(m) for m in np.atleast_1d(U['maps'])):      # a PaCMAP map was made (qc_projections)
+        tools['PaCMAP'] = (versions.get('pacmap'), 'used')
     for m in adata.uns.get('doublets', {}).get('methods', []):
         tools[METHOD_NAME.get(m, m)] = (versions.get(m), 'used')
     tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated'), **plotting()})

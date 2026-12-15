@@ -64,7 +64,7 @@ downloaded:
 
 ```bash
 cd ~/Scratch/scstages
-apptainer exec ~/Scratch/containers/programmes.sif python bin/fetch_resources.py --species mouse \
+apptainer exec ~/Scratch/containers/programmes.sif python bin/helpers/fetch_resources.py --species mouse \
     --outdir ~/Scratch/resources
 ```
 

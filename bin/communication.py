@@ -72,7 +72,7 @@ def installed(package: str) -> str:
 def scope_mask(obs: pd.DataFrame, scope: str, where: dict) -> np.ndarray:
     """The scope's nuclei: those with a cluster label of the scope when the column is there (an AnnData written by
     the clusters or programmes stage), else, for a subset, those its rule selects (the clusters stage's rule,
-    subset.select: numbers compared as numbers); else every nucleus."""
+    core.subsets.select: numbers compared as numbers); else every nucleus."""
     from core.subsets import select
     clusters = key('cluster', scope)
     if clusters in obs.columns:

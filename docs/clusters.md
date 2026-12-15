@@ -76,7 +76,7 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
   nuclei of the other clusters (one group, so large clusters weigh more). And the genes higher in a cluster than in every other
   cluster (`unique`);
 - camera on GO biological process, for each pair and each cluster against the rest, when the species file gives the
-  GO gene sets (`bin/fetch_resources.py`). Only sets of 15–500 tested genes are used (fixed in
+  GO gene sets (`bin/helpers/fetch_resources.py`). Only sets of 15–500 tested genes are used (fixed in
   `bin/clusters_edger.R`).
 
 **What the cluster DGEs can show.** Rule 1 is the test that two neighbours differ. The cluster DGEs are a new fit on

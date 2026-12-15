@@ -122,12 +122,12 @@ for name in "${images[@]}"; do
         fi
         sandbox=$dest/vaeda.sandbox
         rm -rf "$sandbox"
-        apptainer build --sandbox "$sandbox" "$base"
+        apptainer build ${opts[@]+"${opts[@]}"} --sandbox "$sandbox" "$base"
         cp containers/write_licenses.sh "$sandbox/opt/"
         apptainer exec --writable --no-home "$sandbox" sh /opt/write_licenses.sh vaeda "$TAG" /opt/env /nonexistent \
             "containers/vaeda-base.def and envs/vaeda.yml (the v1.1.0 image, sha256 $VAEDA_BASE_SHA256), with /licenses/ added by bin/helpers/setup-containers.sh"
         rm "$sandbox/opt/write_licenses.sh"
-        apptainer build --force "$image.partial" "$sandbox"
+        apptainer build --force ${opts[@]+"${opts[@]}"} "$image.partial" "$sandbox"
         rm -rf "$sandbox"
         mv "$image.partial" "$image"
         continue

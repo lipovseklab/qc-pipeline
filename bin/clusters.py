@@ -41,8 +41,7 @@ import pandas as pd
 import scipy.io
 import scipy.sparse as sp
 
-from core.contracts import key
-from core.contracts import counts_of
+from core.contracts import counts_of, key
 from core.graph_args import add_graph_args
 from core.log import setup_logging
 from core.obs_table import ObsTableError, read_obs_table
