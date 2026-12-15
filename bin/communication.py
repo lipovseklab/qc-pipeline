@@ -460,8 +460,8 @@ def cmd_finish(args):
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']
-        # the labelled nuclei, as in run: prepare has checked one value per replicate among them
-        obs = adata.obs[~blank(adata.obs[prep['labels_column']]).to_numpy()]
+        # the labelled nuclei that pass QC, as in run: prepare has checked one value per replicate among them
+        obs = adata.obs[~blank(adata.obs[prep['labels_column']]).to_numpy() & qc_pass(adata.obs, warn=False)]
         if rep_col:
             compare = dict(obs[[rep_col, args.compare_within]].astype(str).drop_duplicates().itertuples(index=False))
         else:       # one run, so one value

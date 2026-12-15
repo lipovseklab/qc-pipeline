@@ -339,6 +339,32 @@ def test_compare_within_must_be_one_value_per_replicate(labelled, tmp_path, monk
         cm.cmd_prepare(prepare_args(labelled, compare_within='sample'))
 
 
+def test_finish_takes_compare_within_from_labelled_nuclei_that_pass_qc(labelled, tmp_path, monkeypatch):
+    """A labelled nucleus that failed QC is not in any run, so its compare_within value is not the replicate's."""
+    monkeypatch.chdir(tmp_path)
+    a = ad.read_h5ad(labelled)
+    a.obs['age'] = a.obs['plate'].astype(str).map({'plate1': 'P1', 'plate2': 'P2'})
+    a.obs['qc_pass'] = True
+    last = a.obs_names[(a.obs['plate'].astype(str) == 'plate1').to_numpy()][-1]     # last: it would win the dict
+    a.obs.loc[last, ['age', 'qc_pass']] = ['X', False]
+    a.write_h5ad('in.h5ad')
+    cm.cmd_prepare(prepare_args('in.h5ad', compare_within='age'))
+    rng = np.random.default_rng(2)
+    Path('runs').mkdir()
+    for rep in ('plate1', 'plate2'):
+        liana_rows(rep, rng).to_csv(f'runs/liana_{rep}.csv.gz', index=False)
+    resource().to_csv('resource.csv', index=False)
+    settings = {'communication_edges': 'rank', 'communication_min_nuclei': 20, 'communication_top_n': 5,
+                'communication_expr_prop': 0.05, 'communication_n_perms': 100, 'seed': 444}
+    cm.cmd_finish(SimpleNamespace(adata='scope.h5ad', runs='runs', group_sizes='group_sizes.csv',
+                                  resource='resource.csv', adjacency='', edges='rank', top_n=5, compare_within='age',
+                                  subset_name='all', record='communication', seed=444,
+                                  settings=json.dumps(settings), out='out.h5ad'))
+    inter = pd.read_csv('interactions.csv.gz', dtype=cm.NAMES)
+    assert dict(inter[['replicate', 'age']].drop_duplicates().itertuples(index=False)) == {'plate1': 'P1',
+                                                                                          'plate2': 'P2'}
+
+
 @pytest.mark.parametrize('names', ['letters', 'numbers'])
 def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
