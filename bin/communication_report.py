@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--tables', required=True, type=Path, help='folder with the scope\'s communication tables')
     p.add_argument('--scope', default='', help='subset name; empty for the whole data')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
-    p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
+    p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='')
     # display rules: a report made again from the stage's outputs may change them (no LIANA re-run)
     p.add_argument('--top-n', type=int, help='rows per sender-receiver pairing in the table (default: the run\'s '
@@ -83,7 +83,7 @@ def main(argv=None):
     payload['facts'] = page.facts(payload, rec)
     payload['methods'] = page.methods(rec, payload)
     payload['scope'] = args.scope or 'whole data'
-    run = {'command': args.command or ' '.join(sys.argv),
+    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
            'settings': {k: (', '.join(map(str, val)) if isinstance(val, list) else val)
                         for k, val in rec.get('settings', {}).items()},
            'versions': {'pipeline': args.version, **{k: str(val) for k, val in rec.get('versions', {}).items()},

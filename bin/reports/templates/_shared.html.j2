@@ -14,7 +14,9 @@
     {% if record.date %}<tr><th>analysis run</th><td>{{ record.date }}</td></tr>{% endif %}</tbody></table>
   {% if record %}
   {% if record.nextflow %}<h3>Pipeline run</h3>{{ table(['field', 'value'], record.nextflow.items() | list) }}{% endif %}
-  <h3>Command (every option written out)</h3><code class="block">{{ record.command }}</code>
+  <h3>Report command</h3><code class="block">{{ record.command }}</code>
+  <p class="note">The command that wrote this report. The pipeline run's own command, settings and code version are in <code>pipeline_info/provenance.json</code> in the run's output folder.</p>
+  {% if record.pipeline_command %}<h3>Pipeline command</h3><code class="block">{{ record.pipeline_command }}</code>{% endif %}
   {% if record.command_as_typed and record.command_as_typed != record.command %}
   <h3>Command as typed</h3><code class="block">{{ record.command_as_typed }}</code>{% endif %}
   <h3>Settings</h3>{{ table(['setting', 'value'], record.settings.items() | list) }}

@@ -33,7 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--replicate', default='', help='obs column of the replicate; empty = none')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
-    p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
+    p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='')
     return p
 
@@ -50,7 +50,7 @@ def main(argv=None):
     rec = clusters_page.plain(dict(adata.uns[record]))
     versions = {**{k: str(v) for k, v in dict(rec.get('versions', {})).items()},
                 **clusters_page.r_versions(rec.get('fit_info', ''))}
-    run = {'command': args.command or ' '.join(sys.argv),
+    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
            'settings': {**dict(rec.get('settings', {})),
                         **{f'topometry.{k}': v for k, v in dict(rec.get('topometry_settings', {})).items()},
                         'report.nuclei on maps': len(payload['cells']['x'])},

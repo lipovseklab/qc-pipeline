@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--colour-by', default='', help='more obs columns to colour the cluster maps by, comma-separated')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
-    p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
+    p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='qc_report.html')
     return p
 
@@ -300,7 +300,7 @@ def main():
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
     dbl_settings = {k: v for k, v in adata.uns.get('doublets', {}).items() if k in ('methods', 'unit', 'rate')}
-    run = {'command': args.command or ' '.join(sys.argv),
+    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
            'settings': flat({'minimal filter': dict(U.get('minimal_filter', {})),
                              'topometry': dict(U.get('settings', {})), 'doublets': dbl_settings,
                              'outliers': settings, 'report': {'nuclei on maps': len(take)}}),

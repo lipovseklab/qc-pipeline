@@ -340,9 +340,10 @@ def render(payload: dict, title: str, run: dict, versions: dict) -> str:
 
 
 def run_record(adata, rec: dict, payload: dict, *, adata_path: str, tables: str, command: str,
-               pipeline_version: str, date: str, extra_versions: Optional[dict] = None) -> dict:
+               pipeline_version: str, date: str, extra_versions: Optional[dict] = None,
+               pipeline_command: str = '') -> dict:
     """The Provenance tab: command, settings, versions and inputs."""
-    return {'command': command,
+    return {'command': command, 'pipeline_command': pipeline_command,
             'settings': {**dict(rec.get('settings', {})), 'report.nuclei on maps': len(payload['cells']['x'])},
             'versions': {'pipeline': pipeline_version, **{k: str(v) for k, v in rec.get('versions', {}).items()},
                          **(extra_versions or {})},

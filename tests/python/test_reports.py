@@ -467,6 +467,22 @@ def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(t
         "{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}").render(cc=cc)
 
 
+def test_provenance_shows_the_report_command_and_points_to_the_pipeline_record():
+    """The pipeline gives no --command, so Provenance shows the report's own command, labelled as such, and points to
+    pipeline_info/provenance.json; a pipeline command shows only when one is given."""
+    import jinja2
+
+    from reports.report import TEMPLATES
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    tpl = env.from_string("{% from '_shared.html.j2' import provenance %}{{ provenance(r, 'today') }}")
+    record = {'command': 'qc_report.py --adata x.h5ad', 'pipeline_command': '', 'settings': {}, 'versions': {},
+              'inputs': {}}
+    html = tpl.render(r=record)
+    assert '<h3>Report command</h3>' in html and 'qc_report.py --adata x.h5ad' in html
+    assert 'pipeline_info/provenance.json' in html and 'Pipeline command' not in html
+    assert 'Pipeline command' in tpl.render(r={**record, 'pipeline_command': 'nextflow run lipovseklab/scstages'})
+
+
 def test_clusters_report_helpers():
     import clusters as cs
     from reports.clusters_page import cluster_names, plain, r_versions
