@@ -47,8 +47,15 @@ NAMES = {'replicate': str, 'source': str, 'target': str, 'group': str}
 READ = {'dtype': NAMES, 'keep_default_na': False, 'na_values': ['']}
 # where compare_within is set, for the messages
 WHERE_SET = "the subset's compare_within, else communication_compare_within"
-# columns of the stage's tables, which compare_within may not name
-RESERVED = ('subset', 'replicate', 'source', 'target', 'ligand', 'receptor', 'group')
+# the first columns of interactions.csv.gz (after subset, replicate and compare_within), and the columns of
+# replicates.csv.gz after replicate (and compare_within): finish writes them in this order
+INTERACTION_FIRST = ('source', 'target', 'ligand', 'receptor', 'edge', 'rank_in_pairing', 'global_rank',
+                     'specificity_rank', 'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in', 'replication', 'caveat',
+                     'caveat_detail', 'relation', 'uptake')
+REPLICATE_COLUMNS = ('edge_rule', 'edge_cutoff', 'tied_at_cutoff', 'interactions', 'edges', 'groups_tested')
+# columns of the stage's tables, which compare_within may not name (finish adds it as a column of its own)
+RESERVED = ('subset', 'replicate', 'group', 'ligand_subunit', 'receptor_subunit') + INTERACTION_FIRST + \
+    REPLICATE_COLUMNS
 RELATIONS = ('contact', 'near', 'distant', 'unsure')
 
 
@@ -464,10 +471,7 @@ def cmd_finish(args):
     table = table.rename(columns={'ligand': 'ligand_subunit', 'receptor': 'receptor_subunit'})
     table = table.rename(columns={'ligand_complex': 'ligand', 'receptor_complex': 'receptor'})
     table.insert(0, 'subset', args.subset_name)
-    first = ['subset', 'replicate'] + ([args.compare_within] if args.compare_within else []) + [
-        'source', 'target', 'ligand', 'receptor', 'edge', 'rank_in_pairing', 'global_rank', 'specificity_rank',
-        'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in', 'replication', 'caveat', 'caveat_detail', 'relation',
-        'uptake']
+    first = ['subset', 'replicate'] + ([args.compare_within] if args.compare_within else []) + list(INTERACTION_FIRST)
     table = table[first + [c for c in table.columns if c not in first]]
     table.to_csv('interactions.csv.gz', index=False)
     pairings.insert(0, 'subset', args.subset_name)
@@ -477,7 +481,7 @@ def cmd_finish(args):
                           'interactions': int((table['replicate'] == r).sum()),
                           'edges': int(table.loc[table['replicate'] == r, 'edge'].sum()),
                           'groups_tested': int(sizes[(sizes['replicate'] == r) & sizes['tested']].shape[0])}
-                         for r, c in cut.items()])
+                         for r, c in cut.items()], columns=['replicate', *REPLICATE_COLUMNS])
     if args.compare_within:
         reps.insert(1, args.compare_within, reps['replicate'].map(compare))
     reps.insert(0, 'subset', args.subset_name)

@@ -263,7 +263,7 @@ def test_names_such_as_na_are_read_back_as_names(tmp_path):
     assert t['target'].tolist() == ['C', 'None'] and pd.isna(t['specificity_rank'].iloc[1])
 
 
-@pytest.mark.parametrize('column', ['plate', 'subset', 'source'])
+@pytest.mark.parametrize('column', ['plate', 'subset', 'source', 'edge', 'edge_rule'])
 def test_compare_within_may_not_name_the_replicate_or_a_table_column(labelled, tmp_path, monkeypatch, column):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match='not the replicate column'):
@@ -348,6 +348,8 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     assert (inter.loc[a_to_b, 'caveat'] == 'contact, not adjacent').all()
     assert set(inter['tested_in']) == {2}
     reps = pd.read_csv('replicates.csv.gz')
+    assert list(reps.columns) == ['subset', 'replicate', *cm.REPLICATE_COLUMNS]       # the names prepare reserves
+    assert tuple(inter.columns[2:2 + len(cm.INTERACTION_FIRST)]) == cm.INTERACTION_FIRST
     assert reps['edge_cutoff'].tolist() == [0.003, 0.003] and reps['tied_at_cutoff'].tolist() == [30, 30]
     # the info tab shows this scope's compare_within (a subset's own value may replace the run's setting)
     info = pd.read_excel('communication.xlsx', sheet_name='info').set_index('setting')['value']
