@@ -31,7 +31,8 @@ Cell calling and the ambient estimate per batch. Leave out if the input is alrea
 | Parameter | Default | Description |
 |---|---|---|
 | `cellbender` | – | auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included). |
-| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv. |
+| `cellbender_h5` | – | Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version). |
+| `cellbender_version` | – | With cellbender_h5: the CellBender version that made the files, for the reports. Default: read from the cellbender_<batch>.log files in the folder; without them the reports say 'not in input'. |
 | `cellbender_learning_rate` | `5e-05` | CellBender learning rate. (> 0) |
 | `cellbender_fpr` | `0.01` | CellBender target false positive rate. (≥ 0; < 1) |
 | `cellbender_epochs` | `150` | CellBender training epochs. (≥ 1) |

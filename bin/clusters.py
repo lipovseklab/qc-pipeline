@@ -23,7 +23,7 @@ Count splitting:
 - Neufeld A, Gao LL, Popp J, Battle A, Witten D (2024). Inference after latent variable estimation for single-cell
   RNA sequencing data. Biostatistics 25(1):270-287. doi:10.1093/biostatistics/kxac047
 - Neufeld A, Popp J, Gao LL, Battle A, Witten D (2023). Negative binomial count splitting for single-cell RNA
-  sequencing data. arXiv:2307.12985
+  sequencing data. arXiv:2307.12985. doi:10.48550/arXiv.2307.12985
 """
 import argparse
 import gzip
