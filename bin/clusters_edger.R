@@ -104,15 +104,23 @@ shared <- function(d, a, b) {
   length(intersect(s$replicate[s$cluster == a], s$replicate[s$cluster == b]))
 }
 # the columns of a nucleus-level comparison: every sample of a and of b (b NULL: a sample of the rest, at most
-# max_nuclei, so 'against the rest' has the same size limit as a cluster). The sample is seeded per cluster (seed +
-# its position), not once for the script: the clusters run in forked workers, whose random streams differ per run.
+# max_nuclei, so 'against the rest' has the same size limit as a cluster). The rest takes an equal share from each
+# other cluster, floor(max_nuclei / other clusters) nuclei (all of a smaller cluster), so a large cluster does not
+# outweigh the others: as with replicates, where the rest is the mean of the other clusters. The sample is seeded per
+# cluster (seed + its position), not once for the script: the clusters run in forked workers, whose random streams
+# differ per run.
 nucleus_cols <- function(d, a, b, max_nuclei = Inf, seed = 0L) {
   s <- d$samples
   if (!is.null(b)) return(list(cols = s$sample[s$cluster %in% c(a, b)], group = s$cluster[s$cluster %in% c(a, b)]))
   rest <- s$sample[s$cluster != a]
   if (length(rest) > max_nuclei) {
     set.seed(seed + match(a, cluster_order(s$cluster)))
-    rest <- sort(sample(rest, max_nuclei))
+    others <- setdiff(cluster_order(s$cluster), a)
+    share <- max(1L, floor(max_nuclei / length(others)))
+    rest <- sort(unlist(lapply(others, function(o) {
+      x <- s$sample[s$cluster == o]
+      if (length(x) > share) sample(x, share) else x
+    })))
   }
   list(cols = c(s$sample[s$cluster == a], rest), group = c(rep(a, sum(s$cluster == a)), rep("rest", length(rest))))
 }

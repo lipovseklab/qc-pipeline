@@ -294,6 +294,37 @@ def test_edger_script_writes_its_tables_when_every_sample_is_below_min_nuclei(tm
 
 
 @pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
+def test_edger_rest_without_replicates_takes_an_equal_share_of_each_other_cluster(tmp_path):
+    """Nucleus-level markers: 'the rest' of cluster 0, capped at 300 nuclei, takes 100 from each of clusters 1, 2
+    and 3 (3000, 500 and 200 nuclei), not a pooled sample that the 3000-nucleus cluster would dominate. A cluster
+    smaller than its share gives all its nuclei; under the cap, the rest is every other nucleus. The sample is seeded
+    per cluster: the same seed gives the same nuclei."""
+    script = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').as_posix()
+    code = """
+    for (e in parse("{script}")) if (is.call(e) && identical(e[[1]], as.name("<-")) &&
+                                     as.character(e[[2]]) %in% c("cluster_order", "nucleus_cols")) eval(e)
+    sizes <- c("0" = 50, "1" = 3000, "2" = 500, "3" = {small})
+    cl <- rep(names(sizes), sizes)
+    d <- list(samples = data.frame(sample = paste0("n", seq_along(cl)), cluster = cl))
+    count <- function(nc) {{ t <- table(nc$group, d$samples$cluster[match(nc$cols, d$samples$sample)]);
+                             cat(paste(t["rest", ], collapse = " "), "\\n") }}
+    a <- nucleus_cols(d, "0", NULL, {cap}, 7L); b <- nucleus_cols(d, "0", NULL, {cap}, 7L)
+    count(a); cat(identical(a$cols, b$cols), "\\n")
+    """
+    def run(small, cap):
+        r = subprocess.run(_rscript() + ['-e', code.format(script=script, small=small, cap=cap)],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.split('\n')[:2]
+    counts, same = run(200, 300)
+    assert counts.split() == ['0', '100', '100', '100'] and same.strip() == 'TRUE'
+    counts, _ = run(40, 300)                                       # cluster 3 has fewer than its share: all of it
+    assert counts.split() == ['0', '100', '100', '40']
+    counts, _ = run(200, 10_000)                                   # under the cap: every other nucleus
+    assert counts.split() == ['0', '3000', '500', '200']
+
+
+@pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
 def test_edger_pairs_reports_across_replicates_pairs_only_as_de_treat_unpaired(tmp_path):
     """Clusters 0 and 1 share 4 replicates (paired). Cluster 2 is in r4 and r5: it shares 1 replicate with each
     (across replicates). Cluster 3 is in r6 alone: it shares none. The across pairs get no de_treat (rule 1 never

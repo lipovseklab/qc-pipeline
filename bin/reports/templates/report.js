@@ -287,8 +287,8 @@
         {label: 'final cluster name', type: 'text'}], rows, {sort: 7, desc: false, name: 'split_process'});
     }
   }
-  // nucleus-level tests pool the other clusters' nuclei; with replicates the contrast is the mean of the clusters
-  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? 'the pooled nuclei of the rest' : 'the mean of the rest';
+  // nucleus-level tests take an equal share of each other cluster's nuclei; with replicates the contrast is the mean of the clusters
+  const restLabel = CC && CC.meta.test === CC.labels.nucleus ? 'an equal share of nuclei from each other cluster' : 'the mean of the rest';
   function pairIndex(a, b) {   // null when the pair was not tested
     const i = CC.de.pairs.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
     return i < 0 ? null : i;
@@ -322,7 +322,7 @@
     const goCols = [{label: 'contrast', type: 'text'}, {label: 'GO set', type: 'text'}, {label: 'genes', type: 'num'},
       {label: 'direction', type: 'text'}, {label: 'FDR', type: 'num', fmt: fmtp}];
     const side = (dir, up) => up === (dir === 'Up') ? `higher in ${c}` : `lower in ${c}`;
-    if (dge.contrast === 'rest') {          // this cluster against the rest (mean of the clusters, or pooled nuclei)
+    if (dge.contrast === 'rest') {          // this cluster against the rest (mean of the clusters, or an equal share of nuclei from each)
       const rows = (CC.de.rest || []).filter(r => r[0] === c).map(([, gi, lfc, lcpm, fdr]) => [`${c} vs rest`, CC.de.genes[gi], lfc, lcpm, fdr]);
       $('de-title').textContent = `Genes: ${c} against ${restLabel.replace('the rest', 'the other clusters')}`;
       bullets('de-note', [`${((CC.de.rest_total || {})[c] || 0).toLocaleString()} genes beyond ${CC.fold}-fold (glmTreat, FDR < ${CC.fdr}).`,
