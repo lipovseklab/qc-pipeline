@@ -76,13 +76,11 @@ def check_counts(X, what: str):
 
 
 def cmd_prepare(args):
-    from core.subsets import select
+    from core.subsets import qc_pass, select
     adata = ad.read_h5ad(args.adata)
     n_in, g_in = adata.n_obs, adata.n_vars
-    keep = np.ones(adata.n_obs, bool)
-    if 'qc_pass' in adata.obs:
-        keep &= adata.obs['qc_pass'].astype(bool).to_numpy()
-    else:
+    keep = qc_pass(adata.obs)                   # a missing qc_pass counts as failed, as in the later stages
+    if 'qc_pass' not in adata.obs:
         log.warning('no qc_pass column: every nucleus is used')
     n_pass = int(keep.sum())
     where = json.loads(args.where) if args.where else {}
@@ -213,16 +211,72 @@ def dispersion_codes(obs: pd.DataFrame, scope: str, replicate: str) -> np.ndarra
     return pd.Categorical(obs[cols].astype(str).agg(SEP.join, axis=1)).codes
 
 
-def split_counts(X, codes, seed):
-    """Half A and half B of the counts (seeded)."""
+def theta_summary(theta) -> dict:
+    """The share of Poisson-like genes (theta = inf: no variance beyond Poisson) and the median finite theta."""
+    finite = theta[np.isfinite(theta)]
+    return {'poisson-like genes': round(float(np.isinf(theta).mean()), 4),
+            'median theta': round(float(np.median(finite)), 3) if finite.size else None}
+
+
+def split_counts(X, codes, seed, with_theta=False):
+    """Half A and half B of the counts (seeded); with_theta: also the theta of each gene."""
     size = np.asarray(X.sum(1)).ravel().astype(float)
     size /= size.mean()
     theta = theta_within(X, codes, size)
     A, B = nb_split(X, theta, np.random.default_rng(seed))
-    log.info(f'seed {seed}: theta {np.isinf(theta).mean():.1%} of genes Poisson-like, median finite '
-             f'{np.median(theta[np.isfinite(theta)]) if np.isfinite(theta).any() else float("nan"):.2f}; '
-             f'half A {A.sum():,} counts, half B {B.sum():,}')
-    return A, B
+    t = theta_summary(theta)
+    log.info(f'seed {seed}: theta {t["poisson-like genes"]:.1%} of genes Poisson-like, median finite '
+             f'{t["median theta"]}; half A {A.sum():,} counts, half B {B.sum():,}')
+    return (A, B, theta) if with_theta else (A, B)
+
+
+# the split check: does the split leave the halves independent? Within groups of like nuclei (half-A clusters x
+# replicate), the half-A and half-B residuals of a gene are uncorrelated when theta is right. When a dispersion group
+# holds more than one cell type, theta is too low (too variable) for the genes that differ, the Beta split is too
+# uneven, and those genes' halves are negatively correlated (Neufeld et al. 2023).
+CHECK_MAX_NUCLEI = 3000     # nuclei per dispersion group in the check (a seeded sample: the check is a summary)
+CHECK_MAX_GENES = 2000      # the most-counted genes of the group
+CHECK_MIN_NUCLEI = 20       # smallest half-A cluster x replicate used as a reference group
+COARSE_SHARE = 0.05         # a group is flagged when more than this share of its genes is clearly negative
+#                             (r < -3/sqrt(nuclei): about 0.1% of genes by chance)
+
+
+def split_check(A, B, groups, ref, seed) -> dict:
+    """Per dispersion group: the share of genes whose half-A and half-B residuals are clearly negatively correlated.
+    `groups` are the dispersion groups, `ref` the finer groups the residuals are taken in (half-A clusters x
+    replicate). Returns {group: {'nuclei', 'genes', 'negative share', 'coarse'}}."""
+    rng = np.random.default_rng(seed)
+    groups, ref = np.asarray(groups).astype(str), np.asarray(ref).astype(str)
+    out = {}
+    for g in pd.unique(groups):
+        idx = np.flatnonzero(groups == g)
+        if len(idx) > CHECK_MAX_NUCLEI:
+            idx = np.sort(rng.choice(idx, CHECK_MAX_NUCLEI, replace=False))
+        r = ref[idx]
+        sizes = pd.Series(r).value_counts()
+        idx = idx[np.isin(r, sizes.index[sizes >= CHECK_MIN_NUCLEI])]
+        if len(idx) < CHECK_MIN_NUCLEI:
+            continue
+        a, b = A[idx], B[idx]
+        both = (a + b).tocsc()
+        both.eliminate_zeros()
+        # genes seen often enough to correlate: detected in at least 10% of the nuclei, then the most counted
+        seen = np.flatnonzero(np.diff(both.indptr) >= 0.1 * len(idx))
+        if not seen.size:
+            continue
+        top = seen[np.argsort(-np.asarray(both[:, seen].sum(0)).ravel(), kind='stable')[:CHECK_MAX_GENES]]
+        a, b = a[:, top].toarray().astype(float), b[:, top].toarray().astype(float)
+        r = ref[idx]
+        for c in pd.unique(r):                              # residuals: each reference group's own mean removed
+            m = r == c
+            a[m] -= a[m].mean(0)
+            b[m] -= b[m].mean(0)
+        den = np.sqrt((a ** 2).sum(0) * (b ** 2).sum(0))
+        corr = np.divide((a * b).sum(0), den, out=np.zeros(a.shape[1]), where=den > 0)
+        share = float((corr < -3 / np.sqrt(len(idx))).mean())
+        out[g] = {'nuclei': int(len(idx)), 'genes': int(a.shape[1]), 'negative share': round(share, 4),
+                  'coarse': share > COARSE_SHARE}
+    return out
 
 
 def test_samples(B, labels, replicate, max_nuclei, seed) -> tuple:
@@ -292,7 +346,7 @@ def cmd_split(args):
     X, obs, genes, uns = read_scope(args.adata, args.replicate, args.scope)
     record = uns[key('clusters', args.scope)]
     basis = record['basis']
-    A, B = split_counts(X, dispersion_codes(obs, args.scope, args.replicate), args.split_seed)
+    A, B, theta = split_counts(X, dispersion_codes(obs, args.scope, args.replicate), args.split_seed, with_theta=True)
     half = ad.AnnData(X=A.astype(np.float32), obs=pd.DataFrame(index=obs.index), var=pd.DataFrame(index=genes))
     prepped, graph, tg = topo_script.fit_graph(half, basis, topometry_args(args, int(record['settings']['n_hvgs'])))
     out = Path(f'split_{args.split_seed}')
@@ -304,6 +358,15 @@ def cmd_split(args):
     clusters.columns = [res_key(r) for r in resolutions]
     clusters.rename_axis('barcode').to_csv(out / 'clusters_A.csv.gz')
     rep = obs[args.replicate].to_numpy() if args.replicate else None
+    # the split check, in the half-A clusters of the finest resolution (x replicate)
+    finest = clusters[res_key(max(resolutions))].to_numpy().astype(str)
+    ref = np.char.add(np.char.add(finest, SEP), rep.astype(str)) if rep is not None else finest
+    check = split_check(A, B, obs[key('dispersion_group', args.scope)].to_numpy(), ref, args.split_seed)
+    coarse = [g for g, v in check.items() if v['coarse']]
+    log.info(f'split check: {len(coarse)} of {len(check)} dispersion groups look too coarse'
+             + (f' ({", ".join(coarse)})' if coarse else ''))
+    (out / 'split_check.json').write_text(json.dumps({'seed': args.split_seed, **theta_summary(theta),
+                                                      'groups': check}, indent=1))
     for r in resolutions:
         lab = clusters[res_key(r)].to_numpy()
         counts, table = test_samples(B, lab, rep, args.max_nuclei, args.seed)
@@ -417,6 +480,29 @@ def renumber(final: pd.Series) -> dict:
     return {c: str(i) for i, c in enumerate(order)}
 
 
+def split_check_summary(folders: dict) -> dict:
+    """The split checks of every split (split_<seed>/split_check.json), flat so that uns can hold them: theta (the
+    same in every split: it comes from all the counts) and the dispersion groups flagged as too coarse in at least
+    half of the splits, with their median share of negative genes. Empty when the splits wrote no check."""
+    checks = [json.loads((f / 'split_check.json').read_text()) for _, f in sorted(folders.items())
+              if (f / 'split_check.json').exists()]
+    if not checks:
+        return {}
+    groups = sorted({g for c in checks for g in c['groups']}, key=lambda x: (len(x), x))
+    flagged = {g: sum(c['groups'].get(g, {}).get('coarse', False) for c in checks) for g in groups}
+    coarse = [g for g in groups if flagged[g] * 2 >= len(checks)]
+    theta = checks[0]['median theta']
+    out = {'splits checked': len(checks), 'poisson-like genes': checks[0]['poisson-like genes'],
+           'groups checked': len(groups),
+           'coarse share': COARSE_SHARE, 'min nuclei': CHECK_MIN_NUCLEI, 'coarse groups': coarse,
+           'coarse negative share': [round(float(np.median([c['groups'][g]['negative share'] for c in checks
+                                                            if g in c['groups']])), 4) for g in coarse],
+           'coarse splits': [flagged[g] for g in coarse]}
+    if theta is not None:                   # every gene Poisson-like: no median (uns holds no None, JSON no NaN)
+        out['median theta'] = theta
+    return out
+
+
 def cmd_combine(args):
     # splits_summary.csv columns on the across-replicates pairs (not tested by rule 1; reported only). The names are
     # defined once, with the report table that reads them
@@ -523,6 +609,7 @@ def cmd_combine(args):
         'start resolution found': merged_any, 'resolutions tried': resolutions,
         'clusters at start': int(start_lab[medoid].nunique()), 'clusters after rule 1': int(med.nunique()),
         'clusters final': int(final.nunique()), 'test': PSEUDOBULK if args.replicate else NUCLEUS,
+        'split check': split_check_summary(folders),
     }, indent=1))
     log.info(f'medoid split {medoid} (mean ARI {mean_ari[medoid]:.3f}); final: {final.nunique()} clusters')
 

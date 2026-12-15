@@ -53,6 +53,65 @@ def test_theta_within_is_inf_for_poisson_and_finite_for_overdispersed_genes():
     assert 1.5 < theta[1] < 2.7
 
 
+def _two_types(n=1500, genes=300, fold=8, theta=5, seed=0):
+    """Counts of two cell types (n nuclei each): the first 60 genes are `fold` times higher in type 1."""
+    rng = np.random.default_rng(seed)
+    base = rng.gamma(2, 1, genes) * 0.5
+    other = base.copy()
+    other[:60] *= fold
+    typ = np.repeat([0, 1], n)
+    mu = np.where(typ[:, None] == 0, base, other) * rng.lognormal(0, 0.3, 2 * n)[:, None]
+    return sp.csr_matrix(rng.negative_binomial(theta, theta / (theta + mu))), typ.astype(str)
+
+
+def test_split_check_flags_a_dispersion_group_that_holds_two_cell_types():
+    """One dispersion group for two cell types: theta is too low for the genes that differ, and their halves are
+    negatively correlated within the cell types, so the group is flagged. One group per type: nothing is flagged.
+    (The reference groups are the true types here; the pipeline uses half-A clusters.)"""
+    X, typ = _two_types()
+    one = np.zeros(len(typ), dtype=int)
+    A, B, theta = cs.split_counts(X, one, 1, with_theta=True)
+    check = cs.split_check(A, B, np.full(len(typ), 'g0'), typ, 1)
+    assert check['g0']['coarse']                                     # 60 of 300 genes differ
+    assert set(cs.theta_summary(theta)) == {'poisson-like genes', 'median theta'}
+    A, B = cs.split_counts(X, typ.astype(int), 1)
+    check = cs.split_check(A, B, typ, typ, 1)
+    assert not any(v['coarse'] for v in check.values())
+    assert all(v['negative share'] < 0.01 for v in check.values())
+    # a gene with many counts in under 10% of the nuclei is not checked (detection, not mean count)
+    X = X.tolil()
+    X[:5, 0] = 1000
+    X[5:, 0] = 0
+    A, B = cs.split_counts(X.tocsr(), typ.astype(int), 1)
+    genes = {g: v['genes'] for g, v in cs.split_check(A, B, typ, typ, 1).items()}
+    A[:, 0] = 0
+    B[:, 0] = 0
+    assert genes == {g: v['genes'] for g, v in cs.split_check(A, B, typ, typ, 1).items()}
+
+
+def test_split_check_summary_keeps_groups_flagged_in_half_the_splits(tmp_path):
+    """A group counts as too coarse when at least half of the splits flag it. The record is flat (uns holds it)."""
+    import json
+    folders = {}
+    for seed, coarse in ((1, True), (2, True), (3, False), (4, False)):
+        f = tmp_path / f'split_{seed}'
+        f.mkdir()
+        groups = {'0': {'nuclei': 100, 'genes': 50, 'negative share': 0.2 if coarse else 0.01, 'coarse': coarse},
+                  '1': {'nuclei': 100, 'genes': 50, 'negative share': 0.0, 'coarse': seed == 1}}
+        (f / 'split_check.json').write_text(json.dumps({'seed': seed, 'poisson-like genes': 0.1,
+                                                        'median theta': 2.5, 'groups': groups}))
+        folders[seed] = f
+    out = cs.split_check_summary(folders)
+    assert out['coarse groups'] == ['0'] and out['coarse splits'] == [2] and out['coarse negative share'] == [0.105]
+    assert out['groups checked'] == 2 and out['splits checked'] == 4 and out['median theta'] == 2.5
+    assert cs.split_check_summary({1: tmp_path}) == {}                  # splits from before the check: nothing
+    # every gene Poisson-like: no median theta, so the key is left out (uns holds no None, the report's JSON no NaN)
+    for f in folders.values():
+        d = json.loads((f / 'split_check.json').read_text())
+        (f / 'split_check.json').write_text(json.dumps({**d, 'median theta': None}))
+    assert 'median theta' not in cs.split_check_summary(folders)
+
+
 def test_union_find_keeps_the_lowest_number_and_chains():
     m = cs.union_find(['0', '1', '2', '3', '10'], [('3', '10'), ('1', '3'), ('2', '2')])
     assert m == {'0': '0', '1': '1', '2': '2', '3': '1', '10': '1'}
@@ -239,6 +298,18 @@ def test_prepare_keeps_qc_pass_and_the_subset_and_refilters_genes(tmp_path):
     assert out.uns['clusters_young']['nuclei'] == {'input': 4, 'qc_pass': 3, 'scope': 2}
 
 
+@pytest.mark.parametrize('qc_pass', [[1.0, np.nan, 0.0, 1.0], pd.array([True, None, False, True], dtype='boolean')])
+def test_prepare_counts_a_missing_qc_pass_as_failed(tmp_path, qc_pass):
+    """One rule with programmes and communication (core.subsets.qc_pass): a missing qc_pass (NaN, or pandas NA)
+    is a nucleus that failed QC, not one that passed (NaN) or a crash (NA)."""
+    X = sp.csr_matrix(np.ones((4, 2), dtype=np.float32))
+    a = ad.AnnData(X=X, obs=pd.DataFrame({'qc_pass': qc_pass}, index=[f'n{i}' for i in range(4)]),
+                   var=pd.DataFrame(index=['g0', 'g1']))
+    a.write_h5ad(tmp_path / 'in.h5ad')
+    cs.main(['prepare', '--adata', str(tmp_path / 'in.h5ad'), '--min-cells', '1', '--out', str(tmp_path / 'out.h5ad')])
+    assert list(ad.read_h5ad(tmp_path / 'out.h5ad').obs_names) == ['n0', 'n3']
+
+
 def test_prepare_checks_the_dispersion_column_in_the_scope_before_topometry(tmp_path):
     X = sp.csr_matrix(np.ones((3, 2), dtype=np.float32))
     a = ad.AnnData(X=X, obs=pd.DataFrame({'age': ['a', 'a', 'b'], 'label': ['x', 'y', None]},
@@ -315,6 +386,37 @@ def test_edger_script_writes_its_tables_when_every_sample_is_below_min_nuclei(tm
     assert pd.read_csv(tmp_path / 'logcpm.csv', index_col=0).shape == (20, 0)
     for name in ('dge_pairs', 'dge_markers', 'camera_go'):
         assert pd.read_csv(tmp_path / f'{name}.csv.gz').empty
+
+
+@pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
+def test_edger_rest_without_replicates_takes_an_equal_share_of_each_other_cluster(tmp_path):
+    """Nucleus-level markers: 'the rest' of cluster 0, capped at 300 nuclei, takes 100 from each of clusters 1, 2
+    and 3 (3000, 500 and 200 nuclei), not a pooled sample that the 3000-nucleus cluster would dominate. A cluster
+    smaller than its share gives all its nuclei; under the cap, the rest is every other nucleus. The sample is seeded
+    per cluster: the same seed gives the same nuclei."""
+    script = (Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R').as_posix()
+    code = """
+    for (e in parse("{script}")) if (is.call(e) && identical(e[[1]], as.name("<-")) &&
+                                     as.character(e[[2]]) %in% c("cluster_order", "nucleus_cols")) eval(e)
+    sizes <- c("0" = 50, "1" = 3000, "2" = 500, "3" = {small})
+    cl <- rep(names(sizes), sizes)
+    d <- list(samples = data.frame(sample = paste0("n", seq_along(cl)), cluster = cl))
+    count <- function(nc) {{ t <- table(nc$group, d$samples$cluster[match(nc$cols, d$samples$sample)]);
+                             cat(paste(t["rest", ], collapse = " "), "\\n") }}
+    a <- nucleus_cols(d, "0", NULL, {cap}, 7L); b <- nucleus_cols(d, "0", NULL, {cap}, 7L)
+    count(a); cat(identical(a$cols, b$cols), "\\n")
+    """
+    def run(small, cap):
+        r = subprocess.run(_rscript() + ['-e', code.format(script=script, small=small, cap=cap)],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.split('\n')[:2]
+    counts, same = run(200, 300)
+    assert counts.split() == ['0', '100', '100', '100'] and same.strip() == 'TRUE'
+    counts, _ = run(40, 300)                                       # cluster 3 has fewer than its share: all of it
+    assert counts.split() == ['0', '100', '100', '40']
+    counts, _ = run(200, 10_000)                                   # under the cap: every other nucleus
+    assert counts.split() == ['0', '3000', '500', '200']
 
 
 @pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')

@@ -23,6 +23,9 @@ Versions below are those in the v2.0.0 images.
 | Scanpy | all | used | 1.12.5 (vaeda image: 1.8.0) | Wolf FA, Angerer P, Theis FJ. *Genome Biol* 19:15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0) | BSD-3-Clause |
 | anndata | all | used | 0.12.10 (communication image: 0.13.5; vaeda image: 0.11.4) | Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. *J Open Source Softw* 9:4371 (2024). [doi:10.21105/joss.04371](https://doi.org/10.21105/joss.04371) | BSD-3-Clause |
 | Matplotlib | all reports | used | 3.10.8 | Hunter JD. *Comput Sci Eng* 9:90–95 (2007). [doi:10.1109/MCSE.2007.55](https://doi.org/10.1109/MCSE.2007.55) | Matplotlib licence (PSF-based, BSD-compatible) |
+| damage panel: Malat1 | qc (report) | data (damage-panel gene) | – | Montserrat-Ayuso T, Esteve-Codina A. *BMC Genomics* 25:1124 (2024). [doi:10.1186/s12864-024-11015-5](https://doi.org/10.1186/s12864-024-11015-5) | – |
+| damage panel: Cdk8 | qc (report) | data (damage-panel gene) | – | Friedson B, et al. *Mol Biol Cell* 36:ar2 (2025). [doi:10.1091/mbc.E24-04-0164](https://doi.org/10.1091/mbc.E24-04-0164) | – |
+| UCL colour palette | all reports | used (report colours) | – | Colours: the UCL colour palette (UCL brand guidelines), with lighter and darker shades when a plot needs more colours. [https://www.ucl.ac.uk/brand-and-experience/brand/visual-guidelines/colour](https://www.ucl.ac.uk/brand-and-experience/brand/visual-guidelines/colour) | – |
 | TopOMetry | qc, clusters | used | 1.0.2 | Sidarta-Oliveira D, Domingos AI, Velloso LA. *eLife* 13:100361 (2026). [doi:10.7554/eLife.100361](https://doi.org/10.7554/eLife.100361) | MIT |
 | Leiden (leidenalg) | qc, clusters | used | 0.10.2 | Traag VA, Waltman L, van Eck NJ. *Sci Rep* 9:5233 (2019). [doi:10.1038/s41598-019-41695-z](https://doi.org/10.1038/s41598-019-41695-z) | GPL-3.0-or-later |
 | igraph (python-igraph) | qc, clusters | used | 0.11.9 | Csardi G, Nepusz T. *InterJournal Complex Systems* 1695 (2006); igraph C library, Zenodo. [doi:10.5281/zenodo.3630268](https://doi.org/10.5281/zenodo.3630268) | GPL-2.0-or-later |
@@ -48,7 +51,7 @@ Versions below are those in the v2.0.0 images.
 |---|---|---|---|---|
 | cNMF | used | 1.7.1 | Kotliar D, et al. *eLife* 8:e43803 (2019). [doi:10.7554/eLife.43803](https://doi.org/10.7554/eLife.43803) | MIT |
 | Otsu's method | emulated (density threshold per k) | – | Otsu N. *IEEE Trans Syst Man Cybern* 9:62–66 (1979). [doi:10.1109/TSMC.1979.4310076](https://doi.org/10.1109/TSMC.1979.4310076) | – |
-| Kneedle | emulated (using clusters) | – | Satopää V, Albrecht J, Irwin D, Raghavan B. *ICDCS Workshops* 166–171 (2011). [doi:10.1109/ICDCSW.2011.20](https://doi.org/10.1109/ICDCSW.2011.20) | – |
+| Kneedle | emulated (active clusters) | – | Satopää V, Albrecht J, Irwin D, Raghavan B. *ICDCS Workshops* 166–171 (2011). [doi:10.1109/ICDCSW.2011.20](https://doi.org/10.1109/ICDCSW.2011.20) | – |
 | seaborn boxenplot | emulated (the usage plots' boxen) | – | Waskom ML. *J Open Source Softw* 6:3021 (2021). [doi:10.21105/joss.03021](https://doi.org/10.21105/joss.03021) | BSD-3-Clause |
 | SuperPlots | emulated (usage by cluster × condition: decile boxen of all nuclei plus each replicate's mean) | – | Lord SJ, et al. *J Cell Biol* 219:e202001064 (2020). [doi:10.1083/jcb.202001064](https://doi.org/10.1083/jcb.202001064) | – |
 | membership rule | emulated (marker genes) | – | Tsukahara T, et al. *Cell* 184:6326–6343 (2021). [doi:10.1016/j.cell.2021.11.022](https://doi.org/10.1016/j.cell.2021.11.022); Brann DH, et al. *Cell* 189:3358–3379 (2026). [doi:10.1016/j.cell.2026.03.051](https://doi.org/10.1016/j.cell.2026.03.051) | – |
@@ -62,6 +65,7 @@ Versions below are those in the v2.0.0 images.
 | LIANA+ | used | 2.1.2 | Dimitrov D, et al. *Nat Cell Biol* 26:1613–1622 (2024). [doi:10.1038/s41556-024-01469-w](https://doi.org/10.1038/s41556-024-01469-w) | BSD-3-Clause |
 | CellPhoneDB | used (inside LIANA+ `rank_aggregate`) | – | Efremova M, et al. *Nat Protoc* 15:1484–1506 (2020). [doi:10.1038/s41596-020-0292-x](https://doi.org/10.1038/s41596-020-0292-x) | – |
 | Connectome | used (inside LIANA+) | – | Raredon MSB, et al. *Sci Rep* 12:4187 (2022). [doi:10.1038/s41598-022-07959-x](https://doi.org/10.1038/s41598-022-07959-x) | – |
+| log2FC (LIANA) | used (inside LIANA+) | – | Dimitrov D, et al. *Nat Commun* 13:3224 (2022). [doi:10.1038/s41467-022-30755-0](https://doi.org/10.1038/s41467-022-30755-0) | – |
 | NATMI | used (inside LIANA+) | – | Hou R, et al. *Nat Commun* 11:5011 (2020). [doi:10.1038/s41467-020-18873-z](https://doi.org/10.1038/s41467-020-18873-z) | – |
 | SingleCellSignalR | used (inside LIANA+) | – | Cabello-Aguilar S, et al. *Nucleic Acids Res* 48:e55 (2020). [doi:10.1093/nar/gkaa183](https://doi.org/10.1093/nar/gkaa183) | – |
 | robust rank aggregation | used (inside LIANA+) | – | Kolde R, et al. *Bioinformatics* 28:573–580 (2012). [doi:10.1093/bioinformatics/btr709](https://doi.org/10.1093/bioinformatics/btr709) | – |

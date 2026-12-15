@@ -56,7 +56,9 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
              ['Medoid split (mean ARI)', f'{meta.get("medoid split", "")} ({meta.get("medoid mean ARI", "")})'],
              ['Tests', ', '.join(cc['tests']) if cc and cc.get('tests') else meta.get('test', '')]]
     warnings = []
-    if meta.get('test') == clusters_tables.TESTS['nucleus']:
+    if cc and cc.get('replication'):                    # thin replication: the same text as on the cluster tabs
+        warnings.append(cc['replication'])
+    elif meta.get('test') == clusters_tables.TESTS['nucleus']:
         warnings.append('No replicate column: the cluster tests use one sample per nucleus. p-values are smaller than '
                         'with replicates, because nuclei of one animal are not independent.')
     if meta.get('start resolution found') is False:
@@ -64,7 +66,7 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
                         'the last resolution is used. Try higher resolutions.')
     if cc and cc.get('de'):
         across = sum(1 for p in cc['de']['pairs'] if p[4] == clusters_tables.TESTS['across'])
-        if across:
+        if across and not cc.get('replication'):
             warnings.append(f'{across} cluster pairs share fewer than {cc["meta"]["min replicates"]} replicates: '
                             'their differences can also be replicate differences '
                             f'("{clusters_tables.TESTS["across"]}").')

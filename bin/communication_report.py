@@ -23,7 +23,7 @@ from core.contracts import key
 from core.log import setup_logging
 from reports import communication_page as page
 from reports.references import cite, inside, plotting
-from reports.report import render_page
+from reports.report import input_file, render_page
 
 log = logging.getLogger('communication_report')
 TABLES = ('interactions', 'replicates', 'groups')
@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--tables', required=True, type=Path, help='folder with the scope\'s communication tables')
     p.add_argument('--scope', default='', help='subset name; empty for the whole data')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
-    p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
+    p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='')
     # display rules: a report made again from the stage's outputs may change them (no LIANA re-run)
     p.add_argument('--top-n', type=int, help='rows per sender-receiver pairing in the table (default: the run\'s '
@@ -56,8 +56,8 @@ def references(record: dict) -> list:
     v = record.get('versions', {})
     in_liana = inside('LIANA+', v.get('liana'))        # the methods LIANA+ rank_aggregate runs
     tools = {'LIANA+': (v.get('liana'), 'used'),
-             **{m: (in_liana, 'used') for m in ('CellPhoneDB', 'Connectome', 'NATMI', 'SingleCellSignalR',
-                                                'robust rank aggregation')},
+             **{m: (in_liana, 'used') for m in ('CellPhoneDB', 'Connectome', 'log2FC (LIANA)', 'NATMI',
+                                                'SingleCellSignalR', 'robust rank aggregation')},
              'Scanpy': (v.get('scanpy'), 'used'), 'anndata': (v.get('anndata'), 'used')}
     for db in record.get('databases', []):
         tools[db] = (None, 'data')
@@ -84,13 +84,13 @@ def main(argv=None):
     payload['facts'] = page.facts(payload, rec)
     payload['methods'] = page.methods(rec, payload)
     payload['scope'] = args.scope or 'whole data'
-    run = {'command': args.command or ' '.join(sys.argv),
+    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
            'settings': {k: (', '.join(map(str, val)) if isinstance(val, list) else val)
                         for k, val in rec.get('settings', {}).items()},
            'versions': {'pipeline': args.version, **{k: str(val) for k, val in rec.get('versions', {}).items()},
                         'pandas (report)': version('pandas')},
-           'inputs': {'AnnData': {'path': Path(args.adata).name}, 'resource': {'path': rec['resource']},
-                      'tables': {'path': args.tables.name}},
+           'inputs': {'AnnData': input_file(args.adata), 'resource': {'path': rec['resource']},   # read by the stage
+                      'tables': input_file(args.tables)},
            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
     title = f'Communication report: {args.scope}' if args.scope else 'Communication report'
     html = render_page('communication_report.html.j2', 'communication_report.js', payload, title, run, references(rec))

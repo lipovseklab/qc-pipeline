@@ -34,6 +34,7 @@ import pandas as pd
 from core.contracts import blank, key, refuse_missing
 from core.log import setup_logging
 from core.plain_strings import plain_strings, write_plain
+from core.subsets import passed_qc, qc_pass
 
 log = logging.getLogger('communication')
 
@@ -191,6 +192,9 @@ def cmd_prepare(args):
     adata = adata[scope_mask(adata.obs, args.scope, where)].copy()
     labels, source = find_labels(adata.obs, args)
     labels = labels.where(~blank(labels))
+    # labels on nuclei that failed QC (an AnnData from outside the pipeline, or a barcode CSV): left out
+    ok, qc = passed_qc(adata.obs, labels.notna().to_numpy(), 'labels')
+    labels = labels.where(ok)
     column = key('label', args.scope) if args.labels_csv else None
     if column:
         if column in adata.obs.columns:
@@ -230,7 +234,7 @@ def cmd_prepare(args):
             raise SystemExit(f'compare_within {args.compare_within!r} ({WHERE_SET}) has more than one value within '
                              f'replicate(s) {mixed[:5]}: replicates can only be compared within one value')
     adata.uns['communication_prepare'] = {'labels_column': column, 'labels_source': source, 'replicate': replicate,
-                                          'n_labelled': n_labelled}
+                                          'n_labelled': n_labelled, 'qc': qc}
     write_plain(adata, 'scope.h5ad')
     long = sizes.stack().rename('n_nuclei').reset_index()
     long.columns = ['group', 'replicate', 'n_nuclei']
@@ -273,6 +277,7 @@ def cmd_run(args):
     prep = adata.uns['communication_prepare']
     labels = adata.obs[prep['labels_column']].astype(object).where(~blank(adata.obs[prep['labels_column']]))
     keep = labels.notna().to_numpy()
+    keep &= qc_pass(adata.obs, warn=False)      # labels on nuclei that failed QC are left out (prepare warned)
     if prep['replicate']:
         keep &= (adata.obs[prep['replicate']].astype(str) == args.replicate).to_numpy()
     sizes = labels[keep].astype(str).value_counts()
@@ -455,8 +460,8 @@ def cmd_finish(args):
     compare = {}
     if args.compare_within:
         rep_col = prep['replicate']
-        # the labelled nuclei, as in run: prepare has checked one value per replicate among them
-        obs = adata.obs[~blank(adata.obs[prep['labels_column']]).to_numpy()]
+        # the labelled nuclei that pass QC, as in run: prepare has checked one value per replicate among them
+        obs = adata.obs[~blank(adata.obs[prep['labels_column']]).to_numpy() & qc_pass(adata.obs, warn=False)]
         if rep_col:
             compare = dict(obs[[rep_col, args.compare_within]].astype(str).drop_duplicates().itertuples(index=False))
         else:       # one run, so one value
@@ -508,7 +513,8 @@ def cmd_finish(args):
     adata.uns[args.record] = {
         'labels_column': prep['labels_column'], 'labels_source': prep['labels_source'],
         'replicate': prep['replicate'], 'compare_within': args.compare_within or '',
-        'n_labelled': int(prep['n_labelled']), 'resource': Path(args.resource).name, 'resource_pairs': len(res),
+        'n_labelled': int(prep['n_labelled']), 'qc': dict(prep.get('qc', {})),
+        'resource': Path(args.resource).name, 'resource_pairs': len(res),
         'resource_columns': [c for c in res.columns if c not in ('ligand', 'receptor')],
         'databases': databases(res),
         'replicates': reps.drop(columns='subset').to_dict(orient='list'),

@@ -4,12 +4,27 @@
 
 ### `Added`
 
+- **Split check** (step `clusters`): in each count split, a dispersion group is flagged as too coarse when more than
+  5% of its genes have negatively correlated half-A and half-B residuals within half-A clusters × replicate. The
+  Methods tab lists the groups flagged in half or more of the splits, the share of Poisson-like genes and the median
+  theta.
+- **Replication warning**: the cluster tabs and the Overview warn when there are no replicates or when most cluster
+  pairs share too few replicates to pair.
+- **Damage tab** in the QC report. The Inputs table shows file dates.
+- **`overwrite`** setting and an outdir check at launch: a new run stops if the outdir holds an earlier run's results,
+  unless `-resume` or `overwrite: true`.
+- **Report command** on the Provenance tab, with a pointer to `pipeline_info/provenance.json`.
+- `docs/reference/columns.md`, generated from `assets/columns.yaml`.
+- CI: on a tag push, the tag must be `v<manifest.version>` and CHANGELOG.md must have the release heading.
+- **compare_within per subset**: a `subsets` entry can set `compare_within` (an obs column, or null for none). Without
+  it, the subset uses `communication_compare_within`. The Excel info tab shows each scope's value.
 - **One-command setup**: `bin/helpers/setup.sh --species <mouse|human> --dest <dir>` gets the images
   (setup-containers.sh), makes the reference files in them (fetch_resources.py, build_liana_resource.py) and writes
   `<dir>/scstages.yaml` (`container_dir`, `resources_dir`) for `-params-file`. It logs to `<dir>/setup.log` and is safe
   to run again: it keeps what is there, and never changes a `scstages.yaml` that sets other folders. `<dir>` may not
   hold spaces, quotes or shell characters (the pipeline refuses them). `--vaeda`, `--build`, `--force` as for
   setup-containers.sh, which now warns when a kept image is not the registry's image for this version.
+
 - **k rule** (`k_rule: true`, default): step `cnmf` rebuilds the consensus at every `k` of the run and counts the new
   reliable GEPs per step of the grid (reliable = found in >= 0.8 / 0.9 of the runs at cosine >= 0.9; new = no match
   at the previous k). It suggests the k before the first step that adds none (`k_rule/k_rule.png`, tables). Step
@@ -28,10 +43,34 @@
 
 ### `Changed`
 
+- **Cluster DGEs: a pair of clusters that shares no replicate is not tested** (label `sharing no replicate (cannot be
+  tested)`). It has no gene or GO rows, and its `pair_summary` counts are empty. `unique` markers and
+  `min_logFC_vs_others` cover the clusters that were tested. The report lists the untested clusters. **Results
+  differ from earlier runs** with such pairs.
+- **Missing replicate values are refused**: clusters, programmes (before cNMF) and communication (labelled nuclei)
+  stop when a nucleus of the scope has no replicate. Blank text (`''`, `nan`, `None`) counts as missing. A blank
+  `clusters_dispersion_groups` value is refused too.
+- **compare_within** is checked on the labelled nuclei only, and each needs a value. It may not name a column that
+  the stage writes (e.g. `edge`, `edge_rule`).
+- **Settings renamed**: `qc_min_cells` is now `qc_min_cells_per_gene`, `clusters_min_cells` is now
+  `clusters_min_cells_per_gene`. The old names stop the run with a message.
+- The `geps.csv` column `using clusters` is now `active clusters`.
+- Cluster markers without replicates: the rest takes an equal share of nuclei from each other cluster (it was a
+  random sample of all other nuclei, so the largest clusters supplied most of it).
+- Steps `programmes` and `communication` use only nuclei that pass QC (`qc_pass`). In all three later stages
+  (clusters, programmes, communication) a missing `qc_pass` counts as failed, with a warning that gives the count
+  (step clusters kept NaN as passed).
+- `docs/parameters.md` is now `docs/reference/settings.md` (generated).
+- The no-replicate warning says that p-values and FDRs are underestimated.
 - **vaeda image** rebuilt from conda-forge and PyPI (no Anaconda `defaults`, no test.pypi), from lock files like the
   other images, on a base image pinned by tag and digest. vaeda itself comes from its repository at commit
   7b4979c12d92 (0.0.30 was on test.pypi only). Its simulated doublets now use a seeded NumPy Generator, so **vaeda's
   doublet calls differ from v1**. No CUDA packages: the pipeline runs vaeda on the CPU.
+
+### `Fixed`
+
+- Reports: diverging colour scales no longer fall back to Plotly's red default (the last stop could round to just
+  above 1).
 
 ## [1.2.0] - 2026-12-08
 

@@ -6,13 +6,13 @@
   "type": "object",
   "$defs": {
     "run": {
-      "title": "Run",
+      "title": "Run-level settings",
       "type": "object",
-      "description": "What to run, on what, and where the results go.",
+      "description": "Write these in your params file. The samplesheet (`input`) names the dataset's AnnData and its columns.",
       "properties": {
         "input": {
           "type": "string",
-          "description": "Samplesheet (CSV): the dataset's AnnData and the names of its batch, sample and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run for now.",
+          "description": "Samplesheet (CSV). It gives the dataset's AnnData and the names of its batch, sample, and optional replicate and gene_symbols columns (assets/schema_input.json). One row per run.",
           "format": "file-path"
         },
         "adata": {
@@ -20,7 +20,7 @@
             "string",
             "null"
           ],
-          "description": "An AnnData to start from instead of the samplesheet's, e.g. one a run wrote. The samplesheet still gives the batch, sample and other column names. Only for a run that starts after its first stage (set start); checked against the start stage's contract.",
+          "description": "An AnnData to start from instead of the samplesheet's, for example from a previous scstages run. The samplesheet still gives the batch, sample, and other column names. Only for a run that starts after its first stage (set `start`). The stage checks it against the start stage's contract.",
           "format": "file-path"
         },
         "outdir": {
@@ -29,12 +29,17 @@
           "default": "results",
           "format": "directory-path"
         },
+        "overwrite": {
+          "type": "boolean",
+          "description": "`false`: a run stops at launch if outdir holds an earlier run (pipeline_info/provenance.json), unless you start it with `-resume`. `true`: the run writes over an earlier run in outdir. Only new files with the same name as old files are overwritten. This can leave a mixture of files from the two runs.",
+          "default": false
+        },
         "start": {
           "type": [
             "string",
             "null"
           ],
-          "description": "First stage to run; default: cellbender when cellbender is set, else qc. A later stage reads an AnnData written by an earlier run (or elsewhere), checked against the stage's contract. Use doublets to call doublets again on a saved qc AnnData (TopOMetry does not run again).",
+          "description": "The first stage to run. Default: cellbender when `cellbender` is set, else qc. One of `cellbender`, `qc`, `doublets`, `outliers`, `clusters`, `programmes`, or `communication`. A later stage reads an AnnData written by an earlier run, or made elsewhere. The stage checks it against its contract.",
           "enum": [
             "cellbender",
             "qc",
@@ -51,7 +56,7 @@
             "string",
             "null"
           ],
-          "description": "Last stage to run. Default: programmes, or communication when labels are given. Not qc or doublets: the doublets and outliers stages always follow qc.",
+          "description": "The last stage to run. Default: programmes, or communication when `labels` is given. One of `cellbender`, `outliers`, `clusters`, `programmes`, or `communication`. Not qc or doublets, because the doublets and outliers stages always follow qc.",
           "enum": [
             "cellbender",
             "outliers",
@@ -66,14 +71,14 @@
             "string",
             "null"
           ],
-          "description": "Cell-type labels for communication on the whole data: the name of an obs column that holds them, or a CSV (barcode,label or cluster,label; cluster = the whole-data clusters). A subset uses its own labels when its entry has them, else these (an obs column <name>_<subset> first, when present). Nuclei without a label are left out."
+          "description": "Cell-type labels for the communication stage. Give the name of an obs column that holds them, or a CSV. The CSV has the columns barcode,label or cluster,label. Here, cluster means the whole-data clusters. Nuclei without a label are left out. For labels in a subset, see `subsets`."
         },
         "subsets": {
           "type": [
             "array",
             "null"
           ],
-          "description": "Subsets to run clusters, programmes and communication on, besides the whole dataset: a list of {name, column, values} or {name, where}, each with optional labels (an obs column or a CSV; cluster = the subset's clusters) and compare_within (an obs column, or null for none; default: communication_compare_within). The name (letters, digits, _) goes into column names, e.g. `cluster_<name>`.",
+          "description": "Subsets to run clusters, programmes, and communication on, in addition to the whole dataset. A list of {name, column, values} or {name, where}. The name (letters, digits, and _) goes into column names, for example `cluster_<name>`. Each entry can have its own labels: an obs column, or a CSV in which cluster means the subset's clusters. Without them, the subset uses the obs column `<labels>_<subset>` if present, else `labels`. Each entry can have its own compare_within: an obs column, or null for none. Default: `communication_compare_within`.",
           "items": {
             "type": "object",
             "required": [
@@ -142,7 +147,7 @@
         },
         "species": {
           "type": "string",
-          "description": "Species file (`assets/species/<name>.yaml`): the gene sets for QC metrics and the reference resources.",
+          "description": "Species file (`assets/species/<name>.yaml`). It gives the gene sets for QC metrics and the reference resources.",
           "default": "mouse"
         },
         "genes_gtf": {
@@ -150,12 +155,12 @@
             "string",
             "null"
           ],
-          "description": "Optional GTF: adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation (a gene counts if its annotation or its name matches).",
+          "description": "GTF file. It adds chromosome and biotype to the genes, so mitochondrial and rRNA genes are also found by annotation. A gene counts if its annotation or its name matches.",
           "format": "file-path"
         },
         "seed": {
           "type": "integer",
-          "description": "One seed for every random step; each stage records it.",
+          "description": "One seed for every random step, recorded at each stage.",
           "default": 444,
           "minimum": 0
         },
@@ -164,7 +169,7 @@
             "string",
             "null"
           ],
-          "description": "Folder holding the apptainer images.",
+          "description": "Folder that holds the Apptainer images.",
           "format": "directory-path"
         },
         "resources_dir": {
@@ -172,12 +177,12 @@
             "string",
             "null"
           ],
-          "description": "Folder with the reference files the species file names (GO gene sets, PROGENy, CollecTRI, the ligand-receptor resource): written by bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py. Default: the pipeline's assets/resources. Set it when the pipeline runs from GitHub (nextflow run lipovseklab/scstages), whose copy has no reference files.",
+          "description": "Folder with the reference files named in the species file (GO gene sets, PROGENy, CollecTRI, and the ligand-receptor resource). Default: the pipeline's assets/resources. The setup script writes the files (bin/helpers/fetch_resources.py and bin/helpers/build_liana_resource.py). Set it when the pipeline runs from GitHub (`nextflow run lipovseklab/scstages`), because that copy has no reference files.",
           "format": "directory-path"
         },
         "allow_dirty": {
           "type": "boolean",
-          "description": "Run even if the pipeline code has uncommitted changes (test runs only).",
+          "description": "Run even if the pipeline code has uncommitted changes. For test runs only.",
           "default": false
         }
       },
@@ -186,23 +191,23 @@
       ]
     },
     "cellbender": {
-      "title": "CellBender (optional)",
+      "title": "CellBender",
       "type": "object",
-      "description": "Cell calling and the ambient estimate per batch. Leave out if the input is already cell-called.",
+      "description": "Cell calling and the ambient estimate per batch. Skip this stage if the input holds only called cells.",
       "properties": {
         "cellbender": {
           "type": [
             "string",
             "null"
           ],
-          "description": "auto to run CellBender with its own estimates of expected cells and droplets, or a CSV of overrides per batch (batch, expected_cells, total_droplets_included)."
+          "description": "Default: the stage does not run. `auto`: run CellBender with its own estimates of expected cells and droplets. A CSV path: overrides per batch (batch, expected_cells, total_droplets_included)."
         },
         "cellbender_h5": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Folder of CellBender outputs from a run done elsewhere; the stage reads the cell calls and estimates only. Files: cellbender_<batch>.h5, and optionally cellbender_<batch>_metrics.csv and cellbender_<batch>.log (CellBender's log, which gives its version).",
+          "description": "Folder of CellBender outputs from a run done elsewhere. The stage reads only the cell calls and the estimates. Files: `cellbender_<batch>.h5`, and optionally `cellbender_<batch>_metrics.csv` and `cellbender_<batch>.log` (CellBender's log, which gives its version). The h5 contents the stage reads are listed in [Columns](columns.md#cellbender-files-made-elsewhere).",
           "format": "directory-path"
         },
         "cellbender_version": {
@@ -210,7 +215,7 @@
             "string",
             "null"
           ],
-          "description": "With cellbender_h5: the CellBender version that made the files, for the reports. Default: read from the cellbender_<batch>.log files in the folder; without them the reports say 'not in input'.",
+          "description": "With `cellbender_h5`: the CellBender version that made the files, for the reports. Default: read from the `cellbender_<batch>.log` files in the folder. Without them, the reports say 'not in input'.",
           "pattern": "^[0-9A-Za-z.+-]+$"
         },
         "cellbender_learning_rate": {
@@ -223,6 +228,7 @@
           "type": "number",
           "description": "CellBender target false positive rate.",
           "default": 0.01,
+          "errorMessage": "cellbender_fpr must be a number from 0 up to, but not including, 1.",
           "exclusiveMaximum": 1,
           "minimum": 0
         },
@@ -236,6 +242,7 @@
           "type": "number",
           "description": "Barcodes with a CellBender cell probability above this are kept as nuclei.",
           "default": 0.5,
+          "errorMessage": "cellbender_min_probability must be a number from 0 up to, but not including, 1: a cell probability is never above 1, so 1 would keep no barcode.",
           "exclusiveMaximum": 1,
           "minimum": 0
         }
@@ -244,15 +251,15 @@
     "qc": {
       "title": "QC",
       "type": "object",
-      "description": "QC metrics, minimal filter, TopOMetry and QC clusters.",
+      "description": "QC metrics, minimal filter, TopOMetry, and QC clusters.",
       "properties": {
         "qc_min_genes": {
           "type": "integer",
-          "description": "Nuclei with fewer genes than this are removed before anything else.",
+          "description": "Nuclei with fewer genes than this are removed before QC.",
           "default": 200,
           "minimum": 0
         },
-        "qc_min_cells": {
+        "qc_min_cells_per_gene": {
           "type": "integer",
           "description": "Genes detected in fewer nuclei than this are removed.",
           "default": 3,
@@ -263,17 +270,17 @@
             "integer",
             "null"
           ],
-          "description": "Highly variable genes for TopOMetry; default: TopOMetry's own.",
+          "description": "Highly variable genes for TopOMetry. Default: TopOMetry's own.",
           "minimum": 100
         },
         "qc_basis": {
           "type": "string",
-          "description": "Basis whose graph is clustered and whose map the reports use. auto = the winner of TopOMetry's geometry-preservation comparison.",
+          "description": "Basis whose graph is clustered and whose map the reports use. `auto`: the winner of TopOMetry's geometry-preservation comparison.",
           "default": "auto"
         },
         "qc_resolutions": {
           "type": "array",
-          "description": "Leiden resolutions for the QC cluster series.",
+          "description": "Leiden resolutions for the QC cluster series. A list. For one resolution, give a list of one, for example `[0.4]`. It must hold `qc_resolution`.",
           "default": [
             0.2,
             0.4,
@@ -295,7 +302,7 @@
         },
         "qc_leiden": {
           "type": "string",
-          "description": "Leiden implementation.",
+          "description": "Leiden implementation. One of `igraph` or `leidenalg`.",
           "default": "igraph",
           "enum": [
             "igraph",
@@ -321,7 +328,7 @@
         },
         "qc_id_method": {
           "type": "string",
-          "description": "Intrinsic-dimension estimator; it sets how many components the basis keeps.",
+          "description": "Intrinsic-dimension estimator. It sets how many components the basis keeps. One of `fsa` or `mle`.",
           "default": "fsa",
           "enum": [
             "fsa",
@@ -355,13 +362,13 @@
         },
         "qc_pca_comps": {
           "type": "integer",
-          "description": "PCA baseline: components computed.",
+          "description": "PCA: components computed.",
           "default": 100,
           "minimum": 2
         },
         "qc_pca_npcs": {
           "type": "integer",
-          "description": "PCA baseline: components used for its graph and map.",
+          "description": "PCA: components used for its graph and map.",
           "default": 40,
           "minimum": 2
         },
@@ -370,7 +377,7 @@
             "integer",
             "null"
           ],
-          "description": "Threads for TopOMetry in the qc stage; default: all the task's cores. With more than one thread, the graph, the QC clusters and the 2-D maps can differ slightly between runs (the maps more so). 1 builds the neighbour index on one core, so the QC graph is expected to be the same between runs, but this is not tested and is much slower. The clusters stage always uses all its cores.",
+          "description": "Threads for TopOMetry in the qc stage. Default: all the task's cores. With more than one thread, the graph, the QC clusters, and the 2-D maps can differ slightly between runs. The maps differ more. `1`: the neighbour index is built on one core, so the QC graph is expected to be the same between runs. This is not tested and is much slower. The clusters stage always uses all its cores.",
           "minimum": 1
         }
       }
@@ -378,11 +385,11 @@
     "doublets": {
       "title": "Doublets",
       "type": "object",
-      "description": "Doublet calls within each unit, on the qc stage's AnnData. A nucleus is a doublet if either method calls it.",
+      "description": "Doublet calls within each unit, on the qc stage's AnnData.",
       "properties": {
         "doublets_method": {
           "type": "string",
-          "description": "Doublet method(s).",
+          "description": "Doublet method. One of `scdblfinder`, `vaeda`, or `both`. With `both`, a nucleus is a doublet if either method calls it.",
           "default": "scdblfinder",
           "enum": [
             "scdblfinder",
@@ -395,14 +402,14 @@
             "string",
             "null"
           ],
-          "description": "obs column to call doublets within, if smaller than a batch (e.g. a barcode well); default: the batch. Units with fewer than 500 nuclei give a warning."
+          "description": "obs column to call doublets within, if smaller than a batch (for example a barcode well). Default: the batch. Units with fewer than 500 nuclei give a warning."
         },
         "doublets_rate": {
           "type": [
             "number",
             "null"
           ],
-          "description": "Expected doublet rate per unit, for scDblFinder only; default: scDblFinder's own estimate.",
+          "description": "Expected doublet rate per unit, for scDblFinder only. Default: scDblFinder's own estimate.",
           "maximum": 1,
           "minimum": 0
         }
@@ -411,21 +418,21 @@
     "outliers": {
       "title": "Outliers",
       "type": "object",
-      "description": "Per QC cluster, on singlets. Reads first, then genes; hard caps; an ambient label. Every failing rule is recorded.",
+      "description": "Limits per QC cluster, on singlets, plus hard caps and an ambient label. Every failing rule is recorded.",
       "properties": {
         "outliers_clusters": {
           "type": [
             "string",
             "null"
           ],
-          "description": "obs column with the clusters the limits are computed in; default: the QC clusters at qc_resolution."
+          "description": "obs column with the clusters to compute limits within. Default: the QC clusters at `qc_resolution`."
         },
         "outliers_doublet_column": {
           "type": [
             "string",
             "null"
           ],
-          "description": "obs column with the doublet calls; default: doublet (the qc stage's combined call)."
+          "description": "obs column with the doublet calls. Default: doublet (the doublets stage's call)."
         },
         "outliers_nmads": {
           "type": "number",
@@ -435,7 +442,7 @@
         },
         "outliers_transform": {
           "type": "string",
-          "description": "Scale the reads and genes limits are computed on.",
+          "description": "Scale the reads and genes limits are computed on. `log1p`: log(1 + x). `none`: the raw counts. The limits are then the same number of counts above and below the median. Read and gene counts are right-skewed, so the lower limit is often below 0: few nuclei fail for low counts, and more fail for high counts.",
           "default": "log1p",
           "enum": [
             "log1p",
@@ -444,20 +451,20 @@
         },
         "outliers_reads_max": {
           "type": "integer",
-          "description": "Hard cap on reads per nucleus (0 = none).",
+          "description": "Hard cap on reads per nucleus. `0`: no cap.",
           "default": 75000,
           "minimum": 0
         },
         "outliers_mito_max": {
           "type": "number",
-          "description": "Hard cap on the mitochondrial share (%).",
+          "description": "Hard cap on the mitochondrial share (%). `100`: no filter.",
           "default": 1,
           "maximum": 100,
           "minimum": 0
         },
         "outliers_rrna_max": {
           "type": "number",
-          "description": "Hard cap on the nuclear rRNA share (%).",
+          "description": "Hard cap on the nuclear rRNA share (%). `100`: no filter. `0`: the rule is off (not tested).",
           "default": 3,
           "maximum": 100,
           "minimum": 0
@@ -469,20 +476,20 @@
         },
         "outliers_ambient_max": {
           "type": "number",
-          "description": "A QC cluster whose median ambient estimate is above this is labelled ambient (label only, nothing is removed).",
+          "description": "A QC cluster whose median ambient estimate is above this is labelled ambient. This is a label only: nothing is removed.",
           "default": 0.5,
           "maximum": 1,
           "minimum": 0
         },
         "outliers_min_nuclei": {
           "type": "integer",
-          "description": "QC clusters with fewer singlets than this get no limits: their nuclei are 'not tested' for the reads and genes rules.",
+          "description": "QC clusters with fewer singlets than this get no cluster-wise limits. Their nuclei are 'not tested' for the reads and genes rules.",
           "default": 10,
           "minimum": 1
         },
         "outliers_metrics": {
           "type": "object",
-          "description": "obs columns holding the reads, transcripts and genes per nucleus (names differ between platforms).",
+          "description": "obs columns that hold the reads, transcripts, and genes per nucleus. The names differ between platforms.",
           "default": {
             "reads": "mread_count",
             "transcripts": "tscp_count",
@@ -506,9 +513,9 @@
     "clusters": {
       "title": "Clusters",
       "type": "object",
-      "description": "Gene re-filter, count-split clustering, cluster DGEs and GO. Runs on the whole dataset and on each subset.",
+      "description": "Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole dataset and on each subset.",
       "properties": {
-        "clusters_min_cells": {
+        "clusters_min_cells_per_gene": {
           "type": "integer",
           "description": "Genes detected in fewer kept nuclei than this are removed.",
           "default": 3,
@@ -516,7 +523,7 @@
         },
         "clusters_basis": {
           "type": "string",
-          "description": "Basis whose graph is clustered, for the full counts and every half A. auto = the winner of TopOMetry's geometry-preservation comparison on the full counts.",
+          "description": "Basis whose graph is clustered, for the full counts and every half A. `auto`: the winner of TopOMetry's geometry-preservation comparison on the full counts. One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`.",
           "default": "auto",
           "enum": [
             "auto",
@@ -527,13 +534,13 @@
         },
         "clusters_splits": {
           "type": "integer",
-          "description": "Count splits.",
+          "description": "Number of count splits. Each split repeats the clustering and the tests on a new random split of the counts.",
           "default": 10,
           "minimum": 2
         },
         "clusters_resolutions": {
           "type": "array",
-          "description": "Start resolutions of the half-A clusters, tried in order: the first at which at least half the splits merge a pair (median merged pairs above 0) is used (the last if none is).",
+          "description": "Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last.",
           "default": [
             0.6,
             0.8,
@@ -547,7 +554,7 @@
         },
         "clusters_dispersion_resolution": {
           "type": "number",
-          "description": "Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's overdispersion within dispersion group x replicate, so the groups should separate the cell types.",
+          "description": "Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's dispersion within dispersion group × replicate, so the groups should separate the cell types.",
           "default": 0.4,
           "exclusiveMinimum": 0
         },
@@ -556,31 +563,31 @@
             "string",
             "null"
           ],
-          "description": "Optional obs column to use as the dispersion groups instead of Leiden (no missing values in the scope)."
+          "description": "obs column to use as the dispersion groups instead of Leiden. It must have no missing values in the scope."
         },
         "clusters_min_share": {
           "type": "number",
-          "description": "Neighbouring clusters: share of half-A graph weight to the other.",
+          "description": "Neighbouring clusters: the share of half-A graph weight to the other cluster.",
           "default": 0.02,
           "maximum": 1,
           "minimum": 0
         },
         "clusters_lfc": {
           "type": "number",
-          "description": "Merge rule: genes beyond 2^lfc-fold (edgeR glmTreat) ...",
+          "description": "Merge rule: a gene counts as differentially expressed when it is beyond 2^lfc-fold (edgeR glmTreat) at `clusters_fdr`.",
           "default": 1,
           "minimum": 0
         },
         "clusters_fdr": {
           "type": "number",
-          "description": "... at this FDR; a pair with none is merged.",
+          "description": "Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged.",
           "default": 0.05,
           "maximum": 1,
           "minimum": 0
         },
         "clusters_min_replicates": {
           "type": "integer",
-          "description": "A pair in fewer shared replicates is not tested by the merge rule, so not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded), unless the two clusters share no replicate: then it is not tested there either.",
+          "description": "The fewest shared replicates for the merge rule to test a pair. A pair with fewer is not merged. The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). If the two clusters share no replicate, the DGEs do not test it either.",
           "default": 3,
           "minimum": 1
         },
@@ -593,19 +600,19 @@
         },
         "clusters_min_found": {
           "type": "integer",
-          "description": "A cluster is kept if found in at least this many splits (at most clusters_splits).",
+          "description": "A cluster is kept if it is found in at least this many splits (at most `clusters_splits`).",
           "default": 6,
           "minimum": 1
         },
         "clusters_min_nuclei": {
           "type": "integer",
-          "description": "Pseudobulk samples with fewer nuclei are dropped from the tests (no replicate column: clusters with fewer nuclei). A pair that loses a cluster is not tested, so not merged.",
+          "description": "Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped. A pair that loses a cluster is not tested, so not merged.",
           "default": 10,
           "minimum": 1
         },
         "clusters_max_nuclei": {
           "type": "integer",
-          "description": "No replicate column: nuclei per cluster (a seeded random sample) in each nucleus-level edgeR test. At least clusters_min_nuclei.",
+          "description": "Without a replicate column: the number of nuclei per cluster in each nucleus-level edgeR test. A seeded random sample selects them. At least `clusters_min_nuclei`.",
           "default": 1000,
           "minimum": 10
         },
@@ -614,11 +621,11 @@
             "string",
             "null"
           ],
-          "description": "Optional obs column shown next to the clusters (its two most common values per cluster)."
+          "description": "obs column shown next to the clusters. The report shows its two most common values per cluster."
         },
         "clusters_save_topographs": {
           "type": "string",
-          "description": "Keep the TopOGraph of the selected split only, or of every split (large).",
+          "description": "Keep the TopOGraph of the selected split only, or of every split. One of `selected` or `all`.",
           "default": "selected",
           "enum": [
             "selected",
@@ -630,14 +637,14 @@
     "programmes": {
       "title": "Programmes (cNMF)",
       "type": "object",
-      "description": "cNMF over a k grid, the k rule, consensus and the GEP analysis.",
+      "description": "cNMF over a k grid, the k rule, consensus, and the GEP analysis.",
       "properties": {
         "programmes_k": {
           "type": [
             "array",
             "null"
           ],
-          "description": "k values; default: k_steps values from the number of clusters rounded up to k_step, in steps of k_step.",
+          "description": "k values. Default: `programmes_k_steps` values, from the number of clusters rounded up to `programmes_k_step`, in steps of `programmes_k_step`.",
           "items": {
             "type": "integer",
             "minimum": 2
@@ -645,13 +652,13 @@
         },
         "programmes_k_step": {
           "type": "integer",
-          "description": "Step of the k grid.",
+          "description": "Step size of the k grid.",
           "default": 10,
           "minimum": 1
         },
         "programmes_k_steps": {
           "type": "integer",
-          "description": "Number of k values in the default grid. If the k rule does not stop in the grid, the stage says so: add steps.",
+          "description": "Number of k values in the default grid. If the k rule does not stop in the grid, the stage says so. Consider adding more steps by increasing this number.",
           "default": 6,
           "minimum": 2
         },
@@ -663,7 +670,7 @@
         },
         "programmes_stride": {
           "type": "integer",
-          "description": "Factorisations per task (each task runs one cNMF worker).",
+          "description": "Factorisations per task. Each task runs one cNMF worker.",
           "default": 10,
           "minimum": 1
         },
@@ -672,7 +679,7 @@
             "string",
             "null"
           ],
-          "description": "Optional gene list for cNMF; default: the clusters stage's HVGs.",
+          "description": "Gene list for cNMF. Default: the clusters stage's HVGs.",
           "format": "file-path"
         },
         "programmes_selected_k": {
@@ -680,7 +687,7 @@
             "object",
             "null"
           ],
-          "description": "Chosen k per scope, by name: `all` for the whole data, else the subset's name, e.g. {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
+          "description": "Default: the k rule chooses k for each scope. To choose k yourself, give it per scope by name: `all` for the whole data, else the subset's name, for example {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid.",
           "additionalProperties": {
             "type": "integer",
             "minimum": 2
@@ -691,12 +698,12 @@
             "number",
             "null"
           ],
-          "description": "One local density threshold for every k (the k rule and the consensus); default: per k, the valley of the density histogram (Otsu).",
+          "description": "Default: per k, the valley of the local density histogram (Otsu). A number: one local density threshold for every k, in the k rule and the consensus.",
           "exclusiveMinimum": 0
         },
         "programmes_k_rule_reproducibility": {
           "type": "array",
-          "description": "A GEP is reliable if found in at least this share of the runs.",
+          "description": "A GEP is reliable if it is found in at least this share of the runs.",
           "default": [
             0.8,
             0.9
@@ -719,14 +726,14 @@
             "string",
             "null"
           ],
-          "description": "Optional obs column that splits the heatmap rows into blocks (e.g. tissue)."
+          "description": "obs column that splits the heatmap rows into blocks (for example tissue)."
         },
         "programmes_order": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Optional obs column with an ordered condition (e.g. age): usage by cluster × order, and marker genes over cluster × order groups."
+          "description": "obs column with an ordered condition (for example age). The stage then summarises usage by cluster × order, and finds marker genes over cluster × order groups."
         },
         "programmes_min_cells_group": {
           "type": "integer",
@@ -766,14 +773,14 @@
     "communication": {
       "title": "Communication (LIANA+)",
       "type": "object",
-      "description": "Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. Needs log-normalised counts in X and labels (the labels setting).",
+      "description": "Ligand-receptor analysis between labelled groups, one LIANA+ run per replicate. Needs log-normalised counts in X and labels (the `labels` setting).",
       "properties": {
         "communication_resource": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Ligand-receptor resource: a CSV with ligand and receptor columns (complex subunits joined by _); other columns are labels shown in the tables and the report. Default: the species file's, in resources_dir (built once with bin/helpers/build_liana_resource.py).",
+          "description": "Ligand-receptor resource. Default: the species file's, in `resources_dir` (built by the setup script). Your own: a CSV with ligand and receptor columns. Complex subunits are joined by _. Other columns are labels shown in the tables and the report.",
           "format": "file-path"
         },
         "communication_expr_prop": {
@@ -785,7 +792,7 @@
         },
         "communication_min_nuclei": {
           "type": "integer",
-          "description": "Smallest group in a replicate's run. 60 with expr_prop 0.05: a gene counts if at least 3 nuclei of the group express it.",
+          "description": "Smallest group in a replicate's run. For a group of 60 nuclei with `communication_expr_prop` 0.05, a gene counts if at least 3 express it.",
           "default": 60,
           "minimum": 1
         },
@@ -797,7 +804,7 @@
         },
         "communication_edges": {
           "type": "string",
-          "description": "Edge rule. below_tie: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). rank: specificity_rank below 0.01.",
+          "description": "Edge rule. `below_tie`: specificity_rank below the value shared by the interactions whose only support is a permutation p-value of 0 (one value per run). `rank`: specificity_rank below 0.01.",
           "default": "below_tie",
           "enum": [
             "below_tie",
@@ -806,7 +813,7 @@
         },
         "communication_top_n": {
           "type": "integer",
-          "description": "Interactions per sender-receiver pairing in the report table and dot plots (ties kept).",
+          "description": "Interactions per sender-receiver pairing in the report table and dot plots. Ties are kept.",
           "default": 10,
           "minimum": 1
         },
@@ -815,14 +822,14 @@
             "string",
             "null"
           ],
-          "description": "Optional obs column (e.g. age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. Default: every replicate of the scope. A subset's own compare_within replaces it for that subset."
+          "description": "Default: every replicate of the scope is compared with every other. An obs column (for example age): replicates are compared only with replicates of the same value. A value with one replicate is labelled 'not replicated'. A subset's own compare_within replaces this for that subset."
         },
         "communication_adjacency": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Optional CSV of which groups touch (group_a, group_b, relation: contact, near, distant or unsure), for caveat labels. Tissue-specific.",
+          "description": "CSV of which groups touch (group_a, group_b, relation: contact, near, distant, or unsure), for caveat labels. Tissue-specific.",
           "format": "file-path"
         }
       }
@@ -834,7 +841,7 @@
       "properties": {
         "report_max_cells": {
           "type": "integer",
-          "description": "Nuclei shown in the report maps (0 = all).",
+          "description": "Nuclei shown in the report maps. `0`: all.",
           "default": 30000,
           "minimum": 0
         }

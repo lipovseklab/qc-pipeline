@@ -31,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--group', default='', help='obs column that splits heatmap rows into blocks; empty = none')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
-    p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
+    p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='')
     return p
 
@@ -48,7 +48,7 @@ def main(argv=None):
                                  max_cells=args.max_cells)
     rec = page.plain(dict(adata.uns[record]))
     run = page.run_record(adata, rec, payload, adata_path=args.adata, tables=args.tables,
-                          command=args.command or ' '.join(sys.argv), pipeline_version=args.version,
+                          command=' '.join(sys.argv), pipeline_command=args.command, pipeline_version=args.version,
                           date=datetime.datetime.now().strftime('%Y-%m-%d %H:%M'))
     title = f'Programmes report: {args.scope}' if args.scope else 'Programmes report'
     html = page.render(payload, title, run, rec.get('versions', {}))

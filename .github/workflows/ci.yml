@@ -1,13 +1,15 @@
 # Checks every pull request (and main after each merge):
 #   lint  – `nextflow lint`: syntax and common mistakes in all .nf and .config files
 #   test  – nf-test stub runs (tests/main.nf.test): wiring, parameter checks and outputs, without containers or data
-#   python – pytest of the analysis code (tests/python), on the public test data
+#   python – pytest of the analysis code (tests/python), on the public test data; on a v* tag push it also checks
+#            that the tag, manifest.version and CHANGELOG.md agree (tests/python/test_changelog.py)
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']                   # a release tag: tests/python/test_changelog.py checks it matches manifest.version
   workflow_dispatch:
 
 concurrency:

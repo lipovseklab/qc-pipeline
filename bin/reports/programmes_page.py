@@ -22,7 +22,7 @@ from .clusters_page import cluster_names, key, plain
 from programme_rules.membership import MIN_GROUPS
 from .references import cite, plotting
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
-                     render_page, subsample)
+                     input_file, render_page, subsample)
 
 PANEL_GENES = 3          # genes per GEP on the explorer maps
 TABLE_GENES = 50         # genes listed for a GEP with no marker gene (its top genes by score)
@@ -96,7 +96,7 @@ def _geps(adata, view, rec, gene_scores, min_cells) -> dict:
 
 
 def _terms(enrichment, gep, pval) -> dict:
-    """Significant gene sets of one GEP per database: by score, and within each using cluster."""
+    """Significant gene sets of one GEP per database: by score, and within each active cluster."""
     sets = enrichment[(enrichment['gep'] == gep) & (enrichment['padj'] < pval)]
     out = {}
     for db, d in sets.groupby('database'):
@@ -111,7 +111,7 @@ def _terms(enrichment, gep, pval) -> dict:
 
 
 def _top_go(terms, used) -> tuple:
-    """The strongest positive GO sets by score, and within the using clusters."""
+    """The strongest positive GO sets by score, and within the active clusters."""
     go = terms.get('gobp', {})
     by_score = [x[0] for x in go.get('score', []) if x[1] and x[1] > 0][:TOP_TERMS]
     within = sorted((x for c in used for x in go.get('within', {}).get(c, []) if x[1] and x[1] > 0),
@@ -120,7 +120,7 @@ def _top_go(terms, used) -> tuple:
 
 
 def programme_payload(view, geps, programme, enrichment, rule) -> dict:
-    """Per GEP: reliability, η², using clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
+    """Per GEP: reliability, η², active clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
     and the usage deciles per cluster × order group."""
     cut, pval, min_cells = rule['programme_rho'], rule['pval'], rule['min_cells']
     lab = view.obs['cluster'].astype(str)
@@ -128,7 +128,7 @@ def programme_payload(view, geps, programme, enrichment, rule) -> dict:
     rows, curves, genes, terms = {}, {}, {}, {}
     for row in geps.to_dict('records'):
         g = int(row['gep'])
-        used = [u for u in str(row['using clusters']).split(';') if u and u != 'nan']
+        used = [u for u in str(row['active clusters']).split(';') if u and u != 'nan']
         means = view.obs[f'GEP_{g}'].groupby(lab).mean()
         means = means[[c for c in means.index if sizes[c] >= min_cells]].sort_values(ascending=False)
         curves[str(g)] = {'clusters': [str(c) for c in means.index], 'means': _numbers(means.to_numpy()),
@@ -340,12 +340,13 @@ def render(payload: dict, title: str, run: dict, versions: dict) -> str:
 
 
 def run_record(adata, rec: dict, payload: dict, *, adata_path: str, tables: str, command: str,
-               pipeline_version: str, date: str, extra_versions: Optional[dict] = None) -> dict:
+               pipeline_version: str, date: str, extra_versions: Optional[dict] = None,
+               pipeline_command: str = '') -> dict:
     """The Provenance tab: command, settings, versions and inputs."""
-    return {'command': command,
+    return {'command': command, 'pipeline_command': pipeline_command,
             'settings': {**dict(rec.get('settings', {})), 'report.nuclei on maps': len(payload['cells']['x'])},
             'versions': {'pipeline': pipeline_version, **{k: str(v) for k, v in rec.get('versions', {}).items()},
                          **(extra_versions or {})},
-            'inputs': {'AnnData': {'path': Path(adata_path).name, 'nuclei': adata.n_obs, 'genes': adata.n_vars},
-                       'tables': {'path': Path(tables).name}},
+            'inputs': {'AnnData': input_file(adata_path, nuclei=adata.n_obs, genes=adata.n_vars),
+                       'tables': input_file(tables)},
             'date': date}

@@ -6,14 +6,16 @@
 # "_<scope>" or nothing.
 #
 # Each entry: where (obs, obsm, obsp, layers, uns), written_by (a stage, or `input` for what the user brings),
-# type, meaning, and na (what a missing value means; omit if values are never missing).
+# type, meaning, and na (what a missing value means; omit if values are never missing). Optional: shown_as (the name
+# on the Columns page, when the key is a role) and footnote. cellbender_h5: the keys read from CellBender h5 files
+# made elsewhere (where = the h5 group). bin/core/glossary.py builds docs/reference/columns.md from this file.
 
 input:
   batch:
     where: obs
     written_by: input
     type: category
-    meaning: "Processing batch (e.g. plate, library, lane). Doublets are called per batch. Named by the samplesheet's batch column."
+    meaning: "Processing batch (for example plate, library, or lane). Doublets are called per batch, or per `doublets_unit` if you set it. Named by the samplesheet's batch column."
   sample:
     where: obs
     written_by: input
@@ -23,27 +25,55 @@ input:
     where: obs
     written_by: input
     type: category
-    meaning: "Biological replicate (e.g. animal, pool, donor). Optional: without it there are no per-replicate tests. Named by the samplesheet's replicate column."
+    meaning: "Biological replicate (for example animal, pool, or donor). Optional. Without it, there are no per-replicate tests. Named by the samplesheet's replicate column."
   counts:
     where: X
     written_by: input
     type: integer matrix
-    meaning: "Raw counts: finite, non-negative whole numbers, nuclei by genes."
+    meaning: "Raw counts: finite, non-negative whole numbers. Nuclei are the rows, genes are the columns."
   reads:
+    shown_as: mread_count
+    footnote: "The default name. Give your own names with the `reads`, `transcripts`, and `genes` keys of `outliers_metrics` ([Settings](settings.md#outliers))."
     where: obs
     written_by: input
     type: integer
-    meaning: "Reads per nucleus. Named by `reads` in outliers_metrics (default mread_count)."
+    meaning: Reads per nucleus.
   transcripts:
+    shown_as: tscp_count
+    footnote: "The default name. Give your own names with the `reads`, `transcripts`, and `genes` keys of `outliers_metrics` ([Settings](settings.md#outliers))."
     where: obs
     written_by: input
     type: integer
-    meaning: "Transcripts (UMIs) per nucleus. Named by `transcripts` in outliers_metrics (default tscp_count)."
+    meaning: Transcripts (UMIs) per nucleus.
   genes:
+    shown_as: gene_count
+    footnote: "The default name. Give your own names with the `reads`, `transcripts`, and `genes` keys of `outliers_metrics` ([Settings](settings.md#outliers))."
     where: obs
     written_by: input
     type: integer
-    meaning: "Genes detected per nucleus. Named by `genes` in outliers_metrics (default gene_count)."
+    meaning: Genes detected per nucleus.
+
+cellbender_h5:
+  barcodes_analyzed:
+    where: metadata/
+    written_by: input
+    type: strings
+    meaning: The barcodes CellBender analysed.
+  cell_probability:
+    where: droplet_latents/
+    written_by: input
+    type: number
+    meaning: "The probability that the barcode holds a nucleus (0–1)."
+  background_fraction:
+    where: droplet_latents/
+    written_by: input
+    type: number
+    meaning: "The share of the barcode's counts that is ambient RNA (0–1)."
+  learning_curve_train_epoch, learning_curve_train_elbo, learning_curve_test_epoch, learning_curve_test_elbo:
+    where: metadata/
+    written_by: input
+    type: number
+    meaning: The training curves, for the QC report. Optional.
 
 cellbender:
   background_fraction:
@@ -52,6 +82,17 @@ cellbender:
     type: number
     meaning: "CellBender's estimate of the share of the nucleus's counts that is ambient RNA (0-1). Only the estimate is used; the counts stay raw."
     na: "CellBender was not run on this nucleus's batch."
+  cell_probability:
+    where: obs
+    written_by: cellbender
+    type: number
+    meaning: "CellBender's probability that the barcode holds a nucleus (0-1). Nuclei above cellbender_min_probability are kept."
+    na: "CellBender was not run on this nucleus's batch."
+  cellbender:
+    where: uns
+    written_by: cellbender
+    type: record
+    meaning: "The run per batch: barcodes, analysed barcodes and called nuclei, the knee and training curves, CellBender's metrics and version. The QC report's CellBender tab."
 
 qc:
   pct_mito:
@@ -74,21 +115,51 @@ qc:
     written_by: qc
     type: number
     meaning: "Share of the nucleus's counts from haemoglobin genes (%). Shown, never used to remove nuclei."
+  qc_damage_panel:
+    where: obsm
+    written_by: qc
+    type: table (nuclei x genes)
+    meaning: "Share of the nucleus's counts (%) for each gene of the species file's damage panel. Shown on the QC report's Damage panel tab, never used to remove nuclei. Absent when the species file has no panel genes in the data."
+  n_genes:
+    where: obs
+    written_by: qc
+    type: integer
+    meaning: Genes detected in the nucleus, counted by the minimal filter (Scanpy filter_cells) before genes are removed.
+  n_cells:
+    where: var
+    written_by: qc
+    type: integer
+    meaning: Nuclei in which the gene is detected, counted by the minimal filter (Scanpy filter_genes) after nuclei are removed.
   cluster_qc:
     where: obs
     written_by: qc
     type: category
-    meaning: "QC clusters at qc_resolution, on the graph of the QC basis. The outlier limits are computed per QC cluster."
+    meaning: QC clusters at qc_resolution, on the graph of the QC basis. The outlier limits are computed per QC cluster.
+  cluster_qc_res<r>:
+    where: obs
+    written_by: qc
+    type: category
+    meaning: "QC clusters at each resolution r of qc_resolutions (e.g. cluster_qc_res0.4). cluster_qc is the one at qc_resolution. The QC report's clustree uses them all."
+  id_<method>_k<k>{scope}:
+    where: obs
+    written_by: qc, clusters
+    type: number
+    meaning: "Local intrinsic dimension of the nucleus (TopOMetry; method qc_id_method, k nearest neighbours), one column per k. The scope's record names the one the reports show (uns['qc']['local_id'], uns['clusters{scope}']['local_id'])."
   X_basis_qc:
     where: obsm
     written_by: qc
     type: matrix
-    meaning: "The QC basis: the TopOMetry embedding the QC graph is built on (uns['qc']['embedding'] says which)."
+    meaning: "The QC basis: the TopOMetry embedding the QC graph is built on (uns['qc']['basis'] says which)."
   X_projection_qc:
     where: obsm
     written_by: qc
     type: matrix (2 columns)
-    meaning: "The QC map shown in the reports."
+    meaning: The QC map shown in the reports.
+  X_<map>_qc:
+    where: obsm
+    written_by: qc
+    type: matrix
+    meaning: "Every TopOMetry basis and map of the qc stage (e.g. X_msTopoMAP_qc, X_ms_spectral_scaffold_qc, X_pca_qc). X_basis_qc and X_projection_qc are copies of the chosen ones (uns['qc']['basis'], ['projection'])."
   connectivities_qc:
     where: obsp
     written_by: qc
@@ -98,7 +169,12 @@ qc:
     where: var
     written_by: qc
     type: bool
-    meaning: "Highly variable genes TopOMetry chose in the qc stage. The doublet callers use them."
+    meaning: Highly variable genes TopOMetry chose in the qc stage. The doublet callers use them.
+  qc:
+    where: uns
+    written_by: qc
+    type: record
+    meaning: "The run: species and gene sets, the damage panel genes and their reasons, the minimal filter, the steps per batch, the TopOMetry choices and scores, the intrinsic dimension, the QC clusters' resolutions and the versions."
 
 doublets:
   doublet:
@@ -111,13 +187,24 @@ doublets:
     written_by: doublets
     type: category (singlet, doublet)
     meaning: "scDblFinder's call, within each doublet unit (default: the batch)."
-    na: "scDblFinder was not run (doublets_method is vaeda)."
+    na: scDblFinder was not run (doublets_method is vaeda).
   doublet_vaeda:
     where: obs
     written_by: doublets
     type: category (singlet, doublet)
     meaning: "vaeda's call, within each doublet unit (default: the batch)."
-    na: "vaeda was not run (doublets_method is scdblfinder)."
+    na: vaeda was not run (doublets_method is scdblfinder).
+  doublet_<method>_score:
+    where: obs
+    written_by: doublets
+    type: number
+    meaning: "The doublet score of each method that ran (doublet_scdblfinder_score, doublet_vaeda_score), 0–1. Higher = more likely a doublet. The method's call (`doublet_<method>`) comes from it."
+    na: "As for the method's call."
+  doublets:
+    where: uns
+    written_by: doublets
+    type: record
+    meaning: "The run: the methods, the doublet unit, the expected rate and the versions."
 
 outliers:
   qc_pass:
@@ -129,54 +216,64 @@ outliers:
     where: obs
     written_by: outliers
     type: category
-    meaning: "The first rule the nucleus failed, in rule order (doublet, reads, genes, reads cap, mito, rRNA)."
-    na: "The nucleus passed every rule."
+    meaning: The first rule the nucleus failed, in rule order (doublet, reads, genes, reads cap, mito, rRNA).
+    na: The nucleus passed every rule.
   qc_<rule>:
     where: obs
     written_by: outliers
     type: category (pass, fail, not tested)
-    meaning: "The result of one rule (qc_doublet, qc_reads, qc_genes, qc_reads_max, qc_mito, qc_rrna). Every failing rule is recorded, not only the first. 'not tested': the rule did not apply (e.g. doublets are not tested for reads)."
+    meaning: "The result of one rule (qc_doublet, qc_reads, qc_genes, qc_reads_max, qc_mito, qc_rrna). Every failing rule is recorded, not only the first. 'not tested': the rule is off, the run has no reads column (reads and reads cap only), or the nucleus's cluster has fewer than outliers_min_nuclei singlets for a median and MAD."
   qc_ambient:
     where: obs
     written_by: outliers
     type: boolean
     meaning: "True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max. A label only: nothing is removed."
-    na: "No ambient estimate (CellBender not run)."
+    na: The nucleus has no ambient estimate (CellBender gave none for it). Without any estimate (CellBender not run) the column is not written.
+  outliers:
+    where: uns
+    written_by: outliers
+    type: record
+    meaning: "The run: the settings, the limits of each cluster, the ambient label's clusters and the nuclei per rule."
 
 clusters:
   counts:
     where: layers
     written_by: clusters
     type: integer matrix
-    meaning: "Raw counts, kept next to the normalised X."
+    meaning: Raw counts, kept next to the normalised X.
   cluster{scope}:
     where: obs
     written_by: clusters
     type: category
-    meaning: "Clusters kept by the count-split rule (found in at least clusters_min_found splits after merging)."
-    na: "The nucleus is not in this run (outside the subset, or not qc_pass)."
+    meaning: Clusters kept by the count-split rule (found in at least clusters_min_found splits after merging).
+    na: The nucleus is not in this run (outside the subset, or not qc_pass).
   cluster_support{scope}:
     where: obs
     written_by: clusters
     type: number
     meaning: "Share of the splits in which the nucleus's cluster was found (0-1)."
-    na: "As for the clusters."
+    na: As for the clusters.
   dispersion_group{scope}:
     where: obs
     written_by: clusters
     type: category
     meaning: "The groups the count split estimates each gene's overdispersion within (with the replicate): Leiden at clusters_dispersion_resolution on the scope's graph, or the clusters_dispersion_groups column. Not clusters: they are never merged or kept."
-    na: "As for the clusters."
+    na: As for the clusters.
   X_basis{scope}:
     where: obsm
     written_by: clusters
     type: matrix
-    meaning: "The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters']['embedding'] says which)."
+    meaning: "The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters{scope}']['basis'] says which)."
   X_projection{scope}:
     where: obsm
     written_by: clusters
     type: matrix (2 columns)
-    meaning: "The map shown in the reports."
+    meaning: The map shown in the reports.
+  X_<map>{scope}:
+    where: obsm
+    written_by: clusters
+    type: matrix
+    meaning: "Every TopOMetry basis and map of the scope (e.g. X_msTopoMAP, X_pca). X_basis{scope} and X_projection{scope} are copies of the chosen ones."
   highly_variable{scope}:
     where: var
     written_by: clusters
@@ -187,6 +284,16 @@ clusters:
     written_by: clusters
     type: sparse matrix
     meaning: "The graph the clusters come from (uns['neighbors{scope}'] points at it)."
+  cluster{scope}_colors:
+    where: uns
+    written_by: clusters
+    type: list of colours
+    meaning: "One colour per cluster, in category order (Scanpy's convention), placed so that clusters that touch on the map differ most."
+  clusters{scope}:
+    where: uns
+    written_by: clusters
+    type: record
+    meaning: "The run: the scope and its nuclei and genes, the TopOMetry choices, the dispersion groups, the split rules and their results, the cluster names, the column names, the settings and the versions."
 
 programmes:
   GEP{scope}_<n>:
@@ -194,23 +301,23 @@ programmes:
     written_by: programmes
     type: number
     meaning: "Usage of gene expression programme n (cNMF): the share of the nucleus's expression from this programme. Usages of one nucleus sum to 1."
-    na: "The nucleus has no counts on the cNMF genes."
+    na: The nucleus has no counts on the cNMF genes.
   GEP{scope}_usage:
     where: obsm
     written_by: programmes
     type: matrix (nuclei x GEPs)
-    meaning: "The usages of every GEP (the same values as the GEP{scope}_<n> columns)."
+    meaning: "The usages of every GEP (the same values as the `GEP{scope}_<n>` columns)."
   GEP{scope}_marker_score:
     where: obsm
     written_by: programmes
     type: matrix (nuclei x GEPs)
-    meaning: "Score of each GEP's marker genes in the nucleus (Scanpy score_genes; marker genes: the membership rule, across clusters)."
+    meaning: "Score of each GEP's marker genes in the nucleus, by Scanpy `score_genes` on X. The marker genes are the genes that pass the membership rule (they follow the GEP's usage across clusters). One column per GEP. Every nucleus is scored; the score is NaN for a GEP with no marker genes."
   GEP{scope}_programme_score:
     where: obsm
     written_by: programmes
     type: matrix (nuclei x programme scores)
-    meaning: "Score of a GEP's programme genes in one using cluster (genes whose expression follows usage inside the cluster). One column per GEP and using cluster, named GEP{scope}_<n>_cluster_<c>_programme in uns['programmes{scope}']['programme_score_names']."
-    na: "The nucleus is not in that cluster."
+    meaning: "Score of a GEP's programme genes in one active cluster, by Scanpy `score_genes` on X. The programme genes are the genes whose expression follows the GEP's usage inside the cluster. One column per GEP and active cluster, named `GEP{scope}_<n>_cluster_<c>_programme` in `uns['programmes{scope}']['programme_score_names']`. Only the nuclei of that cluster are scored."
+    na: The nucleus is not in that cluster.
   cnmf{scope}_scores:
     where: varm
     written_by: programmes
@@ -225,7 +332,7 @@ programmes:
     where: var
     written_by: programmes
     type: boolean
-    meaning: "True for the genes cNMF factorised (the cNMF genes)."
+    meaning: True for the genes cNMF factorised (the cNMF genes).
   programmes{scope}:
     where: uns
     written_by: programmes
@@ -237,19 +344,19 @@ communication:
     where: X
     written_by: clusters
     type: number matrix
-    meaning: "Counts normalised per nucleus to the same total, then natural log (log1p). Communication (LIANA+) needs this in X."
+    meaning: "The clusters stage writes it to X: each nucleus's counts are scaled to a total of 10,000, then log1p (natural log of 1 + x). The raw counts stay in `layers['counts']`. Communication (LIANA+) needs this in X. If you start at communication with your own AnnData, put log-normalised counts in X."
   labels:
     where: obs
     written_by: input
     type: category
-    meaning: "Cell-type labels for communication, one column per scope. Named by the labels setting (whole data) or a subset's own labels. A subset without its own labels uses <labels>_<subset> when it exists, else <labels>."
+    meaning: "Cell-type labels for communication, one column per scope. Named by the labels setting (whole data) or a subset's own labels. A subset without its own labels uses the column `<labels>_<subset>` when it exists, else the column `<labels>`. Here `<labels>` is the name given in the `labels` setting."
     na: "The nucleus has no label: it is left out of communication."
   label{scope}:
     where: obs
     written_by: communication
     type: category
     meaning: "The labels read from a labels CSV (barcode,label or cluster,label), written to the scope's communication AnnData."
-    na: "The CSV gives the nucleus (or its cluster) no label."
+    na: The CSV gives the nucleus (or its cluster) no label.
   communication{scope}:
     where: uns
     written_by: communication

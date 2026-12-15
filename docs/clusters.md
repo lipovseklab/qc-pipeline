@@ -28,6 +28,9 @@ by side, and each writes its own folder.
    nextflow run lipovseklab/scstages -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
+   An outdir that holds an earlier run stops the run at launch: use a new `outdir`, add `-resume`, or set
+   `overwrite: true`.
+
 5. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).
    The tab **Clusters › Split process** shows which clusters the stage kept and which it merged.
 
@@ -40,7 +43,7 @@ clusters on half A and tests them on half B. Thus a test does not use the counts
 **Prepare (once per scope):**
 
 1. Keep the nuclei with `qc_pass` (all nuclei if the column is not there) that are in the scope.
-2. Remove genes detected in fewer than `clusters_min_cells` of these nuclei.
+2. Remove genes detected in fewer than `clusters_min_cells_per_gene` of these nuclei.
 3. Run TopOMetry on the full counts: the basis, the graph and the 2-D maps of the scope. With `clusters_basis: auto`,
    the basis is the winner of TopOMetry's geometry-preservation scores.
 4. Make the dispersion groups ([see below](#dispersion-groups)): Leiden at `clusters_dispersion_resolution` on the
@@ -186,7 +189,7 @@ and `cluster_logcpm.csv.gz` (gene × cluster) are matrices: they have no `subset
 
 ## Settings
 
-See the Clusters section of [parameters.md](parameters.md). The replicate column comes from the samplesheet.
+See the Clusters section of the [Settings page](reference/settings.md). The replicate column comes from the samplesheet.
 
 TopOMetry and Leiden use the QC stage's settings, for the full counts and for every half A: `qc_n_neighbors`,
 `qc_id_*`, `qc_pca_comps`, `qc_pca_npcs`, `qc_n_hvgs`, `qc_projections` and `qc_leiden`. The stage record and the

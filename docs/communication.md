@@ -32,6 +32,8 @@ The stage reads labels from an obs column, so you can label clusters in a notebo
    column for every scope.
 3. Save the AnnData under a new name. Keep the column as plain strings or a category, not the pandas `string` type.
 4. Run with `start: communication`, `labels: cell_type` and the new AnnData as input.
+   An outdir that holds an earlier run stops the run at launch: use a new `outdir`, add `-resume`, or set
+   `overwrite: true`.
 
 ## Labels
 
@@ -162,7 +164,7 @@ The contract check names anything that is missing before a task runs.
 
 ## Settings
 
-See the Communication section of [parameters.md](parameters.md).
+See the Communication section of the [Settings page](reference/settings.md).
 
 ## Resource
 

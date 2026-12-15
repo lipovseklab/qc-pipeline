@@ -450,6 +450,79 @@ def test_cluster_methods_name_the_basis_only_when_it_is_known(tmp_path, basis, t
     assert text in html
 
 
+@pytest.mark.parametrize('test, pairs, fires', [
+    ('nucleus-level', [], 'No replicate column'),
+    ('pseudobulk', [['0', '1', 5, 2, 'across replicates', 1], ['0', '2', 5, 2, 'across replicates', 0],
+                    ['1', '2', 5, 2, 'paired', 4]], '2 of 3 cluster pairs share fewer than 3 pools'),
+    ('pseudobulk', [['0', '1', 5, 2, 'across replicates', 1], ['0', '2', 5, 2, 'paired', 3],
+                    ['1', '2', 5, 2, 'paired', 4]], None)])
+def test_replication_warning_fires_without_replicates_or_when_most_pairs_are_across(test, pairs, fires):
+    """The warning at the top of the cluster tabs: no replicate column, or more than half of the tested pairs across
+    replicates (as when the replicate is almost the same as age). One across pair of three: no warning."""
+    from reports.clusters_tables import replication_warning
+    w = replication_warning({'meta': {'test': test, 'replicate': 'pool', 'min replicates': 3}, 'de': {'pairs': pairs}})
+    assert (w is None) if fires is None else fires in w
+
+
+def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(tmp_path):
+    """Most pairs across replicates: the warning is on the Split process and both DE sub-tabs. The Methods tab
+    gives theta per split in plain words and names a dispersion group that looks too coarse."""
+    import jinja2
+
+    from reports.clusters_tables import cluster_payload
+    from reports.report import TEMPLATES
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
+    logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
+                      var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    check = {'splits checked': 2, 'poisson-like genes': 0.12, 'median theta': 2.1, 'groups checked': 3,
+             'coarse share': 0.05, 'coarse groups': ['2'], 'coarse negative share': [0.31], 'coarse splits': [2]}
+    cc = cluster_payload(tmp_path, logn, 'cl', str, {'replicate': 'pool', 'test': 'pseudobulk', 'split check': check,
+                                                    'dispersion': {'source': 'Leiden', 'resolution': 0.4, 'groups': 4}})
+    assert 'cluster and pool are confounded' in cc['replication']                    # its one pair is across
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    panel = env.from_string("{% from '_shared.html.j2' import clusters_panel %}{{ clusters_panel(cc, p) }}"
+                            ).render(cc=cc, p={'cluster_column': 'cl'})
+    assert panel.count('cluster and pool are confounded') == 3
+    html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
+                           ).render(cc=cc)
+    assert 'lower = more variable between nuclei than Poisson' in html
+    assert 'theta infinite): 12.0%' in html and 'Median theta of the other genes: 2.1' in html
+    assert 'look too coarse: 2 (31% of genes, 2 of 2 splits)' in html
+    # checked of total, and why the rest were skipped
+    assert ('3 of 4 dispersion groups checked in at least one split. 1 not checked: too few nuclei (each needs 20 in'
+            ' a half-A cluster × pool) or no gene in 10% of them.') in html
+    methods = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}")
+    check.update({'coarse groups': [], 'coarse negative share': [], 'coarse splits': []})
+    assert 'No dispersion group is flagged in half or more of the 2 splits.' in methods.render(cc=cc)
+    check.update({'groups checked': 0, 'min nuclei': 20})
+    html = methods.render(cc=cc)
+    assert '0 of 4 dispersion groups checked in at least one split. 4 not checked: too few nuclei' in html
+    assert 'No dispersion group is flagged' not in html
+    del cc['meta']['dispersion']                                        # an older record: no group count
+    assert 'No dispersion group checked: too few nuclei (each needs 20' in methods.render(cc=cc)
+    # all genes Poisson-like: no median theta; the payload still serialises (the report writes JSON without NaN)
+    del check['median theta']
+    assert 'Median theta' not in methods.render(cc=cc)
+    json.dumps(cc, allow_nan=False)
+
+
+def test_provenance_shows_the_report_command_and_points_to_the_pipeline_record():
+    """The pipeline gives no --command, so Provenance shows the report's own command, labelled as such, and points to
+    pipeline_info/provenance.json; a pipeline command shows only when one is given."""
+    import jinja2
+
+    from reports.report import TEMPLATES
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    tpl = env.from_string("{% from '_shared.html.j2' import provenance %}{{ provenance(r, 'today') }}")
+    record = {'command': 'qc_report.py --adata x.h5ad', 'pipeline_command': '', 'settings': {}, 'versions': {},
+              'inputs': {}}
+    html = tpl.render(r=record)
+    assert '<h3>Report command</h3>' in html and 'qc_report.py --adata x.h5ad' in html
+    assert 'pipeline_info/provenance.json' in html and 'Pipeline command' not in html
+    assert 'Pipeline command' in tpl.render(r={**record, 'pipeline_command': 'nextflow run lipovseklab/scstages'})
+
+
 def test_clusters_report_helpers():
     import clusters as cs
     from reports.clusters_page import cluster_names, plain, r_versions
@@ -470,19 +543,38 @@ NOT_IN_REPORTS = {'10.1371/journal.pone.0177459', '10.1038/s41592-018-0046-7', '
 
 
 def test_every_reference_has_a_doi_and_citations_md_agrees():
-    """Every entry of the reports' References has a DOI, and CITATIONS.md lists the same DOIs (one list of the
-    references, checked here, so the two cannot drift)."""
-    from reports.references import REFERENCES
+    """Every entry of the reports' References has a DOI (a web address for the URL_ONLY entries), and CITATIONS.md
+    lists the same DOIs and addresses (one list of the references, checked here, so the two cannot drift)."""
+    from reports.references import REFERENCES, URL_ONLY
     doi = re.compile(r'^10\.\d{4,9}/\S+$')
     code = set()
+    text = (ROOT / 'CITATIONS.md').read_text()
     for name, (ref, dois) in REFERENCES.items():
         assert ref and dois, f'{name}: no reference or DOI'
+        if name in URL_ONLY:
+            assert dois.startswith('https://') and f']({dois})' in text, f'{name}: {dois!r} not in CITATIONS.md'
+            continue
         for d in dois.split(';'):
             assert doi.match(d.strip()), f'{name}: {d!r} is not a DOI'
             code.add(d.strip())
-    listed = set(re.findall(r'doi\.org/(10\.[^)\s]+)\)', (ROOT / 'CITATIONS.md').read_text()))
+    listed = set(re.findall(r'doi\.org/(10\.[^)\s]+)\)', text))
     assert code - listed == set(), 'in bin/reports/references.py, not in CITATIONS.md'
     assert listed - code - NOT_IN_REPORTS == set(), 'in CITATIONS.md, not in bin/reports/references.py'
+
+
+def test_every_report_cites_its_colours_with_a_link():
+    """plotting() adds the UCL colour palette to every report; its web address is a plain link, not a doi: link."""
+    import jinja2
+
+    from reports.references import cite, plotting
+    from reports.report import TEMPLATES
+    rows = cite(plotting())
+    ucl = next(r for r in rows if r[0] == 'UCL colour palette')
+    assert ucl[1:3] == ['–', 'used']
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    html = env.from_string("{% from '_shared.html.j2' import ref_table %}{{ ref_table(rows) }}").render(rows=rows)
+    assert f'<a href="{ucl[4]}"' in html and 'doi.org/https' not in html and 'doi:https' not in html
+    assert 'href="https://doi.org/10.1109/MCSE.2007.55"' in html
 
 
 def test_cite_versions_by_role():
@@ -492,6 +584,15 @@ def test_cite_versions_by_role():
     rows = {r[0]: r[1] for r in cite({'edgeR': (None, 'used'), 'Kneedle': (None, 'emulated'),
                                       'PROGENy': (None, 'data'), 'TREAT': (inside('edgeR', '4.8.2'), 'used')})}
     assert rows == {'edgeR': 'not recorded', 'Kneedle': '–', 'PROGENy': '–', 'TREAT': 'in edgeR 4.8.2'}
+
+
+def test_communication_references_cite_every_rank_aggregate_method():
+    """The communication report cites the five methods LIANA+ rank_aggregate runs, log2FC included."""
+    import communication_report
+    names = [r[0] for r in communication_report.references({'versions': {'liana': '1.6.1'}})]
+    for method in ('CellPhoneDB', 'Connectome', 'log2FC (LIANA)', 'NATMI', 'SingleCellSignalR',
+                   'robust rank aggregation'):
+        assert method in names
 
 
 def test_clusters_references_cite_pacmap_only_when_a_pacmap_map_is_shown():
@@ -506,3 +607,27 @@ def test_clusters_references_cite_pacmap_only_when_a_pacmap_map_is_shown():
     assert 'PaCMAP' in cited(['msTopoMAP', 'msTopoPaCMAP'])
     assert 'PaCMAP' not in cited(['msTopoMAP'])
     assert 'PaCMAP' not in [r[0] for r in clusters_page.references({}, versions)]
+
+
+def test_provenance_inputs_give_the_file_date(tmp_path):
+    """An input row names the file and the date it was last changed, through a link as in a pipeline task; a file
+    that is not there says so."""
+    import os
+    import time
+
+    from reports.report import input_file
+    target = tmp_path / 'written_by_the_stage.h5ad'
+    target.write_text('x')
+    os.utime(target, (0, time.mktime((2026, 12, 14, 20, 57, 0, 0, 0, -1))))
+    (tmp_path / 'adata.h5ad').symlink_to(target)
+    assert input_file(tmp_path / 'adata.h5ad', nuclei=3) == {'path': 'adata.h5ad', 'modified': '2026-12-14 20:57',
+                                                             'nuclei': 3}
+    assert input_file(tmp_path / 'missing.csv')['modified'] == 'not found'
+    # a folder (staged as a link): its newest file, not the time it was staged; an empty folder says 'folder'
+    real = tmp_path / 'h5_real'
+    real.mkdir()
+    (real / 'cellbender_b1.h5').symlink_to(target)
+    (tmp_path / 'h5').symlink_to(real)
+    assert input_file(tmp_path / 'h5')['modified'] == '2026-12-14 20:57'
+    (tmp_path / 'empty').mkdir()
+    assert input_file(tmp_path / 'empty')['modified'] == 'folder'

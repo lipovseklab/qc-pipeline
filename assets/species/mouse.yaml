@@ -21,7 +21,8 @@ gene_sets:
     names: '^(Rp[ls]\d+[a-z]?\d*|Rplp\d)$'
   hemo:                 # haemoglobins (metric only)
     names: '^Hb[ab]-.*$'
-# Orthogonal QC panel: plotted next to the QC metrics, never used to remove nuclei. Each gene with the reason.
+# Orthogonal QC panel: shown on the QC report's Damage panel tab, never used to remove nuclei. Each gene with the
+# reason (the tab shows it).
 damage_panel:
   Malat1: nuclear lncRNA; low = cytoplasm carry-over or debris (Montserrat-Ayuso & Esteve-Codina 2024)
   Cdk8: stress and survival after ribosome stress (Friedson et al. 2025)

@@ -28,7 +28,7 @@ import pandas as pd
 from core.log import setup_logging
 from reports import qc_page
 from reports.references import cite, inside, plotting
-from reports.report import render_page
+from reports.report import input_file, render_page
 
 log = logging.getLogger('qc_report')
 
@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--colour-by', default='', help='more obs columns to colour the cluster maps by, comma-separated')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
-    p.add_argument('--command', default='', help='the pipeline command line, for Provenance')
+    p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='qc_report.html')
     return p
 
@@ -253,6 +253,9 @@ def main():
     well = unit if unit != batch else ''
     dbl = qc_page.doublets(obs, calls, batch, well, emb, take, shown)
 
+    # --- damage panel: shown only (qc_filter.py computes it; no rule reads it); none in an older AnnData
+    damage = qc_page.damage_panel(adata.obsm.get('qc_damage_panel'), dict(U.get('damage_panel', {})), take)
+
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}
     local = U.get('local_id') or None
@@ -290,20 +293,20 @@ def main():
         'labels': {'batch': batch, 'unit': unit or batch,
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
-        'outliers': outl, 'topometry': topo, 'clusters': clus,
+        'outliers': outl, 'damage': damage, 'topometry': topo, 'clusters': clus,
         'methods': methods(adata, batch, settings, rules, ambient),
     }
     versions = {**dict(U.get('versions', {})), **dict(adata.uns.get('doublets', {}).get('versions', {}))}
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
     dbl_settings = {k: v for k, v in adata.uns.get('doublets', {}).items() if k in ('methods', 'unit', 'rate')}
-    run = {'command': args.command or ' '.join(sys.argv),
+    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
            'settings': flat({'minimal filter': dict(U.get('minimal_filter', {})),
                              'topometry': dict(U.get('settings', {})), 'doublets': dbl_settings,
                              'outliers': settings, 'report': {'nuclei on maps': len(take)}}),
            'versions': {'pipeline': args.version, 'anndata': version('anndata'), 'pandas': pd.__version__,
                         **{k: str(v) for k, v in versions.items()}},
-           'inputs': {'AnnData': {'path': Path(args.adata).name, 'nuclei': len(obs), 'genes': adata.n_vars}},
+           'inputs': {'AnnData': input_file(args.adata, nuclei=len(obs), genes=adata.n_vars)},
            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
     tools = {'CellBender': (versions.get('cellbender'), 'used')} if CB is not None else {}
     tools.update({'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (version('anndata'), 'used'),
@@ -316,6 +319,9 @@ def main():
         tools['PaCMAP'] = (versions.get('pacmap'), 'used')
     for m in adata.uns.get('doublets', {}).get('methods', []):
         tools[METHOD_NAME.get(m, m)] = (versions.get(m), 'used')
+    # the papers behind the damage-panel genes the tab shows (role 'data': the species file names the genes)
+    panel_genes = {g.upper() for g in damage['genes']} if damage else set()
+    tools.update({f'damage panel: {g}': (None, 'data') for g in ('MALAT1', 'CDK8') if g in panel_genes})
     tools.update({'MAD outlier rule': (None, 'emulated'), 'clustree': (None, 'emulated'), **plotting()})
     html = render_page('qc_report.html.j2', 'qc_report.js', payload, 'QC report', run, cite(tools))
     Path(args.out).write_text(html, encoding='utf-8')
@@ -362,6 +368,10 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                                       'CellBender estimates to be ambient RNA.',
                                       f'A QC cluster is labelled if the median ambient share of its passing nuclei is '
                                       f'above {ambient["max_median"]:g}. No nucleus is removed by this label.']])
+    panel = dict(U.get('damage_panel', {}))
+    if panel and 'qc_damage_panel' in adata.obsm:
+        out.append(['Damage panel', [f'Each gene\'s share of the nucleus\'s counts (%), for the species file\'s '
+                                     f'damage panel: {", ".join(panel)}. Shown only: no rule reads it.']])
     out.append(['Limits', ['Local eccentricity is computed for this report from each map (30 nearest neighbours on '
                            'the map).']])
     return out

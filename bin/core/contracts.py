@@ -10,8 +10,8 @@ must match it (tests/python/test_contracts.py checks this).
 | doublets | + obs: pct_mito, pct_rrna, QC clusters, unit (if set); obsm: QC map; var: highly_variable_qc | ambient |
 | outliers | + obs: doublet calls | ambient |
 | clusters | raw counts (layers['counts'], .raw or X); obs: columns the settings name | qc_pass, replicate |
-| programmes | + counts in layers['counts'] or .raw; log-normalised X; clusters, maps, HVGs per scope | replicate |
-| communication | log-normalised (natural log) counts in X; obs: each column-labelled scope's labels | replicate |
+| programmes | + raw counts (layer or .raw); log-normalised X; per scope: clusters, maps, HVGs | qc_pass, replicate |
+| communication | log-normalised (natural log) X; obs: each column-labelled scope's labels | qc_pass, replicate |
 """
 from __future__ import annotations
 
@@ -129,8 +129,9 @@ def needs(stage: str, inp: Inputs) -> dict:
         optional.append(inp.ambient_column)
         obsm.append('X_projection_qc')
     presence_only = []
+    if stage in ('clusters', 'programmes', 'communication'):
+        optional.append('qc_pass')      # each keeps only the nuclei that pass QC; without the column, every nucleus
     if stage == 'clusters':
-        optional.append('qc_pass')
         obs.update(inp.settings_obs)
         # the dispersion groups: blanks outside a scope are allowed. clusters.py prepare refuses blanks within each
         # scope (refuse_missing); the launch check needs the column only
