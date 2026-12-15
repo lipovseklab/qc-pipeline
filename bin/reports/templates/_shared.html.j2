@@ -198,10 +198,11 @@
     <li>Split check (theta is each gene's negative binomial size: lower = more variable between nuclei than Poisson):
       <ul>
         <li>Genes with no variance beyond Poisson (theta infinite): {{ '%.1f' | format(100 * sc['poisson-like genes']) }}%.{% if sc.get('median theta') is not none %} Median theta of the other genes: {{ sc['median theta'] }}.{% endif %}</li>
+        {% set checked = sc.get('groups checked', 0) %}{% set total = dg.get('groups') or checked %}
+        <li>{{ checked }} of {{ total }} dispersion group{{ '' if total == 1 else 's' }} checked{% if total > checked %}; {{ total - checked }} too small (a group needs {{ sc.get('min nuclei', 20) }} nuclei in a half-A cluster{% if cc.meta.get('replicate') %} × {{ rep }}{% endif %}){% endif %}.</li>
         {% set cg = sc.get('coarse groups') or [] %}
         {% if cg | length %}<li>Dispersion groups that look too coarse: {% for g in cg %}{{ g }} ({{ '%.0f' | format(100 * sc['coarse negative share'][loop.index0]) }}% of genes, {{ sc['coarse splits'][loop.index0] }} of {{ sc['splits checked'] }} splits){{ ', ' if not loop.last }}{% endfor %}. Within half-A clusters, these genes' two halves are negatively correlated. The group probably holds more than one cell type: real differences shrink in half B, so more pairs merge. Finer dispersion groups (clusters_dispersion_groups) fix this. This is a note, not a stop.</li>
-        {% elif not sc.get('groups checked') %}<li>No dispersion group was large enough to check (it needs {{ sc.get('min nuclei', 20) }} nuclei in a half-A cluster{% if cc.meta.get('replicate') %} × {{ rep }}{% endif %}).</li>
-        {% else %}<li>No dispersion group is flagged in half or more of the {{ sc['splits checked'] }} splits. Flagged: more than {{ '%.0f' | format(100 * sc.get('coarse share', 0.05)) }}% of its genes have negatively correlated halves within half-A clusters.</li>{% endif %}
+        {% elif checked %}<li>No dispersion group is flagged in half or more of the {{ sc['splits checked'] }} splits. Flagged: more than {{ '%.0f' | format(100 * sc.get('coarse share', 0.05)) }}% of its genes have negatively correlated halves within half-A clusters.</li>{% endif %}
       </ul></li>
     {% endif %}
     <li>Clusters: {% set basis = cc.meta.get('graph basis') %}{{ 'PCA cosine kNN graph' if basis == 'pca' else 'TopOMetry graph' if basis else 'graph (setting clusters_basis)' }} of half A, then Leiden. {{ cc.meta.get('splits', '') }} splits, each with its own split seed.</li>
