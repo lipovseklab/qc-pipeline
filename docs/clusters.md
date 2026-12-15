@@ -25,7 +25,7 @@ by side, and each writes its own folder.
 4. Run the pipeline. To start from an earlier run's outliers AnnData, add `--start clusters`:
 
    ```bash
-   nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
+   nextflow run lipovseklab/scstages -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
 5. Open `clusters/reports/clusters_report.html` (or `clusters_<subset>/reports/clusters_report_<subset>.html`).

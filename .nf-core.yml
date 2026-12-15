@@ -12,12 +12,12 @@ lint:
   nf_test_content:
     - tests/main.nf.test
 template:
-  name: sn-analysis
+  name: scstages
   author: Rachel Honeyghan-Williams
   description: Single-nucleus and single-cell RNA-seq in stages - QC, outliers, count-split clusters, gene expression programmes (cNMF) and cell-cell communication (LIANA+).
   org: lipovseklab
   version: 2.0.0dev
-  outdir: sn-analysis
+  outdir: scstages
   skip_features:
     - github
     - ci

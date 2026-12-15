@@ -1,4 +1,4 @@
-# qc-pipeline
+# scstages
 
 [![Nextflow](https://img.shields.io/badge/version-%E2%89%A525.10.0-green?style=flat&logo=nextflow&logoColor=white&color=%230DC09D&link=https%3A%2F%2Fnextflow.io)](https://www.nextflow.io/)
 [![nf-core template version](https://img.shields.io/badge/nf--core_template-4.1.0-green?style=flat&logo=nfcore&logoColor=white&color=%2324B064&link=https%3A%2F%2Fnf-co.re)](https://github.com/nf-core/tools/releases/tag/4.1.0)
@@ -36,10 +36,10 @@ The layout follows nf-core conventions (`main.nf`, `subworkflows/local/`, `modul
    [docs/programmes.md](docs/programmes.md#reference-data-and-licences)).
 3. Run the pipeline:
    ```bash
-   nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
+   nextflow run lipovseklab/scstages -r <version> -profile ucl_myriad -params-file run.yaml
    ```
 
-Always give `-r` with the newest release from the [tags page](https://github.com/lipovseklab/qc-pipeline/tags).
+Always give `-r` with the newest release from the [tags page](https://github.com/lipovseklab/scstages/tags).
 Without `-r`, Nextflow runs the copy that it downloaded the first time.
 
 ### Steps
@@ -183,7 +183,7 @@ clone of this repository:
 - `--dest <folder>` puts them in a different folder, for example `--dest ~/Scratch/containers` on Myriad.
 
 Then set `container_dir` in `run.yaml` to the **absolute** path of that folder, unless the profile already points
-there. `nextflow run lipovseklab/qc-pipeline` runs its own copy of the code, which has no images.
+there. `nextflow run lipovseklab/scstages` runs its own copy of the code, which has no images.
 
 You can also copy images to another machine. Keep their timestamps (`rsync -t` or `scp -p`) and copy the
 `.sif.sha256` files too. If you do not, the first run calculates the hash of every image for `provenance.json`,
@@ -227,7 +227,7 @@ keeps its old `PATH`:
 ```bash
 tmux new -s qc
 module load openjdk/21.0.3_9/gcc-12.3.0-kx7sucd
-nextflow run lipovseklab/qc-pipeline -r <version> -profile ucl_myriad -params-file run.yaml
+nextflow run lipovseklab/scstages -r <version> -profile ucl_myriad -params-file run.yaml
 ```
 
 The address can connect you to different login nodes. Write down the name of the node (`hostname`), so that you
