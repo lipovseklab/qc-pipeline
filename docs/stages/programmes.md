@@ -59,7 +59,7 @@ The k grid is the list of k values that cNMF runs.
 
 - The grid starts at the number of clusters, rounded up to the step (`programmes_k_step`, default 10).
 - It has 6 values (`programmes_k_steps`), each one step apart.
-- Example: 23 clusters give 30, 40, 50, 60, 70, 80.
+- Example: 17 clusters give 20, 30, 40, 50, 60, 70.
 - `programmes_k` replaces the grid with your own values.
 
 ### The k rule
