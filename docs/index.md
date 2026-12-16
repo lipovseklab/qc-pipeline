@@ -77,6 +77,5 @@ version, reference and licence. Please cite them when you use the results.
 
 ## Licensing
 
-The pipeline code has the MIT licence. The tools and data it uses keep their own licences (see below).
-
---8<-- "README.md:licences"
+The pipeline code has the MIT licence. The tools and data it uses keep their own licences: see
+[Licences](reference/licences.md).
