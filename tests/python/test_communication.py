@@ -493,3 +493,10 @@ def test_the_pathway_list_is_the_same_in_every_replicate_and_view():
     v1 = cp.view(inter[inter['replicate'] == 'p1'], ['A', 'B'], has, 3, 5, listed)
     assert v1['pw']['WNT'] == {'m': [[0, 0], [0, 0]], 'n': 0, 'median': None, 'breadth': None, 'lr': []}
     assert v1['orders']['size'] == ['LAMININ', 'WNT'] and v1['orders']['specificity'][-1] == 'WNT'   # no edge: last
+
+
+def test_type_file_names_never_clash():
+    from reports.communication_page import file_names
+    assert file_names(['contact', 'A/B', 'A B', 'A-B', '!!']) == {
+        'contact': 'contact', 'A/B': 'A-B', 'A B': 'A-B-2', 'A-B': 'A-B-3', '!!': 'type'}
+    assert file_names(['A-B-2', 'A/B', 'A B']) == {'A-B-2': 'A-B-2', 'A/B': 'A-B', 'A B': 'A-B-3'}

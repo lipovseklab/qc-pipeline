@@ -7,6 +7,7 @@ text), and its stored colours (`uns['<labels>_colors']`) when there are any.
 """
 from __future__ import annotations
 
+import re
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -43,6 +44,21 @@ def type_order(labels: pd.Series) -> List[str]:
     present = set(labels)
     known = [t for t in SHORT_TYPE.values() if t in present]
     return known + sorted(present - set(known) - {NO_TYPE}) + ([NO_TYPE] if NO_TYPE in present else [])
+
+
+def file_names(names) -> Dict[str, str]:
+    """A file-name part for each name: runs of other characters than letters, digits and _ become '-'. Names that
+    would share a part get '-2', '-3', ... in list order, so no two downloads get the same name."""
+    out, used = {}, set()
+    for name in names:
+        base = re.sub(r'\W+', '-', str(name)).strip('-') or 'type'
+        part, n = base, 1
+        while part in used:
+            n += 1
+            part = f'{base}-{n}'
+        out[name] = part
+        used.add(part)
+    return out
 
 
 def group_order(labels: pd.Series, present) -> List[str]:
@@ -184,6 +200,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
                   .reindex(groups).astype(int))
     return plain({'groups': groups, 'colours': colours, 'replicates': replicates, 'per': per, 'has': has,
             'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share, 'types': types,
+            'type_files': file_names(types),
             'top_n_run': record.get('settings', {}).get('communication_top_n', ''),
             'min_pathway': min_pathway, 'top_pairs': top_pairs, 'weak': weak,
             'edge_rule': record['settings'].get('communication_edges', ''),

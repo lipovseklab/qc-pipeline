@@ -144,6 +144,8 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Fixed`
 
+- **Communication report, Table downloads** (no results change): types whose names differ only in punctuation (e.g.
+  `A/B` and `A B`) get different file names (`A-B`, `A-B-2`).
 - Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
   score group (local, global, mean), over bases and maps, with a colour bar each.
 - QC report: going from one damage-panel gene back to the grid no longer breaks the plots (the hidden plot is freed).

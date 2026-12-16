@@ -278,7 +278,7 @@
         if (NUM.has(i)) td.className = 'num'; if (i === C.caveat && row[i]) td.title = row[C.caveat_detail]; tr.append(td); });
       tbody.append(tr); });
     t.append(thead, tbody); host.replaceChildren(t);
-    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_type-' + itype().replace(/\W+/g, '-') : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
+    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_type-' + D.type_files[itype()] : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
     bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}.${topNote()} ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',
