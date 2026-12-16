@@ -118,7 +118,7 @@ REFERENCES = {
     'scikit-learn': ('Pedregosa F et al. Scikit-learn: machine learning in Python. J Mach Learn Res 12, 2825-2830 '
                      '(2011); arXiv:1201.0490', '10.48550/arXiv.1201.0490'),
     'scDblFinder': ('Germain PL et al. Doublet identification in single-cell sequencing data using scDblFinder. '
-                    'F1000Research 10, 979 (2021)', '10.12688/f1000research.73600.2'),
+                    'F1000Research 10, 979 (2022)', '10.12688/f1000research.73600.2'),
     'SuperPlots': ('Lord SJ, Velle KB, Mullins RD, Fritz-Laylin LK. SuperPlots: communicating reproducibility and '
                    'variability in cell biology. J Cell Biol 219, e202001064 (2020)', '10.1083/jcb.202001064'),
     'TopOMetry': ('Sidarta-Oliveira D, Domingos AI, Velloso LA. TopoMetry systematically learns and evaluates '

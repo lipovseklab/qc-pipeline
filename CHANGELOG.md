@@ -6,6 +6,15 @@ All notable changes to scstages are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The reference to cite scstages is now "scstages: a modular Nextflow pipeline for single-nucleus RNA-seq"
+  ([Citations](https://lipovseklab.github.io/scstages/citations/)).
+
+### Fixed
+
+- scDblFinder reference: the year is 2022 (the cited version 2 of the article).
+
 ## [2.0.0] - 2026-12-16
 
 scstages 2.0.0 rebuilds the pipeline as a chain of stages: each reads one AnnData, writes one, and makes a report.

@@ -43,7 +43,7 @@ Then read [Your data](https://lipovseklab.github.io/scstages/your-data/) to run 
 
 ## Citing
 
-> Honeyghan-Williams R, Lipovsek M. scstages: a staged Nextflow pipeline for single-nucleus RNA-seq. Version 2.0.0.
+> Honeyghan-Williams R, Lipovsek M. scstages: a modular Nextflow pipeline for single-nucleus RNA-seq. Version 2.0.0.
 > Lipovsek Lab, UCL Ear Institute, University College London. <https://github.com/lipovseklab/scstages> (2026).
 
 Please also cite the tools that your run used: see [CITATIONS.md](CITATIONS.md). [CITATION.cff](CITATION.cff) has
