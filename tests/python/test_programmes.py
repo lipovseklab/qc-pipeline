@@ -337,3 +337,11 @@ def test_scope_nuclei_keeps_clustered_nuclei_that_pass_qc(tmp_path):
     a.write_h5ad(tmp_path / 'no_qc.h5ad')
     kept, qc = programmes.scope_nuclei(tmp_path / 'no_qc.h5ad', '')
     assert list(kept.obs_names) == ['a', 'b', 'c', 'd'] and qc == {'qc_pass column': False}
+
+
+def test_k_rule_steps_keep_the_threshold_as_used(tmp_path):
+    from programmes import write_steps
+    steps = pd.DataFrame({'k': [3], 'threshold': [0.123456789], 'kept': [0.912345678]})
+    write_steps(steps, tmp_path / 'steps.csv')
+    back = pd.read_csv(tmp_path / 'steps.csv')
+    assert back['threshold'].item() == 0.123456789 and back['kept'].item() == 0.9123

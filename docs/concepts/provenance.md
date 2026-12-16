@@ -54,10 +54,10 @@ tests, and cNMF. The seed is recorded at each stage.
 | cNMF programmes (GEPs) | close; the chosen k can differ ³ |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
-1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data
-   gave close clusters (ARI > 0.8). The final clusters can differ more with the default `clusters_min_found` (6):
-   compare two runs before you rely on small clusters. With `qc_n_jobs: 1`, the QC graph is expected to be the same
-   (not tested). See [Repeatability](count-split.md#repeatability).
+1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data gave
+   close clusters (ARI > 0.8) with the default `clusters_min_found` (5). With a higher `clusters_min_found`, the final
+   clusters can differ more: compare two runs before you rely on small clusters. With `qc_n_jobs: 1`, the QC graph is
+   expected to be the same (not tested). See [Repeatability](count-split.md#repeatability).
 2. The maps are for display only. No result depends on them.
 3. Two runs of the same data, with the same code, seed and images on the same machine, gave close programmes. The
    clusters of the two runs differed (¹), so cNMF did not get the same input, and the k rule chose a different k.

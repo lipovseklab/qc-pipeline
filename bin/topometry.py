@@ -43,6 +43,7 @@ from core.plain_strings import write_plain
 log = logging.getLogger('topometry')
 
 HALF_MIN_CELLS = 3      # half A: genes in fewer of its nuclei are left out before the HVGs (fit_graph)
+BASIS_RULE = 'pair mean'  # choose()'s rule, in the record; a record without it used an older rule (best SP first)
 
 # each basis with the maps made from it and the graph its clusters use
 BASES = {'ms_spectral_scaffold': {'maps': ('msTopoMAP', 'msTopoPaCMAP'), 'graph': 'P_of_msZ'},
@@ -230,7 +231,8 @@ def main():
     # added to the record, which earlier steps of the stage may have started (the QC filter's step records)
     record = args.uns_key or scope
     full.uns[record] = {**dict(full.uns.get(record, {})),
-        'basis': basis, 'projection': projection, 'basis_setting': args.basis, 'maps': maps,
+        'basis': basis, 'projection': projection, 'basis_setting': args.basis, 'basis_rule': BASIS_RULE,
+        'maps': maps,
         'evaluation': evaluation,
         'global_id': json.dumps(est.get('global_id', {}), default=float),
         'local_id': k(local_id[0]) if local_id else '',

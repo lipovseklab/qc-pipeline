@@ -36,3 +36,14 @@ def test_an_existing_record_is_kept(tmp_path):
     (tmp_path / 'go.gmt.json').write_text(f'{{"sha256": "{ABC}", "fetched": "2026-12-01T09:30:00+00:00"}}')
     fr.fetch(tmp_path / 'go.gmt', lambda tmp: None, {'url': 'u'})
     assert json.loads((tmp_path / 'go.gmt.json').read_text())['fetched'] == '2026-12-01T09:30:00+00:00'
+
+
+def test_an_unreadable_record_is_written_again(tmp_path, caplog):
+    (tmp_path / 'go.gmt').write_bytes(b'abc\n')
+    for bad in ('{"sha256": ', '[1, 2]'):                     # cut off, and not an object
+        (tmp_path / 'go.gmt.json').write_text(bad)
+        fr.fetch(tmp_path / 'go.gmt', lambda tmp: None, {'url': 'u'})
+        rec = json.loads((tmp_path / 'go.gmt.json').read_text())
+        assert rec['sha256'] == ABC and rec['source'] == fr.UNKNOWN and rec['fetched'] is None
+    assert 'cannot be read' in caplog.text
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith('.')] == []      # no temporary file left

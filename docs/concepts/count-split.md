@@ -161,7 +161,8 @@ decide which clusters stay apart.
 
 ### Cluster selection
 
-**A cluster of the selected split stays only if at least half the splits find it again.**
+**A cluster of the selected split stays only if at least `clusters_min_found` of the `clusters_splits` splits find
+it again (5 of 10 by default).**
 
 - A split finds the cluster when the cluster's best match in that split has a Jaccard index of at least 0.6
   (`clusters_min_jaccard`).
@@ -198,8 +199,8 @@ TopOMetry builds its neighbour index (hnswlib) on all cores. The order in which 
 the index. So the graph of each half A, and so the clusters, can differ a little between runs with the same settings
 and seed.
 
-- Two runs of the same data gave close clusters (ARI > 0.8). The final clusters can differ more with the default
-  `clusters_min_found` (6): compare two runs before you rely on small clusters.
+- Two runs of the same data gave close clusters (ARI > 0.8) with the default `clusters_min_found` (5). With a higher
+  `clusters_min_found`, the final clusters can differ more: compare two runs before you rely on small clusters.
 - A one-core build gives the same graph every time. On large datasets it is orders of magnitude slower. The clusters
   stage always uses all its cores and has no setting for this.
 - The 2-D maps can also move a little between runs. They are for display only.

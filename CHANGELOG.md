@@ -18,8 +18,8 @@ All notable changes to scstages are listed here. The format follows
   a cluster, GEP B lists only the GEPs anti-correlated with GEP A.
 - **Reference files in provenance** (no results change): `provenance.json` gives the path and sha256 of each
   reference file the run can read (species file, `genes_gtf`, gene sets, ligand-receptor resource,
-  `communication_resource`, `programmes_hvgs`). `fetch_resources.py` writes `<file>.json` beside each download
-  (source, date, sha256).
+  `communication_resource`, `programmes_hvgs`), taken when the run ends. `fetch_resources.py` writes `<file>.json`
+  beside each file (source, date, sha256); a file already there, or a record it cannot read, gets an unknown source.
 - **Programmes report, Usage by cluster** (no results change): clusters on the x axis, GEP usage on y, one decile
   boxen per order value inside each cluster (order colours). New: usage by sample, one boxen per sample, in order
   value order. Both plots are short (one third of the earlier height). No warning when there is no order column.
@@ -27,8 +27,8 @@ All notable changes to scstages are listed here. The format follows
   clusters report's TopOMetry tab has the eigenvalue plots, as in the QC report.
 - **`-resume` warning** (wording/docs only; no results change): when the pipeline code is not the same as the earlier
   run's in `outdir` (another commit, or edited files), the log warns that cached tasks can keep the earlier code's
-  results. `provenance.json` keeps the code of every launch since the last fresh run (`pipeline.code_history`), so
-  each later `-resume` warns too.
+  results. `provenance.json` keeps the code of every launch since the last fresh run (`pipeline.code_history`: commit,
+  edited files, label), so each later `-resume` warns too. Launches are compared on the commit, so a moved tag warns.
 - **Documentation site** (Zensical, published on GitHub Pages by `.github/workflows/docs.yml`): Quickstart, Install,
   First run, Your data, Running on a cluster; a page per stage and per report; concept pages (replicates, count
   splitting, dispersion, choosing k, interpreting programmes, provenance); Settings, Columns, Resource files,
@@ -89,13 +89,14 @@ All notable changes to scstages are listed here. The format follows
 - **cNMF density threshold per k** (step `programmes`; changes results): the first gap above the main peak of the
   local density histogram (the middle of the first run of 2 or more empty bins, of the 60 the report draws),
   instead of Otsu's method. Otsu cut inside the main group at most k. With no gap, every component is kept. The rule
-  is permissive on purpose.
+  is permissive on purpose. `k_rule_steps.csv` keeps the threshold as used (not rounded to 4 decimals).
 - **`clusters_min_found` default 6 → 5** (step `clusters`; changes results): a cluster of the selected split stays
   when at least 5 of the 10 splits find it (half, the selected split included).
 - **TopOMetry basis choice** (steps `qc` and `clusters`, `*_basis: auto`; changes results): the basis and the map
   are chosen together. Each map is paired with the basis it is made from; a pair scores the mean of the basis's and
   the map's mean of PF1, PJS and SP; the best pair wins. Before, the basis with the best SP was chosen first, then
-  its best map. A basis with a lower mean can now win when its map is much better.
+  its best map. A basis with a lower mean can now win when its map is much better. The record names the rule
+  (`basis_rule`); the TopOMetry tab of an older record does not state the pair rule.
 - **QC report**: the batch column is called "batch" on every tab (the subtitle names the obs column), and the Steps
   tab chooses a batch with buttons. The ambient label is called the ambient RNA flag. CellBender plots and table have
   titles. Outliers: a "kept nuclei only" toggle; under each cluster, its kept nuclei and their % of its singlets; the
