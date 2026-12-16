@@ -37,6 +37,8 @@ The record is written at the start (status `running`) and again at the end.
 
 Each stage also records its own settings and software versions in its AnnData (`uns['<stage>']`). Each report shows
 them on its Provenance tab.
+The Provenance tab shows no local folders, so a report can be shared. A pipeline script shows as its path in the
+pipeline (e.g. `bin/qc_report.py`); any other path shows as its file name. `provenance.json` keeps the full paths.
 
 ## One seed
 

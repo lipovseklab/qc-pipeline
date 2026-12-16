@@ -71,6 +71,9 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **Reports, Provenance tab** (no results change): no absolute local paths. A pipeline script shows as its path in
+  the pipeline (e.g. `bin/qc_report.py`); other paths (commands, settings such as the labels file) show as the file
+  name.
 - **Communication report, Pathways tab** (no results change): every pathway with enough edges in at least one
   replicate is listed, the same list in every replicate and view (a pathway with no edge shows 0), as a bar chart
   on the right; click a bar to open the pathway. Sort by only sorts the bars. "sends / receives" shows only when a

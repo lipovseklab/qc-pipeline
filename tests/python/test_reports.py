@@ -751,3 +751,17 @@ def test_anti_correlated_geps_inside_each_cluster():
     assert out['x'] == {'1': [[2, -1.0]], '2': [[1, -1.0]]}
     assert 'y' not in out                       # nothing anti-correlated there
     assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=150) == {}      # clusters too small
+
+
+def test_provenance_has_no_absolute_local_paths():
+    from reports import report
+    script = report.REPO / 'bin' / 'qc_report.py'
+    rec = {'command': f'{script} --adata=/home/someone/run/work/ab/adata.h5ad --x 1/3',
+           'pipeline_command': 'nextflow run x -params-file /data/me/run.yaml --outdir /data/me/out',
+           'settings': {'labels': '/home/someone/input/labels.csv', 'k': 30, 'doi': 'https://doi.org/10.1/x'},
+           'inputs': {'adata': {'path': 'adata.h5ad', 'modified': 'not found'}}}
+    out = report.no_local_paths(rec)
+    assert out['command'] == 'bin/qc_report.py --adata=adata.h5ad --x 1/3'
+    assert out['pipeline_command'] == 'nextflow run x -params-file run.yaml --outdir out'
+    assert out['settings'] == {'labels': 'labels.csv', 'k': 30, 'doi': 'https://doi.org/10.1/x'}
+    assert out['inputs'] == rec['inputs'] and rec['settings']['labels'].startswith('/home')     # the input is kept

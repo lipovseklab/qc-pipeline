@@ -185,6 +185,36 @@ def input_file(path, **details) -> dict:
     return {'path': path.name, 'modified': modified, **details}
 
 
+REPO = Path(__file__).resolve().parents[2]       # the pipeline's own folder (bin/reports/report.py)
+_ABSOLUTE = re.compile(r"(?<![\w.~/:-])/[^\s'\"=,;:]+")
+
+
+def _local(match) -> str:
+    """One absolute path without its local folders: repo-relative inside the pipeline, else the file name."""
+    path = Path(match.group(0))
+    try:
+        return path.resolve().relative_to(REPO).as_posix()
+    except (ValueError, OSError):
+        return path.name or match.group(0)
+
+
+def no_local_paths(record: dict) -> dict:
+    """The run record with no absolute local paths (Provenance tab): the commands, settings and input paths keep only
+    the path inside the pipeline (e.g. bin/qc_report.py) or the file name."""
+    strip = lambda v: _ABSOLUTE.sub(_local, v) if isinstance(v, str) else v       # noqa: E731
+    out = dict(record)
+    for key in ('command', 'command_as_typed', 'pipeline_command'):
+        if key in out:
+            out[key] = strip(out[key])
+    for key in ('settings', 'nextflow'):
+        if isinstance(out.get(key), dict):
+            out[key] = {k: strip(v) for k, v in out[key].items()}
+    if isinstance(out.get('inputs'), dict):
+        out['inputs'] = {k: {**v, 'path': strip(v.get('path'))} if isinstance(v, dict) else v
+                         for k, v in out['inputs'].items()}
+    return out
+
+
 def pack(text: str) -> str:
     """Text as base64 of its gzip, for a script element the browser unpacks (mtime 0: same input, same output)."""
     return base64.b64encode(gzip.compress(text.encode('utf-8'), 9, mtime=0)).decode('ascii')
@@ -203,7 +233,8 @@ def render_page(template: str, script: str, payload: dict, title: str, record: O
     data = json.dumps(payload, separators=(',', ':'), allow_nan=False)
     read = lambda name: (TEMPLATES / name).read_text(encoding='utf-8')          # noqa: E731
     return env.get_template(template).render(
-        title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
+        title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=no_local_paths(record or {}),
+        data=pack(data),
         references=references or [], ref_tab=len(references or []) > REF_TAB_MIN,
         css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script),
         plotly_js=pack(get_plotlyjs()))
