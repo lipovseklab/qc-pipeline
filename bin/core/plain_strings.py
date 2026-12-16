@@ -3,9 +3,9 @@
 Some AnnData files keep cell/gene names or text columns in pandas' nullable ``string`` type. anndata only writes that
 type with ``allow_write_nullable_strings``, and cNMF 1.7.1's ``consensus`` pairs genes wrongly when its gene names are
 ``string``: the final usage refit divides spectra labelled with those names by gene standard deviations labelled with
-plain names, pandas aligns the two by sorting the genes alphabetically, and the usages come out as noise
-(docs/programmes.md, technical note). The scripts convert to plain strings when they read their input and again right
-before they write an h5ad file (``write_plain``), so no pipeline output holds ``string`` arrays.
+plain names, pandas aligns the two by sorting the genes alphabetically, and the usages come out as noise.
+The scripts convert to plain strings when they read their input and again right before they write an h5ad
+file (``write_plain``), so no pipeline output holds ``string`` arrays.
 """
 import logging
 from collections.abc import MutableMapping

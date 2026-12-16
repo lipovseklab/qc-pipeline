@@ -580,7 +580,7 @@ def communicationResource() {
     if( workflow.stubRun ) return speciesFile()      // stub runs stage a file but never read it
     def name = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)?.resources?.get('liana')
     error "The communication stage needs a ligand-receptor resource. Build it once, with internet access: " +
-          "${resourceCommand('liana', name)} (docs/communication.md). Or set communication_resource to a CSV " +
+          "${resourceCommand('liana', name)} (see https://lipovseklab.github.io/scstages/reference/resources/). Or set communication_resource to a CSV " +
           "with ligand and receptor columns"
 }
 

@@ -86,6 +86,10 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Fixed`
 
+- **Doc links**: code comments and two error messages (the missing ligand–receptor resource) named doc pages that
+  the new site moved; they now name the new pages, and the messages give the site URL. A test checks that every doc
+  page and site link named in the code exists. The samplesheet `name` message says the name is recorded in the
+  provenance (it is not used in file names).
 - Reports: diverging colour scales no longer fall back to Plotly's red default (the last stop could round to just
   above 1).
 

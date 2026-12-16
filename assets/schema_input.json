@@ -10,7 +10,7 @@
             "name": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
-                "errorMessage": "name: letters, digits, '_', '.' or '-', starting with a letter or digit (it is used in file names)",
+                "errorMessage": "name: letters, digits, '_', '.' or '-', starting with a letter or digit (recorded in the provenance)",
                 "meta": ["id"]
             },
             "adata": {

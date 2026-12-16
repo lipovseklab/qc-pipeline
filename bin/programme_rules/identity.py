@@ -1,6 +1,6 @@
 """What each GEP is: identity across clusters, or a state inside them.
 
-The agreed rules (docs/programmes.md, "Marker and programme genes"):
+The agreed rules (docs/concepts/interpreting-programmes.md, "Marker genes and programme genes"):
 - eta²: the share of the variance of usage that the clusters explain (one-way ANOVA). Reported, never a filter.
 - Active clusters: the clusters where the GEP is active, those before the knee of the cluster mean usages, sorted
   high to low (Kneedle).
