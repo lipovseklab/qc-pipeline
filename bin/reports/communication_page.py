@@ -22,7 +22,7 @@ from .summaries import _sorted_categories, stored_palette
 # display rules of the report (not analysis thresholds); communication_report.py --top-share, --min-pathway, --top-pairs
 # change them when a report is made again from the stage's outputs
 TOP_SHARE = 0.10       # the network: each sender's (or receiver's) strongest 10%
-MIN_PATHWAY = 10       # pathways listed: at least this many edges in the replicate shown
+MIN_PATHWAY = 10       # pathways listed: at least this many edges in at least one replicate
 TOP_PAIRS = 8          # ligand-receptor pairs listed under a pathway
 RESEARCH = 'research'  # the evidence label of a pair with a research article behind it
 TABLE_COLUMNS = ['replicate', 'source', 'target', 'ligand', 'receptor', 'pathway', 'type', 'receptor class',
@@ -132,7 +132,7 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool], min_pathwa
                   .groupby(['ligand', 'receptor']).agg(n=('source', 'size'), research=('research', 'first'),
                                                          caveat=('cav', 'sum'))
                   .sort_values('n', ascending=False).head(top_pairs))
-            pw[p] = {'m': _matrix(sub, groups), 'n': int(len(sub)),
+            pw[p] = {'m': _matrix(sub, groups) if len(sub) else None, 'n': int(len(sub)),   # None: all zeros (page)
                      'median': float(by_spec[p]) if p in by_spec else None,
                      'breadth': round(float(breadth[p]), 1) if p in breadth else None,
                      'lr': [[f'{a} → {b} ({x.n})', bool(x.research), int(x.caveat)] for (a, b), x in lr.iterrows()]}

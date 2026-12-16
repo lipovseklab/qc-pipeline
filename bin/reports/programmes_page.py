@@ -141,7 +141,8 @@ def anti_correlated(view, geps, min_cells: int) -> dict:
     """Per cluster (at least `min_cells` nuclei) and GEP: the GEPs whose usage is anti-correlated with it across the
     nuclei of the cluster (Spearman rho < -ANTI_RHO), most negative first, as [[gep, rho]]. Usages share each nucleus
     (they sum to 1), so two GEPs that split a cluster between them are anti-correlated. GEPs with no usage spread in
-    the cluster have no rho."""
+    the cluster have no rho. A cluster that is not tested (too few nuclei, or fewer than 2 GEPs that vary) has no
+    entry; a tested one with no pair has an empty one."""
     from scipy.stats import spearmanr
     lab = view.obs['cluster'].astype(str).to_numpy()
     X = view.obs[[f'GEP_{g}' for g in geps]].to_numpy(dtype=float)
@@ -162,8 +163,7 @@ def anti_correlated(view, geps, min_cells: int) -> dict:
             hits = sorted((rho[a, b], h) for b, h in enumerate(geps) if b != a and rho[a, b] < -ANTI_RHO)
             if hits:
                 per[str(g)] = [[int(h), round(float(r), 2)] for r, h in hits]
-        if per:
-            out[clean_label(c)] = per
+        out[clean_label(c)] = per                       # every tested cluster, so the page can tell untested ones
     return out
 
 
@@ -238,7 +238,8 @@ def sample_order(obs) -> dict:
     sample, order = obs['sample'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
     of = pd.Series(order).groupby(sample).agg(lambda s: s.value_counts().index[0])
     rank = {str(a): i for i, a in enumerate(su._sorted_categories(obs['order']))}
-    sheet = {str(s): i for i, s in enumerate(su._sorted_categories(obs['sample']))}
+    col = obs['sample']                                 # categories as stored; no natural re-sort of numbers or ages
+    sheet = {str(s): i for i, s in enumerate(col.cat.categories if hasattr(col, 'cat') else su._sorted_categories(col))}
     names = sorted(of.index, key=lambda s: (rank.get(of[s], len(rank)), sheet.get(s, len(sheet))))
     return {s: of[s] for s in names}
 

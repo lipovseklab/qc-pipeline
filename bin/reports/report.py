@@ -186,32 +186,41 @@ def input_file(path, **details) -> dict:
 
 
 REPO = Path(__file__).resolve().parents[2]       # the pipeline's own folder (bin/reports/report.py)
-_ABSOLUTE = re.compile(r"(?<![\w.~/:-])/[^\s'\"=,;:]+")
+# a quoted path (it may hold spaces), then an unquoted one. A '/' starts a path unless it follows a word character, a
+# dot, '~', '-' or another '/', or is the start of '//' (so https://... and ratios such as 1/3 stay); after ':' it does
+# start one (-B /a:/b, PYTHONPATH=/a:/b, file:/a)
+_QUOTED = re.compile(r"""(['"])(/[^'"]*)\1""")
+_ABSOLUTE = re.compile(r"(?<![\w.~/-])(?<!:/)/(?!/)[^\s'\"=,;:]+")
 
 
-def _local(match) -> str:
+def _local_path(text: str) -> str:
     """One absolute path without its local folders: repo-relative inside the pipeline, else the file name."""
-    path = Path(match.group(0))
+    path = Path(text)
     try:
         return path.resolve().relative_to(REPO).as_posix()
     except (ValueError, OSError):
-        return path.name or match.group(0)
+        return path.name or text
+
+
+def _strip(value):
+    """`value` with every absolute path replaced (_local_path), through lists and dicts."""
+    if isinstance(value, str):
+        value = _QUOTED.sub(lambda m: m.group(1) + _local_path(m.group(2)) + m.group(1), value)
+        return _ABSOLUTE.sub(lambda m: _local_path(m.group(0)), value)
+    if isinstance(value, dict):
+        return {k: _strip(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strip(v) for v in value]
+    return value
 
 
 def no_local_paths(record: dict) -> dict:
     """The run record with no absolute local paths (Provenance tab): the commands, settings and input paths keep only
     the path inside the pipeline (e.g. bin/qc_report.py) or the file name."""
-    strip = lambda v: _ABSOLUTE.sub(_local, v) if isinstance(v, str) else v       # noqa: E731
     out = dict(record)
-    for key in ('command', 'command_as_typed', 'pipeline_command'):
+    for key in ('command', 'command_as_typed', 'pipeline_command', 'settings', 'nextflow', 'inputs'):
         if key in out:
-            out[key] = strip(out[key])
-    for key in ('settings', 'nextflow'):
-        if isinstance(out.get(key), dict):
-            out[key] = {k: strip(v) for k, v in out[key].items()}
-    if isinstance(out.get('inputs'), dict):
-        out['inputs'] = {k: {**v, 'path': strip(v.get('path'))} if isinstance(v, dict) else v
-                         for k, v in out['inputs'].items()}
+            out[key] = _strip(out[key])
     return out
 
 

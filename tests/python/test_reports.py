@@ -721,6 +721,9 @@ def test_samples_in_samplesheet_order_sorted_by_order_value_first():
     assert list(pp.sample_order(view.obs)) == ['s9', 's2', 's1']
     flat = view.obs.assign(order=pd.Categorical(['all nuclei'] * len(obs)))
     assert list(pp.sample_order(flat)) == ['s9', 's2', 's1']                       # no order column: the sheet alone
+    ages = flat.assign(sample=pd.Categorical(flat['sample'].astype(str).map({'s9': 'P4', 's2': 'E14', 's1': 'P0'}),
+                                             categories=['P4', 'E14', 'P0']))
+    assert list(pp.sample_order(ages)) == ['P4', 'E14', 'P0']                      # not re-sorted as ages
     h = pp.heatmaps(view, None, {'E14': '#112233', 'P4': '#445566'}, min_cells=5)
     cs = h['cluster_sample']
     assert cs['rows'] == ['s9', 's2', 's1'] * 2 and cs['blocks'] == ['a'] * 3 + ['b'] * 3
@@ -749,7 +752,7 @@ def test_anti_correlated_geps_inside_each_cluster():
                         'GEP_3': rng.uniform(0, 1, 200), 'cluster': pd.Categorical(['x'] * 100 + ['y'] * 100)})
     out = pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=20)
     assert out['x'] == {'1': [[2, -1.0]], '2': [[1, -1.0]]}
-    assert 'y' not in out                       # nothing anti-correlated there
+    assert out['y'] == {}                       # tested, nothing anti-correlated there
     assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=150) == {}      # clusters too small
 
 
@@ -765,6 +768,13 @@ def test_provenance_has_no_absolute_local_paths():
     assert out['pipeline_command'] == 'nextflow run x -params-file run.yaml --outdir out'
     assert out['settings'] == {'labels': 'labels.csv', 'k': 30, 'doi': 'https://doi.org/10.1/x'}
     assert out['inputs'] == rec['inputs'] and rec['settings']['labels'].startswith('/home')     # the input is kept
+    cases = {'-B /home/u/data:/home/u/data': '-B data:data', 'PYTHONPATH=/a/b:/home/u/lib': 'PYTHONPATH=b:lib',
+             'file:/home/u/x.csv': 'file:x.csv', "--out '/data/Shared Drive - Lab/run'": "--out 'run'",
+             'see https://doi.org/10.1/x and file:///x': 'see https://doi.org/10.1/x and file:///x'}
+    for text, want in cases.items():
+        assert report.no_local_paths({'command': text})['command'] == want
+    nested = report.no_local_paths({'settings': {'files': ['/home/u/a.csv', {'b': '/home/u/b.csv'}], 'n': 3}})
+    assert nested['settings'] == {'files': ['a.csv', {'b': 'b.csv'}], 'n': 3}
 
 
 def test_topometry_tab_names_the_basis_rule_only_when_the_record_has_it():

@@ -13,6 +13,9 @@
   let evidence = 'all';
   opt($('rep'), D.replicates);
   const R = () => D.per[$('rep').value];
+  // a pathway with no edge in a view comes without its matrix (payload size): all zeros
+  Object.values(D.per).forEach(r => Object.values(r.views).forEach(v => Object.values(v.pw || {}).forEach(p => {
+    if (!p.m) p.m = r.groups.map(() => r.groups.map(() => 0)); })));
   const itype = () => HAS.type ? $('itype').value : '';
   const V = () => R().views[evidence + (itype() ? '|' + itype() : '')];
   const typeNote = () => itype() ? ` Type: ${itype()}.` : '';
@@ -239,7 +242,7 @@
                colorbar: {title: {text: 'magnitude'}, thickness: 12}, opacity: rr.map(row => research(row) ? 1 : 0.45),
                line: {width: hasCav.map(c => c ? 2.5 : 0.5), color: hasCav.map(c => c ? cav : css('--line'))}},
       text: rr.map(row => `${esc(row[C.source])} → ${esc(row[C.target])}<br>${esc(lr(row))}${C.pathway !== undefined ? ' (' + esc(row[C.pathway]) + ')' : ''}` +
-        `<br>specificity_rank ${row[C.specificity_rank]}, magnitude_rank ${row[C.magnitude_rank]}<br>rank in pairing ${row[C.rank_in_pairing]}` +
+        `<br>specificity_rank ${row[C.specificity_rank]}, magnitude_rank ${row[C.magnitude_rank]}<br>rank in pairing ${row[C.rank_in_pairing]}${itype() ? `, rank in type ${row[C.rank_in_type]}` : ''}` +
         (HAS.evidence ? `<br>evidence: ${esc(row[C.evidence])}` : '') + (row[C.caveat] ? `<br>caveat: ${esc(row[C.caveat_detail])}` : '') +
         `<br>edge in ${row[C.edge_in]} of ${row[C.tested_in]} replicates`), hoverinfo: 'text'}],
       {title: {text: `${g} ${send ? 'sends to' : 'receives from'} (replicate ${$('rep').value}${itype() ? ', ' + itype() : ''})`, font: {size: 13}, x: 0.01},

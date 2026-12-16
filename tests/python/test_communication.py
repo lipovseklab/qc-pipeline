@@ -491,7 +491,8 @@ def test_the_pathway_list_is_the_same_in_every_replicate_and_view():
     v = cp.view(inter[inter['replicate'] == 'p2'], ['A', 'B'], has, 3, 5, listed)
     assert set(v['pw']) == {'LAMININ', 'WNT'} and v['pw']['LAMININ']['n'] == 1      # below 3 here, still listed
     v1 = cp.view(inter[inter['replicate'] == 'p1'], ['A', 'B'], has, 3, 5, listed)
-    assert v1['pw']['WNT'] == {'m': [[0, 0], [0, 0]], 'n': 0, 'median': None, 'breadth': None, 'lr': []}
+    assert v1['pw']['WNT'] == {'m': None, 'n': 0,           # no matrix: the page fills zeros
+                                'median': None, 'breadth': None, 'lr': []}
     assert v1['orders']['size'] == ['LAMININ', 'WNT'] and v1['orders']['specificity'][-1] == 'WNT'   # no edge: last
 
 

@@ -480,10 +480,13 @@
   // the GEPs anti-correlated with GEP g inside its active clusters (Spearman ρ of usage < −anti_rho), for the explorer
   function antiNote(g, using) {
     if (!P || !P.anti) return null;
-    const hits = using.flatMap(c => (((P.anti[clean(c)] || {})[g]) || []).map(([h, rho]) => [h, rho, c])).sort((x, y) => x[1] - y[1]);
-    if (!hits.length) return `No GEP is anti-correlated with GEP ${g} inside its active clusters (Spearman ρ of usage < −${P.anti_rho}).`;
+    const tested = using.filter(c => P.anti[clean(c)]);                     // no entry: too few nuclei or varying GEPs
+    if (!tested.length) return using.length ? `Anti-correlation inside its active clusters: not tested (too few nuclei, or fewer than 2 GEPs that vary).` : null;
+    const hits = tested.flatMap(c => ((P.anti[clean(c)][g]) || []).map(([h, rho]) => [h, rho, c])).sort((x, y) => x[1] - y[1]);
+    const untested = using.length - tested.length ? ` ${using.length - tested.length} active cluster(s) not tested.` : '';
+    if (!hits.length) return `No GEP is anti-correlated with GEP ${g} inside its tested active clusters (Spearman ρ of usage < −${P.anti_rho}).${untested}`;
     const shown = hits.slice(0, 6).map(([h, rho, c]) => `GEP ${h} in ${name(c)} (ρ ${fmt(rho)})`).join(', ');
-    return `Anti-correlated inside its active clusters (Spearman ρ of usage < −${P.anti_rho}): ${shown}${hits.length > 6 ? `, and ${hits.length - 6} more` : ''}. Compare them in Within a cluster.`;
+    return `Anti-correlated inside its active clusters (Spearman ρ of usage < −${P.anti_rho}): ${shown}${hits.length > 6 ? `, and ${hits.length - 6} more` : ''}. Compare them in Within a cluster.${untested}`;
   }
   function drawGep() {
     const info = D.geps[gep], r = row(gep), R = D.rule;
@@ -749,7 +752,8 @@
     const rows = W.stats.rows, bySpread = rows.filter(r => finite(r.sd)).sort((x, y) => y.sd - x.sd);
     if (W.a === null) W.a = bySpread[0] ? bySpread[0].g : D.all[0];
     // GEP B: the GEPs anti-correlated with GEP A in this cluster (most negative ρ first); all GEPs when there are none
-    const anti = ((P && P.anti && P.anti[W.cluster]) || {})[W.a] || [];
+    const antiTested = !!(P && P.anti && P.anti[W.cluster]);           // no entry: too few nuclei or varying GEPs
+    const anti = antiTested ? P.anti[W.cluster][W.a] || [] : [];
     const antiOpts = anti.map(([h, rho]) => ({value: D.all.find(g => Number(g) === h) ?? h, label: `GEP ${h} (ρ ${fmt(rho)})`}));
     wPickers.b.setOptions(antiOpts.length ? antiOpts : D.all.filter(g => g !== W.a).map(g => ({value: g, label: `GEP ${g}`})));
     if (W.b === null || W.b === W.a || (antiOpts.length && !antiOpts.some(o => o.value === W.b)))
@@ -758,7 +762,9 @@
     bullets('within-cluster-note', [`Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} nuclei in the sample of this report. Every GEP is listed.`,
       'A GEP with a high spread and a low mean is used by part of the cluster only. It can mark a subtype or a state.',
       antiOpts.length ? `GEP B lists the GEPs anti-correlated with GEP ${W.a} in this cluster (Spearman ρ of usage < −${P.anti_rho}), most negative first.`
-        : `No GEP is anti-correlated with GEP ${W.a} in this cluster (ρ < −${P && P.anti_rho}), so GEP B lists every GEP.`]);
+        : !(P && P.anti) ? null
+        : antiTested ? `No GEP is anti-correlated with GEP ${W.a} in this cluster (ρ < −${P.anti_rho}), so GEP B lists every GEP.`
+        : 'Anti-correlation in this cluster: not tested (too few nuclei, or fewer than 2 GEPs that vary), so GEP B lists every GEP.']);
     if (!W.table) {
       const cols = [{label: 'GEP', type: 'num'}, {label: 'mean usage', type: 'num', fmt}, {label: 'spread (SD)', type: 'num', fmt},
         {label: 'highest mean, other cluster', type: 'num', fmt, title: 'mean usage of the other cluster that uses this GEP most (every nucleus)'},
