@@ -247,9 +247,9 @@ def sample_deciles(obs, geps, min_cells) -> dict:
     """Per GEP and sample: the usage deciles and the number of nuclei (usage_deciles). Samples as sample_order gives
     them; each with its order value."""
     of = sample_order(obs)
-    sample = obs['sample'].astype(str).to_numpy()
-    names = [s for s in of if (sample == s).sum() >= min_cells]
-    idx = {s: np.flatnonzero(sample == s) for s in names}
+    rows = pd.Series(np.arange(len(obs))).groupby(obs['sample'].astype(str).to_numpy()).indices   # one pass
+    names = [s for s in of if len(rows.get(s, ())) >= min_cells]
+    idx = {s: rows[s] for s in names}
     data = {str(g): [[*_numbers(np.percentile(v[idx[s]], QS)), int(len(idx[s]))] for s in names]
             for g in geps for v in [obs[f'GEP_{g}'].to_numpy(dtype=float)]}
     return {'names': [clean_label(s) for s in names], 'order': [of[s] for s in names], 'data': data}
