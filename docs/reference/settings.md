@@ -132,7 +132,7 @@ cNMF over a k grid, the k rule, consensus, and the GEP analysis.
 | `programmes_stride` | `10` | Factorisations per task. Each task runs one cNMF worker. (≥ 1) |
 | `programmes_hvgs` | – | Gene list for cNMF. Default: the clusters stage's HVGs. |
 | `programmes_selected_k` | – | Default: the k rule chooses k for each scope.<br><br>To choose k yourself, give it per scope by name: `all` for the whole data, else the subset's name, for example {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid. |
-| `programmes_threshold` | – | Default: per k, the valley of the local density histogram (Otsu).<br><br>A number: one local density threshold for every k, in the k rule and the consensus. (> 0) |
+| `programmes_threshold` | – | Default: per k, the first gap above the main peak of the local density histogram.<br><br>A number: one local density threshold for every k, in the k rule and the consensus. (> 0) |
 | `programmes_k_rule_reproducibility` | `[0.8, 0.9]` | A GEP is reliable if it is found in at least this share of the runs. |
 | `programmes_k_rule_cosine` | `0.9` | Cosine at which two GEPs count as the same. (0–1) |
 | `programmes_group` | – | obs column that splits the heatmap rows into blocks (for example tissue). |

@@ -14,10 +14,12 @@ consensus the stage would keep at that k (its own threshold, below), so a reliab
 - With several r, the smallest pick is used. If no r stops inside the grid, the last usable k is used and the run says
   to extend the grid.
 
-Density threshold per k (the consensus that is kept): the valley between the two modes of the local density histogram
-(Otsu's method). If the upper side would hold half of the components or more, there is no outlier mode, so nothing is
-dropped (threshold 2.0, the largest distance between unit vectors). The same happens when fewer than k components
-would stay. A fixed threshold (programmes_threshold) replaces Otsu at every k.
+Density threshold per k (the consensus that is kept): the first gap above the main peak of the local density
+histogram (first_gap: HIST_BINS bins, as the report draws them; at least GAP_BINS empty bins in a row). With no gap,
+nothing is dropped (threshold 2.0, the largest distance between unit vectors). The same happens when the upper side
+would hold half of the components or more (no outlier mode), or when fewer than k components would stay. The rule is
+permissive on purpose: a cut in the tail keeps a few outliers, a cut in the main mass drops real components. A fixed
+threshold (programmes_threshold) replaces it at every k.
 See docs/concepts/choosing-k.md.
 """
 from __future__ import annotations
@@ -32,9 +34,10 @@ import pandas as pd
 log = logging.getLogger(__name__)
 
 KEEP_ALL = 2.0          # a density threshold that keeps every component (unit vectors are at most 2 apart)
-OUTLIER_SHARE = 0.5     # an Otsu split with at least this share above it is not an outlier mode
+OUTLIER_SHARE = 0.5     # a cut with at least this share above it is not an outlier mode
 CNMF_N_INIT = 10        # KMeans restarts of cnmf.consensus() (cNMF 1.7.1), so the rebuilt consensus is cNMF's
-HIST_BINS = 60          # bins of the density histograms in the report
+HIST_BINS = 60          # bins of the density histograms in the report, and of the threshold's histogram
+GAP_BINS = 2            # empty bins in a row that make a gap (first_gap)
 PER_GEP_COLUMNS = ['k', 'gep', 'reproducibility', 'cosine at previous k', 'cosine at next k']   # per_gep's table
 
 
@@ -69,32 +72,34 @@ def local_density(l2: np.ndarray, k: int, neighbourhood: float = 0.30, chunk: in
     return out
 
 
-def otsu(values: np.ndarray, bins: int = 256) -> float:
-    """Otsu's threshold: the cut that maximises the between-class variance of the histogram; NaN if no cut splits
-    the values (they are all the same)."""
+def first_gap(values: np.ndarray, bins: int = HIST_BINS, gap: int = GAP_BINS) -> float:
+    """The middle of the first run of at least `gap` empty bins above the highest bin of the histogram, with components
+    above it; NaN if there is no such run. The middle, not an end: a cut at either end sits on a component, so
+    rounding the threshold (3 decimals) could drop the top of the main mode or keep the first outlier."""
     counts, edges = np.histogram(values, bins=bins)
-    mids = (edges[:-1] + edges[1:]) / 2
-    w0 = np.cumsum(counts)
-    w1 = w0[-1] - w0
-    m0 = np.cumsum(counts * mids)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        between = (w0 * w1 * (m0 / w0 - (m0[-1] - m0) / w1) ** 2)[:-1]
-    if not np.isfinite(between).any() or np.nanmax(between) <= 0:
-        return float('nan')            # one value only (all components equally dense): no cut
-    # across an empty gap every cut scores the same and keeps the same components. Take the middle of the gap: a cut
-    # at either end sits on a component, so rounding the threshold (3 decimals) can drop the top of the main mode or
-    # keep the first outlier
-    best = np.flatnonzero(between >= np.nanmax(between) * (1 - 1e-9))
-    run = best[:np.argmax(np.diff(np.r_[best, best[-1] + 2]) > 1) + 1]
-    return float(edges[int(run[len(run) // 2]) + 1])
+    i = int(np.argmax(counts))
+    while i < len(counts):
+        if counts[i]:
+            i += 1
+            continue
+        j = i
+        while j < len(counts) and not counts[j]:
+            j += 1
+        if j - i >= gap and j < len(counts):         # a gap has components above it
+            return float((edges[i] + edges[j]) / 2)
+        i = j
+    return float('nan')
 
 
 def density_threshold(density: np.ndarray, k: int) -> dict:
     """The threshold for one k (module docstring), how it was found, and the share of components it keeps."""
-    cut = round(otsu(density), 3)
-    method = 'otsu'
-    if np.isnan(cut) or (density >= cut).mean() >= OUTLIER_SHARE or (density < cut).sum() < k:
+    cut = round(first_gap(density), 3)
+    if np.isnan(cut):
+        cut, method = KEEP_ALL, 'keep all (no gap)'
+    elif (density >= cut).mean() >= OUTLIER_SHARE or (density < cut).sum() < k:
         cut, method = KEEP_ALL, 'keep all (no outlier mode)'
+    else:
+        method = 'first gap'
     return {'threshold': cut, 'method': method, 'kept': float((density < cut).mean())}
 
 
@@ -155,7 +160,7 @@ def pick_k(table: pd.DataFrame, r: float, cosine: float) -> Optional[int]:
 
 def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], cosine: float,
          fixed_threshold: Optional[float] = None) -> dict:
-    """The density threshold of every k (Otsu, or `fixed_threshold` if given) and the k rule over the consensus
+    """The density threshold of every k (first gap, or `fixed_threshold` if given) and the k rule over the consensus
     built at it. Returns
     {'per_gep': table, 'steps': table (k, new reliable per r, threshold, method, kept), 'picks': {r: k or None},
      'histograms': {k: {'edges', 'counts'}}, 'skipped': {k: why}, 'usable': the k values with a consensus}."""
@@ -202,9 +207,9 @@ def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k:
     if found:
         return {'k': int(min(found)), 'how': 'k rule (smallest pick over r)', 'extend': False}
     if not usable:
-        # only with a fixed threshold: per k, Otsu keeps every component when fewer than k would stay
+        # only with a fixed threshold: per k, the first-gap rule keeps every component when fewer than k would stay
         raise SystemExit('no k of the grid keeps k replicate components below programmes_threshold: raise it, or '
-                         'leave it unset (threshold per k by Otsu)')
+                         'leave it unset (threshold per k by the first gap)')
     if len(usable) == 1:            # one k: no step for the rule to judge
         return {'k': int(usable[0]), 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
     return {'k': int(max(usable)), 'how': 'last usable k: every step added a new reliable GEP', 'extend': True}

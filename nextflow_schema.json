@@ -698,7 +698,7 @@
             "number",
             "null"
           ],
-          "description": "Default: per k, the valley of the local density histogram (Otsu). A number: one local density threshold for every k, in the k rule and the consensus.",
+          "description": "Default: per k, the first gap above the main peak of the local density histogram. A number: one local density threshold for every k, in the k rule and the consensus.",
           "exclusiveMinimum": 0
         },
         "programmes_k_rule_reproducibility": {

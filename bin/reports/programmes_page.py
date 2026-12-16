@@ -341,7 +341,7 @@ def references(payload: dict, versions: dict) -> list:
     tools = {'cNMF': (versions.get('cnmf'), 'used'), 'scikit-learn': (versions.get('scikit-learn'), 'used'),
              'Scanpy': (versions.get('scanpy'), 'used'), 'anndata': (versions.get('anndata'), 'used'),
              'decoupler': (versions.get('decoupler'), 'used'), 'Kneedle': (None, 'emulated'),
-             "Otsu's method": (None, 'emulated'), 'GEP membership rule': (None, 'emulated'),
+             'GEP membership rule': (None, 'emulated'),
              'seaborn boxenplot': (None, 'emulated'),       # the usage plots' boxen
              'SuperPlots': (None, 'emulated'),              # usage by cluster x condition: boxen + replicate means
              **plotting()}

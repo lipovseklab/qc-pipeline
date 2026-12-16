@@ -102,8 +102,6 @@ report's own References list names only the tools that its run used.
 
 - cNMF: Kotliar D, Veres A, Nagy MA, et al. *eLife* 8:e43803 (2019).
   [doi:10.7554/eLife.43803](https://doi.org/10.7554/eLife.43803). Version 1.7.1
-- Otsu's method: Otsu N. *IEEE Trans Syst Man Cybern* 9:62–66 (1979).
-  [doi:10.1109/TSMC.1979.4310076](https://doi.org/10.1109/TSMC.1979.4310076)
 - Kneedle: Satopää V, Albrecht J, Irwin D, Raghavan B. *ICDCSW* 166–171 (2011).
   [doi:10.1109/ICDCSW.2011.20](https://doi.org/10.1109/ICDCSW.2011.20)
 - Marker rule: Tsukahara T, et al. *Cell* 184:6326–6343 (2021).

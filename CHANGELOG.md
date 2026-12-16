@@ -55,6 +55,10 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **cNMF density threshold per k** (step `programmes`; changes results): the first gap above the main peak of the
+  local density histogram (the middle of the first run of 2 or more empty bins, of the 60 the report draws),
+  instead of Otsu's method. Otsu cut inside the main group at most k. With no gap, every component is kept. The rule
+  is permissive on purpose.
 - **`clusters_min_found` default 6 → 5** (step `clusters`; changes results): a cluster of the selected split stays
   when at least 5 of the 10 splits find it (half, the selected split included).
 - **TopOMetry basis choice** (steps `qc` and `clusters`, `*_basis: auto`; changes results): the basis and the map

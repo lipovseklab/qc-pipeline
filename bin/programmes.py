@@ -394,7 +394,7 @@ def build_parser():
     c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')
     c.add_argument('--cosine', type=float, default=0.9)
     c.add_argument('--selected-k', type=int, default=0, help='0 = the k rule')
-    c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (Otsu)')
+    c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (first gap)')
     c.add_argument('--out', required=True)
     f = sub.add_parser('finish', help='the AnnData, tables and Excel')
     f.add_argument('--adata', required=True)
