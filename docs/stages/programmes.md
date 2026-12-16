@@ -150,7 +150,7 @@ Main files:
 |---|---|
 | `anndatas/adata_<record>.h5ad` | the clusters AnnData of the scope, with the columns below |
 | `reports/programmes_report[_<subset>].html` | the programmes report |
-| `tables/<record>.xlsx` | one tab per programme: marker genes, programme genes, significant gene sets; an info tab |
+| `tables/<record>.xlsx` | one tab per programme with its marker genes, programme genes and significant gene sets, and an info tab |
 
 Tables in `tables/`:
 
@@ -211,4 +211,4 @@ Every package and method that this stage uses, with versions and licences: [Cita
 *[programme genes]: Genes that follow the programme inside one active cluster (Spearman correlation with usage above 0.2)
 *[marker score]: A score per nucleus from the programme's marker genes (Scanpy score_genes), on every nucleus
 *[programme score]: A score per nucleus from the programme genes of one active cluster, on that cluster's nuclei only
-*[enrichments]: Gene-set tests (decoupler ULM, a linear model of gene values): by score uses the cNMF gene scores; within cluster uses each gene's correlation with usage inside an active cluster
+*[enrichments]: Gene-set tests (decoupler ULM, a linear model of gene values): by score uses the cNMF gene scores. Within cluster uses each gene's correlation with usage inside an active cluster

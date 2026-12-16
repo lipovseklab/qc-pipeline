@@ -33,9 +33,9 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 
 | Tab | Shows | Look for |
 |---|---|---|
-| Overview | key numbers ¹; warnings; nuclei by cluster, by step and by replicate | a warning ² |
+| Overview | key numbers ¹ and warnings. Nuclei by cluster, by step and by replicate. | a warning ² |
 | Projection | three maps in a line: by cluster, replicate and sample ³ | how your metadata is distributed across the clusters |
-| TopOMetry | scores of each basis and map; intrinsic dimension; maps | why the stage chose its basis and map |
+| TopOMetry | scores of each basis and map, the intrinsic dimension, and the maps | why the stage chose its basis and map |
 | Explore obs | any obs column on any map, or two columns as a scatter | the distribution of any metadata column, on the map or against another column |
 | Clusters | the count-split results, in four views (below) | – |
 | Methods | each step in words, with its settings | – |
@@ -47,7 +47,7 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 2. No replicate column, no merge at any resolution, pairs that share too few replicates, or no GO results. See
    [Replication warnings](#replication-warnings).
 3. A map for each of these columns that the data has. Explore obs shows any other column.
-4. A tab of its own when there are more than 8 references; otherwise under Provenance.
+4. A tab of its own when there are more than 8 references. Otherwise under Provenance.
 
 The Provenance tab gives the command that wrote the report. The pipeline run's own command, settings, and code
 version are in `pipeline_info/provenance.json` in the run's output folder. See
@@ -57,8 +57,8 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 
 | View | Shows | Look for |
 |---|---|---|
-| Final splits | agreement between the 10 splits (ARI); the final clusters on the map | ARI near 1 (replicable clusters). If ARI is low, the clusters depend on the split |
-| Split process | the start resolution table; each start cluster through the merge rule and cluster selection | which clusters merged, and why |
+| Final splits | agreement between the 10 splits (ARI), and the final clusters on the map | ARI near 1 (replicable clusters). If ARI is low, the clusters depend on the split |
+| Split process | the start resolution table. Each start cluster through the merge rule and cluster selection. | which clusters merged, and why |
 | DE dot plot | the genes unique to each cluster ¹ | clusters with no unique genes ² |
 | DE contrasts | one cluster against its closest clusters: genes up and down, GO sets | what separates two close clusters |
 

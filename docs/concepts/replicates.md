@@ -14,7 +14,7 @@ The samplesheet names up to three obs columns that describe where each nucleus c
 
 | Kind | What it is | Examples | Independent? |
 |---|---|---|---|
-| biological replicate | material from a different animal, donor or pool | animal 1, animal 2; pool A, pool B | yes |
+| biological replicate | material from a different animal, donor or pool | animal 1 and animal 2, or pool A and pool B | yes |
 | technical replicate | the same material measured again | one suspension split over two plates or lanes | no |
 
 A pool is one suspension made from several animals together. A pool is one biological replicate, however many
@@ -24,7 +24,7 @@ animals it holds. Two plates loaded from the same pool are technical replicates 
 
 | Column | Holds | Used for |
 |---|---|---|
-| `batch` (required) | the processing batch: plate, library, lane | CellBender and doublets per batch; QC plots |
+| `batch` (required) | the processing batch: plate, library, lane | CellBender and doublets run per batch. QC plots show it. |
 | `sample` (required) | the sample a nucleus came from ¹ | colours in the QC report |
 | `replicate` (optional) | the biological replicate | tests and summaries in the clusters, programmes and communication stages |
 
@@ -36,7 +36,7 @@ animals it holds. Two plates loaded from the same pool are technical replicates 
 |---|---|---|
 | Clusters | pseudobulk edgeR tests ¹ | nucleus-level tests: p-values underestimated ² |
 | Programmes | usage per cluster × replicate | usage per cluster |
-| Communication | one LIANA+ run per replicate, with replicate agreement (n of N) | one run; every interaction "not replicated" |
+| Communication | one LIANA+ run per replicate, with replicate agreement (n of N) | one run. Every interaction is "not replicated". |
 
 1. One sample is one cluster in one replicate. Pairs that share too few replicates are not merged.
 2. The nuclei of one animal are counted as independent samples, so the p-values are reported as smaller than the

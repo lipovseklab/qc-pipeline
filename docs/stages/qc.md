@@ -67,8 +67,8 @@ the file holds these parts:
 | Part | Needs |
 |---|---|
 | `X` | raw counts (whole numbers) of cell-called nuclei |
-| obs | the `batch` and `sample` columns; reads, transcripts and genes per nucleus (`outliers_metrics`, default `mread_count`, `tscp_count`, `gene_count`) |
-| genes | unique names; mitochondrial genes found by the species file; rRNA genes while the rRNA rule is on |
+| obs | the `batch` and `sample` columns, and reads, transcripts and genes per nucleus (`outliers_metrics`, default `mread_count`, `tscp_count`, `gene_count`) |
+| genes | unique names. Mitochondrial genes found by the species file. rRNA genes while the rRNA rule is on. |
 
 If your gene names are IDs, give the symbols column as `gene_symbols` in the samplesheet. With `genes_gtf`, the
 species gene sets also match genes by chromosome and biotype.
@@ -107,7 +107,7 @@ You can change these options to suit your data.
 | `outliers_metrics` | Parse column names | your platform names the reads, transcripts and genes columns differently |
 | `species`, `genes_gtf` | `mouse`, none | other species; gene names that the name rules do not find |
 
-The mitochondrial and rRNA caps (`outliers_mito_max`, default 1%; `outliers_rrna_max`, default 3%) belong to the
+The mitochondrial and rRNA caps (`outliers_mito_max`, default 1%, and `outliers_rrna_max`, default 3%) belong to the
 outliers stage: see [Outliers](outliers.md).
 
 `qc_n_neighbors`, `qc_id_*`, `qc_pca_*`, `qc_n_hvgs`, `qc_projections` and `qc_leiden` also apply to the clusters

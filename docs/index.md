@@ -2,9 +2,9 @@
 
 **Authors:** [Rachel Honeyghan-Williams](https://profiles.ucl.ac.uk/94388-rachel-honeyghanwilliams) (developer, contact) · Marcela Lipovsek (principal investigator) · [Lipovsek Lab](https://www.lipovsek-lab.org/), [UCL Ear Institute](https://www.ucl.ac.uk/ear)
 
-scstages is a Nextflow pipeline for single-nucleus RNA-seq. It takes raw counts in one AnnData file. It gives you
-quality-controlled nuclei, tested clusters and gene expression programmes. After you assign the cell types, it also
-gives cell–cell communication.
+scstages is a modular Nextflow pipeline for single-nucleus RNA-seq. It takes raw counts in one AnnData file. It gives
+you quality-controlled nuclei, tested clusters and gene expression programmes. After you assign the cell types, it
+also gives cell–cell communication.
 
 !!! note "Built for single-nucleus data"
     The pipeline is built and tested for single-nucleus RNA-seq. Single-cell data needs different QC limits, for

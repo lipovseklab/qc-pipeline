@@ -3,7 +3,7 @@
 [![Nextflow](https://img.shields.io/badge/version-%E2%89%A525.10.0-green?style=flat&logo=nextflow&logoColor=white&color=%230DC09D&link=https%3A%2F%2Fnextflow.io)](https://www.nextflow.io/)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://lipovseklab.github.io/scstages/)
 
-A Nextflow pipeline for single-nucleus RNA-seq, in stages:
+A modular Nextflow pipeline for single-nucleus RNA-seq, in stages:
 
 ```
 cellbender (optional) → qc → doublets → outliers → clusters → programmes → (your labels) → communication

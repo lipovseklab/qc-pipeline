@@ -1,7 +1,7 @@
 # Outliers
 
 The outliers stage flags nuclei that look damaged, empty, or like potential doublets or multiplets. It tests each
-nucleus against limits from its own QC cluster, plus a few fixed caps. **It flags nuclei; it does not remove them.**
+nucleus against limits from its own QC cluster, plus a few fixed caps. **It flags nuclei. It does not remove them.**
 The subsequent stages use only the nuclei that pass (`qc_pass`).
 
 ## Tools used
@@ -113,7 +113,7 @@ When you start here, the AnnData must have, besides everything in the QC page's
 | `qc/reports/qc_report.html` | the [QC report](qc-report.md) |
 
 Columns added: `qc_doublet`, `qc_reads`, `qc_genes`, `qc_reads_max`, `qc_mito`, `qc_rrna`, `qc_pass`,
-`qc_first_fail`, `qc_ambient` in obs; `uns['outliers']`.
+`qc_first_fail`, `qc_ambient` in obs. Record: `uns['outliers']`.
 
 ## Settings
 
