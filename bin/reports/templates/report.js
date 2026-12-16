@@ -649,7 +649,8 @@
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------
   const H = D.heatmaps, L = D.heatmap_log2;
-  let view = H.cluster_order ? 'cluster_order' : H.cluster_sample ? 'cluster_sample' : 'by_cluster', scale = 'usage';
+  let view = H.cluster_order ? 'cluster_order' : H.cluster_sample ? 'cluster_sample' : 'by_cluster',
+    scale = L ? 'log2' : 'usage';                                // log2 first; usage when the payload has no log2 data
   // log2 scale: log2((group mean + pseudo) / (the GEP's overall mean + pseudo)), clipped to ±clip for the colours
   // no heatmap_log2 in the payload: usage scale only (the toggle is hidden)
   const log2 = (v, g) => !L || v === null || L.overall[g] == null ? null : Math.log2((v + L.pseudo) / (L.overall[g] + L.pseudo));

@@ -147,8 +147,8 @@
         {% endif %}
       </div>
       <div class="segmented" id="heatmap-scale">
-        <button type="button" data-value="usage" aria-pressed="true">Usage 0–1</button>
-        <button type="button" data-value="log2" aria-pressed="false">log2 enrichment</button>
+        <button type="button" data-value="usage" aria-pressed="{{ 'false' if payload.heatmap_log2 else 'true' }}">Usage</button>
+        <button type="button" data-value="log2" aria-pressed="{{ 'true' if payload.heatmap_log2 else 'false' }}">log2 enrichment</button>
       </div>
     </div>
     <ul class="note" id="heatmap-note"></ul>

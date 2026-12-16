@@ -8,7 +8,7 @@ All notable changes to scstages are listed here. The format follows
 
 ### Added
 
-- Programmes report heatmaps: a log2 enrichment scale next to usage 0–1, to show GEPs a group uses less than average.
+- Programmes report heatmaps: a log2 enrichment scale (the default) next to usage, to show GEPs a group uses less than average.
 
 ### Changed
 

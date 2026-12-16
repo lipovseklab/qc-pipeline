@@ -238,6 +238,8 @@ def test_report_holds_every_tab(whole):
     assert sorted(L['overall']) == ['1', '2', '3'] and L['pseudo'] == 0.01 and L['clip'] == 3
     assert np.allclose([L['overall'][str(g)] for g in (1, 2, 3)], a.obs[['GEP_1', 'GEP_2', 'GEP_3']].mean(), rtol=1e-5)
     assert 'data-value="log2"' in html and 'log2((group mean + 0.01)' in html
+    assert 'data-value="log2" aria-pressed="true">log2 enrichment' in html          # log2 is the default scale
+    assert 'data-value="usage" aria-pressed="false">Usage<' in html
 
 
 def test_report_view_keeps_a_replicate_called_order():
