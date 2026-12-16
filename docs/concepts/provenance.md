@@ -49,13 +49,17 @@ tests, and cNMF. The seed is recorded at each stage.
 |---|---|
 | count splits (halves A and B), nucleus samples of the cluster tests | the same |
 | QC graph and QC clusters, dispersion groups, clusters | small differences ¹ |
-| cNMF runs and the chosen k | seeded, but not yet checked across machines <!-- TODO(step 8): 2c a-vs-b result due late morning 16 Dec. If it is in before merge: change this cell to "the same k; GEP matches in footnote 3" and add footnote 3: "3. Two runs of the same data on one machine chose the same k (yes/no), and each GEP of run a matched one of run b at cosine >= <N>." Public repo: no ages, tissue, nuclei counts or k value. If not in before merge: leave the cell as it is and delete this marker. --> |
+| cNMF programmes (GEPs) | close; the chosen k can differ ³ |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
-1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. On the test data, two runs
-   gave a cluster ARI of 0.84 to 1.0, and 1.0 at the chosen resolution. With `qc_n_jobs: 1`, the QC graph is
-   expected to be the same (not tested). See [Repeatability](count-split.md#repeatability).
+1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data
+   gave close clusters (ARI > 0.8). The final clusters can differ more with the default `clusters_min_found` (6):
+   compare two runs before you rely on small clusters. With `qc_n_jobs: 1`, the QC graph is expected to be the same
+   (not tested). See [Repeatability](count-split.md#repeatability).
 2. The maps are for display only. No result depends on them.
+3. Two runs of the same data, with the same code, seed and images on the same machine, gave close programmes. The
+   clusters of the two runs differed (¹), so cNMF did not get the same input, and the k rule chose a different k.
+   Record the chosen k with your results. See [Choosing k](choosing-k.md).
 
 ## Documentation
 
