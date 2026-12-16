@@ -41,6 +41,8 @@ LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(ar
 if (is.na(MIN_REP) || MIN_REP < 1) stop("min_replicates must be at least 1")
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
 SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/stages/clusters.md)
+# filterByExpr without a replicate (one sample = one nucleus); with one, its defaults
+NUCLEUS_FILTER <- list(min.count = 1, min.total.count = 15, large.n = 10, min.prop = 0.1)
 # the test labels of the tables; reports/clusters_tables.py TESTS holds the same strings for the report
 PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
 NO_SHARED <- "sharing no replicate (cannot be tested)"
@@ -90,7 +92,7 @@ fit_of <- function(d, cols, group, with_replicate) {
   aliased <- limma::nonEstimable(design)
   if (!is.null(aliased)) design <- design[, setdiff(colnames(design), aliased), drop = FALSE]
   keep <- if (with_replicate) filterByExpr(y, design = design)
-          else filterByExpr(y, design = design, min.count = 1, min.total.count = 15, large.n = 10, min.prop = 0.1)
+          else do.call(filterByExpr, c(list(y, design = design), NUCLEUS_FILTER))
   y <- normLibSizes(y[keep, , keep.lib.sizes = FALSE])
   fit <- if (ncol(y) > ncol(design) && nrow(y) > 0) glmQLFit(y, design) else NULL
   list(fit = fit, y = y, design = design, group = group, rep = rep,
@@ -308,7 +310,12 @@ if (mode == "pairs") {
                if (!d$nucleus) paste("genes tested", nrow(global$y), "; replicate columns dropped (not of full rank)",
                                      global$aliased, "; QL prior df median",
                                      if (is.null(global$fit)) "none" else round(median(global$fit$df.prior), 2)),
-               paste("GO BP sets in the GMT", if (is.null(sets)) 0 else length(sets))), "fit_info.txt")
+               paste("GO BP sets in the GMT", if (is.null(sets)) 0 else length(sets)),
+               # fixed settings, for the Methods (bin/clusters.py dge_settings reads the "setting" lines)
+               paste("setting camera set size", SET_MIN, SET_MAX),
+               paste("setting expression filter", if (d$nucleus)
+                 paste0("filterByExpr, ", paste(names(NUCLEUS_FILTER), NUCLEUS_FILTER, sep = " = ", collapse = ", "))
+                 else "filterByExpr, edgeR defaults")), "fit_info.txt")
   log_info(length(levs), " clusters, ", nrow(pairs), " pairs (", sum(pairs$test == ACROSS), " across replicates, ",
           sum(pairs$test == NO_SHARED), " sharing no replicate: not tested), ",
           sum(mk$unique), " unique markers")

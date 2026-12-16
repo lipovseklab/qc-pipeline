@@ -401,6 +401,8 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     out = ad.read_h5ad('out.h5ad')
     rec = out.uns['communication']
     assert rec['labels_column'] == 'cell_type' and rec['resource_pairs'] == 12
+    # the adjacency file was used without the setting: the Methods list its caveat
+    assert rec['adjacency_used'] and 'contact, not adjacent' in communication_report.page.caveat_text(rec)
     assert 'communication_prepare' not in out.uns
     Path('tables').mkdir()
     for t in ('interactions', 'replicates', 'groups'):
@@ -450,6 +452,34 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     agreement = dict(communication_report.page.methods(communication_report.page.plain(dict(rec)), again))[
         'Replicate agreement (n of N)']
     assert again['top_n_run'] == 5 and any("pairing's top 5 (communication_top_n of the run)" in t for t in agreement)
+
+
+def test_methods_list_only_the_caveats_the_run_could_give():
+    """contact, not adjacent: needs the adjacency table and the resource's type; the other two need their resource
+    columns. With none, the text says so."""
+    page = communication_report.page
+    rec = {'settings': {'communication_adjacency': 'adjacency.csv'},
+           'resource_columns': ['type', 'type check', 'connectomedb rejected']}
+    text = page.caveat_text(rec)
+    assert all(c in text for c in ('contact, not adjacent', 'type disputed', 'connectomeDB rejected'))
+    text = page.caveat_text({'settings': {}, 'resource_columns': ['type', 'connectomedb rejected subunit pair']})
+    assert 'contact, not adjacent' not in text and 'type disputed' not in text and 'connectomeDB rejected' in text
+    text = page.caveat_text({'settings': {}, 'adjacency_used': False, 'resource_columns': ['type']})
+    assert 'contact, not adjacent' not in text
+    text = page.caveat_text({'settings': {'communication_adjacency': 'a.csv'}, 'resource_columns': []})
+    assert text.startswith('Caveats: none checked:') and 'no type column' in text and 'adjacency' not in text
+
+
+def test_communication_records_the_rank_cutoff_for_the_methods():
+    page = communication_report.page
+    payload = {'top_share': 0.1, 'top_n_run': 5, 'min_pathway': 10, 'top_pairs': 8, 'weak': [], 'types': [],
+               'top_n': 5, 'has': {'uptake': False, 'evidence': False, 'type': False}}
+    rec = {'settings': {'communication_edges': 'rank', 'communication_min_nuclei': 60}, 'replicate': 'pool',
+           'labels_source': 'obs column x', 'resource': 'r.csv', 'resource_pairs': 10, 'resource_columns': []}
+    rule = dict(page.methods({**rec, 'rank_cutoff': 0.02}, payload))['The edge rule']
+    assert any('specificity_rank below 0.02' in x for x in rule)
+    rule = dict(page.methods(rec, payload))['The edge rule']             # an older record: the v2.0.0 value
+    assert any(f'specificity_rank below {cm.RANK_CUTOFF:g}' in x for x in rule)
 
 
 def test_type_labels_are_short_and_name_a_missing_type():

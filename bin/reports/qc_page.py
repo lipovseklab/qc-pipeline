@@ -306,7 +306,9 @@ def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], loc
             'global_id': {m: _id_range(v) for m, v in (global_id or {}).items()},
             'local_id': loc, 'eccentricity': ecc,
             'maps': [{'name': n, **_xy(a, take), 'ecc': local_ecc[n]} for n, a in embeddings.items()], 'colour': colour,
-            'removed': removed, 'k_ecc': k_ecc}
+            'removed': removed,
+            # the k used: _local_eccentricity caps it at the nuclei of the map
+            'k_ecc': min(k_ecc, min((len(a) for a in embeddings.values()), default=k_ecc))}
 
 
 def _local_eccentricity(a: np.ndarray, take: np.ndarray, k: int) -> list:

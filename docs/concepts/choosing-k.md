@@ -36,11 +36,11 @@ Two different cut-offs are used here. Both can be 0.9, but they measure differen
 
 - **Cosine similarity** (0.9) decides whether two programmes are the same. It compares their gene weights: 1 = the
   same, 0 = nothing in common.
-- **Reproducibility** (0.8 and 0.9) is the share of the 100 runs that find a programme.
+- **Reproducibility** (0.8 and 0.9) is the share of the runs that find a programme.
 
 | Term | Meaning | Setting |
 |---|---|---|
-| reproducibility | the share of the 100 runs that find the programme ¹ | `programmes_k_rule_cosine` (0.9) |
+| reproducibility | the share of the runs that find the programme ¹ (a match: cosine of at least `programmes_k_rule_cosine`, 0.9) | – |
 | reliable | reproducibility of at least r: 0.8, or 0.9 | `programmes_k_rule_reproducibility` (0.8, 0.9) |
 | new | a reliable programme with no match at the previous k of the grid ² | – |
 
@@ -84,7 +84,8 @@ threshold sets which ones.
   clear outlier group. The stage then keeps every component.
 - The rule is permissive on purpose. A cut in the tail keeps a few outliers. A cut in the main group drops real
   components.
-- `programmes_threshold` sets one threshold for every k instead.
+- `programmes_threshold` sets one threshold for every k instead. A k where it keeps fewer than k components is
+  left out of the k rule.
 
 The rule judges each k at its own threshold. So it judges the same programmes that the stage keeps.
 

@@ -82,7 +82,8 @@ An edge is an interaction that is specific to its pair of groups in one replicat
 
 The tie value, step by step:
 
-1. The CellPhoneDB p-value comes from 1,000 permutations. Many interactions get the lowest value, p = 0.
+1. The CellPhoneDB p-value comes from permutations (`communication_n_perms`, 1,000). Many interactions get the lowest
+   value, p = 0.
 2. For some of them, p = 0 is their only strong specificity score. These all get the same `specificity_rank`:
    the tie value. Together they form a tied block.
 3. An edge must rank better than the tied block. Its specificity then rests on more than the p-value alone.

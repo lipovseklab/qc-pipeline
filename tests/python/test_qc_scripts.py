@@ -162,6 +162,69 @@ def test_cellbender_join_leaves_out_files_that_are_not_batches(tmp_path):
     assert set(ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad').uns['cellbender']['batches']['batch']) == {'B1', 'B2'}
 
 
+def test_cellbender_join_records_how_cellbender_ran(tmp_path):
+    """--source run records the run settings; --source files records only the source; without --source, no run."""
+    path, _ = make(tmp_path)
+    obs = ad.read_h5ad(path).obs
+    h5s = []
+    for b in ('B1', 'B2'):
+        bcs = list(obs.index[obs['plate'] == b])
+        fake_cellbender(tmp_path / f'cellbender_{b}.h5', bcs, np.full(len(bcs), 0.9), np.full(len(bcs), 0.2))
+        h5s.append(tmp_path / f'cellbender_{b}.h5')
+    base = ['cellbender_join.py', '--adata', path, '--batch', 'plate', '--metrics', METRICS, '--h5', *h5s]
+    settings = ['--fpr', 0.01, '--epochs', 150, '--learning-rate', 5e-5, '--expected', 'csv']
+    for extra, want in [(['--source', 'run', *settings],
+                         {'source': 'run', 'fpr': 0.01, 'epochs': 150, 'learning_rate': 5e-5, 'expected': 'csv'}),
+                        (['--source', 'files'], {'source': 'files'}),
+                        ([], None)]:
+        run(*base, *extra, cwd=tmp_path)
+        cb = ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad').uns['cellbender']
+        assert (dict(cb['run']) if 'run' in cb else None) == want
+    # --source run without its settings: refused, so the QC report never quotes a missing value
+    r = subprocess.run([sys.executable, str(BIN / 'cellbender_join.py'), *map(str, base[1:]), '--source', 'run',
+                        '--fpr', '0.01'], cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode != 0 and '--source run needs --epochs, --learning-rate, --expected' in r.stderr
+
+
+def test_qc_methods_say_how_each_step_ran():
+    """The QC Methods text reads CellBender's source and settings, the doublet rate, the basis rule, the clusters
+    column and k_ecc from the records; an older record without them gives a shorter text, not a wrong one."""
+    import qc_report
+    run = {'source': 'run', 'fpr': 0.01, 'epochs': 150, 'learning_rate': 5e-5, 'expected': 'own'}
+    text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5, 'run': run}))
+    assert 'one run per batch: fpr 0.01, 150 epochs, learning rate 5e-05' in text
+    assert "CellBender's own estimates" in text
+    text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5,
+                                                  'run': {**run, 'expected': 'csv'}}))
+    assert 'from the cellbender CSV' in text
+    text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5,
+                                                  'run': {'source': 'files'}}))
+    assert 'run outside the pipeline (cellbender_h5)' in text and 'one run per batch' not in text
+    text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5,
+                                                  'run': {'source': 'run', 'expected': 'own'}}))
+    assert 'one run per batch. Expected cells' in text                  # a record without the settings: no KeyError
+    text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5}))
+    assert 'one run per batch' not in text and 'outside' not in text
+    d = {'methods': ['scdblfinder', 'vaeda']}
+    assert qc_report.doublet_rate({**d, 'rate': ''}, 'doublet') == [
+        "Expected doublet rate (scDblFinder, doublets_rate): scDblFinder's own estimate."]
+    assert qc_report.doublet_rate({**d, 'rate': '0.08'}, 'doublet') == [
+        'Expected doublet rate (scDblFinder, doublets_rate): 0.08.']
+    assert qc_report.doublet_rate({'methods': ['vaeda'], 'rate': ''}, 'doublet') == []
+    assert qc_report.doublet_rate({**d, 'rate': ''}, 'my_calls') == []
+    assert 'best pair wins' in qc_report.basis_methods({'basis_setting': 'auto', 'basis_rule': 'pair mean'})
+    assert 'older run' in qc_report.basis_methods({'basis_setting': 'auto'})
+    assert 'not recorded' in qc_report.basis_methods({})
+    assert 'qc_basis: pca' in qc_report.basis_methods({'basis_setting': 'pca'})
+    obs = pd.DataFrame({'plate': ['A']}, index=['a'])
+    adata = ad.AnnData(obs=obs, uns={'qc': {'basis': 'msDM', 'projection': 'MAP', 'leiden': 'igraph',
+                                            'resolution': 0.4, 'basis_setting': 'auto', 'basis_rule': 'pair mean'}})
+    out = dict((b[0], b[1]) for b in qc_report.methods(adata, 'plate', {'clusters': 'my_clusters', 'min_nuclei': 50},
+                                                       [], None, 25))
+    assert out['Outliers'][0].startswith('Per cluster of my_clusters (outliers_clusters)')
+    assert '25 nearest neighbours' in out['Limits'][0]
+
+
 def test_report_reads_limits_and_shared_metric_columns():
     import qc_report
     limits = pd.DataFrame({'cluster': ['0', '1'], 'reads_low': [100.0, np.nan], 'reads_high': [9e4, np.nan],

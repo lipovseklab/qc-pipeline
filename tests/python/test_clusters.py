@@ -99,11 +99,13 @@ def test_split_check_summary_keeps_groups_flagged_in_half_the_splits(tmp_path):
         groups = {'0': {'nuclei': 100, 'genes': 50, 'negative share': 0.2 if coarse else 0.01, 'coarse': coarse},
                   '1': {'nuclei': 100, 'genes': 50, 'negative share': 0.0, 'coarse': seed == 1}}
         (f / 'split_check.json').write_text(json.dumps({'seed': seed, 'poisson-like genes': 0.1,
+                                                        'half A min nuclei per gene': 3,
                                                         'median theta': 2.5, 'groups': groups}))
         folders[seed] = f
     out = cs.split_check_summary(folders)
     assert out['coarse groups'] == ['0'] and out['coarse splits'] == [2] and out['coarse negative share'] == [0.105]
     assert out['groups checked'] == 2 and out['splits checked'] == 4 and out['median theta'] == 2.5
+    assert out['half A min nuclei per gene'] == 3                      # the half-A gene filter, for the Methods
     assert cs.split_check_summary({1: tmp_path}) == {}                  # splits from before the check: nothing
     # every gene Poisson-like: no median theta, so the key is left out (uns holds no None, the report's JSON no NaN)
     for f in folders.values():
@@ -386,6 +388,15 @@ def test_edger_script_writes_its_tables_when_every_sample_is_below_min_nuclei(tm
     assert pd.read_csv(tmp_path / 'logcpm.csv', index_col=0).shape == (20, 0)
     for name in ('dge_pairs', 'dge_markers', 'camera_go'):
         assert pd.read_csv(tmp_path / f'{name}.csv.gz').empty
+    # the fixed settings, for the Methods
+    dge = cs.dge_settings((tmp_path / 'fit_info.txt').read_text())
+    assert dge['camera set size'] == [15, 500]
+    per_nucleus = 'filterByExpr, min.count = 1, min.total.count = 15, large.n = 10, min.prop = 0.1'
+    assert dge['expression filter'] == ('filterByExpr, edgeR defaults' if replicate else per_nucleus)
+
+
+def test_dge_settings_are_empty_for_an_older_fit_info():
+    assert cs.dge_settings('edgeR 4.8.2 limma 3.66.0 R version 4.5\nGO BP sets in the GMT 0\n') == {}
 
 
 @pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')

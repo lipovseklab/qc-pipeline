@@ -451,6 +451,31 @@ def test_cluster_methods_name_the_basis_only_when_it_is_known(tmp_path, basis, t
     assert text in html
 
 
+def test_cluster_methods_name_the_neighbour_rule_gene_filters_and_go_set_size(tmp_path):
+    """From the record: the neighbour rule (clusters_min_share), the half-A gene filter, the edgeR expression filter
+    and the camera set size. A record without them (an older run) leaves them out, with no empty values."""
+    import jinja2
+
+    from reports.clusters_tables import cluster_payload
+    from reports.report import TEMPLATES
+    obs = pd.DataFrame({'cl': ['0', '0', '1', '1']}, index=['a', 'b', 'c', 'd'])
+    logn = ad.AnnData(X=np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32), obs=obs,
+                      var=pd.DataFrame(index=['g1', 'g2']))
+    _cluster_tables(tmp_path)
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
+    macro = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}")
+    meta = {'min share': 0.02, 'split check': {'half A min nuclei per gene': 3},
+            'dge settings': {'camera set size': [15, 500], 'expression filter': 'filterByExpr, edgeR defaults'}}
+    html = macro.render(cc=cluster_payload(tmp_path, logn, 'cl', str, meta))
+    assert 'genes in fewer than 3 nuclei of half A are left out' in html
+    assert "more than 2% of either one's half-A graph weight goes to the other (clusters_min_share)" in html
+    assert 'Genes tested: filterByExpr, edgeR defaults.' in html
+    assert 'GO biological process sets of 15–500 tested genes' in html
+    html = macro.render(cc=cluster_payload(tmp_path, logn, 'cl', str, {}))
+    assert 'half A are left out' not in html and 'clusters_min_share' not in html
+    assert 'Genes tested' not in html and 'tested genes, for each pair' not in html
+
+
 @pytest.mark.parametrize('test, pairs, fires', [
     ('nucleus-level', [], 'No replicate column'),
     ('pseudobulk', [['0', '1', 5, 2, 'across replicates', 1], ['0', '2', 5, 2, 'across replicates', 0],
@@ -537,6 +562,9 @@ def test_clusters_report_helpers():
     assert cluster_names(obs, 'cl', None) == {'0': '0', '1': '1'}
     assert cs.describe(obs['cl'], obs, 'no such column').empty      # a reading aid: a warning, not an error
     assert r_versions('edgeR 4.8.2 limma 3.66.0 R version 4.5.3\ntest: x') == {'edgeR': '4.8.2', 'limma': '3.66.0'}
+    # only the first line: a later setting line that names edgeR is not a version
+    assert r_versions('edgeR 4.8.2 limma 3.66.0\nsetting expression filter: filterByExpr, edgeR defaults') == {
+        'edgeR': '4.8.2', 'limma': '3.66.0'}
 
 
 # packaging and runtime: cited in CITATIONS.md, never in a report (Apptainer, Bioconda, conda-forge)

@@ -133,7 +133,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', sample
     clusters = cols.get('cluster', key('cluster', scope))
     settings = dict(rec.get('settings', {}))
     meta = {**dict(rec.get('combine', {})), 'scope': scope, 'replicate': replicate, 'graph basis': rec.get('basis'),
-            'dispersion': dict(rec.get('dispersion', {})),
+            'dispersion': dict(rec.get('dispersion', {})), 'dge settings': dict(rec.get('dge settings', {})),
             **{k.removeprefix('clusters_').replace('_', ' '): v for k, v in settings.items()}}
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (replicate, sample))
@@ -176,7 +176,7 @@ def references(payload: dict, versions: dict, leiden: str = 'igraph') -> list:
 
 def r_versions(fit_info: str) -> dict:
     """edgeR and limma versions from the first line of fit_info.txt ('edgeR 4.8.2 limma 3.66.0 R version …')."""
-    words = (fit_info or '').split()
+    words = (fit_info or '').split('\n', 1)[0].split()
     return {name: words[i + 1] for i, name in enumerate(words[:-1]) if name in ('edgeR', 'limma')}
 
 

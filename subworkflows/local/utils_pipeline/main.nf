@@ -153,6 +153,13 @@ def contractArgs(String stage, Map meta, List stages) {
 def metricsJson() { groovy.json.JsonOutput.toJson(metricColumns()) }
 def metricsArg() { opts(metrics: metricsJson()) }
 
+// how CellBender ran, for the QC report's Methods (bin/cellbender_join.py --source ...)
+def cellbenderRunArgs() {
+    if( params.cellbender_h5 ) return opts(source: 'files')
+    return opts(source: 'run', fpr: params.cellbender_fpr, epochs: params.cellbender_epochs,
+                'learning-rate': params.cellbender_learning_rate, expected: cellbenderCsv() ? 'csv' : 'own')
+}
+
 // a species given as a file is staged into the task; a name is looked up in assets/species/
 def speciesFile() {
     def s = params.species.toString()

@@ -215,7 +215,8 @@
   </ul>
   <h2>Clusters</h2>
   <ul>
-    <li>In each split: {% set basis = cc.meta.get('graph basis') %}{{ 'a PCA cosine kNN graph' if basis == 'pca' else 'the TopOMetry graph' if basis else 'the graph (setting clusters_basis)' }} of half A, then Leiden clusters at each resolution tried. Neighbouring clusters are tested on half B.</li>
+    {% set half_min = (cc.meta.get('split check') or {}).get('half A min nuclei per gene') %}{% set share = cc.meta.get('min share') %}
+    <li>In each split: {% if half_min %}genes in fewer than {{ half_min }} nuclei of half A are left out, then {% endif %}{% set basis = cc.meta.get('graph basis') %}{{ 'a PCA cosine kNN graph' if basis == 'pca' else 'the TopOMetry graph' if basis else 'the graph (setting clusters_basis)' }} of half A, then Leiden clusters at each resolution tried. Neighbouring clusters are tested on half B.{% if share is not none %} Two clusters are neighbours when more than {{ '%g' | format(100 * share) }}% of either one's half-A graph weight goes to the other (clusters_min_share).{% endif %}</li>
     <li>Merge rule: two neighbours merge when no gene differs between them by more than {{ cc.fold }}-fold (edgeR glmTreat on half B, FDR &lt; {{ cc.fdr }}). A pair that is not tested never merges.</li>
     <li>Start resolution: the first resolution at which at least half the splits merge a pair. If there is none, the last.</li>
     <li>Split selection: the split with the highest mean ARI to the other splits (the medoid split). Its clusters go on.</li>
@@ -224,6 +225,8 @@
   </ul>
   <h2>Pair tests</h2>
   <ul>
+    {% set ds = cc.meta.get('dge settings') or {} %}
+    {% if ds.get('expression filter') %}<li>Genes tested: {{ ds['expression filter'] }}. The cluster DGEs use the same filter.</li>{% endif %}
     <li>edgeR quasi-likelihood fit, then glmTreat beyond {{ cc.fold }}-fold, FDR &lt; {{ cc.fdr }}. Each test has a label:
       <ul>
         {% if lab.paired in tests or lab.across in tests %}
@@ -244,7 +247,7 @@
     <li>Pairs: every pair of final clusters{% if cc.not_tested and (cc.not_tested.values() | select | list) %}, except pairs that share no {{ rep }} ("{{ lab.none }}"). Their counts are empty (NA) in the pair summary{% endif %}.</li>
     <li>Markers: each cluster against {{ "the other clusters' nuclei; above " ~ (cc.meta['max nuclei'] | string) ~ ", an equal share of each (a smaller cluster gives all its nuclei; each cluster gives at least 1)" if cc.meta.get('test') == lab.nucleus else 'the mean of the other clusters' }}.</li>
     <li>Unique genes: higher in a cluster than in every other cluster it was tested against (quasi-likelihood F-test, FDR &lt; {{ cc.fdr }}).</li>
-    <li>GO: camera on GO biological process, for each pair and for each cluster against the rest.</li>
+    <li>GO: camera on GO biological process{% if ds.get('camera set size') %} sets of {{ ds['camera set size'][0] }}–{{ ds['camera set size'][1] }} tested genes{% endif %}, for each pair and for each cluster against the rest.</li>
     <li>Closest clusters: the fewest genes beyond {{ cc.fold }}-fold.</li>
     <li>This file lists the {{ cc.limits.de }} strongest genes and the {{ cc.limits.camera }} strongest GO sets per direction and contrast. The tables folder and the Excel workbook keep every gene.</li>
   </ul>
