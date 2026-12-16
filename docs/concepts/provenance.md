@@ -52,15 +52,14 @@ tests, and cNMF. The seed is recorded at each stage.
 | cNMF programmes (GEPs) | close; the chosen k can differ ³ |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
-1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. On the test data, two runs
-   gave a cluster ARI of 0.84 to 1.0, and 1.0 at the chosen resolution. With `qc_n_jobs: 1`, the QC graph is
-   expected to be the same (not tested). See [Repeatability](count-split.md#repeatability).
+1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data
+   gave close clusters (ARI > 0.8). The final clusters can differ more with the default `clusters_min_found` (6):
+   compare two runs before you rely on small clusters. With `qc_n_jobs: 1`, the QC graph is expected to be the same
+   (not tested). See [Repeatability](count-split.md#repeatability).
 2. The maps are for display only. No result depends on them.
-3. Two runs of the same data, with the same code, seed and images on the same machine, gave closely matching
-   programmes. For each GEP matched between the runs, the median correlation was 0.996 to 0.998 for the gene
-   spectra and 0.994 to 0.996 for the usage per nucleus (two scopes). The clusters of the two runs differed (¹), so
-   cNMF did not get the same input, and the k rule chose a different k in both scopes. Record the chosen k with
-   your results. See [Choosing k](choosing-k.md).
+3. Two runs of the same data, with the same code, seed and images on the same machine, gave close programmes. The
+   clusters of the two runs differed (¹), so cNMF did not get the same input, and the k rule chose a different k.
+   Record the chosen k with your results. See [Choosing k](choosing-k.md).
 
 ## Documentation
 
