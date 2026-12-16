@@ -136,10 +136,10 @@ def made_up_consensus(folder: Path, adata, clusters):
             for k in (2, 3, 4)}
     (folder / 'consensus.json').write_text(json.dumps({
         'k': [2, 3, 4], 'grid': 'programmes_k setting', 'k_step': 1, 'clusters': 4, 'grid steps': [1],
-        'chosen': {'k': K, 'how': 'k rule (smallest pick over r)', 'extend': False}, 'threshold': 0.12,
-        'threshold method': 'first gap', 'picks': {'0.8': 3}, 'skipped': {}, 'genes': len(genes),
+        'chosen': {'k': K, 'how': 'k rule at r = 0.9'}, 'threshold': 0.12,
+        'threshold method': 'first gap', 'picks': {'0.8': 3, '0.9': 3}, 'skipped': {}, 'genes': len(genes),
         'genes_from': "var['highly_variable']",
-        'rule': {'reproducibility': [0.8], 'cosine': 0.9, 'n_iters': 20, 'histogram bins': 60, 'gap bins': 2,
+        'rule': {'reproducibility': [0.8, 0.9], 'cosine': 0.9, 'n_iters': 20, 'histogram bins': 60, 'gap bins': 2,
                  'outlier share': 0.5},
         'histograms': hist, 'versions': {'cnmf': '1.7.1'}}))
     # gene sets: each GEP's top genes plus filler (sets need more than 15 genes)
@@ -226,7 +226,8 @@ def test_report_holds_every_tab(whole):
                for g in p['geps'].values())   # up to 3 programme genes and 2 marker genes
     html = (whole / 'programmes_report.html').read_text()
     assert 'Usage by cluster × plate' in html and 'Choosing k' in html
-    assert f'Chosen: k = {K} (k rule (smallest pick over r))' in html            # Methods: how k was chosen
+    assert f'Chosen: k = {K} (k rule at r = 0.9)' in html                          # Methods: how k was chosen
+    assert 'at r = 0.9 (the picks at r = 0.8 are for information)' in html
     # Methods: the constants and settings come from the record
     assert 'each factorised 20 times (programmes_n_iters)' in html
     assert 'first run of 2 or more empty bins of its histogram (60 bins, as drawn)' in html

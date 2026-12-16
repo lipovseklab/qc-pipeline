@@ -67,12 +67,11 @@ The k grid is the list of k values that cNMF runs.
 
 The rule increases k step by step. It stops at the first step that adds no new reliable programme.
 
-- **Reliable:** at least 80% of the runs find the programme. The rule also checks 90%.
+- **Reliable:** at least 90% of the runs find the programme. The report also shows the rule at 80%, for
+  information.
 - **New:** a reliable programme with no match at the previous k of the grid.
-- For each of the two levels, the rule picks the k before the first step that adds no new reliable programme. The
-  stage uses the smaller of the two picks.
-- If no step stops the rule, the stage uses the last usable k and warns you. Add steps to the grid and run again
-  with `-resume`.
+- The rule picks the k before the first step that adds no new reliable programme.
+- If no step stops the rule, the stage uses the last usable k.
 
 ### cNMF thresholding
 

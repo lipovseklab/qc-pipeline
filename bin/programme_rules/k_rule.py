@@ -11,8 +11,9 @@ consensus the stage would keep at that k (its own threshold, below), so a reliab
 - A reliable GEP is new at k if no GEP at the previous k of the grid matches it at cosine >= `cosine`.
 - The rule picks the k before the first step of the grid that adds no new reliable GEP. The grid step matters (finer
   grids stop earlier), so the step is reported with the choice.
-- With several r, the smallest pick is used. If no r stops inside the grid, the last usable k is used and the run says
-  to extend the grid.
+- The largest r gives k. The picks at the other r are reported for information. A reliable GEP at a larger r is also
+  reliable at a smaller one, so the largest r always stops first: this is the smallest pick over r.
+- If the rule does not stop inside the grid, the last usable k is used.
 
 Density threshold per k (the consensus that is kept): the first gap above the main peak of the local density
 histogram (first_gap: HIST_BINS bins, as the report draws them; at least GAP_BINS empty bins in a row). With no gap,
@@ -206,24 +207,25 @@ def grid(run_dir, name: str, ks: Sequence[int], rs: Sequence[float], cosine: flo
 
 
 def choose(usable: Sequence[int], picks: Dict[float, Optional[int]], selected_k: Optional[int]) -> dict:
-    """The k the stage uses: `selected_k` if given, else the smallest pick of the rule, else the last usable k (the
-    grid should be extended). `usable`: the k values with enough components for a consensus."""
-    found = [k for k in picks.values() if k is not None]
+    """The k the stage uses: `selected_k` if given, else the pick at the largest r, else the last usable k.
+    `usable`: the k values with enough components for a consensus. The picks at the other r are for information."""
+    rule_r = max(picks) if picks else None
+    pick = picks[rule_r] if picks else None
     if selected_k and selected_k not in usable:
         # not in the grid (prepare's grid, checked at launch), or below programmes_threshold too few components stay
         raise SystemExit(f'programmes_selected_k {selected_k} has no consensus: it is not a usable k of the grid '
                          f'{list(usable)}. Check that it is in the grid; with programmes_threshold set, raise it')
     if selected_k:
-        return {'k': int(selected_k), 'how': 'selected_k setting', 'extend': False}
-    if found:
-        return {'k': int(min(found)), 'how': 'k rule (smallest pick over r)', 'extend': False}
+        return {'k': int(selected_k), 'how': 'selected_k setting'}
+    if pick is not None:
+        return {'k': int(pick), 'how': f'k rule at r = {rule_r:g}'}
     if not usable:
         # only with a fixed threshold: per k, the first-gap rule keeps every component when fewer than k would stay
         raise SystemExit('no k of the grid keeps k replicate components below programmes_threshold: raise it, or '
                          'leave it unset (threshold per k by the first gap)')
     if len(usable) == 1:            # one k: no step for the rule to judge
-        return {'k': int(usable[0]), 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
-    return {'k': int(max(usable)), 'how': 'last usable k: every step added a new reliable GEP', 'extend': True}
+        return {'k': int(usable[0]), 'how': 'the only usable k of the grid (no k rule)'}
+    return {'k': int(max(usable)), 'how': 'last usable k: every step added a new reliable GEP'}
 
 
 def reliability(run_dir, name: str, k: int, thresholds: Dict[int, float], consensus_file, ks: Sequence[int],

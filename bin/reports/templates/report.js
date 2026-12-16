@@ -819,8 +819,7 @@
     const chosen = K.chosen.k, rs = Object.keys(K.new);
     bullets('krule-note', [`k grid: ${K.k.join(', ')}. Chosen: k = ${chosen} (${K.chosen.how}).`,
       'Reliable GEP: the share of runs with a spectrum at cosine ≥ ' + (K.rule.cosine ?? 0.9) + ' is at least r. New: no match at the previous k.',
-      'The rule picks the k before the first step that adds no new reliable GEP. When the cut-offs pick different k, the smaller k is used.',
-      K.chosen.extend && 'The rule did not stop in the grid. Extend the grid and run again.']);
+      'The rule picks the k before the first step that adds no new reliable GEP. The largest r gives k; the other lines are for information.']);
     const shades = [css('--accent'), css('--muted'), css('--text')];
     const top = Math.max(1, ...rs.flatMap(r => K.new[r].filter(v => v !== null)));
     draw('krule-new', [...rs.map((r, i) => ({type: 'scatter', mode: 'lines+markers', name: r, x: K.k, y: K.new[r],

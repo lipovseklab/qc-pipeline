@@ -15,6 +15,7 @@ All notable changes to scstages are listed here. The format follows
 - The reference to cite scstages is now "scstages: a modular Nextflow pipeline for single-nucleus RNA-seq"
   ([Citations](https://lipovseklab.github.io/scstages/citations/)).
 - Report Methods tabs give each rule's numbers from the run's record.
+- k rule: k comes from r = 0.9; the r = 0.8 pick is reported for information. Same k as before.
 
 ### Fixed
 

@@ -703,7 +703,7 @@
         },
         "programmes_k_rule_reproducibility": {
           "type": "array",
-          "description": "A GEP is reliable if it is found in at least this share of the runs.",
+          "description": "A GEP is reliable if it is found in at least this share of the runs. The largest value gives k; the others are reported for information.",
           "default": [
             0.8,
             0.9

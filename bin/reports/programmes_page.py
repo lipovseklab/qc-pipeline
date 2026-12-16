@@ -335,9 +335,6 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
                     ['density threshold', f'{rec["threshold"]} ({rec["threshold_method"]})'],
                     ['cNMF genes from', rec['genes']['from']]]}
     warnings = []
-    if chosen.get('extend'):
-        warnings.append('The k rule did not stop in the grid: every step added a reliable GEP. The last usable k is '
-                        'used. Extend the grid (more k steps) and run the stage again.')
     if not replicate:
         warnings.append('No replicate column: the usage plots show no replicate means.')
     none = [g for g, r in gep_rows.items() if not r['markers']]

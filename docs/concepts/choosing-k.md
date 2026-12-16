@@ -36,32 +36,31 @@ Two different cut-offs are used here. Both can be 0.9, but they measure differen
 
 - **Cosine similarity** (0.9) decides whether two programmes are the same. It compares their gene weights: 1 = the
   same, 0 = nothing in common.
-- **Reproducibility** (0.8 and 0.9) is the share of the runs that find a programme.
+- **Reproducibility** (0.9) is the share of the runs that find a programme.
 
 | Term | Meaning | Setting |
 |---|---|---|
 | reproducibility | the share of the runs that find the programme ¹ (a match: cosine of at least `programmes_k_rule_cosine`, 0.9) | – |
-| reliable | reproducibility of at least r: 0.8, or 0.9 | `programmes_k_rule_reproducibility` (0.8, 0.9) |
+| reliable | reproducibility of at least r: 0.9 (0.8 for information) | `programmes_k_rule_reproducibility` (0.8, 0.9) ³ |
 | new | a reliable programme with no match at the previous k of the grid ² | – |
 
 1. A run finds the programme when one of its components has a cosine similarity of 0.9 or more to it.
 2. No programme at the previous k has a cosine similarity of 0.9 or more to it. A k with too few components for a
    consensus is left out of the rule, so "previous" is the previous usable k.
+3. The largest value gives k. The report also shows the k rule at the other values, for information.
 
-Why two levels of r:
+Why r = 0.9:
 
-- No single share of runs is the natural cut-off for "reliable".
-- The rule runs once at r = 0.8 and once at r = 0.9, and uses the smaller k of the two.
-- So the chosen k depends less on the exact cut-off, and errs towards fewer programmes.
+- A programme that is reliable at r = 0.9 is also reliable at r = 0.8. So the rule at r = 0.9 always stops first.
+- The k from r = 0.9 is the same as the smaller pick of the two. The pick at r = 0.8 shows how much the cut-off
+  matters.
 
 ## The steps
 
 1. For each k, build the consensus programmes (after cNMF thresholding, below).
-2. Count the new reliable programmes at each step of the grid, once for r = 0.8 and once for r = 0.9.
-3. For each r, pick the k before the first step that adds none.
-4. Use the smaller of the two picks.
-5. If no step stops the rule, the stage uses the last usable k and warns you. Add steps to the grid
-   (`programmes_k_steps` or `programmes_k`) and run again with `-resume`.
+2. Count the new reliable programmes at each step of the grid, at r = 0.9 (and at r = 0.8, for information).
+3. Pick the k before the first step that adds none at r = 0.9.
+4. If no step stops the rule, the stage uses the last usable k.
 
 **Usable k.** A k is usable when at least k run components lie below its threshold.
 

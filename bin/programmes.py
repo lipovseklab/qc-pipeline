@@ -125,9 +125,6 @@ def cmd_consensus(args):
     k = chosen['k']
     steps = res['steps'].set_index('k')
     threshold, method = float(steps.loc[k, 'threshold']), steps.loc[k, 'method']
-    if chosen['extend']:
-        log.warning(f'every step of the grid {ks} added a new reliable GEP: k = {k} (the last usable). Extend the grid '
-                    f'(programmes_k, or programmes_k_steps) to let the rule stop')
     log.info(f'k = {k} ({chosen["how"]}); density threshold {threshold} ({method})')
     cnmf.consensus(k, density_threshold=threshold, show_clustering=False, close_clustergram_fig=True, build_ref=False)
 
@@ -393,7 +390,8 @@ def build_parser():
     pr.add_argument('--seed', type=int, default=444)
     c = sub.add_parser('consensus', help='cnmf combine, the k rule, cnmf consensus at the chosen k')
     c.add_argument('--run', required=True, help='folder holding cnmf/ (prepare plus every factorize result)')
-    c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')
+    c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9],
+                   help='reproducibility cut-offs: the largest gives k, the others are for information')
     c.add_argument('--cosine', type=float, default=0.9)
     c.add_argument('--selected-k', type=int, default=0, help='0 = the k rule')
     c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (first gap)')
