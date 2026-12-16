@@ -675,6 +675,7 @@ def test_too_few_replicates_in_a_scope_is_warned():
     cc = {'meta': {'replicate': 'pool', 'min replicates': 3}, 'replicates': 1, 'de': {'pairs': []}}
     w = replication_warning(cc)
     assert w.startswith('Too few pools: this scope has 1') and 'no cluster DGEs' in w
+    assert 'The merge rule merged no pair.' in w and 'Cluster selection still applies.' in w
     assert replication_warning({**cc, 'replicates': 3}) is None
 
 
@@ -703,3 +704,11 @@ def test_usage_by_sample_in_order_value_order_with_the_order_colours():
     s = out['samples']
     assert s['names'] == ['s9', 's1', 's2'] and s['order'] == ['E14', 'P4', 'P4']       # s3: too few nuclei
     assert [d[4] for d in s['data']['1']] == [0.5, 0.9, 0.1] and s['data']['1'][0][9] == n
+
+
+def test_colour_labels_never_share_a_label():
+    import qc_report
+    obs = pd.DataFrame(columns=['plate', 'batch (obs)', 'batch', 'sex'])
+    labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
+    assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
+                      ('sex', 'sex')]
