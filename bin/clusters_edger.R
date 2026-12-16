@@ -40,7 +40,7 @@ LFC <- as.numeric(args[2]); FDR <- as.numeric(args[3]); MIN_REP <- as.integer(ar
 # a pair that shares no replicate must never be a 'paired' test (the schema also sets minimum 1)
 if (is.na(MIN_REP) || MIN_REP < 1) stop("min_replicates must be at least 1")
 cores <- max(1L, as.integer(Sys.getenv("NXF_TASK_CPUS", "1")))
-SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/clusters.md)
+SET_MIN <- 15; SET_MAX <- 500                     # camera: GO sets of 15-500 tested genes (fixed; docs/stages/clusters.md)
 # the test labels of the tables; reports/clusters_tables.py TESTS holds the same strings for the report
 PAIRED <- "paired"; ACROSS <- "across replicates"; NUCLEUS <- "nucleus-level"
 NO_SHARED <- "sharing no replicate (cannot be tested)"

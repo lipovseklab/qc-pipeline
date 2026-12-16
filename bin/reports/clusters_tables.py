@@ -1,7 +1,7 @@
 """Report data from the clusters stage: count-split clusters, their DGEs and GO.
 
-The stage's tables folder (see docs/clusters.md): ari.csv, lineage.csv, clusters_summary.csv, splits_summary.csv,
-pair_summary.csv.gz, dge_pairs.csv.gz, dge_markers.csv.gz, camera_go.csv.gz, cluster_logcpm.csv.gz
+The stage's tables folder (see docs/stages/clusters.md, "Outputs"): ari.csv, lineage.csv, clusters_summary.csv,
+splits_summary.csv, pair_summary.csv.gz, dge_pairs.csv.gz, dge_markers.csv.gz, camera_go.csv.gz, cluster_logcpm.csv.gz
 
 Every file is optional: the report shows what is there. Values are trimmed for the report (top genes and gene sets per
 contrast); the folder keeps the full tables.
@@ -75,8 +75,8 @@ def _pair_rows(table: pd.DataFrame, fdr: float, per_side: int) -> pd.DataFrame:
 
 def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = None) -> Optional[dict]:
     """The clusters stage's tables for the report: agreement between splits, the lineage of each cluster, and the
-    cluster DGEs and GO (edgeR, camera). `folder` holds the stage's tables (docs/clusters.md); `meta` is the stage
-    record (`uns['clusters…']['combine']` and settings). None when the tables are for other clusters."""
+    cluster DGEs and GO (edgeR, camera). `folder` holds the stage's tables (docs/stages/clusters.md); `meta` is the
+    stage record (`uns['clusters…']['combine']` and settings). None when the tables are for other clusters."""
     if folder is None:
         return None
     folder = Path(folder)

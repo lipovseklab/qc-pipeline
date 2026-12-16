@@ -18,7 +18,7 @@ Density threshold per k (the consensus that is kept): the valley between the two
 (Otsu's method). If the upper side would hold half of the components or more, there is no outlier mode, so nothing is
 dropped (threshold 2.0, the largest distance between unit vectors). The same happens when fewer than k components
 would stay. A fixed threshold (programmes_threshold) replaces Otsu at every k.
-See docs/programmes.md, "Choosing k".
+See docs/concepts/choosing-k.md.
 """
 from __future__ import annotations
 

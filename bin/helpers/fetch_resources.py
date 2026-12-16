@@ -18,7 +18,7 @@ Not this script: the communication stage's ligand-receptor resource (resources: 
 bin/helpers/build_liana_resource.py, in the communication image; the last line it logs gives the command.
 
 The files are not part of the repository; compute nodes may not have internet access, so the analysis reads these
-files instead of downloading anything. See docs/programmes.md for how they are used.
+files instead of downloading anything. See docs/reference/resources.md for each file and the stage that uses it.
 
 References
 - Schubert M et al. (2018). Nat Commun 9:20. doi:10.1038/s41467-017-02391-6 (PROGENy)
@@ -98,7 +98,7 @@ def main():
     if res.get('liana') and not (out / res['liana']).exists():
         log.info('The communication stage\'s ligand-receptor resource is not downloaded: build it once with\n'
                  f'  apptainer exec <container_dir>/communication.sif python bin/helpers/build_liana_resource.py '
-                 f'--species {organism} --out {out / res["liana"]}\n(docs/communication.md)')
+                 f'--species {organism} --out {out / res["liana"]}\n(see https://lipovseklab.github.io/scstages/reference/resources/)')
 
 
 if __name__ == '__main__':
