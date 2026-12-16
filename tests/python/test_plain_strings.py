@@ -1,15 +1,12 @@
-"""Tests of bin/plain_strings.py: `pytest tests/python`. Data are made up here."""
-import sys
-from pathlib import Path
+"""Tests of bin/core/plain_strings.py: `pytest tests/python`. Data are made up here."""
 
 import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
 
-from plain_strings import _plain_frame, plain_strings, write_plain   # noqa: E402
+from core.plain_strings import _plain_frame, plain_strings, write_plain
 
 S = 'string'    # pandas' nullable string type (missing value pd.NA)
 PANDAS_STR_DEFAULT = isinstance(pd.Series(['a']).dtype, pd.StringDtype)     # pandas 3
@@ -131,7 +128,7 @@ def test_default_str_left_alone():
 
 def test_default_settings_refuse_nullable_strings(tmp_path):
     """The reason for plain_strings: with the option off, anndata will not write the unconverted object."""
-    with ad.settings.override(allow_write_nullable_strings=False), pytest.raises(Exception):
+    with ad.settings.override(allow_write_nullable_strings=False), pytest.raises(ValueError):
         nullable_adata().write_h5ad(tmp_path / 'nullable.h5ad')
 
 
@@ -154,7 +151,7 @@ def test_write_plain_round_trip(tmp_path):
 
 
 def test_write_plain_view(tmp_path):
-    """A view (e.g. a gene subset, as prep_doublets.py writes) is copied and written."""
+    """A view (e.g. a gene subset, as doublets_inputs.py writes) is copied and written."""
     adata = nullable_adata()
     with ad.settings.override(allow_write_nullable_strings=False):
         write_plain(adata[:, ['g0', 'g2']], tmp_path / 'view.h5ad')
@@ -271,5 +268,6 @@ def test_uns_text_series_index_and_object_arrays(tmp_path):
     with ad.settings.override(allow_write_nullable_strings=False):
         write_plain(adata, tmp_path / 'uns.h5ad')
     back = ad.read_h5ad(tmp_path / 'uns.h5ad').uns
-    assert list(back['series']) == ['a', 'b'] and back['object_missing'][0] == 'e' and pd.isna(back['object_missing'][1])
+    assert list(back['series']) == ['a', 'b']
+    assert back['object_missing'][0] == 'e' and pd.isna(back['object_missing'][1])
     assert list(back['object_full']) == ['f', 'g'] and list(back['numbers']) == [1, 2]

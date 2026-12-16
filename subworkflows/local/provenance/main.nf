@@ -2,12 +2,13 @@
 * Provenance: refuse to run uncommitted code, and record exactly what ran.
 *
 *   checkCodeState()           call first in the entry workflow; stops on uncommitted changes unless --allow_dirty
+*   warnIfNotRelease(code)     warns when the code is not a release tag (results meant to be kept should be)
 *   writeProvenance(...)       writes <outdir>/pipeline_info/provenance.json (at the start, and again on completion),
-*                              plus a copy for this run, provenance_<trace_report_suffix>_<step>.json, so that several
-*                              runs into one outdir (e.g. steps cnmf, consensus, analysis) each keep their own record;
-*                              the suffix is the one on this run's execution trace/report/timeline files
+*                              plus a copy for this run, provenance_<trace_report_suffix>_<first>-<last stage>.json,
+*                              so that several runs into one outdir (e.g. up to programmes, then communication) each
+*                              keep their own record; the suffix is the one on this run's execution trace and report
 *
-* With `nextflow run lipovseklab/qc-pipeline -r <tag>` the code is a clean checkout of that tag, so the check passes and
+* With `nextflow run lipovseklab/scstages -r <tag>` the code is a clean checkout of that tag, so the check passes and
 * provenance.json names the tag and commit. Running a local folder with edits needs --allow_dirty, and the edited
 * files are listed in provenance.json.
 */
@@ -58,10 +59,10 @@ def checkCodeState() {
     }
     if( code.unknown )
         error "The state of the pipeline code can't be checked: ${code.unknown}.\n" +
-              "Run from git (`nextflow run lipovseklab/qc-pipeline -r <tag>`), or add --allow_dirty true for a test run."
+              "Run from git (`nextflow run lipovseklab/scstages -r <tag>`), or add --allow_dirty true for a test run."
     if( !confirmed )
         error "The pipeline code in ${projectDir} is not a git checkout, so these results could not be tied to a commit.\n" +
-              "Run from git (`nextflow run lipovseklab/qc-pipeline -r <tag>`), or add --allow_dirty true for a test run."
+              "Run from git (`nextflow run lipovseklab/scstages -r <tag>`), or add --allow_dirty true for a test run."
     if( code.changed )
         error "The pipeline code has uncommitted changes:\n  ${code.changed.join('\n  ')}\n" +
               "Commit them (and tag the commit if the results may be used), or add --allow_dirty true for a test run."
@@ -91,6 +92,26 @@ def imageSha256(path) {
     return sha
 }
 
+// the reference files of the run (utils_pipeline referenceFiles): role -> [path, sha256]. Skipped for stub runs. Never
+// stops the final provenance.json: a file that can't be hashed gets sha256 null.
+def referenceHashes(Map files) {
+    if( workflow.stubRun ) return [:]
+    return files.collectEntries { role, f -> [(role): [path: f.toString(), sha256: fileSha256(f)]] }
+}
+
+def fileSha256(path) {
+    try {
+        def proc = ['sha256sum', path.toString()].execute()
+        def out = new StringBuilder()
+        def err = new StringBuilder()
+        proc.waitForProcessOutput(out, err)
+        return proc.exitValue() == 0 ? out.toString().tokenize(' ')[0] : null
+    } catch( Exception e ) {
+        log.warn "Couldn't hash ${path}: ${e.message}"
+        return null
+    }
+}
+
 // make params JSON-friendly (paths, GStrings and other objects -> text)
 def plain(v) {
     if( v instanceof Map )        return v.collectEntries { k, x -> [(k.toString()): plain(x)] }
@@ -99,12 +120,75 @@ def plain(v) {
     return v.toString()
 }
 
-def writeProvenance(Map code, Map dataset, Map extra = [:]) {
+// -resume reuses the cached tasks of earlier runs. If the pipeline code changed since then, a task whose script did
+// not change keeps its result from the earlier code, so the results can mix code versions. provenance.json keeps the
+// code of every launch into this outdir since the last fresh run (pipeline.code_history), so a second -resume on the
+// new code still warns. Called before writeProvenance, which replaces the earlier provenance.json. Returns the history
+// for this run's record.
+def codeHistory(Map code) {
+    def now = codeEntry(code)
+    def earlier = file("${params.outdir}/pipeline_info/provenance.json")
+    if( !workflow.resume || !earlier.exists() )
+        return [now]
+    def before = null
+    try {
+        before = new groovy.json.JsonSlurper().parseText(earlier.text)?.pipeline
+    } catch( Exception e ) {
+        log.debug "could not read ${earlier}: ${e.message}"
+    }
+    // an entry that is not a map (an older record) has no commit on record
+    def history = (before?.code_history ?: [codeEntry(before)]).collect { h -> historyEntry(h) }
+    // one entry per change of code: a run resumed many times on the same clean commit adds nothing
+    if( !sameCode(history.last(), now) )
+        history = history + [now]
+    def text = resumeCodeWarning(history)
+    if( text )
+        log.warn text
+    return history
+}
+
+// one entry of pipeline.code_history: the commit, whether files were edited, and a label for people (git describe).
+// Launches are compared on commit and edits, not on the label: a tag moved to another commit keeps its label.
+def codeEntry(Map c) {
+    [commit: c?.commit ?: null, changed: c?.changed ? true : false, label: codeName(c)]
+}
+
+// an entry of an older record (a label only): no commit on record
+def historyEntry(h) {
+    if( h instanceof Map )
+        return h
+    return [commit: null, changed: false, label: h.toString()]
+}
+
+// the same clean commit. Edited files or an unknown commit never count as the same: two launches "with edited files"
+// can hold different edits.
+def sameCode(Map a, Map b) {
+    a.commit && a.commit == b.commit && !a.changed && !b.changed
+}
+
+// the warning text for the code history of an outdir (oldest first, codeEntry maps), or null when every launch used
+// the same clean commit
+def resumeCodeWarning(List history) {
+    if( history.size() < 2 || history.every { h -> sameCode(h, history[0]) } )
+        return null
+    def names = history.collect { h -> h.commit && !h.label.contains(h.commit.take(12)) ? "${h.label} @ ${h.commit.take(12)}" : h.label }
+    "-resume with different pipeline code: this outdir holds results from ${names.unique(false).join(', ')}. " +
+        "Cached tasks whose scripts did not change keep the earlier code's results, so the results can mix code " +
+        "versions. For results you may use, start a new run in a new outdir."
+}
+
+def codeName(Map c) {
+    if( !c?.commit )
+        return 'an unknown commit'
+    return "${c.describe ?: c.commit.take(12)}${c.changed ? ' with edited files' : ''}"
+}
+
+def writeProvenance(Map code, Map dataset, String range, Map extra = [:]) {
     def info = [
         pipeline   : [name: workflow.manifest.name, version: workflow.manifest.version] + code,
         run        : [
             name        : workflow.runName,
-            record      : runProvenanceFile().name,
+            record      : runProvenanceFile(range).name,
             session_id  : workflow.sessionId?.toString(),
             started     : workflow.start?.toString(),
             command_line: workflow.commandLine,
@@ -118,13 +202,13 @@ def writeProvenance(Map code, Map dataset, Map extra = [:]) {
         ],
         nextflow   : [version: nextflow.version.toString(), build: nextflow.build],
         dataset    : plain(dataset),
-        params     : plain(params.findAll { k, _v -> k != 'datasets' }),
+        params     : plain(params),
     ] + plain(extra)
     def text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)) + '\n'
     def out = file("${params.outdir}/pipeline_info/provenance.json")              // the latest run
     out.parent.mkdirs()
     replaceText(out, text)
-    replaceText(runProvenanceFile(), text)                                        // this run (a copy, not a link)
+    replaceText(runProvenanceFile(range), text)                                        // this run (a copy, not a link)
     return out
 }
 
@@ -136,10 +220,24 @@ def replaceText(target, String text) {
                              java.nio.file.StandardCopyOption.ATOMIC_MOVE)
 }
 
-// this run's own provenance file: same suffix as its execution trace/report/timeline (checked by the schema: letters,
-// digits, '_', '.', '-'), then the step (one of the schema's steps)
-def runProvenanceFile() {
-    return file("${params.outdir}/pipeline_info/provenance_${params.trace_report_suffix}_${params.step ?: 'run'}.json")
+// this run's own provenance file: same suffix as its execution trace/report/timeline, then the stages it ran
+def runProvenanceFile(String range) {
+    return file("${params.outdir}/pipeline_info/provenance_${params.trace_report_suffix}_${range}.json")
+}
+
+// Results meant to be kept should come from a release tag (vX.Y.Z), so they can be tied to a version
+def warnIfNotRelease(Map code) {
+    if( workflow.stubRun || params.allow_dirty ) return
+    // a clean checkout of a commit that carries a release tag (it can carry other tags as well), or -r with a release
+    // tag that points at this commit. A name alone is not enough: a branch can be named like a release
+    def release = ~/v\d+\.\d+\.\d+/
+    def clean = code.commit && !code.changed
+    def tags = clean ? (git(['tag', '--points-at', 'HEAD']) ?: '').readLines()*.trim() : []
+    def revisionIsTag = clean && workflow.revision ==~ release &&
+                        git(['rev-parse', '-q', '--verify', "refs/tags/${workflow.revision}^{commit}"]) == code.commit
+    if( !revisionIsTag && !tags.any { t -> t ==~ release } )
+        log.warn "This run is not from a release tag (code: ${code.describe ?: code.commit}). For results you will keep, " +
+                 "run a release: nextflow run lipovseklab/scstages -r <version, e.g. v2.0.0>"
 }
 
 // container images in params.container_dir with their sha256 (skipped for stub runs)

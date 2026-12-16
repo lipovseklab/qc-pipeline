@@ -1,0 +1,19 @@
+/* Start/stop table on "Stage overview": allowed pairs say "yes", others "–" (muted). Colours follow the theme. */
+.stage-grid td { text-align: center; }
+.stage-grid td.no { color: var(--md-default-fg-color--lighter); }
+.stage-grid th, .stage-grid td { border: 1px solid var(--md-default-fg-color--lightest); padding: 0.3em 0.6em; }
+.stage-grid th { font-weight: normal; }
+/* formulas: words in \text{} at the page's normal weight */
+.arithmatex mjx-mtext { font-weight: normal; }
+
+/* Settings and Columns pages: the same column widths in every table (wrapped in div.cols-settings / div.cols-columns) */
+.cols-settings .md-typeset__table, .cols-columns .md-typeset__table { display: block; width: 100%; }
+.cols-settings table, .cols-columns table { display: table !important; table-layout: fixed; width: 100%; }
+.cols-settings th:nth-child(1) { width: 30%; }
+.cols-settings th:nth-child(2) { width: 14%; }
+.cols-settings td, .cols-columns td { overflow-wrap: break-word; }
+.cols-settings td code, .cols-columns td code { word-break: break-all; }
+.cols-columns th:nth-child(1) { width: 23%; }
+.cols-columns th:nth-child(2) { width: 11%; }
+.cols-columns th:nth-child(3) { width: 13%; }
+.cols-columns th:nth-child(5) { width: 17%; }

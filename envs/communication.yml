@@ -1,0 +1,24 @@
+name: communication
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.12                # liana 2.1.2 is tested up to 3.12
+  - anndata=0.13.5             # liana 2.1.2 needs >= 0.13 (pip would otherwise replace it)
+  - scanpy=1.12
+  - numpy=2.4.2
+  - pandas=2.3.3
+  - scipy=1.17.1
+  - h5py=3.15.1
+  - pyyaml=6.0.3
+  - matplotlib-base=3.10.8     # scanpy imports it; no GUI
+  - plotly=7.2.0               # the communication report
+  - jinja2=3.1.6
+  - seaborn-base=0.13.2        # imported by bin/reports (the shared report code)
+  - openpyxl=3.1.5             # the Excel workbook per sender group
+  - pip
+  - pip:
+      - liana==2.1.2           # LIANA+ (BSD-3-Clause); rank_aggregate
+      - omnipath==1.0.12       # resource helper: OmniPath intercell and interactions (MIT)
+      - rdata==1.1.0           # resource helper: reads CellChatDB's .rda without R (MIT)

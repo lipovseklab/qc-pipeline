@@ -1,0 +1,15 @@
+# The doublets stage's scDblFinder step (bin/doublets_scdblfinder.R): direct dependencies only, conda-forge and
+# bioconda (no Anaconda `defaults` channel). Replaces the v1 r-clustering image (Bioconductor base, sc-SHC, clustree),
+# with the versions it held: scDblFinder 1.24.10, anndataR 1.0.2, R 4.5. rhdf5 lets anndataR read .h5ad files.
+# The built image's full solve: envs/doublets.lock.txt (its /opt/env.lock.txt).
+name: doublets
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - r-base=4.5
+  - bioconductor-scdblfinder=1.24.10
+  - bioconductor-anndatar=1.0.2
+  - bioconductor-biocparallel
+  - bioconductor-rhdf5

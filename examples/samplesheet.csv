@@ -1,0 +1,2 @@
+name,adata,batch,sample,replicate,gene_symbols
+my_dataset,data/my_dataset_raw.h5ad,plate,sample,animal,

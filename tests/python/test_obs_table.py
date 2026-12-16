@@ -1,12 +1,9 @@
-"""bin/obs_table.py: per-nucleus tables are read as text and matched to nuclei by barcode."""
-import sys
-from pathlib import Path
+"""bin/core/obs_table.py: per-nucleus tables are read as text and matched to nuclei by barcode."""
 
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bin'))
-from obs_table import ObsTableError, match_to_obs, read_obs_column, read_obs_table   # noqa: E402
+from core.obs_table import ObsTableError, match_to_obs, read_obs_table
 
 
 def test_numeric_barcodes_and_values_stay_text(tmp_path):
@@ -43,9 +40,3 @@ def test_allow_extra_and_missing():
     v = pd.Series(['x', 'y'], index=['c1', 'c9'])
     out = match_to_obs(v, ['c1', 'c2'], 't', allow_extra=True, allow_missing=True)
     assert out['c1'] == 'x' and pd.isna(out['c2'])
-
-
-def test_read_obs_column_names_a_missing_column(tmp_path):
-    (tmp_path / 't.csv').write_text('bc,a\nc1,1\n')
-    with pytest.raises(ObsTableError, match="no column 'b'"):
-        read_obs_column(tmp_path / 't.csv', 'b', ['c1'])

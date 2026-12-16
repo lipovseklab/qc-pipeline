@@ -1,0 +1,67 @@
+# One template for every conda image of the pipeline (scanpy, clusters, doublets, programmes, communication, vaeda).
+# Build (from the repo root; bin/helpers/setup-containers.sh --build does this):
+#   apptainer build --build-arg image=<name> --build-arg tag=<tag> [--build-arg build_packages=g++] \
+#       <name>.sif containers/conda.def
+# The env comes from the lock files, so a rebuild gives the same packages: envs/<name>.lock.txt (conda, exact
+# package files) and envs/<name>.pip.txt (PyPI, exact versions; packages conda installed are skipped by pip).
+# To change an env: edit envs/<name>.yml, build once with --build-arg from_yml=true, copy the new /opt/env.lock.txt
+# and /opt/env.pip.txt out of the image into envs/, then build again from the lock files.
+# /opt/env.pip.txt comes from containers/pip_record.py: name==version, or name @ URL#sha256=<hash> for a package
+# installed from a URL (vaeda: its GitHub archive at a fixed commit), so that pip checks the download.
+Bootstrap: docker
+# the base image by tag and digest: a build fails if the tag now points to another image
+From: mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93a7b0a50f7c1448333d5e946d2d1608d0c5f43d
+
+%arguments
+    image=scanpy
+    tag=dev
+    build_packages=
+    from_yml=false
+
+%help
+    Image {{ image }} {{ tag }} of lipovseklab/scstages (envs/{{ image }}.yml). Licences and sources: /licenses/README.md
+
+%files
+    envs /opt/envs
+    containers/write_licenses.sh /opt/write_licenses.sh
+    containers/pip_record.py /opt/pip_record.py
+
+%environment
+    export PATH="/opt/env/bin:$PATH"
+    export CONDA_PREFIX="/opt/env"
+    export MPLBACKEND=Agg
+    # only the image's own packages, never ones from the host (they are built for another system): no host R_LIBS,
+    # no R user library or user Renviron / Rprofile in the bound home folder, no Python user packages
+    unset R_LIBS R_LIBS_SITE
+    export R_LIBS_USER=/nonexistent R_ENVIRON_USER=/nonexistent R_PROFILE_USER=/nonexistent
+    export PYTHONNOUSERSITE=1
+
+%post
+    set -eu
+    apt-get update && apt-get install -y --no-install-recommends procps {{ build_packages }} && rm -rf /var/lib/apt/lists/*
+    env_files=/opt/envs/{{ image }}
+    if [ "{{ from_yml }}" = true ]; then
+        micromamba create -q -y -p /opt/env -f $env_files.yml
+    else
+        micromamba create -q -y -p /opt/env -f $env_files.lock.txt
+        if [ -s $env_files.pip.txt ]; then /opt/env/bin/pip install -q --no-deps -r $env_files.pip.txt; fi
+    fi
+    # the solve actually installed, for the record (and for envs/ after a from_yml build)
+    micromamba env export -p /opt/env --explicit > /opt/env.lock.txt
+    if [ -x /opt/env/bin/pip ]; then /opt/env/bin/python -I /opt/pip_record.py > /opt/env.pip.txt; fi
+    cp $env_files.yml /opt/env.yml
+    # R: only the image's library, also when the host sets R_LIBS, R_LIBS_USER or R_LIBS_SITE (apptainer passes host
+    # variables in) and also with Rscript --vanilla, which skips Rprofile.site: R always reads etc/Renviron, and a plain
+    # NAME=value there replaces the host value
+    if [ -d /opt/env/lib/R/etc ]; then
+        sed -i "/^R_LIBS_USER=/d; /^R_LIBS_SITE=/d" /opt/env/lib/R/etc/Renviron
+        printf "R_LIBS=''\nR_LIBS_USER=''\nR_LIBS_SITE=''\n" >> /opt/env/lib/R/etc/Renviron
+        echo '.libPaths(character(0), include.site = FALSE)   # the image library only' >> /opt/env/lib/R/etc/Rprofile.site
+    fi
+    sh /opt/write_licenses.sh {{ image }} {{ tag }} /opt/env "${MAMBA_ROOT_PREFIX:-/opt/conda}/pkgs"
+    rm -rf /opt/envs /opt/write_licenses.sh /opt/pip_record.py
+    micromamba clean -aqy
+    if [ -n "{{ build_packages }}" ]; then apt-get purge -y {{ build_packages }} && apt-get autoremove -y; fi
+
+%runscript
+    exec "$@"

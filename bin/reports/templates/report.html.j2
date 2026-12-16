@@ -1,0 +1,206 @@
+{% extends "base.html.j2" %}
+{% set cc = payload.cluster_checks %}
+{% set tabs = [('overview', 'Overview'), ('projection', 'Projection')] + ([('topometry', 'TopOMetry')] if payload.topometry else []) +
+              [('explore', 'Explore obs')] +
+              ([('clusters', 'Clusters')] if cc else []) + [('programmes', 'Programmes'), ('methods', 'Methods'), ('provenance', 'Provenance')] + ([('references', 'References')] if ref_tab else []) %}
+{% set pg = payload.programmes %}
+{% set order = payload.order %}
+{% set rule = payload.rule %}
+
+{% from "_shared.html.j2" import table %}
+{% import "_shared.html.j2" as shared %}
+
+{% block panels %}
+{{ shared.overview_panel(payload) }}
+{{ shared.projection_panel(payload) }}
+{% if payload.topometry %}{{ shared.topometry_panel() }}{% endif %}
+{{ shared.explore_panel() }}
+{% if cc %}{{ shared.clusters_panel(cc, payload) }}{% endif %}
+
+<section role="tabpanel" id="panel-programmes" hidden>
+  <div class="controls">
+    <div class="segmented subtabs" data-tab="programmes">
+      <button type="button" data-value="krule" aria-pressed="true">Choosing k</button>
+      <button type="button" data-value="summary" aria-pressed="false">Overview</button>
+      <button type="button" data-value="explorer" aria-pressed="false">GEP explorer</button>
+      <button type="button" data-value="within" aria-pressed="false">Within a cluster</button>
+      <button type="button" data-value="usage" aria-pressed="false">Usage by cluster{% if order %} × {{ order }}{% endif %}</button>
+      <button type="button" data-value="heatmaps" aria-pressed="false">Heatmaps</button>
+    </div>
+    <label class="gep-only" hidden>GEP <span id="pick-gep"></span></label>
+  </div>
+
+  <div class="subpanel scroll" data-tab="programmes" data-sub="krule">
+    <h2>New reliable GEPs at each k</h2>
+    <ul class="note" id="krule-note"></ul>
+    <div class="plot" id="krule-new"></div>
+    <h2>Local density of the components at each k</h2>
+    <ul class="note">
+      <li>One panel = one k. One bar = the number of components (k × runs) in a bin of local density. Log scale.</li>
+      <li>Local density: the mean distance of a component to its nearest neighbours. High values are outliers.</li>
+      <li>Dotted line: the threshold. Components above it are left out of the consensus. Purple: the chosen k.</li>
+      <li>The threshold of each k is the first gap above the main peak: the middle of the first run of 2 or more empty bins of its histogram (as drawn). When there is no gap, or no clear outlier group, every component is kept. The rule is permissive on purpose: a cut in the tail keeps a few outliers, a cut in the main peak drops real components. With <code>programmes_threshold</code> set, every k uses that one value (column method in the grid table).</li>
+    </ul>
+    <div class="plot" id="krule-hist"></div>
+    <h2>The grid</h2>
+    <ul class="note"><li>One row = one k. kept: the share of components under the threshold.</li></ul>
+    <div class="table-wrap" id="krule-table"></div>
+  </div>
+
+  <div class="subpanel scroll" data-tab="programmes" data-sub="summary" hidden>
+    <h2>Active clusters of every GEP</h2>
+    <ul class="note">
+      <li>One panel = one GEP. One point = the mean usage of one cluster, highest first. Each panel has its own y scale.</li>
+      <li>Purple points: the clusters that use the GEP. Grey points: the other clusters.</li>
+      <li>Active clusters: the clusters where the GEP is active, those before the knee of the curve (Kneedle). Clusters with fewer than {{ payload.min_cells }} nuclei are left out.</li>
+      <li>Hover a point for its cluster. Click a panel to select its GEP in the table.</li>
+    </ul>
+    <div class="plot" id="knee-grid"></div>
+    <h2>Every GEP</h2>
+    <ul class="note"><li>One row = one GEP. Click a row to select it. Drag the bottom edge of the table to resize it.</li>
+      <li>programme genes and genes against: numbers of genes. Inside the active clusters, their expression goes up (programme genes) or down (genes against) as the usage goes up.</li></ul>
+    <div class="table-wrap resizable" id="summary-table"></div>
+  </div>
+
+  <div class="subpanel scroll" data-tab="programmes" data-sub="explorer" hidden>
+    <div class="controls">
+      <span class="chips" id="gep-chips"></span>
+    </div>
+    <ul class="note" id="gep-note"></ul>
+    <div class="controls">
+      <span class="note">Map draw order</span>
+      <div class="segmented order-toggle" data-scope="gep">
+        <button type="button" data-value="value" aria-pressed="true">Highest on top</button>
+        <button type="button" data-value="random" aria-pressed="false">Random order</button>
+      </div>
+    </div>
+    <div class="maps-2x3">
+      <div class="plot" id="gep-map"></div>
+      {% for i in range(5) %}<div class="plot" id="gep-gene-{{ i }}"></div>{% endfor %}
+    </div>
+    <div class="explorer">
+      <div class="card"><h2>Programme genes: inside the active clusters</h2>
+        <ul class="note" id="within-note"></ul><div class="table-wrap tall" id="within-table"></div></div>
+      <div class="card"><h2>Genes by cNMF score: across clusters</h2>
+        <ul class="note" id="score-note"></ul><div class="table-wrap tall" id="score-table"></div></div>
+    </div>
+    <div class="card"><div class="controls"><h2>Enrichment</h2>
+        <div class="segmented" id="enrich-db">
+        {% for name, label in payload.databases %}
+          <button type="button" data-value="{{ name }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+        {% endfor %}
+        </div>
+        <div class="segmented" id="enrich-view">
+          <button type="button" data-value="heatmap" aria-pressed="true">Heatmap</button>
+          <button type="button" data-value="table" aria-pressed="false">Table</button>
+        </div></div>
+      <ul class="note" id="enrich-note"></ul>
+      <div class="plot" id="enrich-heatmap"></div>
+      <div class="table-wrap tall" id="enrich-table" hidden></div>
+    </div>
+  </div>
+
+  <div class="subpanel fill" data-tab="programmes" data-sub="within" hidden>
+    <div class="controls">
+      <label>Cluster <span id="pick-wcluster"></span></label>
+      <label>GEP A <span id="pick-wa"></span></label>
+      <label>GEP B <span id="pick-wb"></span></label>
+    </div>
+    <ul class="note" id="within-cluster-note"></ul>
+    <div class="within-row fill">
+      <div class="card"><h2 id="wa-title">Usage</h2><ul class="note" id="wa-note"></ul><div class="plot grow" id="wa-hist"></div></div>
+      <div class="card"><h2 id="share-title">Share between two GEPs</h2><ul class="note" id="share-note"></ul>
+        <div class="plot grow" id="share-hist"></div></div>
+      <div class="card"><h2>GEPs in this cluster</h2>
+        <ul class="note">
+          <li>One row = one GEP. Spread: the standard deviation of usage across the nuclei of the cluster.</li>
+          <li>High spread: only part of the cluster uses the GEP. Click a row to make it GEP A.</li>
+        </ul>
+        <div class="table-wrap grow" id="within-cluster-table"></div></div>
+    </div>
+  </div>
+
+  <div class="subpanel scroll" data-tab="programmes" data-sub="usage" hidden>
+    <h3>By cluster</h3>
+    <ul class="note" id="usage-note"></ul>
+    <div class="plot" id="usage-plot"></div>
+    <div id="usage-sample" hidden>
+      <h3>By sample</h3>
+      <ul class="note" id="usage-sample-note"></ul>
+      <div class="plot" id="usage-sample-plot"></div>
+    </div>
+  </div>
+
+  <div class="subpanel scroll" data-tab="programmes" data-sub="heatmaps" hidden>
+    <div class="controls">
+      <div class="segmented" id="heatmap-view">
+        {% set H = payload.heatmaps %}
+        {% if H.cluster_order %}
+        <button type="button" data-value="cluster_order" aria-pressed="true">Cluster × {{ order }}</button>
+        {% endif %}
+        {% if H.cluster_sample %}
+        <button type="button" data-value="cluster_sample" aria-pressed="{{ 'false' if H.cluster_order else 'true' }}">Cluster × sample</button>
+        {% endif %}
+        <button type="button" data-value="by_cluster" aria-pressed="{{ 'false' if H.cluster_order or H.cluster_sample else 'true' }}">By cluster</button>
+        {% if H.by_order %}
+        <button type="button" data-value="by_order" aria-pressed="false">By {{ order }}</button>
+        {% endif %}
+      </div>
+    </div>
+    <ul class="note" id="heatmap-note"></ul>
+    <div id="heatmap-area"></div>
+  </div>
+</section>
+
+<section role="tabpanel" id="panel-methods" class="scroll" hidden>
+  <div class="prose">
+  <h2>This file</h2>
+  <ul>
+    <li>Made {{ created }}. Provenance gives the command, settings and inputs.</li>
+    <li>It holds values per nucleus{% if payload.subsampled %} for a sample of the nuclei (every cluster kept){% endif %}. It holds no barcodes.</li>
+    <li>Treat it as data when you share it.</li>
+    <li>Heatmaps, usage deciles and tables use every nucleus. Exception: Within a cluster uses the nuclei in this file{% if payload.subsampled %} (the sample){% endif %}.</li>
+  </ul>
+  <h2>Rules for every plot</h2>
+  <ul>
+    <li>GEP usage: the mean usage of each group, on the 0–1 scale of the usages. No cut-off. Every GEP is shown.</li>
+    <li>Groups with fewer than {{ payload.min_cells }} nuclei are not summarised.</li>
+    <li>Maps show the value of each nucleus. Nothing is smoothed.</li>
+    <li>Map draw order: highest values on top by default. This can hide low values. "Random order" shows them.</li>
+    <li>Gene maps: the colour scale ends at the 99th percentile of the nuclei. For genes in fewer than 1% of the nuclei, it ends at the 99th percentile of the nuclei that detect the gene.</li>
+    <li>Usage by cluster{% if order %} × {{ order }}{% endif %}: boxen plots of deciles from every nucleus of a group, as in seaborn's boxenplot.
+      <ul>
+        <li>One band between each pair of neighbouring deciles, from the 10th to the 90th percentile.</li>
+        <li>Bands get wider and darker towards the median. Width is proportional to the share of nuclei outside the band.</li>
+        <li>Line: the median. Markers: the mean of each {{ payload.replicate or 'replicate' }}. No smoothing. No tests.</li>
+      </ul></li>
+    {% if payload.heatmaps.cluster_sample %}<li>Samples (usage by sample, heatmap Cluster × sample): in samplesheet order (the order of the sample column's categories){% if order %}, sorted by {{ order }} first{% endif %}.</li>{% endif %}
+  </ul>
+  {% if cc %}{{ shared.clusters_methods(cc) }}{% endif %}
+  <h2>Programmes (GEPs)</h2>
+  <ul>
+    <li>cNMF: {{ payload.k_rule.k | length }} values of k, each factorised many times. The consensus of each k leaves out components above its local-density threshold.</li>
+    <li>k rule: a GEP is reliable when at least a share r of the runs has a spectrum at cosine ≥ {{ payload.k_rule.rule.cosine }} to it. The rule picks the k before the first step that adds no new reliable GEP. For each r: {{ payload.k_rule.rule.reproducibility | join(', ') }}. Chosen: k = {{ payload.k_rule.chosen.k }} ({{ payload.k_rule.chosen.how }}).</li>
+    <li>Reliability per GEP: the share of runs at the chosen k with a matching spectrum, and the cosine to the closest GEP at the previous and next k.</li>
+    <li>η²: the share of the variance of usage that the clusters explain. It is reported, not used to sort GEPs.</li>
+    <li>Active clusters: the clusters where the GEP is active, those before the knee of the sorted cluster mean usages (Kneedle). Clusters with fewer than {{ rule.min_cells }} nuclei are left out.</li>
+    <li>Marker genes (across clusters): of the top {{ rule.genes }} genes by cNMF score, the genes whose group-mean expression follows the group-mean usage across cluster{% if order %} × {{ order }}{% endif %} groups. Rule: R² &gt; {{ rule.r2 }} with a positive slope, and Spearman ρ &gt; {{ rule.rho }}.</li>
+    <li>Programme genes (inside an active cluster): the same top genes, with Spearman ρ of expression and usage across the nuclei of the cluster &gt; {{ rule.programme_rho }}. Genes against the programme: ρ &lt; −{{ rule.programme_rho }}.</li>
+    <li>Scores per nucleus: Scanpy <code>score_genes</code> on the marker genes (every nucleus) and on the programme genes of each active cluster (that cluster's nuclei only).</li>
+    <li>Enrichment by score: decoupler ULM on the cNMF gene scores. Enrichment within a cluster: decoupler ULM on the ρ of every gene detected in at least {{ (rule.min_detected * 100) | round | int }}% of the cluster's nuclei. Significant: Benjamini-Hochberg adjusted p &lt; {{ rule.pval }}, within each GEP.</li>
+    <li>The stage tables keep every value: <code>geps</code>, <code>gene_scores</code>, <code>programme_genes</code>, <code>enrichment</code>, <code>usage_summary</code>, <code>k_rule_steps</code>, <code>k_rule_geps</code> (CSV.gz), and one Excel tab per GEP.</li>
+  </ul>
+  <h2>obs columns not in Explore obs</h2>
+  {{ table(['column', 'why'], payload.excluded) }}
+  </div>
+</section>
+{{ shared.provenance(record, created, [] if ref_tab else references) }}
+{% if ref_tab %}{{ shared.references_tab(references) }}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script type="text/plain" id="report-data">{{ data }}</script>
+<script>
+{{ report_js | safe }}
+</script>
+{% endblock %}

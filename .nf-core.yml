@@ -12,12 +12,12 @@ lint:
   nf_test_content:
     - tests/main.nf.test
 template:
-  name: utricleqc
+  name: scstages
   author: Rachel Honeyghan-Williams
-  description: QC pipeline for mouse utricle single-cell data — cell calling, doublet detection, minimal filtering, dimensionality reduction, clustering and outlier removal.
+  description: Single-nucleus and single-cell RNA-seq in stages - QC, outliers, count-split clusters, gene expression programmes (cNMF) and cell-cell communication (LIANA+).
   org: lipovseklab
-  version: 1.0.0
-  outdir: qc-pipeline-nfcore
+  version: 2.0.0
+  outdir: scstages
   skip_features:
     - github
     - ci

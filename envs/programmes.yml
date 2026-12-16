@@ -1,0 +1,27 @@
+# The programmes stage (cNMF, the k rule, the GEP analysis and the cNMF report): direct dependencies only,
+# conda-forge and bioconda (no Anaconda `defaults` channel). cNMF as in the biocontainer the v1 runs used
+# (cnmf 1.7.1); the analysis versions as in the scanpy image.
+# The built image's full solve: envs/programmes.lock.txt (its /opt/env.lock.txt) and envs/programmes.pip.txt.
+name: programmes
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.14
+  - cnmf=1.7.1
+  - anndata=0.12.10
+  - scanpy=1.12
+  - numpy=2.4.2
+  - pandas=2.3.3
+  - scipy=1.17.1
+  - scikit-learn=1.8.0
+  - matplotlib-base=3.10.8     # cNMF and scanpy import it; no GUI
+  - pyarrow                    # the PROGENy and CollecTRI resources are parquet files
+  - plotly=7.2.0               # the cNMF report
+  - jinja2=3.1.6
+  - seaborn-base=0.13.2        # imported by bin/reports
+  - openpyxl=3.1.5             # the Excel workbook per GEP
+  - pip
+  - pip:
+      - decoupler==2.3.1       # ULM enrichment (not on conda-forge at this version)

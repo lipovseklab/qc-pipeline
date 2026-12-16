@@ -1,0 +1,49 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/lipovseklab/scstages/v2/assets/schema_input.json",
+    "title": "scstages samplesheet",
+    "description": "One row per dataset: its AnnData and the names of its obs columns. Column meanings: assets/columns.yaml.",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+                "errorMessage": "name: letters, digits, '_', '.' or '-', starting with a letter or digit (recorded in the provenance)",
+                "meta": ["id"]
+            },
+            "adata": {
+                "type": "string",
+                "pattern": "^[^\\s'\"`$;|&<>()*?\\[\\]{}!#~\\\\]+\\.h5ad$",
+                "errorMessage": "adata: an .h5ad file without spaces, quotes or shell characters in the path; a relative path is taken from the samplesheet's folder"
+            },
+            "batch": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:+-]+$",
+                "errorMessage": "batch (letters, digits, _ . : + -): the obs column with the processing batch (e.g. plate, library)",
+                "meta": ["batch"]
+            },
+            "sample": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:+-]+$",
+                "errorMessage": "sample (letters, digits, _ . : + -): the obs column with the sample",
+                "meta": ["sample"]
+            },
+            "replicate": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:+-]*$",
+                "errorMessage": "replicate (letters, digits, _ . : + -): the obs column with the biological replicate, or empty",
+                "meta": ["replicate"]
+            },
+            "gene_symbols": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:+-]*$",
+                "errorMessage": "gene_symbols (letters, digits, _ . : + -): the var column with the gene names, if var_names are gene IDs; or empty",
+                "meta": ["gene_symbols"]
+            }
+        },
+        "required": ["name", "adata", "batch", "sample"]
+    },
+    "uniqueEntries": ["name"]
+}

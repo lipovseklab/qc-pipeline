@@ -1,0 +1,23 @@
+# The reference for scstages. GitHub shows it as "Cite this repository". Update version and date-released with each
+# release (docs/reference/development.md, "Make a release"); tests/python/test_release_versions.py checks them.
+cff-version: 1.2.0
+message: "If you use scstages, please cite it as below, and cite the tools that your run used (CITATIONS.md)."
+type: software
+title: "scstages: a staged Nextflow pipeline for single-nucleus RNA-seq"
+version: 2.0.0
+date-released: 2026-12-16
+repository-code: "https://github.com/lipovseklab/scstages"
+url: "https://lipovseklab.github.io/scstages/"
+license: MIT
+authors:
+  - family-names: Honeyghan-Williams
+    given-names: Rachel
+    affiliation: "Lipovsek Lab, UCL Ear Institute, University College London"
+    email: rachel.s.williams@ucl.ac.uk
+  - family-names: Lipovsek
+    given-names: Marcela
+    affiliation: "Lipovsek Lab, UCL Ear Institute, University College London"
+contact:
+  - family-names: Honeyghan-Williams
+    given-names: Rachel
+    email: rachel.s.williams@ucl.ac.uk
