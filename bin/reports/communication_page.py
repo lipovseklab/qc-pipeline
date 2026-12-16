@@ -161,6 +161,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
                   .reindex(groups).astype(int))
     return plain({'groups': groups, 'colours': colours, 'replicates': replicates, 'per': per, 'has': has,
             'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share, 'types': types,
+            'top_n_run': record.get('settings', {}).get('communication_top_n', ''),
             'min_pathway': min_pathway, 'top_pairs': top_pairs, 'weak': weak,
             'edge_rule': record['settings'].get('communication_edges', ''),
             'rep_table': {'header': list(rep_rows.columns), 'rows': rep_rows.astype(object).where(
@@ -226,7 +227,8 @@ def methods(record: dict, payload: dict) -> list:
         ['Replicate agreement (n of N)', [
             'tested_in (N): the replicates that tested both groups' + (f', with the same {comp}' if comp else '')
             + '. edge_in (n): the replicates where the interaction is an edge.',
-            f'top_n_in: the replicates where it is in its pairing\'s top {payload["top_n"]}.',
+            f'top_n_in: the replicates where it is in its pairing\'s top {payload["top_n_run"]} '
+            '(communication_top_n of the run).',
             'N = 1: labelled "not replicated". Agreement is a label. Nothing is removed for it.']],
         ['Views in this report', [
             'Network and heatmap counts leave out uptake receptors (receptor class "uptake"). The Heatmaps tab shows '

@@ -111,7 +111,8 @@ All notable changes to scstages are listed here. The format follows
 - Clusters and programmes reports: on a window narrower than 1000 px, the Final splits plots no longer collapse to
   zero height.
 - Clusters report: a scope with fewer replicates than `clusters_min_replicates` (for example one pool) now gets a
-  warning on the Overview and cluster tabs: no pair could be tested, so nothing merged. Before, the report was silent.
+  warning on the Overview and cluster tabs: the merge rule can merge no pair (pairs that share fewer replicates are
+  tested and reported, but cannot merge). Before, the report was silent.
 - **Doc links**: code comments and two error messages (the missing ligand–receptor resource) named doc pages that
   the new site moved; they now name the new pages, and the messages give the site URL. A test checks that every doc
   page and site link named in the code exists. The samplesheet `name` message says the name is recorded in the

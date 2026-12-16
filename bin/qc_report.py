@@ -195,6 +195,22 @@ def fate_colours(obs: pd.DataFrame, rules: list, take: np.ndarray) -> dict:
             'colours': colours}
 
 
+def colour_labels(batch: str, sample: str, extra: str, obs, taken: list) -> list:
+    """[(label, obs column)] of the Clusters tab's colour list: the batch column as 'batch', the sample, and the
+    --colour-by columns, each once. An obs column named 'batch' becomes 'batch (obs)'; a label already taken gets
+    ' (obs)' again, so two columns never share a label."""
+    out, used = [], set(taken)
+    for c in dict.fromkeys([batch, sample] + [c for c in extra.split(',') if c and c in obs]):
+        if not c:
+            continue
+        name = 'batch' if c == batch else f'{c} (obs)' if c == 'batch' else c
+        while name in used:
+            name = f'{name} (obs)'
+        used.add(name)
+        out.append((name, c))
+    return out
+
+
 def main():
     args = build_parser().parse_args()
     metrics = {k: v for k, v in json.loads(args.metrics).items() if v}
@@ -271,8 +287,7 @@ def main():
         topo['eigen'] = {'name': key, **eig[key], 'knn': eig['_settings'].get('base_knn')}
     resolution = f'{float(U["resolution"]):g}'
     colour_by = {f'QC cluster (res {resolution})': cl_colour}
-    for c in dict.fromkeys([batch, args.sample] + [c for c in args.colour_by.split(',') if c and c in obs]):
-        name = 'batch' if c == batch else f'{c} (obs)' if c == 'batch' else c     # an obs column named 'batch' stays
+    for name, c in colour_labels(batch, args.sample, args.colour_by, obs, list(colour_by)):
         colour_by[name] = qc_page._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
     resolutions = [f'cluster_qc_res{float(r):g}' for r in np.atleast_1d(U['resolutions'])]
     clus = qc_page.clusters(obs, resolutions, emb, take, colour_by)

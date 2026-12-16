@@ -674,4 +674,13 @@ def test_too_few_replicates_in_a_scope_is_warned():
     cc = {'meta': {'replicate': 'pool', 'min replicates': 3}, 'replicates': 1, 'de': {'pairs': []}}
     w = replication_warning(cc)
     assert w.startswith('Too few pools: this scope has 1') and 'no cluster DGEs' in w
+    assert 'The merge rule merged no pair.' in w and 'Cluster selection still applies.' in w
     assert replication_warning({**cc, 'replicates': 3}) is None
+
+
+def test_colour_labels_never_share_a_label():
+    import qc_report
+    obs = pd.DataFrame(columns=['plate', 'batch (obs)', 'batch', 'sex'])
+    labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
+    assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
+                      ('sex', 'sex')]
