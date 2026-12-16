@@ -1,5 +1,5 @@
 /*
-* Outliers stage: the outlier rule as labels, and the ambient label per QC cluster.
+* Outliers stage: the outlier rule as labels, and the ambient RNA flag per QC cluster.
 * The rule applies reads first, then genes (log1p, 4 MADs per QC cluster), then hard caps. It records each result.
 * The stage removes no nucleus. Later stages use the nuclei with qc_pass.
 */

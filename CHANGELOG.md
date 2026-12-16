@@ -73,6 +73,9 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **Ambient RNA flag** (wording/docs only; no results change): settings, column meanings, log messages and code
+  comments say "ambient RNA flag", as the reports do, not "ambient label". The column (`qc_ambient`) and the record
+  keys keep their names.
 - **Communication report, Type list** (no results change): with a type chosen, Table and Dot plot show the top N of
   that type in each pairing (new column `rank_in_type`). Before, they showed only that type's share of the top N over
   all types.

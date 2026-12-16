@@ -16,7 +16,7 @@ A result is 'pass', 'fail' or 'not tested'. 'not tested' means one of:
 The limits of each cluster come from its singlets. They apply to every nucleus of the cluster, so a doublet also gets
 the results of the other rules. qc_pass is True when no rule failed. qc_first_fail names the first rule that failed.
 
-The ambient label is separate and removes no nucleus. It labels a whole QC cluster when the median ambient estimate
+The ambient RNA flag is separate and removes no nucleus. It flags a whole QC cluster when the median ambient estimate
 (CellBender's background fraction) of its passing nuclei is above ambient_max.
 """
 from __future__ import annotations
@@ -124,7 +124,7 @@ def flag(obs: pd.DataFrame, rule: Rule) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def ambient(obs: pd.DataFrame, clusters: str, column: str, passed: pd.Series, ambient_max: float) -> tuple:
-    """The ambient label: every nucleus of a cluster whose passing nuclei have a median `column` above ambient_max.
+    """The ambient RNA flag: every nucleus of a cluster whose passing nuclei have a median `column` above ambient_max.
 
     Returns (label per nucleus: True / False, NA where `column` is missing; median per cluster)."""
     lab = obs[clusters].astype(str)

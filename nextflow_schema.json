@@ -418,7 +418,7 @@
     "outliers": {
       "title": "Outliers",
       "type": "object",
-      "description": "Limits per QC cluster, on singlets, plus hard caps and an ambient label. Every failing rule is recorded.",
+      "description": "Limits per QC cluster, on singlets, plus hard caps and an ambient RNA flag. Every failing rule is recorded.",
       "properties": {
         "outliers_clusters": {
           "type": [
@@ -476,7 +476,7 @@
         },
         "outliers_ambient_max": {
           "type": "number",
-          "description": "A QC cluster whose median ambient estimate is above this is labelled ambient. This is a label only: nothing is removed.",
+          "description": "A QC cluster whose median ambient estimate is above this gets the ambient RNA flag. This is a flag only: nothing is removed.",
           "default": 0.5,
           "maximum": 1,
           "minimum": 0

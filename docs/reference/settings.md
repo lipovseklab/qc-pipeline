@@ -80,7 +80,7 @@ Doublet calls within each unit, on the qc stage's AnnData.
 
 ## Outliers
 
-Limits per QC cluster, on singlets, plus hard caps and an ambient label. Every failing rule is recorded.
+Limits per QC cluster, on singlets, plus hard caps and an ambient RNA flag. Every failing rule is recorded.
 
 | Setting | Default | Description |
 |---|---|---|
@@ -92,7 +92,7 @@ Limits per QC cluster, on singlets, plus hard caps and an ambient label. Every f
 | `outliers_mito_max` | `1` | Hard cap on the mitochondrial share (%). `100`: no filter. (0–100) |
 | `outliers_rrna_max` | `3` | Hard cap on the nuclear rRNA share (%). `100`: no filter. `0`: the rule is off (not tested). (0–100) |
 | `outliers_ambient_column` | `background_fraction` | obs column with the ambient estimate per nucleus (CellBender). |
-| `outliers_ambient_max` | `0.5` | A QC cluster whose median ambient estimate is above this is labelled ambient. This is a label only: nothing is removed. (0–1) |
+| `outliers_ambient_max` | `0.5` | A QC cluster whose median ambient estimate is above this gets the ambient RNA flag. This is a flag only: nothing is removed. (0–1) |
 | `outliers_min_nuclei` | `10` | QC clusters with fewer singlets than this get no cluster-wise limits. Their nuclei are 'not tested' for the reads and genes rules. (≥ 1) |
 | `outliers_metrics` | `{"reads": "mread_count", "transcripts": "tscp_count", "genes": "gene_count"}` | obs columns that hold the reads, transcripts, and genes per nucleus. The names differ between platforms. |
 

@@ -227,13 +227,13 @@ outliers:
     where: obs
     written_by: outliers
     type: boolean
-    meaning: "True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max. A label only: nothing is removed."
+    meaning: "True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max (the ambient RNA flag). A flag only: nothing is removed."
     na: The nucleus has no ambient estimate (CellBender gave none for it). Without any estimate (CellBender not run) the column is not written.
   outliers:
     where: uns
     written_by: outliers
     type: record
-    meaning: "The run: the settings, the limits of each cluster, the ambient label's clusters and the nuclei per rule."
+    meaning: "The run: the settings, the limits of each cluster, the clusters with the ambient RNA flag and the nuclei per rule."
 
 clusters:
   counts:
