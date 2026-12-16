@@ -263,7 +263,7 @@ clusters:
     where: obsm
     written_by: clusters
     type: matrix
-    meaning: "The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters{scope}']['basis'] says which)."
+    meaning: "The basis the graph is built on: the TopOMetry embedding of the best basis-and-map pair, or the one the basis setting names (uns['clusters{scope}']['basis'] says which)."
   X_projection{scope}:
     where: obsm
     written_by: clusters

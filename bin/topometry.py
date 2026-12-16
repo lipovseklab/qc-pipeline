@@ -6,9 +6,9 @@ Order:
 2. PCA baseline (--pca-comps computed, --pca-npcs used for its graph and UMAP), for comparison.
 3. TopOMetry's bases (spectral scaffolds, diffusion and multiscale diffusion) and maps (--projections).
 4. Intrinsic dimension and the geometry-preservation scores of every basis and map (evaluate first).
-5. The basis: --basis, or with 'auto' the basis with the best scores (SP, then PF1, then PJS). The map: the best-scoring
-   map made from that basis. The graph: the basis's own graph (TopOMetry's refined diffusion operator; for PCA, a
-   cosine kNN graph).
+5. The basis and the map: with --basis auto, the basis-and-map pair with the best mean score (choose()); with a basis
+   given, that basis and its best-scoring map. The graph: the basis's own graph (TopOMetry's refined diffusion
+   operator; for PCA, a cosine kNN graph).
 6. Leiden at every --resolutions on that graph only (seed --seed); the clusters at --resolution are cluster_<scope>.
    The clusters stage gives no resolutions: its clusters come from the count splits (bin/clusters.py split).
 
@@ -97,13 +97,14 @@ def pca_baseline(adata, comps, npcs, n_neighbors, seed, umap=True):
 
 
 def choose(evaluation: pd.DataFrame, basis: str) -> tuple[str, str]:
-    """The basis (given, or the best by SP, then PF1, then PJS) and the best map made from it (mean of the scores)."""
+    """The basis and the map. With 'auto': the basis-and-map pair with the best score, where a pair scores the mean of
+    the basis's mean and the map's mean (mean = mean of PF1, PJS and SP); a map is paired only with the basis it is
+    made from. With a basis given: that basis and its best map (by mean)."""
     ev = evaluation.set_index('representation') if 'representation' in evaluation else evaluation
-    if basis == 'auto':
-        bases = ev.loc[ev.index.isin(list(BASES))]
-        basis = bases.sort_values(['SP', 'PF1', 'PJS'], ascending=False).index[0]
-    maps = ev.loc[ev.index.isin(BASES[basis]['maps'])]
-    projection = maps[['PF1', 'PJS', 'SP']].mean(axis=1).sort_values(ascending=False).index[0]
+    mean = ev[['PF1', 'PJS', 'SP']].mean(axis=1)
+    pairs = [((mean[b] + mean[m]) / 2, b, m) for b in BASES if (basis == 'auto' or b == basis) and b in mean
+             for m in BASES[b]['maps'] if m in mean]
+    _, basis, projection = max(pairs, key=lambda p: p[0])      # max keeps the first of equal scores (BASES order)
     return basis, projection
 
 

@@ -29,8 +29,10 @@ The stage also uses [anndata](https://anndata.readthedocs.io) 0.12.10, [scikit-l
 2. **Minimal filter.** Remove nuclei with fewer than 200 genes (`qc_min_genes`). Then remove genes found in fewer
    than 3 nuclei (`qc_min_cells_per_gene`). **This is the only step of the pipeline that removes nuclei.**
 3. **TopOMetry.** Normalise, find highly variable genes, and build several representations of the data (bases) and
-   2-D maps. Also build a PCA basis as a baseline. Score how well each basis keeps the data's shape, and pick the
-   best one (`qc_basis: auto`). PCA is one of the candidates, so `auto` picks it when it scores best.
+   2-D maps. Also build a PCA basis as a baseline. Score how well each basis and each map keeps the data's shape
+   (PF1, PJS, SP). With `qc_basis: auto`, pick the basis and the map together: each map is paired with the basis it
+   is made from, a pair scores the mean of the two means, and the best pair wins. PCA and its UMAP are one of the
+   pairs, so `auto` picks them when they score best.
 4. **QC clusters.** Leiden clusters on the basis's graph at each of `qc_resolutions`. The clusters at `qc_resolution`
    (0.4) become `cluster_qc`.
 

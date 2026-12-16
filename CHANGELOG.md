@@ -52,6 +52,10 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **TopOMetry basis choice** (steps `qc` and `clusters`, `*_basis: auto`; changes results): the basis and the map
+  are chosen together. Each map is paired with the basis it is made from; a pair scores the mean of the basis's and
+  the map's mean of PF1, PJS and SP; the best pair wins. Before, the basis with the best SP was chosen first, then
+  its best map. A basis with a lower mean can now win when its map is much better.
 - **QC report**: the batch column is called "batch" on every tab (the subtitle names the obs column), and the Steps
   tab chooses a batch with buttons. The ambient label is called the ambient RNA flag. CellBender plots and table have
   titles. Outliers: a "kept nuclei only" toggle; under each cluster, its kept nuclei and their % of its singlets; the

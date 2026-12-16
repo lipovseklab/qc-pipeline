@@ -107,7 +107,7 @@ The clusters stage writes these.
 | `cluster{scope}` | obs | category | Clusters kept by the count-split rule (found in at least clusters_min_found splits after merging). | The nucleus is not in this run (outside the subset, or not qc_pass). |
 | `cluster_support{scope}` | obs | number | Share of the splits in which the nucleus's cluster was found (0-1). | As for the clusters. |
 | `dispersion_group{scope}` | obs | category | The groups the count split estimates each gene's overdispersion within (with the replicate): Leiden at clusters_dispersion_resolution on the scope's graph, or the clusters_dispersion_groups column. Not clusters: they are never merged or kept. | As for the clusters. |
-| `X_basis{scope}` | obsm | matrix | The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters{scope}']['basis'] says which). | – |
+| `X_basis{scope}` | obsm | matrix | The basis the graph is built on: the TopOMetry embedding of the best basis-and-map pair, or the one the basis setting names (uns['clusters{scope}']['basis'] says which). | – |
 | `X_projection{scope}` | obsm | matrix (2 columns) | The map shown in the reports. | – |
 | `X_<map>{scope}` | obsm | matrix | Every TopOMetry basis and map of the scope (e.g. X_msTopoMAP, X_pca). X_basis{scope} and X_projection{scope} are copies of the chosen ones. | – |
 | `highly_variable{scope}` | var | bool | The highly variable genes of the scope (TopOMetry on the scope's counts). The programmes stage factorises these unless programmes_hvgs gives a gene list. | – |

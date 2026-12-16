@@ -53,7 +53,7 @@ QC metrics, minimal filter, TopOMetry, and QC clusters.
 | `qc_min_genes` | `200` | Nuclei with fewer genes than this are removed before QC. (≥ 0) |
 | `qc_min_cells_per_gene` | `3` | Genes detected in fewer nuclei than this are removed. (≥ 0) |
 | `qc_n_hvgs` | – | Highly variable genes for TopOMetry. Default: TopOMetry's own. (≥ 100) |
-| `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. `auto`: the winner of TopOMetry's geometry-preservation comparison. |
+| `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP). |
 | `qc_resolutions` | `[0.2, 0.4, 0.6, 0.8, 1.0, 1.2]` | Leiden resolutions for the QC cluster series. A list. For one resolution, give a list of one, for example `[0.4]`. It must hold `qc_resolution`. |
 | `qc_resolution` | `0.4` | The resolution whose clusters the outlier rule uses. (≥ 0) |
 | `qc_leiden` | `igraph` | Leiden implementation. One of `igraph` or `leidenalg`. |
@@ -103,7 +103,7 @@ Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole 
 | Setting | Default | Description |
 |---|---|---|
 | `clusters_min_cells_per_gene` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
-| `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. `auto`: the winner of TopOMetry's geometry-preservation comparison on the full counts.<br><br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`. |
+| `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP) on the full counts.<br><br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`. |
 | `clusters_splits` | `10` | Number of count splits. Each split repeats the clustering and the tests on a new random split of the counts. (≥ 2) |
 | `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last. |
 | `clusters_dispersion_resolution` | `0.4` | Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's dispersion within dispersion group × replicate, so the groups should separate the cell types. (> 0) |
