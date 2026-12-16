@@ -226,3 +226,34 @@ def test_damage_panel_tab_keeps_rare_genes_visible_and_is_left_out_without_the_p
     # 3 significant figures, not 3 decimals: a rare percentage stays above 0; NaN becomes null
     tiny = pd.DataFrame({'Cdk8': [0.000123456, np.nan]})
     assert qc_page.damage_panel(tiny, reasons, np.arange(2))['values'] == [[0.000123, None]]
+
+
+def test_damage_panel_groups_genes_by_function_and_keeps_each_note_with_its_gene():
+    """The Damage panel table: one row per function (the reason's text before ';'); notes stay with their gene; the
+    genes of a group sit side by side in the buttons and the grid."""
+    from reports import qc_page
+    reasons = {'Hspa5': 'ER chaperone; high in nuclei that kept rough ER', 'Malat1': 'nuclear lncRNA',
+               'Calr': 'ER chaperone', 'Cdk8': ''}
+    panel = pd.DataFrame(np.ones((4, 4)), columns=['Hspa5', 'Malat1', 'Calr', 'Cdk8'])
+    out = qc_page.damage_panel(panel, reasons, np.arange(4))
+    assert out['genes'] == ['Hspa5', 'Calr', 'Malat1', 'Cdk8']
+    assert out['reasons'][1] == 'ER chaperone'
+    assert out['groups'] == [
+        {'function': 'ER chaperone', 'genes': ['Hspa5', 'Calr'], 'notes': ['Hspa5: high in nuclei that kept rough ER']},
+        {'function': 'nuclear lncRNA', 'genes': ['Malat1'], 'notes': []},
+        {'function': 'no reason given in the species file', 'genes': ['Cdk8'], 'notes': []}]
+
+
+def test_outlier_table_puts_kept_and_kept_share_after_the_singlets():
+    """Outliers tab: 'kept' and 'kept (%)' (of the cluster's singlets) follow 'singlets'; the same numbers label the
+    clusters of the plot. Doublets are not singlets."""
+    from reports import qc_page
+    obs = pd.DataFrame({'cl': pd.Categorical(['a'] * 4 + ['b'] * 2),
+                        'qc_first_fail': pd.Categorical([None, None, 'mito', 'doublet', None, 'mito']),
+                        'genes': [100.0] * 6, 'pct_mito': [1.0] * 6})
+    metrics = [{'column': 'genes', 'label': 'genes', 'log': True, 'limits': {'a': [1, 2], 'b': [1, 2]}}]
+    out = qc_page.outliers(obs, 'cl', ['mito'], metrics)
+    head = out['table']['header']
+    assert head[:4] == ['cluster', 'singlets', 'kept', 'kept (%)'] and head.count('kept') == 1
+    assert [r[:4] for r in out['table']['rows']] == [['a', 3, 2, 66.7], ['b', 2, 1, 50.0]]
+    assert out['kept'] == [[2, 66.7], [1, 50.0]]

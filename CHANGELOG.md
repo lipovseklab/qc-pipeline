@@ -52,6 +52,11 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **QC report**: the batch column is called "batch" on every tab (the subtitle names the obs column), and the Steps
+  tab chooses a batch with buttons. The ambient label is called the ambient RNA flag. CellBender plots and table have
+  titles. Outliers: a "kept nuclei only" toggle; under each cluster, its kept nuclei and their % of its singlets; the
+  table has kept and kept (%) after singlets. Damage panel: a table groups the genes by function (the reason's text
+  before ";"); one gene's map shows its reason under the name.
 - **Cluster DGEs: a pair of clusters that shares no replicate is not tested** (label `sharing no replicate (cannot be
   tested)`). It has no gene or GO rows, and its `pair_summary` counts are empty. `unique` markers and
   `min_logFC_vs_others` cover the clusters that were tested. The report lists the untested clusters. **Results
@@ -86,6 +91,9 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Fixed`
 
+- Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
+  score group (local, global, mean), over bases and maps, with a colour bar each.
+- QC report: going from one damage-panel gene back to the grid no longer breaks the plots (the hidden plot is freed).
 - **Doc links**: code comments and two error messages (the missing ligand–receptor resource) named doc pages that
   the new site moved; they now name the new pages, and the messages give the site URL. A test checks that every doc
   page and site link named in the code exists. The samplesheet `name` message says the name is recorded in the

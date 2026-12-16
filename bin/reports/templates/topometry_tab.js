@@ -2,7 +2,7 @@
 // Usage, after Plotly is loaded: TopoTab.init(D.topometry). Needs the panel from _shared.html.j2 (topometry_panel).
 // Payload: reports.qc_page.topometry().
 const TopoTab = (() => {
-  const {$, css, esc, bullets, axis, draw, blank, map, catColour, catText, DIV, median, buttons} = Report.ui;
+  const {$, css, esc, bullets, axis, draw, blank, map, catColour, catText, DIV, divAt, median, buttons} = Report.ui;
   const ramp = () => [[0, css('--panel')], [1, css('--accent')]];
 
   function init(T) {
@@ -21,24 +21,27 @@ const TopoTab = (() => {
     const n = groups.reduce((a, g) => a + g.length, 0), gap = 0.1, unit = (1 - gap * (groups.length - 1)) / n;
     let top = 1;
     const ydom = groups.map(g => { const d = [top - g.length * unit, top]; top = d[0] - gap; return d; });
-    const cols = [[local, [0, 0.46], 'local'], [glob, [0.52, 0.71], 'global'], [['mean'], [0.79, 1], 'mean']];
+    const cols = [[local, [0, 0.42], 'local'], [glob, [0.5, 0.66], 'global'], [['mean'], [0.76, 0.92], 'mean']];
     const traces = [], layoutAxes = {};
-    // local and global colours: one range per column block over all rows (mean: 0-1 within each row block)
-    const span = cs => { const all = E.rows.flatMap(r => cs.map(c => r[ix(c)])).filter(v => v != null); return all.length ? [Math.min(...all), Math.max(...all)] : [0, 1]; };
-    const ranges = cols.map(([cs]) => cs[0] === 'mean' ? [0, 1] : span(cs));
+    // one colour scale per column block (local, global, mean) over all rows of both row blocks, so colours compare
+    // between bases and maps; diverging: white at the block's median. divAt keeps the last stop at 1: a stop above 1
+    // makes Plotly drop the scale for its own default (the orange maps rows of earlier reports)
+    const vals = cs => E.rows.flatMap(r => cs.map(c => r[ix(c)])).filter(v => v != null);
+    const ranges = cols.map(([cs]) => { const all = vals(cs); return all.length ? [Math.min(...all), Math.max(...all)] : [0, 1]; });
+    const scales = cols.map(([cs], ci) => { const [lo, hi] = ranges[ci];
+      return T.diverging ? divAt((median(vals(cs)) - lo) / Math.max(hi - lo, 1e-9)) : ramp(); });
     groups.forEach((g, gi) => {
       const ya = gi ? `y${gi + 1}` : 'y';
       layoutAxes[gi ? `yaxis${gi + 1}` : 'yaxis'] = axis({domain: ydom[gi], autorange: 'reversed', tickvals: g.map(([r]) => r[ix('representation')]),
         ticktext: g.map(([r]) => label(r[ix('representation')])), showline: false, ticks: ''});
-      const means = g.map(([r]) => r[ix('mean')]).filter(v => v != null), lo = Math.min(...means), hi = Math.max(...means);
-      cols.forEach(([cs], ci) => {
-        const z = cs[0] === 'mean' ? g.map(([r]) => [r[ix('mean')] == null ? null : hi > lo ? (r[ix('mean')] - lo) / (hi - lo) : 1]) : g.map(([r]) => cs.map(c => r[ix(c)]));
-        const zf = z.flat().filter(v => v != null), [zlo, zhi] = ranges[ci];
-        const zp = Math.min(0.98, Math.max(0.02, (median(zf) - zlo) / Math.max(zhi - zlo, 1e-9))), hh = (DIV.length - 1) / 2;
-        const zdiv = DIV.map((c, k) => [k <= hh ? zp * k / hh : zp + (1 - zp) * (k - hh) / hh, c]);
-        traces.push({type: 'heatmap', x: cs, y: g.map(([r]) => r[ix('representation')]), z, xaxis: ci ? `x${ci + 1}` : 'x', yaxis: ya,
-          zmin: zlo, zmax: zhi, colorscale: T.diverging ? zdiv : ramp(), showscale: false, text: g.map(([r]) => cs.map(c => r[ix(c)] == null ? '' : r[ix(c)].toFixed(3))), texttemplate: '%{text}',
-          xgap: 2, ygap: 2, hovertemplate: '%{y}<br>%{x} %{text}<extra></extra>'});
+      cols.forEach(([cs, dom], ci) => {
+        const z = g.map(([r]) => cs.map(c => r[ix(c)])), [zlo, zhi] = ranges[ci];
+        // one colour bar per column block, beside it (drawn with the first row block)
+        const bar = gi ? {} : {showscale: true, colorbar: {thickness: 8, len: 0.5, x: dom[1] + 0.006, xanchor: 'left', y: 0.5,
+          outlinewidth: 0, tickfont: {size: 10}, nticks: 4}};
+        traces.push(Object.assign({type: 'heatmap', x: cs, y: g.map(([r]) => r[ix('representation')]), z, xaxis: ci ? `x${ci + 1}` : 'x', yaxis: ya,
+          zmin: zlo, zmax: zhi, colorscale: scales[ci], showscale: false, text: g.map(([r]) => cs.map(c => r[ix(c)] == null ? '' : r[ix(c)].toFixed(3))), texttemplate: '%{text}',
+          xgap: 2, ygap: 2, hovertemplate: '%{y}<br>%{x} %{text}<extra></extra>'}, bar));
       });
     });
     cols.forEach(([, dom], ci) => { layoutAxes[ci ? `xaxis${ci + 1}` : 'xaxis'] = axis({side: 'top', domain: dom, anchor: 'y', showline: false, ticks: ''}); });
@@ -53,8 +56,9 @@ const TopoTab = (() => {
     bullets('tp-eval-note', ['One row = one representation. Top block: bases (high-dimensional). Bottom block: 2-D maps. Higher is better.',
         'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
         'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. Purple bold: the basis and map this run used.',
-        'Colour is scaled separately for local, global and mean (mean: within each block), so compare colours only within a block.',
-        T.diverging ? 'Colour: centred on the median of each column group in each block (white). Blue = below, purple = above.' : '']);
+        'The run uses the basis with the best SP (then PF1, then PJS), and the best map (by mean) made from that basis, because the map draws that basis\'s graph. A map made from another basis can score higher.',
+        'One colour scale for local, one for global and one for mean, each over bases and maps together. The bars beside them show the ranges.',
+        T.diverging ? 'Colour: white = the median of the column group. Blue = below, purple = above.' : '']);
       if (T.eigen) {
       // TopOMetry's decay_plot (tg.eigenspectrum()): eigengap = number of positive eigenvalues if any are <= 0,
       // otherwise argmax of the first differences + 1

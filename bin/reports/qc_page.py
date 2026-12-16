@@ -57,9 +57,25 @@ def sig3(v: float) -> Optional[float]:
     return None if not np.isfinite(v) else float(f'{v:.3g}')
 
 
+def damage_groups(genes: Sequence[str], reasons: Sequence[str]) -> List[dict]:
+    """The genes of the damage panel grouped by function, for the tab's table. A reason is 'function; note' (the note
+    is optional): genes with the same function share a row, and each note stays with its gene. Rows in the order of
+    their first gene."""
+    rows: Dict[str, dict] = {}
+    for g, why in zip(genes, reasons, strict=True):
+        function, _, note = (why or '').partition(';')
+        function = function.strip() or 'no reason given in the species file'
+        row = rows.setdefault(function, {'function': function, 'genes': [], 'notes': []})
+        row['genes'].append(g)
+        if note.strip():
+            row['notes'].append(f'{g}: {note.strip()}')
+    return list(rows.values())
+
+
 def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[dict]:
     """The Damage panel tab: each panel gene's share of the nucleus's counts (%) for the sampled nuclei, with its
-    colour limit (summaries.colour_limit: a rare gene keeps a visible scale) and the species file's reason.
+    colour limit (summaries.colour_limit: a rare gene keeps a visible scale), the species file's reason, and the genes
+    grouped by function (damage_groups). Genes of one group are next to each other.
     `panel`: obsm['qc_damage_panel'] (a table, one column per gene), or None for an AnnData without it (no tab)."""
     if panel is None:
         return None
@@ -67,9 +83,11 @@ def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[d
         panel = pd.DataFrame(np.asarray(panel), columns=list(reasons))
     if panel.shape[1] == 0:
         return None
-    genes = [str(g) for g in panel.columns]
+    groups = damage_groups([str(g) for g in panel.columns], [str(reasons.get(str(g), '')) for g in panel.columns])
+    genes = [g for row in groups for g in row['genes']]                 # the genes of a group side by side
+    panel = panel.set_axis([str(g) for g in panel.columns], axis=1)[genes]
     values = panel.to_numpy(dtype=float)
-    return {'genes': genes, 'reasons': [str(reasons.get(g, '')) for g in genes],
+    return {'genes': genes, 'reasons': [str(reasons.get(g, '')) for g in genes], 'groups': groups,
             'vmax': [colour_limit(values[:, j]) for j in range(len(genes))],
             'values': [[sig3(v) for v in values[take, j]] for j in range(len(genes))]}
 
@@ -135,7 +153,7 @@ def cellbender(knee: pd.DataFrame, curves: dict, metrics: pd.DataFrame, called: 
     if extra is not None:
         m = m.join(extra.set_axis(extra.index.astype(str)).reindex(plates))
     return {'plates': plates, 'knee': kn, 'curves': {p: curves.get(p) for p in plates},
-            'metrics': {'header': ['plate'] + list(m.columns),
+            'metrics': {'header': ['batch'] + list(m.columns),
                         'rows': [[p] + [_num(v) for v in m.loc[p]] for p in plates]},
             'called': called.reindex(plates).rename_axis('plate').reset_index().to_dict('list')}
 
@@ -161,8 +179,9 @@ def outliers(obs: pd.DataFrame, clusters: str, rules: Sequence[str], metrics: Li
     - strip-plot points: every removed nucleus, with the first rule that removes it, and up to VIOLIN_MAX kept nuclei
       per cluster
     - the limits of each cluster, and the median per `group` (e.g. plate) per cluster
-    - a table per cluster: medians, limits and nuclei removed per rule. Each nucleus counts under its first failed rule
-      only, so the counts add up."""
+    - a table per cluster: singlets, kept (number and % of singlets), medians, limits and nuclei removed per rule.
+      Each nucleus counts under its first failed rule only, so the counts add up. `kept` repeats the kept columns for
+      the cluster labels of the plots."""
     first_fail = obs['qc_first_fail'].astype(object).where(obs['qc_first_fail'].notna(), '').astype(str).to_numpy()
     single = first_fail != 'doublet'
     o = obs.loc[single]
@@ -199,27 +218,29 @@ def outliers(obs: pd.DataFrame, clusters: str, rules: Sequence[str], metrics: Li
     # the table: median and limits of every metric a rule reads (a lower limit only where one exists)
     limited = [m for m in metrics if m['limits']]
     lower = {m['column']: any(row[0] is not None for row in th[m['column']]) for m in limited}
-    header = ['cluster', 'singlets']
+    header = ['cluster', 'singlets', 'kept', 'kept (%)']
     for m in limited:
         header += [f'median {m["label"]}'] + ([f'{m["label"]} lower limit'] if lower[m['column']] else []) + \
                   [f'{m["label"]} upper limit']
-    header += [f'removed: {RULE_STYLE[r][0]}' for r in rules] + ['kept']
-    header += ['median ambient share (passing)', 'ambient label'] if ambient else []
-    rows = []
+    header += [f'removed: {RULE_STYLE[r][0]}' for r in rules]
+    header += ['median ambient share (passing)', 'ambient RNA flag'] if ambient else []
+    rows, kept = [], []
     for i, c in enumerate(cats):
         s = lab == c
-        row = [c, int(s.sum())]
+        n_kept = int((first[s] == 0).sum())
+        kept.append([n_kept, round(100 * n_kept / max(int(s.sum()), 1), 1)])
+        row = [c, int(s.sum()), *kept[-1]]
         for m in limited:
             lo, hi = th[m['column']][i]
             row += [_num(o.loc[s, m['column']].median())] + ([lo] if lower[m['column']] else []) + [hi]
-        row += [int((first[s] == k + 1).sum()) for k in range(len(rules))] + [int((first[s] == 0).sum())]
+        row += [int((first[s] == k + 1).sum()) for k in range(len(rules))]
         if ambient:
-            row += [ambient['medians'].get(c), 'labelled' if c in ambient['flagged'] else '']
+            row += [ambient['medians'].get(c), 'flagged' if c in ambient['flagged'] else '']
         rows.append(row)
     return {'clusters': cats, 'points': pts, 'thresholds': th, 'medians': med, 'ambient': ambient,
             'rules': [{'key': r, 'label': RULE_STYLE[r][0], 'colour': RULE_STYLE[r][1]} for r in rules],
             'metrics': [{'column': m['column'], 'label': m['label'], 'log': m['log']} for m in metrics],
-            'table': {'header': header, 'rows': rows}, 'sample': VIOLIN_MAX,
+            'table': {'header': header, 'rows': rows}, 'kept': kept, 'sample': VIOLIN_MAX,
             'totals': {'singlets': int(single.sum()), 'kept': int((first == 0).sum()),
                        **{r: int((first == k + 1).sum()) for k, r in enumerate(rules)}}}
 
