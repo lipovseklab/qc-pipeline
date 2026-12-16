@@ -16,6 +16,7 @@
   <label>Replicate <select id="rep"></select></label>
   {% if has.evidence %}<span class="note">Show</span>
   <div class="segmented" id="evidence"><button type="button" data-value="all" aria-pressed="true">all interactions</button><button type="button" data-value="research" aria-pressed="false">research-backed only</button></div>{% endif %}
+  {% if has.type %}<label>Type <select id="itype"><option value="">all types</option>{% for t in payload.types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></label>{% endif %}
 </div>
 {% endblock %}
 

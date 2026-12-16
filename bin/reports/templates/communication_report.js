@@ -1,6 +1,7 @@
 // The communication report. All numbers come from the JSON in #report-data (bin/communication_report.py,
 // reports/communication_page.py). The replicate list chooses the run every tab shows; "research-backed only" (when
-// the resource has evidence labels) redraws every tab from those interactions. Shared helpers: Report.ui (base.js).
+// the resource has evidence labels) and the Type list (when it has types) redraw every tab from those interactions.
+// Shared helpers: Report.ui (base.js).
 (async () => {
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
@@ -8,13 +9,18 @@
   const HAS = D.has, C = Object.fromEntries(D.cols.map((c, i) => [c, i]));
   const opt = (sel, vals, first) => { sel.replaceChildren(...(first ? [new Option(first, '')] : []), ...vals.map(v => new Option(v, v))); };
 
-  // --- the run shown: replicate and evidence view --------------------------------------------------------------
+  // --- the run shown: replicate, evidence and type view (views '<evidence>' or '<evidence>|<type>') ----------------
   let evidence = 'all';
   opt($('rep'), D.replicates);
   const R = () => D.per[$('rep').value];
-  const V = () => R().views[evidence] || R().views.all;
+  const itype = () => HAS.type ? $('itype').value : '';
+  const V = () => R().views[evidence + (itype() ? '|' + itype() : '')];
+  const typeNote = () => itype() ? ` Type: ${itype()}.` : '';
+  // the table holds the top N of each pairing over all types, so a chosen type shows only its share of that top N
+  const topNote = () => itype() ? ` Only the ${itype()} interactions of this top ${D.top_n} are shown (the top ${D.top_n} is over all types).` : '';
   $('rep').addEventListener('change', () => { fillGroups(); Report.redraw(); });
   if (HAS.evidence) Report.segmented($('evidence'), v => { evidence = v; Report.redraw(); });
+  if (HAS.type) $('itype').addEventListener('change', () => Report.redraw());
   // the group lists, each with its first option ('' = all; null = no such option); a list keeps its choice when it can
   const groupSelects = {'net-group': null, 'net-receiver': 'all receivers', 'dot-group': null, 'pw-group': 'all groups'};
   function fillGroups() {
@@ -25,8 +31,12 @@
   const breakdown = (v, s, t) => `${v.counts[s][t]} edges` + (v.research ? `: ${v.research[s][t]} research-backed` : '')
     + (v.caveat[s][t] ? `, ${v.caveat[s][t]} with a caveat` : '');
   const purple = () => [[0, css('--bg')], [1, css('--accent')]];          // counts: 0 = background
+  // edge counts: 0 = background; the top is at least 1, so a map with no edges is empty, not mid-purple
+  // the largest value, at least `lo`; a loop, not Math.max(...xs), which fails on very long arrays (many groups)
+  const maxOf = (xs, lo) => xs.reduce((a, b) => Math.max(a, b), lo);
+  const countScale = m => ({colorscale: purple(), zmin: 0, zmax: maxOf(m.flat(), 1)});
   const magnitude = () => [[0, css('--accent-soft')], [1, css('--accent')]]; // dots: the lowest still shows
-  const divScale = z => { const lim = Math.max(0.5, ...z.flat().filter(v => v !== null).map(Math.abs));
+  const divScale = z => { const lim = maxOf(z.flat().filter(v => v !== null).map(Math.abs), 0.5);
     return {colorscale: DIV.map((c, i) => [i / (DIV.length - 1), c]), zmid: 0, zmin: -lim, zmax: lim}; };
   const log2 = (m, ok) => m.map((r, s) => r.map((v, t) => ok(s, t) && v > 0 ? Math.log2(v) : null));
 
@@ -46,7 +56,8 @@
       `${D.replicates.length === 1 ? 'One LIANA+ run' : `One LIANA+ run per replicate (${D.replicates.length})`}. The replicate list at the top chooses the run every tab shows.`,
       `Edge rule: ${D.edge_rule}. Each run has its own cut-off (table below).`,
       'A group enters a run only with enough nuclei in that replicate (Methods). Runs with different groups are not fully comparable.',
-      HAS.evidence ? '"Research-backed only" redraws every tab from the interactions with a research article behind them.' : null]);
+      HAS.evidence ? '"Research-backed only" redraws every tab from the interactions with a research article behind them.' : null,
+      HAS.type ? `The Type list (${D.types.join(', ')}) redraws every tab from the interactions of one type. Observed / expected is then within that type.` : 'No Type list: the interactions have no type in the resource, or only one.']);
     plainTable('ov-reps', D.rep_table.header, D.rep_table.rows, 'replicate');
     bullets('ov-groups-note', ['Nuclei with a label, per replicate. Groups below the size limit of a run are left out of it.']);
     plainTable('ov-groups', D.group_table.header, D.group_table.rows, 'group order of the label column');
@@ -84,7 +95,7 @@
       else if (net.view === 'sends' && s === grp) sel.push(...row);
       else if (net.view === 'receives') sel.push(...row.filter(e => e[1] === grp));
     }
-    const tw = w => ratio ? Math.max(Math.log2(w), 0) : w, wmax = Math.max(1e-9, ...sel.map(e => tw(e[2])));
+    const tw = w => ratio ? Math.max(Math.log2(w), 0) : w, wmax = maxOf(sel.map(e => tw(e[2])), 1e-9);
     const top4 = new Set(sel.slice().sort((a, b) => b[2] - a[2]).slice(0, 4).map(e => e[0] + ',' + e[1]));
     const ranked = net.view === 'top' || net.view === 'top_in';
     const grey = e => ratio ? (!ranked && e[2] <= 1) : (single && !ranked && !top4.has(e[0] + ',' + e[1]));
@@ -121,7 +132,7 @@
     const what = {top: `the strongest ${pct} of each sender's pairings (${sel.length} pairings)`, all: `all ${sel.length} pairings`,
       top_in: rcv >= 0 ? `the strongest ${pct} of the pairings that ${G[rcv]} receives (${sel.length} pairings)` : `the strongest ${pct} of each receiver's pairings (${sel.length} pairings)`,
       sends: `what ${G[grp]} sends`, receives: `what ${G[grp]} receives`}[net.view];
-    bullets('net-note', [`Shown: ${what}. Replicate: ${$('rep').value}.`,
+    bullets('net-note', [`Shown: ${what}. Replicate: ${$('rep').value}.${typeNote()}`,
       `Line width: ${ratio ? 'log2 of observed / expected (thinnest = ×1)' : 'number of edges'}. Arrows point from sender to receiver.`,
       'Node size: nuclei in the group. Ring: signals within the group.',
       ratio && !ranked ? 'Grey: at or below expected.' : null,
@@ -148,14 +159,14 @@
     const txt = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>×${(v.both[s][t] ?? 0).toFixed(2)} of expected<br>${breakdown(v, s, t)}`));
     const lz = log2(v.both, (s, t) => v.counts[s][t] > 0);
     heat('heat-both', G, lz, txt, 'observed / expected (log2)', divScale(lz));
-    heat('heat-count', G, v.counts, txt, `edges (${D.edge_rule})`, {colorscale: purple(), zmin: 0});
+    heat('heat-count', G, v.counts, txt, `edges (${D.edge_rule})`, countScale(v.counts));
     if (HAS.uptake && v.uptake) {
       const ut = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>${v.uptake[s][t]} uptake edges`));
       const uz = oe(v.uptake, v).map(row => row.map(x => x === null ? null : Math.log2(x)));
       heat('heat-up-both', G, uz, ut, 'uptake receptors: observed / expected (log2)', divScale(uz));
-      heat('heat-up', G, v.uptake, ut, 'uptake receptors: edges', {colorscale: purple(), zmin: 0});
+      heat('heat-up', G, v.uptake, ut, 'uptake receptors: edges', countScale(v.uptake));
     }
-    bullets('heat-note', ['Rows send, columns receive.',
+    bullets('heat-note', [`Rows send, columns receive.${typeNote()}`,
       'Observed / expected: edges × overall mean / (sender mean × receiver mean). Heritage blue = fewer than expected, purple = more, white = as expected. Empty = no edge.',
       HAS.uptake ? 'Uptake observed / expected: uptake edges / (all uptake edges × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no uptake edge, or a group with no signalling edges (no expected value); the uptake count heatmap shows the edges.' : null,
       HAS.uptake ? 'Uptake receptors (receptor class "uptake", e.g. scavenger and cargo receptors) are counted apart: they take up their ligand rather than signal.' : null]);
@@ -179,7 +190,7 @@
       const name = $('pw').value, p = v.pw[name];
       if (!p) { bullets('pw-info', [`No pathway with at least ${D.min_pathway} edges for this choice.`]);
         Plotly.purge($('pw-heat')); Plotly.purge($('pw-bar')); $('pw-lr').replaceChildren(); return; }
-      bullets('pw-info', [`${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.`,
+      bullets('pw-info', [`${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.${typeNote()}`,
         `Pathways listed: at least ${D.min_pathway} edges in this run.`,
         'Observed / expected: the pathway\'s edges / (its total × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no edge, or no expected value.',
         'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:']);
@@ -188,7 +199,7 @@
       const txt = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>${p.m[s][t]} ${esc(name)} edges`));
       if (scale === 'both') { const z = oe(p.m, v).map(row => row.map(x => x === null ? null : Math.log2(x)));
         heat('pw-heat', G, z, txt, `${name}: observed / expected (log2)`, divScale(z)); }
-      else heat('pw-heat', G, p.m, txt, `${name}: edges`, {colorscale: purple(), zmin: 0});
+      else heat('pw-heat', G, p.m, txt, `${name}: edges`, countScale(p.m));
       const show = list.slice(0, 25).reverse();
       draw('pw-bar', [{type: 'bar', orientation: 'h', x: show.map(x => x[1]), y: show.map(x => x[0]), marker: {color: css('--muted')},
         hovertemplate: '%{y}: %{x} edges<extra></extra>'}],
@@ -204,7 +215,8 @@
   Report.segmented($('dot-dir'), x => { dotDir = x; Report.redraw(); });
   ['dot-group', 'dot-n'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
   const research = row => !HAS.evidence || row[C.evidence] === 'research';
-  const rowsNow = () => D.table.filter(row => row[C.replicate] === $('rep').value && (evidence === 'all' || research(row)));
+  const rowsNow = () => D.table.filter(row => row[C.replicate] === $('rep').value && (evidence === 'all' || research(row))
+    && (!itype() || row[C.type] === itype()));
   Report.onShow('dot', () => {
     const G = R().groups, g = $('dot-group').value, send = dotDir === 'sends', k = +$('dot-n').value, cav = css('--caveat') || '#E36C2A';
     const rows = rowsNow().filter(row => (send ? row[C.source] : row[C.target]) === g);
@@ -222,11 +234,11 @@
         `<br>specificity_rank ${row[C.specificity_rank]}, magnitude_rank ${row[C.magnitude_rank]}<br>rank in pairing ${row[C.rank_in_pairing]}` +
         (HAS.evidence ? `<br>evidence: ${esc(row[C.evidence])}` : '') + (row[C.caveat] ? `<br>caveat: ${esc(row[C.caveat_detail])}` : '') +
         `<br>edge in ${row[C.edge_in]} of ${row[C.tested_in]} replicates`), hoverinfo: 'text'}],
-      {title: {text: `${g} ${send ? 'sends to' : 'receives from'} (replicate ${$('rep').value})`, font: {size: 13}, x: 0.01},
+      {title: {text: `${g} ${send ? 'sends to' : 'receives from'} (replicate ${$('rep').value}${itype() ? ', ' + itype() : ''})`, font: {size: 13}, x: 0.01},
        margin: {l: 10, b: 10, t: 34, r: 10},
        xaxis: axis({categoryorder: 'array', categoryarray: G, tickangle: -60}), yaxis: axis({categoryorder: 'array', categoryarray: keep.slice().reverse()})});
     $('dot-legend').textContent = '';
-    bullets('dot-note', [`Rows: ${g}'s ${keep.length} ligand-receptor pairs with the best specificity_rank, from the top ${D.top_n} of each pairing.`,
+    bullets('dot-note', [`Rows: ${g}'s ${keep.length} ligand-receptor pairs with the best specificity_rank, from the top ${D.top_n} of each pairing.${topNote()}`,
       'Size: specificity (−log10 specificity_rank). Colour: magnitude (1 − magnitude_rank).',
       HAS.evidence ? `Faded: weaker evidence (${D.weak.join(', ') || 'none'}).` : null,
       'Orange outline: a caveat (hover for the reason).']);
@@ -258,9 +270,9 @@
         if (NUM.has(i)) td.className = 'num'; if (i === C.caveat && row[i]) td.title = row[C.caveat_detail]; tr.append(td); });
       tbody.append(tr); });
     t.append(thead, tbody); host.replaceChildren(t);
-    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}`, order: "LIANA's rank (specificity_rank, then magnitude_rank)",
+    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_type-' + itype().replace(/\W+/g, '-') : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
-    bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}. ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
+    bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}.${topNote()} ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',
       'edge_in / tested_in: in how many replicates it is an edge, of those that tested both groups (with the same comparison value, when compare_within is set: by the subset, else by communication_compare_within). replication "not replicated": only one replicate tested both groups.',
       HAS.evidence ? 'Faded rows: weaker evidence. Orange: a caveat (hover the caveat cell for the reason).' : 'Orange: a caveat (hover the caveat cell for the reason).']);
