@@ -1,9 +1,18 @@
 # scstages: Changelog
 
+All notable changes to scstages are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
 ## [Unreleased]
 
 ### `Added`
 
+- **Documentation site** (Zensical, published on GitHub Pages by `.github/workflows/docs.yml`): Quickstart, Install,
+  First run, Your data, Running on a cluster; a page per stage and per report; concept pages (replicates, count
+  splitting, dispersion, choosing k, interpreting programmes, provenance); Settings, Columns, Resource files,
+  Containers, Troubleshooting, Development and testing, Planned updates, Citations, and this changelog. The README
+  is shorter and points to the site.
 - **Split check** (step `clusters`): in each count split, a dispersion group is flagged as too coarse when more than
   5% of its genes have negatively correlated half-A and half-B residuals within half-A clusters × replicate. The
   Methods tab lists the groups flagged in half or more of the splits, the share of Poisson-like genes and the median
@@ -61,6 +70,8 @@
   (clusters, programmes, communication) a missing `qc_pass` counts as failed, with a warning that gives the count
   (step clusters kept NaN as passed).
 - `docs/parameters.md` is now `docs/reference/settings.md` (generated).
+- The old pages `docs/getting-started.md`, `docs/clusters.md`, `docs/programmes.md` and `docs/communication.md` are
+  replaced by the documentation site.
 - The no-replicate warning says that p-values and FDRs are underestimated.
 - **vaeda image** rebuilt from conda-forge and PyPI (no Anaconda `defaults`, no test.pypi), from lock files like the
   other images, on a base image pinned by tag and digest. vaeda itself comes from its repository at commit

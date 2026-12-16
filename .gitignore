@@ -32,3 +32,6 @@ tests/data/adata_test_tiny.h5ad
 # reference files for the cNMF analysis step, downloaded by bin/helpers/fetch_resources.py
 assets/resources/*
 !assets/resources/.gitkeep
+
+# Zensical build output
+site/

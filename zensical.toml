@@ -1,0 +1,115 @@
+# Site config for the documentation (Zensical). Build: `zensical build --clean`; preview: `zensical serve`.
+# Pages are in docs/. Term hover boxes come from includes/glossary.md (added to every page).
+
+[project]
+site_name = "scstages"
+site_author = "Rachel Honeyghan-Williams, Lipovsek Lab, UCL Ear Institute"
+site_description = "Single-nucleus RNA-seq analysis in stages: QC, doublets, outliers, clusters, programmes, communication"
+site_url = "https://lipovseklab.github.io/scstages/"
+repo_url = "https://github.com/lipovseklab/scstages"
+repo_name = "lipovseklab/scstages"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["stylesheets/extra.css"]
+# formulas: pymdownx.arithmatex + MathJax (loaded from the jsDelivr CDN; docs/javascripts/mathjax.js configures it)
+extra_javascript = ["javascripts/mathjax.js", "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"]
+copyright = "Code: MIT licence. Resource files and container images keep their own licences (see Reference)."
+
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+      "quickstart.md",
+      "install.md",
+      "first-run.md",
+      "your-data.md",
+      "hpc.md",
+  ] },
+  { "Stages" = [
+      "stages/index.md",
+      "stages/cellbender.md",
+      { "Quality control" = [
+          { "QC" = "stages/qc.md" },
+          "stages/doublets.md",
+          "stages/outliers.md",
+          "stages/qc-report.md",
+      ] },
+      { "Clusters" = [
+          "stages/clusters.md",
+          "stages/clusters-report.md",
+      ] },
+      { "Programmes" = [
+          "stages/programmes.md",
+          "stages/programmes-report.md",
+      ] },
+      { "Communication" = [
+          "stages/communication.md",
+          "stages/communication-report.md",
+      ] },
+  ] },
+  { "Concepts" = [
+      "concepts/replicates.md",
+      "concepts/count-split.md",
+      "concepts/estimating-dispersion.md",
+      "concepts/choosing-k.md",
+      "concepts/interpreting-programmes.md",
+      "concepts/provenance.md",
+  ] },
+  { "Reference" = [
+      "reference/settings.md",
+      "reference/columns.md",
+      "reference/resources.md",
+      "reference/containers.md",
+      "reference/troubleshooting.md",
+      "reference/development.md",
+      "reference/planned-updates.md",
+      "reference/changelog.md",
+  ] },
+  { "Citations" = "citations.md" },
+]
+
+[project.theme]
+features = [
+  "navigation.tabs",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.footer",
+  "toc.follow",
+  "search.highlight",
+  "content.code.copy",
+  "content.tooltips",
+]
+
+[[project.theme.palette]]
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+footnotes = {}
+pymdownx.details = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.arithmatex.generic = true
+
+[project.markdown_extensions.toc]
+permalink = true
+
+# base_path ".": snippets name files from the repo root (CITATIONS.md, CHANGELOG.md).
+# auto_append: the term list, turned into hover boxes on every page by abbr + content.tooltips.
+[project.markdown_extensions."pymdownx.snippets"]
+base_path = ["."]
+auto_append = ["includes/glossary.md"]
+check_paths = true
