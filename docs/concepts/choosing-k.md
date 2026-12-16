@@ -36,12 +36,12 @@ Two different cut-offs are used here. Both can be 0.9, but they measure differen
 
 - **Cosine similarity** (0.9) decides whether two programmes are the same. It compares their gene weights: 1 = the
   same, 0 = nothing in common.
-- **Reproducibility** (0.9) is the share of the runs that find a programme.
+- **Reproducibility** (default 0.9) is the share of the runs that find a programme.
 
 | Term | Meaning | Setting |
 |---|---|---|
 | reproducibility | the share of the runs that find the programme ¹ (a match: cosine of at least `programmes_k_rule_cosine`, 0.9) | – |
-| reliable | reproducibility of at least r: 0.9 (0.8 for information) | `programmes_k_rule_reproducibility` (0.8, 0.9) ³ |
+| reliable | reproducibility of at least r: the largest value (default 0.9). The others (default 0.8) are for information. | `programmes_k_rule_reproducibility` (0.8, 0.9) ³ |
 | new | a reliable programme with no match at the previous k of the grid ² | – |
 
 1. A run finds the programme when one of its components has a cosine similarity of 0.9 or more to it.
@@ -49,17 +49,18 @@ Two different cut-offs are used here. Both can be 0.9, but they measure differen
    consensus is left out of the rule, so "previous" is the previous usable k.
 3. The largest value gives k. The report also shows the k rule at the other values, for information.
 
-Why r = 0.9:
+Why the largest r (default 0.9):
 
-- A programme that is reliable at r = 0.9 is also reliable at r = 0.8. So the rule at r = 0.9 always stops first.
-- The k from r = 0.9 is the same as the smaller pick of the two. The pick at r = 0.8 shows how much the cut-off
-  matters.
+- A programme that is reliable at a larger r is also reliable at a smaller r. So the rule at the largest r always
+  stops first.
+- Its k is the same as the smallest pick over all r. The picks at the other r (default 0.8) show how much the
+  cut-off matters.
 
 ## The steps
 
 1. For each k, build the consensus programmes (after cNMF thresholding, below).
-2. Count the new reliable programmes at each step of the grid, at r = 0.9 (and at r = 0.8, for information).
-3. Pick the k before the first step that adds none at r = 0.9.
+2. Count the new reliable programmes at each step of the grid, at each r.
+3. Pick the k before the first step that adds none at the largest r (default 0.9).
 4. If no step stops the rule, the stage uses the last usable k.
 
 **Usable k.** A k is usable when at least k run components lie below its threshold.
