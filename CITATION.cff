@@ -13,6 +13,11 @@ authors:
   - family-names: Honeyghan-Williams
     given-names: Rachel
     affiliation: "Lipovsek Lab, UCL Ear Institute, University College London"
+    email: rachel.s.williams@ucl.ac.uk
   - family-names: Lipovsek
     given-names: Marcela
     affiliation: "Lipovsek Lab, UCL Ear Institute, University College London"
+contact:
+  - family-names: Honeyghan-Williams
+    given-names: Rachel
+    email: rachel.s.williams@ucl.ac.uk

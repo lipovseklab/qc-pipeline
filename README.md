@@ -54,8 +54,10 @@ the same reference ("Cite this repository" on GitHub).
 - Rachel Honeyghan-Williams: developer, contact.
 - Marcela Lipovsek: principal investigator.
 
-[Lipovsek Lab](https://www.lipovsek-lab.org/), UCL Ear Institute, University College London. For questions and
-problems, open a [GitHub issue](https://github.com/lipovseklab/scstages/issues).
+[Lipovsek Lab](https://www.lipovsek-lab.org/), UCL Ear Institute, University College London.
+
+Contact: Rachel Honeyghan-Williams, rachel.s.williams@ucl.ac.uk. For problems with the pipeline, please open a
+[GitHub issue](https://github.com/lipovseklab/scstages/issues).
 
 ## Licences
 
