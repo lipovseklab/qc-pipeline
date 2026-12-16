@@ -73,3 +73,9 @@ def test_release_problems_finds_a_missing_heading_and_link():
     link_too_early = ('## [2.0.0] - 2026-12-17\n[2.0.0]: https://github.com/lipovseklab/scstages/x\n\n'
                       '## [1.0.0] - 2026-12-02\n')
     assert len(release_problems(link_too_early, '2.0.0')) == 1
+
+
+def test_nf_core_yml_matches_the_manifest_version():
+    m = re.search(r'^\s*version:\s*"?([^"\n]+?)"?\s*$', (ROOT / '.nf-core.yml').read_text(), re.M)
+    assert m, 'no version in .nf-core.yml'
+    assert m.group(1) == manifest_version(), '.nf-core.yml version differs from manifest.version in nextflow.config'
