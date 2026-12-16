@@ -18,6 +18,7 @@
   <div class="segmented" id="evidence"><button type="button" data-value="all" aria-pressed="true">all interactions</button><button type="button" data-value="research" aria-pressed="false">research-backed only</button></div>{% endif %}
   {% if has.type %}<label>Type <select id="itype"><option value="">all types</option>{% for t in payload.types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></label>{% endif %}
 </div>
+{% if has.type %}<p class="note">Type: every tab then uses only the interactions of that type. Network, heatmaps and pathways count its edges (observed / expected within the type); Table and Dot plot show its top {{ payload.top_n }} in each pairing.</p>{% endif %}
 {% endblock %}
 
 {% block panels %}
