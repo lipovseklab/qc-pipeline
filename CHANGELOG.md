@@ -157,8 +157,8 @@ All notable changes to scstages are listed here. The format follows
   a single-gene map). `draw()` now gives Plotly a copy.
 - **TopOMetry tab** (no results change): the colour bars of the scores table get a fixed width beside each block, so
   they no longer overlap the next block on a narrow page.
-- **QC report, Damage panel** (no results change): the small maps of the grid draw at most 8,000 nuclei each (the
-  large map draws the whole sample), so the tab opens faster. The Outliers note says what a purple cluster number
+- **QC report, Damage panel** (no results change): the small maps of the grid draw about 8,000 nuclei each,
+  sampled from every QC cluster (at least 20 each); the large map draws the whole sample. The tab opens faster. The Outliers note says what a purple cluster number
   means (the ambient RNA flag).
 - **Communication report, Table downloads** (no results change): types whose names differ only in punctuation (e.g.
   `A/B` and `A B`) get different file names (`A-B`, `A-B-2`).

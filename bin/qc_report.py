@@ -276,7 +276,8 @@ def main():
     dbl = qc_page.doublets(obs, calls, batch, well, emb, take, shown)
 
     # --- damage panel: shown only (qc_filter.py computes it; no rule reads it); none in an older AnnData
-    damage = qc_page.damage_panel(adata.obsm.get('qc_damage_panel'), dict(U.get('damage_panel', {})), take)
+    damage = qc_page.damage_panel(adata.obsm.get('qc_damage_panel'), dict(U.get('damage_panel', {})), take,
+                                  obs[clusters] if clusters in obs else None)
 
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}

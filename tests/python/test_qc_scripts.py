@@ -257,3 +257,16 @@ def test_outlier_table_puts_kept_and_kept_share_after_the_singlets():
     assert head[:4] == ['cluster', 'singlets', 'kept', 'kept (%)'] and head.count('kept') == 1
     assert [r[:4] for r in out['table']['rows']] == [['a', 3, 2, 66.7], ['b', 2, 1, 50.0]]
     assert out['kept'] == [[2, 66.7], [1, 50.0]]
+
+
+def test_damage_grid_samples_every_qc_cluster():
+    from reports import qc_page
+    n = 1000
+    panel = pd.DataFrame({'Malat1': np.linspace(0, 1, n)})
+    clusters = pd.Series(['big'] * 990 + ['small'] * 10)          # a small cluster keeps all its nuclei (min 20)
+    take = np.arange(n)
+    out = qc_page.damage_panel(panel, {'Malat1': ''}, take, clusters, grid_max=100)
+    grid = np.array(out['grid'])
+    assert len(grid) <= 120 and (grid >= 990).sum() == 10 and (grid < 990).sum() > 50
+    assert out['grid_max'] == 100
+    assert len(qc_page.damage_panel(panel, {'Malat1': ''}, take)['grid']) == n           # under the cap: every nucleus

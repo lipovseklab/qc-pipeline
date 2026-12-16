@@ -307,9 +307,9 @@
     const hover = j => DM.values[j].map(v => `${DM.genes[j]} ${v}% of counts`);
     // the grid is one figure with a subplot per gene: one WebGL context (a browser keeps only a few)
     const COLS = Math.min(5, DM.genes.length), ROWS = Math.ceil(DM.genes.length / COLS);
-    // the small maps draw every k-th nucleus of the sample (at most GRID_MAX each): many large WebGL plots are slow
-    const GRID_MAX = 8000, step = Math.max(1, Math.ceil(XY.x.length / GRID_MAX));
-    const thin = v => step === 1 ? v : v.filter((_, i) => i % step === 0);
+    // the small maps draw DM.grid: a sample from every QC cluster (qc_page.damage_panel; many large WebGL plots are slow)
+    const G = DM.grid || XY.x.map((_, i) => i), thinned = G.length < XY.x.length;
+    const thin = v => thinned ? G.map(i => v[i]) : v;
     const gx = thin(XY.x), gy = thin(XY.y);
     function gridFigure() {
       const layout = {margin: {l: 4, r: 4, t: 20, b: 4}, annotations: []};
@@ -339,7 +339,7 @@
       bullets('dm-note', ['The damage panel: genes the species file lists as signs of damaged nuclei, debris or stress. The table groups them by function.',
         'The panel is only shown. No rule reads it, and it removes no nucleus.',
         'Use the buttons to show every gene as a small map (Grid), or one gene on a large map.',
-        step > 1 ? `The small maps show every ${step}th nucleus of the sample (${n0(gx.length)}), so they draw fast; a large map shows all.` : null]);
+        thinned ? `The small maps show ${n0(gx.length)} nuclei, sampled from every QC cluster (at least 20 each), so they draw fast. A large map shows the whole sample.` : null]);
       // one plot at a time: free the hidden one (a browser keeps only a few WebGL contexts)
       const [on, off] = pick === GRID ? ['dm-grid', 'dm-map'] : ['dm-map', 'dm-grid'];
       if ($(off).classList.contains('js-plotly-plot')) Plotly.purge($(off));
