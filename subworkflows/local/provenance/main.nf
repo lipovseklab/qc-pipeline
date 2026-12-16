@@ -100,6 +100,39 @@ def plain(v) {
     return v.toString()
 }
 
+// -resume reuses the cached tasks of the earlier run. If the pipeline code changed since then, a task whose script did
+// not change keeps its result from the earlier code, so the results can mix two code versions. Called before
+// writeProvenance, which replaces the earlier run's provenance.json.
+def warnIfResumeChangedCode(Map code) {
+    def earlier = file("${params.outdir}/pipeline_info/provenance.json")
+    if( !workflow.resume || !earlier.exists() )
+        return
+    def before = null
+    try {
+        before = new groovy.json.JsonSlurper().parseText(earlier.text)?.pipeline
+    } catch( Exception e ) {
+        log.debug "could not read ${earlier}: ${e.message}"
+    }
+    def text = resumeCodeWarning(before, code)
+    if( text )
+        log.warn text
+}
+
+// the warning text, or null when the earlier run used the same code (same commit, no edited files in either run)
+def resumeCodeWarning(Map before, Map code) {
+    if( before?.commit && before.commit == code?.commit && !before.changed && !code?.changed )
+        return null
+    "-resume with different pipeline code: the earlier run used ${codeName(before)}, this run uses ${codeName(code)}. " +
+        "Cached tasks whose scripts did not change keep the earlier code's results, so the results can mix two code " +
+        "versions. For results you may use, start a new run in a new outdir."
+}
+
+def codeName(Map c) {
+    if( !c?.commit )
+        return 'an unknown commit'
+    return "${c.describe ?: c.commit.take(12)}${c.changed ? ' with edited files' : ''}"
+}
+
 def writeProvenance(Map code, Map dataset, String range, Map extra = [:]) {
     def info = [
         pipeline   : [name: workflow.manifest.name, version: workflow.manifest.version] + code,

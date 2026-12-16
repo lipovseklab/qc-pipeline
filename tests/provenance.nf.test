@@ -1,0 +1,53 @@
+/*
+* resumeCodeWarning (subworkflows/local/provenance): the -resume warning when the pipeline code changed.
+*/
+
+nextflow_function {
+
+    name "provenance: -resume with different code"
+    script "../subworkflows/local/provenance/main.nf"
+    function "resumeCodeWarning"
+
+    test("the same clean commit gives no warning") {
+        when {
+            function { """
+                input[0] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
+                input[1] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
+            """ }
+        }
+        then { assert function.success; assert function.result == null }
+    }
+
+    test("another commit is named in the warning") {
+        when {
+            function { """
+                input[0] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
+                input[1] = [commit: 'ffffeeeeddddcccc', describe: 'v2.0.0-3-gffffeee', changed: []]
+            """ }
+        }
+        then {
+            assert function.success
+            assert function.result.startsWith('-resume with different pipeline code: the earlier run used v2.0.0, this run uses v2.0.0-3-gffffeee.')
+        }
+    }
+
+    test("edited files in either run give the warning, even on the same commit") {
+        when {
+            function { """
+                input[0] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: ['M bin/clusters.py']]
+                input[1] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
+            """ }
+        }
+        then { assert function.success; assert function.result.contains('used v2.0.0 with edited files, this run uses v2.0.0.') }
+    }
+
+    test("an earlier run with no commit on record gives the warning") {
+        when {
+            function { """
+                input[0] = null
+                input[1] = [commit: 'a1b2c3d4e5f6a7b8', describe: null, changed: []]
+            """ }
+        }
+        then { assert function.success; assert function.result.contains('used an unknown commit, this run uses a1b2c3d4e5f6.') }
+    }
+}
