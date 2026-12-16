@@ -12,6 +12,8 @@ uns['cellbender'] holds the tables of the QC report's CellBender tab, per batch:
 - the knee: a sample of barcodes ranked by transcripts, with their cell probability
 - the training curves
 - CellBender's own metrics (cellbender_<batch>_metrics.csv)
+- run: how CellBender ran, for the QC report's Methods: source 'run' (in this pipeline, with its fpr, epochs,
+  learning rate, and expected cells from CellBender's own estimates or the cellbender CSV) or 'files' (cellbender_h5)
 """
 import argparse
 import json
@@ -42,7 +44,21 @@ def build_parser():
     p.add_argument('--min-probability', type=float, default=0.5)
     p.add_argument('--version', default='', help='CellBender version')
     p.add_argument('--seed', type=int, default=444)
+    p.add_argument('--source', choices=['run', 'files'], default=None,
+                   help='run: CellBender ran in this pipeline; files: outputs made elsewhere (cellbender_h5)')
+    p.add_argument('--fpr', type=float, default=None, help='with --source run: the CellBender fpr')
+    p.add_argument('--epochs', type=int, default=None, help='with --source run: the CellBender epochs')
+    p.add_argument('--learning-rate', type=float, default=None, help='with --source run: the learning rate')
+    p.add_argument('--expected', choices=['own', 'csv'], default=None,
+                   help="with --source run: expected cells and droplets from CellBender's own estimates or the CSV")
     return p
+
+
+def run_record(args) -> dict:
+    """How CellBender ran, for Methods. The run settings only when it ran here (uns holds no None)."""
+    run = {'source': args.source, 'fpr': args.fpr, 'epochs': args.epochs, 'learning_rate': args.learning_rate,
+           'expected': args.expected} if args.source == 'run' else {'source': args.source}
+    return {k: v for k, v in run.items() if v is not None}
 
 
 def read_h5(path: Path) -> tuple[pd.DataFrame, dict]:
@@ -113,6 +129,7 @@ def main():
         'curves': json.dumps(curves),
         **({'metrics': pd.DataFrame(cb_metrics).T.rename_axis('batch').reset_index().astype(str)}
            if cb_metrics else {}),
+        **({'run': run_record(args)} if args.source else {}),
     }
     log.info(f'{adata.n_obs:,} nuclei called in {len(files)} batches')
     write_plain(adata, 'adata_cellbender.h5ad')

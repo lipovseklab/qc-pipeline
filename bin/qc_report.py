@@ -315,7 +315,7 @@ def main():
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
         'outliers': outl, 'damage': damage, 'topometry': topo, 'clusters': clus,
-        'methods': methods(adata, batch, settings, rules, ambient),
+        'methods': methods(adata, batch, settings, rules, ambient, topo['k_ecc']),
     }
     versions = {**dict(U.get('versions', {})), **dict(adata.uns.get('doublets', {}).get('versions', {}))}
     if CB is not None:
@@ -361,14 +361,49 @@ def flat(d: dict, prefix: str = '') -> dict:
     return out
 
 
-def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient) -> list:
+def cellbender_methods(CB: dict) -> list:
+    """How CellBender ran, in words, from uns['cellbender']['run'] (an older record has no run: the version only)."""
+    run = dict(CB.get('run', {}))
+    name = f'CellBender {CB.get("version", "")} remove-background'
+    if run.get('source') == 'files':
+        first = (f'{name}, run outside the pipeline (cellbender_h5): the stage read its cell calls and ambient '
+                 'estimates.')
+    elif run.get('source') == 'run':
+        expected = ('from the cellbender CSV, per batch (CellBender\'s own estimates where a value is blank)'
+                    if run.get('expected') == 'csv' else 'CellBender\'s own estimates')
+        first = (f'{name}, one run per batch: fpr {run["fpr"]:g}, {run["epochs"]} epochs, learning rate '
+                 f'{run["learning_rate"]:g}. Expected cells and droplets: {expected}.')
+    else:
+        first = f'{name}.'
+    return [first, f'Nuclei kept: cell probability > {CB["min_probability"]:g}. The counts stay raw.']
+
+
+def doublet_rate(doublets: dict, column: str) -> list:
+    """scDblFinder's expected doublet rate, when it ran and its call is the rule's (empty: its own estimate)."""
+    if column != 'doublet' or 'scdblfinder' not in doublets.get('methods', []):
+        return []
+    rate = str(doublets.get('rate', '') or '') or "scDblFinder's own estimate"
+    return [f'Expected doublet rate (scDblFinder, doublets_rate): {rate}.']
+
+
+def basis_methods(U: dict) -> str:
+    """How the basis was chosen: the qc_basis setting and, with auto, the rule in the record."""
+    setting = U.get('basis_setting', 'auto')
+    if setting != 'auto':
+        return f'Basis set with qc_basis: {setting}, with its best map.'
+    if U.get('basis_rule'):
+        return ('Basis and map chosen with qc_basis auto: each map is paired with the basis it is made from, a pair '
+                'scores the mean of the two mean scores (mean of PF1, PJS and SP), and the best pair wins.')
+    return 'Basis chosen with qc_basis auto. The record of this run does not name the rule (an older run).'
+
+
+def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient, k_ecc: int) -> list:
     """The Methods tab: one block per step, one fact per bullet."""
     U = adata.uns['qc']
     out = []
     CB = adata.uns.get('cellbender')
     if CB is not None:
-        out.append(['CellBender', [f'CellBender {CB.get("version", "")} remove-background, one run per batch.',
-                                   f'Nuclei kept: cell probability > {CB["min_probability"]:g}. The counts stay raw.']])
+        out.append(['CellBender', cellbender_methods(CB)])
     mf = U.get('minimal_filter', {})
     listed = ', '.join(f'{k} ({v} gene{"" if v == 1 else "s"})' for k, v in dict(U.get('gene_sets', {})).items())
     out.append(['QC metrics', [f'Species: {U.get("species", "")}. Each metric is the % of a nucleus\'s counts in a '
@@ -376,12 +411,16 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                                f'Minimal filter: genes ≥ {mf.get("min_genes")} per nucleus, then genes in ≥ '
                                f'{mf.get("min_cells")} nuclei.']])
     d = adata.uns.get('doublets', {})
-    out.append(['Doublets', [doublet_rule(d, batch, settings.get('doublet_column', 'doublet')) + '.']])
+    column = settings.get('doublet_column', 'doublet')
+    out.append(['Doublets', [doublet_rule(d, batch, column) + '.'] + doublet_rate(d, column)])
     out.append(['TopOMetry', [f'Basis: {U["basis"]}. Map: {U["projection"]}. Scores: PF1, PJS, SP (TopOMetry).',
+                              basis_methods(U),
                               f'QC clusters: Leiden ({U.get("leiden", "")}) on the basis graph, resolution '
                               f'{float(U["resolution"]):g}.']])
-    out.append(['Outliers', ['Per QC cluster, on singlets. Limits come from the singlets of each cluster and apply to '
-                             'all its nuclei. A nucleus that fails any rule does not pass.',
+    clusters = settings.get('clusters', 'cluster_qc')
+    out.append(['Outliers', [f'Per cluster of {clusters} (outliers_clusters), on singlets. '
+                             'Limits come from the singlets of each cluster and apply to all its nuclei. A nucleus '
+                             'that fails any rule does not pass.',
                              f'reads: not tested in a cluster with fewer than {settings.get("min_nuclei")} singlets. '
                              f'genes: not tested when fewer than {settings.get("min_nuclei")} singlets are left after '
                              'the reads rule and the reads cap. The caps and the other rules still apply.'],
@@ -395,8 +434,8 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
     if panel and 'qc_damage_panel' in adata.obsm:
         out.append(['Damage panel', [f'Each gene\'s share of the nucleus\'s counts (%), for the species file\'s '
                                      f'damage panel: {", ".join(panel)}. Shown only: no rule reads it.']])
-    out.append(['Limits', ['Local eccentricity is computed for this report from each map (30 nearest neighbours on '
-                           'the map).']])
+    out.append(['Limits', [f'Local eccentricity is computed for this report from each map ({k_ecc} nearest neighbours '
+                           'on the map).']])
     return out
 
 

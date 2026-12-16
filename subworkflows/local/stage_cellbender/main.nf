@@ -11,7 +11,7 @@ include { cellbender_batches } from '../../../modules/local/cellbender_batches/m
 include { cellbender_split }   from '../../../modules/local/cellbender_split/main.nf'
 include { cellbender_run }     from '../../../modules/local/cellbender_run/main.nf'
 include { cellbender_join }    from '../../../modules/local/cellbender_join/main.nf'
-include { cellbenderCsv; metricsArg } from '../utils_pipeline/main.nf'
+include { cellbenderCsv; cellbenderRunArgs; metricsArg } from '../utils_pipeline/main.nf'
 
 workflow STAGE_CELLBENDER {
 
@@ -61,7 +61,7 @@ workflow STAGE_CELLBENDER {
             cellbender_run.out.log.map     { f -> ['cellbender/reports', f] },
         )
     }
-    cellbender_join(adata, h5s, metrics, version, metricsArg())
+    cellbender_join(adata, h5s, metrics, version, [metricsArg(), cellbenderRunArgs()].join(' '))
     published = published.mix(cellbender_join.out.adata.map { _meta, f -> ['cellbender/anndatas', f] })
 
     emit:
