@@ -62,8 +62,8 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
    active clusters. See [Two kinds of gene](#two-kinds-of-gene).
 2. With `programmes_order`, each cluster has one boxen per condition value, in the condition's colours, and the
    samples are sorted by condition first. The by-sample plot needs the samplesheet's sample column.
-3. The plot has one line for each reliability level (80% and 90%). The 90% line gives k. The 80% line is for
-   information. See
+3. The plot has one line for each reliability level (default 80% and 90%). The line of the largest level gives k.
+   The other lines are for information. See
    [Choosing the number of programmes](../concepts/choosing-k.md).
 4. With a sample column, the Cluster × sample view is always there: one block of rows per cluster, one row per
    sample. Samples (here and in the by-sample usage plot) are in samplesheet order: the order of the sample column's
