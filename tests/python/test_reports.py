@@ -706,6 +706,31 @@ def test_usage_by_sample_in_order_value_order_with_the_order_colours():
     assert [d[4] for d in s['data']['1']] == [0.5, 0.9, 0.1] and s['data']['1'][0][9] == n
 
 
+def test_samples_in_samplesheet_order_sorted_by_order_value_first():
+    import anndata as ad
+
+    from reports import programmes_page as pp
+    n = 20
+    obs = pd.DataFrame({'GEP_1': np.r_[np.full(2 * n, 0.2), np.full(2 * n, 0.6)],
+                        'cluster': pd.Categorical(['a', 'b'] * (2 * n)),
+                        'order': pd.Categorical(['P4'] * n + ['E14'] * n + ['P4'] * (2 * n), categories=['E14', 'P4']),
+                        'sample': pd.Categorical(['s1'] * n + ['s9'] * n + ['s2'] * (2 * n),
+                                                 categories=['s9', 's2', 's1'])})   # the samplesheet's order
+    view = pp._view(ad.AnnData(obs=obs.rename(columns={'GEP_1': 'u'})), ['u'], 'cluster', 'order', '', '', 'sample')
+    assert list(view.obs['sample'].cat.categories) == ['s9', 's2', 's1']
+    assert list(pp.sample_order(view.obs)) == ['s9', 's2', 's1']
+    flat = view.obs.assign(order=pd.Categorical(['all nuclei'] * len(obs)))
+    assert list(pp.sample_order(flat)) == ['s9', 's2', 's1']                       # no order column: the sheet alone
+    h = pp.heatmaps(view, None, {'E14': '#112233', 'P4': '#445566'}, min_cells=5)
+    cs = h['cluster_sample']
+    assert cs['rows'] == ['s9', 's2', 's1'] * 2 and cs['blocks'] == ['a'] * 3 + ['b'] * 3
+    assert cs['colours'][:3] == ['#112233', '#445566', '#445566']
+    assert {'by_cluster', 'by_order', 'cluster_order'} <= set(h)
+    h = pp.heatmaps(ad.AnnData(obs=flat), None, {}, min_cells=5)
+    assert set(h) == {'by_cluster', 'cluster_sample'} and h['cluster_sample']['colours'] is None
+    assert 'cluster_sample' not in pp.heatmaps(ad.AnnData(obs=obs.drop(columns='sample')), None, {}, min_cells=5)
+
+
 def test_colour_labels_never_share_a_label():
     import qc_report
     obs = pd.DataFrame(columns=['plate', 'batch (obs)', 'batch', 'sex'])

@@ -217,9 +217,10 @@ def usage_by_order(adata, order_col, gep_order, group_col=None, min_cells=MIN_CE
 
 
 def usage_by_cluster_and_order(adata, cluster_col, order_col, gep_order, group_col=None,
-                               min_cells=MIN_CELLS) -> pd.DataFrame:
+                               min_cells=MIN_CELLS, values=None) -> pd.DataFrame:
     """Mean usage per cluster x order group (rows by cluster, clusters by block and similarity, the order within each
-    cluster); groups under `min_cells` cells are NaN. Indexed by (cluster, order value)."""
+    cluster); groups under `min_cells` cells are NaN. Indexed by (cluster, order value). `values`: the order of the
+    `order_col` values (default: their natural order)."""
     obs = adata.obs
     mean = _enough(mean_usage(adata, [cluster_col, order_col]), _group_sizes(adata, [cluster_col, order_col]),
                    min_cells)
@@ -230,7 +231,7 @@ def usage_by_cluster_and_order(adata, cluster_col, order_col, gep_order, group_c
         members = [str(c) for c in _sorted_categories(obs[cluster_col]) if blocks.get(str(c)) == b]
         ordered = similarity_order(profiles.loc[[c for c in members if c in profiles.index]])
         names += ordered + [c for c in members if c not in ordered]
-    rank = {str(c): i for i, c in enumerate(_sorted_categories(obs[order_col]))}
+    rank = {str(c): i for i, c in enumerate(values if values is not None else _sorted_categories(obs[order_col]))}
     cluster_rank = {c: i for i, c in enumerate(names)}
     mean = mean.loc[sorted(mean.index, key=lambda ix: (cluster_rank[ix[0]], rank[ix[1]]))]
     return mean[list(gep_order)]

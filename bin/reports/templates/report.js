@@ -636,7 +636,7 @@
     if (!S || !S.names.length) { if (el.classList.contains('js-plotly-plot')) Plotly.purge(el); return; }
     const data = S.data[gep], U = P.usage;
     const top = Math.max(0.02, ...data.map(d => d[8])) * 1.05;
-    bullets('usage-sample-note', [`GEP ${gep}. x: samples${ORDER ? `, in ${ORDER} order, in the ${ORDER} colours` : ''}. Every nucleus of the sample, all clusters together.`,
+    bullets('usage-sample-note', [`GEP ${gep}. x: samples in samplesheet order${ORDER ? `, sorted by ${ORDER} first, in the ${ORDER} colours` : ''}. Every nucleus of the sample, all clusters together.`,
       'Bands and line as above. A sample with fewer than ' + D.min_cells + ' nuclei is left out.']);
     const items = S.names.map((s, k) => { const d = data[k], a = S.order[k];
       return {x: k, half: 0.38, d, strong: true, colour: U.colours[a] || css('--accent'),
@@ -646,7 +646,7 @@
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------
   const H = D.heatmaps;
-  let view = H.cluster_order ? 'cluster_order' : 'by_cluster';
+  let view = H.cluster_order ? 'cluster_order' : H.cluster_sample ? 'cluster_sample' : 'by_cluster';
   const grey = () => D.missing[Report.theme()];
   function spaced(blocks, gapSize = 0.5) {
     let offset = 0;
@@ -699,7 +699,9 @@
     bullets('heatmap-note', ['One cell = the mean GEP usage of one group. Scale 0–1. No cut-off. Every GEP.',
       `Grey: fewer than ${D.min_cells} nuclei.`,
       H[view].tree && H[view].tree.length && 'Rows: ordered by similarity of their usage (average linkage). The tree at the right shows it. Columns: each GEP at the row where it peaks.',
-      view === 'cluster_order' && `One block of rows per cluster, one row per ${ORDER} value. The strip shows the ${ORDER} colour.`]);
+      view === 'cluster_order' && `One block of rows per cluster, one row per ${ORDER} value. The strip shows the ${ORDER} colour.`,
+      view === 'cluster_sample' && 'One block of rows per cluster, one row per sample. Samples in samplesheet order' +
+        (H.cluster_sample.colours ? `, sorted by ${ORDER} first. The strip shows the ${ORDER} colour.` : '.')]);
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
 

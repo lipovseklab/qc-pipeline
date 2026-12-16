@@ -8,6 +8,9 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Added`
 
+- **Programmes report, Cluster × sample heatmap** (no results change): with a sample column, the Heatmaps tab always
+  has a Cluster × sample view (one block per cluster, one row per sample). Samples are in samplesheet order;
+  `programmes_order` sorts them by its value first. The usage-by-sample plot uses the same order.
 - **Programmes report, anti-correlated GEPs** (no results change): inside each cluster, the Spearman ρ between GEP
   usages. The GEP explorer names the GEPs anti-correlated with the GEP (ρ < −0.3) in its active clusters; in Within
   a cluster, GEP B lists only the GEPs anti-correlated with GEP A.

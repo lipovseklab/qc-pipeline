@@ -58,12 +58,10 @@ def _view(adata, names, clusters, order, replicate, group, sample='') -> ad.AnnD
             obs[name] = adata.obs[col].to_numpy()
     for col in obs.columns[[dt == np.dtype(object) or pd.api.types.is_string_dtype(dt) for dt in obs.dtypes]]:
         obs[col] = pd.Categorical(obs[col])
-    if order and hasattr(adata.obs[order], 'cat'):
-        obs['order'] = pd.Categorical(obs['order'].astype(str),
-                                      categories=[str(c) for c in adata.obs[order].cat.categories])
-    if hasattr(adata.obs[clusters], 'cat'):
-        obs['cluster'] = pd.Categorical(obs['cluster'].astype(str),
-                                        categories=[str(c) for c in adata.obs[clusters].cat.categories])
+    for name, col in (('order', order), ('cluster', clusters), ('sample', sample)):    # keep the category order
+        if col and hasattr(adata.obs[col], 'cat'):
+            cats = [str(c) for c in adata.obs[col].cat.categories]
+            obs[name] = pd.Categorical(obs[name].astype(str), categories=cats)
     return ad.AnnData(obs=obs)
 
 
@@ -206,7 +204,7 @@ def programme_payload(view, geps, programme, enrichment, rule, palette=None) -> 
 def usage_deciles(view, geps, replicate, min_cells, palette=None) -> dict:
     """Per GEP, cluster and order value: the deciles of usage over every nucleus (10th to 90th percentile), the
     number of nuclei, and the mean usage of each replicate. Groups under `min_cells` nuclei are left out. With a sample
-    column in the view: the same per sample ('samples'), samples in order-value order (then by name). `palette`:
+    column in the view: the same per sample ('samples'), in sample_order. `palette`:
     order value -> colour."""
     obs = view.obs
     lab, order = obs['cluster'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
@@ -230,18 +228,27 @@ def usage_deciles(view, geps, replicate, min_cells, palette=None) -> dict:
     out = {'groups': [[c, a] for c, a, _ in groups], 'ages': values, 'clusters': clusters, 'data': data,
            'replicate': replicate or '', 'colours': {a: _hex(palette[a]) for a in values if a in (palette or {})}}
     if 'sample' in obs:
-        out['samples'] = sample_deciles(obs, geps, values, min_cells)
+        out['samples'] = sample_deciles(obs, geps, min_cells)
     return out
 
 
-def sample_deciles(obs, geps, values, min_cells) -> dict:
-    """Per GEP and sample: the usage deciles and the number of nuclei (usage_deciles). Samples in order-value order,
-    then by name; each with its order value (the most common one)."""
+def sample_order(obs) -> dict:
+    """Sample -> its order value (the most common one), samples in samplesheet order: the order of the sample
+    column's categories (natural order if it has none). With an order column, samples sort by order value first."""
     sample, order = obs['sample'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
     of = pd.Series(order).groupby(sample).agg(lambda s: s.value_counts().index[0])
-    rank = {a: i for i, a in enumerate(values)}
-    names = sorted((s for s in of.index if (sample == s).sum() >= min_cells),
-                   key=lambda s: (rank.get(of[s], len(rank)), s))
+    rank = {str(a): i for i, a in enumerate(su._sorted_categories(obs['order']))}
+    sheet = {str(s): i for i, s in enumerate(su._sorted_categories(obs['sample']))}
+    names = sorted(of.index, key=lambda s: (rank.get(of[s], len(rank)), sheet.get(s, len(sheet))))
+    return {s: of[s] for s in names}
+
+
+def sample_deciles(obs, geps, min_cells) -> dict:
+    """Per GEP and sample: the usage deciles and the number of nuclei (usage_deciles). Samples as sample_order gives
+    them; each with its order value."""
+    of = sample_order(obs)
+    sample = obs['sample'].astype(str).to_numpy()
+    names = [s for s in of if (sample == s).sum() >= min_cells]
     idx = {s: np.flatnonzero(sample == s) for s in names}
     data = {str(g): [[*_numbers(np.percentile(v[idx[s]], QS)), int(len(idx[s]))] for s in names]
             for g in geps for v in [obs[f'GEP_{g}'].to_numpy(dtype=float)]}
@@ -249,17 +256,26 @@ def sample_deciles(obs, geps, values, min_cells) -> dict:
 
 
 def heatmaps(view, group, palette, min_cells: int) -> dict:
-    """Mean usage by cluster, by order value and by cluster × order value (rows, row blocks, row colours, z). Groups
-    under `min_cells` nuclei (programmes_min_cells_group) are left out."""
+    """Mean usage by cluster, by order value, by cluster × order value and, with a sample column, by cluster × sample
+    (rows, row blocks, row colours, z). Groups under `min_cells` nuclei (programmes_min_cells_group) are left out."""
     blocks = su.cluster_blocks(view, 'cluster', group)
     by_cluster, tree = su.usage_by_cluster(view, 'cluster', group, min_cells, tree=True)
     geps = list(by_cluster.columns)
     colour = lambda a: _hex(palette[a]) if a in palette else None          # noqa: E731
+    label = lambda c: clean_label(f'{blocks[c]} · {c}' if group else c)       # noqa: E731
+    ordered = view.obs['order'].nunique() > 1
     out = {'by_cluster': {'rows': [clean_label(r) for r in by_cluster.index],
                           'blocks': [clean_label(blocks[r]) for r in by_cluster.index], 'colours': None,
                           'geps': [int(g) for g in geps], 'z': _matrix(by_cluster),
                           'tree': [[[round(v, 2) for v in x], _numbers(h, 4)] for x, h in tree]}}
-    if view.obs['order'].nunique() < 2:
+    if 'sample' in view.obs:
+        of = sample_order(view.obs)
+        grid = su.usage_by_cluster_and_order(view, 'cluster', 'sample', geps, group, min_cells, values=list(of))
+        out['cluster_sample'] = {'rows': [clean_label(s) for _, s in grid.index],
+                                 'blocks': [label(c) for c, _ in grid.index],
+                                 'colours': [colour(of[s]) for _, s in grid.index] if ordered else None,
+                                 'geps': [int(g) for g in geps], 'z': _matrix(grid)}
+    if not ordered:
         return out
     by_order = su.usage_by_order(view, 'order', geps, group, min_cells)
     split = [str(i).split(' | ', 1) if group else ['', str(i)] for i in by_order.index]
@@ -267,7 +283,6 @@ def heatmaps(view, group, palette, min_cells: int) -> dict:
                        'colours': [colour(a) for _, a in split], 'geps': [int(g) for g in geps],
                        'z': _matrix(by_order)}
     grid = su.usage_by_cluster_and_order(view, 'cluster', 'order', geps, group, min_cells)
-    label = lambda c: clean_label(f'{blocks[c]} · {c}' if group else c)       # noqa: E731
     out['cluster_order'] = {'rows': [clean_label(a) for _, a in grid.index],
                             'blocks': [label(c) for c, _ in grid.index],
                             'colours': [colour(a) for _, a in grid.index], 'geps': [int(g) for g in geps],
