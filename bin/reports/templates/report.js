@@ -585,8 +585,10 @@
     });
     if (reps.x.length) traces.push({type: 'scatter', mode: 'markers', x: reps.x, y: reps.y, text: reps.text, hoverinfo: 'text',
       marker: {size: 6, color: reps.colour, symbol: 'diamond', line: {color: css('--bg'), width: 0.8}}});
-    el.style.height = `${height}px`;
-    draw(el, traces, {shapes, showlegend: false, margin: {l: 60, r: 20, t: 10, b: 20 + 6.2 * Math.min(40, Math.max(...ticks.text.map(t => String(t).replace(/<[^>]+>/g, '').length)))},
+    // height: of the plot area; the figure adds the margins (the bottom one fits the slanted names)
+    const bottom = 20 + 6.2 * Math.min(40, Math.max(...ticks.text.map(t => String(t).replace(/<[^>]+>/g, '').length)));
+    el.style.height = `${height + 10 + bottom}px`;
+    draw(el, traces, {shapes, showlegend: false, margin: {l: 60, r: 20, t: 10, b: bottom},
       xaxis: axis({tickvals: ticks.vals, ticktext: ticks.text, tickangle: -40, ticks: '', showline: false, range: [-0.6, Math.max(ticks.n, 8) - 0.4], tickfont: {size: 11}}),
       yaxis: axis({range: [0, top], title: {text: title, font: {size: 11}}, nticks: 6})});
   }
@@ -615,7 +617,7 @@
         hover: `${esc(name(c))}${on ? ' (uses this GEP)' : ''}${many ? `, ${esc(a)}` : ''}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`};
     });
     boxen(el, items, {vals: cols.map((c, k) => k), n: cols.length, text: cols.map(c => used.has(c) ? `<b>${esc(name(c))}</b>` : esc(name(c)))},
-      top, `GEP ${gep} usage`, 480);
+      top, 'usage', 150);
     drawUsageBySample();
   }
 
@@ -631,7 +633,7 @@
     const items = S.names.map((s, k) => { const d = data[k], a = S.order[k];
       return {x: k, half: 0.38, d, strong: true, colour: U.colours[a] || css('--accent'),
         hover: `${esc(s)}${ORDER ? ` (${esc(a)})` : ''}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`}; });
-    boxen(el, items, {vals: S.names.map((s, k) => k), n: S.names.length, text: S.names.map(esc)}, top, `GEP ${gep} usage`, 400);
+    boxen(el, items, {vals: S.names.map((s, k) => k), n: S.names.length, text: S.names.map(esc)}, top, 'usage', 130);
   }
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------

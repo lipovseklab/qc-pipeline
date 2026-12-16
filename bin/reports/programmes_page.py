@@ -280,8 +280,6 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
                         'used. Extend the grid (more k steps) and run the stage again.')
     if not replicate:
         warnings.append('No replicate column: the usage plots show no replicate means.')
-    if view.obs['order'].nunique() < 2:
-        warnings.append('No order column (or one value only): usage is summarised by cluster only.')
     none = [g for g, r in gep_rows.items() if not r['markers']]
     groups, needed = rec['rule'].get('groups'), MIN_GROUPS
     if groups is not None and groups < needed:

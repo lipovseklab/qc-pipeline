@@ -14,7 +14,7 @@ All notable changes to scstages are listed here. The format follows
   (source, date, sha256).
 - **Programmes report, Usage by cluster** (no results change): clusters on the x axis, GEP usage on y, one decile
   boxen per order value inside each cluster (order colours). New: usage by sample, one boxen per sample, in order
-  value order.
+  value order. Both plots are short (one third of the earlier height). No warning when there is no order column.
 - **Reports** (no results change): the QC report's Damage panel links its sources (DOIs in the species files); the
   clusters report's TopOMetry tab has the eigenvalue plots, as in the QC report.
 - **`-resume` warning** (wording/docs only; no results change): when the pipeline code is not the same as the earlier
