@@ -131,7 +131,9 @@ CI checks that these agree: the version, its dated heading and link line in `CHA
 (`tests/python/test_release_versions.py`).
 A development version (for example `2.0.1dev`) skips the checks.
 
-During development, add each user-facing change under `## [Unreleased]` in the same pull request as the change.
+During development, add each user-facing change under `## [Unreleased]` in the same pull request as the change:
+one short line in plain words that says what a user notices, with a link to the docs page for details
+([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)).
 
 ## Change an image
 
