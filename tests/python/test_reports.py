@@ -754,6 +754,11 @@ def test_anti_correlated_geps_inside_each_cluster():
     assert out['x'] == {'1': [[2, -1.0]], '2': [[1, -1.0]]}
     assert out['y'] == {}                       # tested, nothing anti-correlated there
     assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=150) == {}      # clusters too small
+    gaps = obs.copy()
+    gaps.loc[gaps.index[:10], 'GEP_3'] = np.nan                     # nuclei without usage are left out, not the pair
+    assert pp.anti_correlated(ad.AnnData(obs=gaps), [1, 2, 3], min_cells=20)['x'] == out['x']
+    assert pp.anti_correlated(ad.AnnData(obs=gaps), [1, 2, 3], min_cells=95) == {'y': {}}   # x: 90 nuclei left
+    assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=20, anti_rho=1.0)['x'] == {}   # --anti-rho
 
 
 def test_provenance_has_no_absolute_local_paths():
@@ -773,6 +778,14 @@ def test_provenance_has_no_absolute_local_paths():
              'see https://doi.org/10.1/x and file:///x': 'see https://doi.org/10.1/x and file:///x'}
     for text, want in cases.items():
         assert report.no_local_paths({'command': text})['command'] == want
+    rel = report.no_local_paths({'settings': {'input': 'private/study/input.h5ad', 'ratio': '1/3', 'name': 'a b'}})
+    assert rel['settings'] == {'input': 'input.h5ad', 'ratio': '1/3', 'name': 'a b'}       # relative path: file name
+    script = str(report.REPO / 'bin' / 'qc_report.py')
+    argv = [script, '--adata=/home/Research User/private/x.h5ad', '--tables', 'private/study/tables', '--top-n', '5',
+            '--metrics={"reads":"r"}', '--doi=https://doi.org/10.1/x']
+    assert report.safe_command(argv) == ("bin/qc_report.py --adata=x.h5ad --tables tables --top-n 5 "
+                                         "'--metrics={\"reads\":\"r\"}' --doi=https://doi.org/10.1/x")
+    assert report.safe_command(['x.py', '--out', '/home/Research User/r.html']) == 'x.py --out r.html'
     nested = report.no_local_paths({'settings': {'files': ['/home/u/a.csv', {'b': '/home/u/b.csv'}], 'n': 3}})
     assert nested['settings'] == {'files': ['a.csv', {'b': 'b.csv'}], 'n': 3}
 

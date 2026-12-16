@@ -16,8 +16,9 @@ All notable changes to scstages are listed here. The format follows
   has a Cluster × sample view (one block per cluster, one row per sample). Samples are in samplesheet order;
   `programmes_order` sorts them by its value first. The usage-by-sample plot uses the same order.
 - **Programmes report, anti-correlated GEPs** (no results change): inside each cluster, the Spearman ρ between GEP
-  usages. The GEP explorer names the GEPs anti-correlated with the GEP (ρ < −0.3) in its active clusters; in Within
-  a cluster, GEP B lists only the GEPs anti-correlated with GEP A.
+  usages. The GEP explorer names the GEPs anti-correlated with the GEP (ρ < −0.3, `--anti-rho`) in its active
+  clusters; in Within a cluster, GEP B lists only the GEPs anti-correlated with GEP A. A cluster that is not tested
+  (too few nuclei with usage) is named as such.
 - **Reference files in provenance** (no results change): `provenance.json` gives the path and sha256 of each
   reference file the run can read (species file, `genes_gtf`, gene sets, ligand-receptor resource,
   `communication_resource`, `programmes_hvgs`), taken when the run ends. `fetch_resources.py` writes `<file>.json`
@@ -81,9 +82,10 @@ All notable changes to scstages are listed here. The format follows
 - **Communication report, Type list** (no results change): with a type chosen, Table and Dot plot show the top N of
   that type in each pairing (new column `rank_in_type`). Before, they showed only that type's share of the top N over
   all types.
-- **Reports, Provenance tab** (no results change): no absolute local paths. A pipeline script shows as its path in
-  the pipeline (e.g. `bin/qc_report.py`); other paths (commands, settings such as the labels file) show as the file
-  name.
+- **Reports, Provenance tab** (no results change): no local folders. A pipeline script shows as its path in the
+  pipeline (e.g. `bin/qc_report.py`); other paths, absolute or relative with folders (commands, settings such as the
+  labels file), show as the file name. The report command is quoted per argument, so a path with spaces stays one
+  item.
 - **Communication report, Pathways tab** (no results change): every pathway with enough edges in at least one
   replicate is listed, the same list in every replicate and view (a pathway with no edge shows 0), as a bar chart
   on the right; click a bar to open the pathway. Sort by only sorts the bars. "sends / receives" shows only when a

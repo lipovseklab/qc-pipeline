@@ -189,7 +189,10 @@
       $('pw-dir').style.display = gi < 0 ? 'none' : '';          // .segmented sets display, so not hidden
       const count = p => gi < 0 ? v.pw[p].n
         : dir === 'sends' ? v.pw[p].m[gi].reduce((a, b) => a + b, 0) : v.pw[p].m.reduce((a, row) => a + row[gi], 0);
+      // "size" with a group chosen: by that group's edges (sends or receives), not the view's totals; ties keep the
+      // view's size order
       const sorted = v.orders[$('pw-order').value], list = sorted.map(p => [p, count(p)]);
+      if ($('pw-order').value === 'size' && gi >= 0) list.sort((a, b) => b[1] - a[1]);
       if ($('pw').options.length !== sorted.length || [...$('pw').options].some(o => !v.pw[o.value]))
         $('pw').replaceChildren(...[...sorted].sort().map(p => new Option(p, p)));
       $('pw').value = v.pw[cur] ? cur : sorted[0];

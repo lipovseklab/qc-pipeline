@@ -134,24 +134,24 @@ def _top_go(terms, used) -> tuple:
     return by_score, list(dict.fromkeys(x[0] for x in within))[:TOP_TERMS]
 
 
-ANTI_RHO = 0.3        # two GEPs are anti-correlated in a cluster when their usages have Spearman rho below -ANTI_RHO
+ANTI_RHO = 0.3        # default of --anti-rho: GEPs are anti-correlated in a cluster when Spearman rho < -anti_rho
 
 
-def anti_correlated(view, geps, min_cells: int) -> dict:
-    """Per cluster (at least `min_cells` nuclei) and GEP: the GEPs whose usage is anti-correlated with it across the
-    nuclei of the cluster (Spearman rho < -ANTI_RHO), most negative first, as [[gep, rho]]. Usages share each nucleus
-    (they sum to 1), so two GEPs that split a cluster between them are anti-correlated. GEPs with no usage spread in
-    the cluster have no rho. A cluster that is not tested (too few nuclei, or fewer than 2 GEPs that vary) has no
-    entry; a tested one with no pair has an empty one."""
+def anti_correlated(view, geps, min_cells: int, anti_rho: float = ANTI_RHO) -> dict:
+    """Per cluster (at least `min_cells` nuclei with usage for every GEP) and GEP: the GEPs whose usage is
+    anti-correlated with it across those nuclei (Spearman rho < -anti_rho), most negative first, as [[gep, rho]].
+    Usages share each nucleus (they sum to 1), so two GEPs that split a cluster between them are anti-correlated.
+    GEPs with no usage spread in the cluster have no rho. A cluster that is not tested (too few nuclei, or fewer
+    than 2 GEPs that vary) has no entry; a tested one with no pair has an empty one."""
     from scipy.stats import spearmanr
     lab = view.obs['cluster'].astype(str).to_numpy()
     X = view.obs[[f'GEP_{g}' for g in geps]].to_numpy(dtype=float)
     out = {}
     for c in [str(c) for c in su._sorted_categories(view.obs['cluster'])]:
-        idx = np.flatnonzero(lab == c)
-        if len(idx) < min_cells:
+        x = X[lab == c]
+        x = x[~np.isnan(x).any(axis=1)]                 # nuclei without usage (no HVG counts) would make rho NaN
+        if len(x) < min_cells:
             continue
-        x = X[idx]
         varies = np.nanstd(x, axis=0) > 0
         if varies.sum() < 2:
             continue
@@ -160,14 +160,14 @@ def anti_correlated(view, geps, min_cells: int) -> dict:
         rho[np.ix_(varies, varies)] = sub if np.ndim(sub) == 2 else np.array([[1, sub], [sub, 1]])
         per = {}
         for a, g in enumerate(geps):
-            hits = sorted((rho[a, b], h) for b, h in enumerate(geps) if b != a and rho[a, b] < -ANTI_RHO)
+            hits = sorted((rho[a, b], h) for b, h in enumerate(geps) if b != a and rho[a, b] < -anti_rho)
             if hits:
                 per[str(g)] = [[int(h), round(float(r), 2)] for r, h in hits]
         out[clean_label(c)] = per                       # every tested cluster, so the page can tell untested ones
     return out
 
 
-def programme_payload(view, geps, programme, enrichment, rule, palette=None) -> dict:
+def programme_payload(view, geps, programme, enrichment, rule, palette=None, anti_rho: float = ANTI_RHO) -> dict:
     """Per GEP: reliability, η², active clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
     and the usage deciles per cluster × order group."""
     cut, pval, min_cells = rule['programme_rho'], rule['pval'], rule['min_cells']
@@ -198,7 +198,7 @@ def programme_payload(view, geps, programme, enrichment, rule, palette=None) -> 
                                                       for _, x in wide.iterrows()]}
     return {'cut': cut, 'rows': rows, 'curves': curves, 'genes': genes, 'terms': terms,
             'usage': usage_deciles(view, [int(g) for g in geps['gep']], rule.get('replicate'), min_cells, palette),
-            'anti': anti_correlated(view, [int(g) for g in geps['gep']], min_cells), 'anti_rho': ANTI_RHO}
+            'anti': anti_correlated(view, [int(g) for g in geps['gep']], min_cells, anti_rho), 'anti_rho': anti_rho}
 
 
 def usage_deciles(view, geps, replicate, min_cells, palette=None) -> dict:
@@ -354,7 +354,7 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
 
 # --- the page ---------------------------------------------------------------------------------------------------
 def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group: str = '', sample: str = '',
-                  max_cells: int = 30000) -> dict:
+                  max_cells: int = 30000, anti_rho: float = ANTI_RHO) -> dict:
     """Everything the programmes report shows, as JSON-ready values."""
     tables = Path(tables)
     rec = plain(dict(adata.uns[key('programmes', scope)]))
@@ -382,7 +382,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     programme = _read(tables, 'programme_genes')
     gep_info = _geps(adata, view, rec, _read(tables, 'gene_scores'), programme, rule['min_cells'])
     panel = [g[0] for i in gep_info.values() for g in i['panel']]
-    programmes = programme_payload(view, geps, programme, _read(tables, 'enrichment'), rule, palette)
+    programmes = programme_payload(view, geps, programme, _read(tables, 'enrichment'), rule, palette, anti_rho)
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
         'min_cells': rule['min_cells'], 'rule': rule, 'all': [int(g) for g in geps['gep']],

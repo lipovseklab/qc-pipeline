@@ -54,7 +54,7 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 | Choosing k | new reliable GEPs at each k; local density at each k; the grid table | where the new reliable GEPs stop ³ |
 | Overview | the active clusters of every GEP; a table of every GEP, with its programme genes and genes against ¹ | GEPs used by one cluster (identity) or by many (state or activity) |
 | GEP explorer | one GEP: the GEPs anti-correlated with it inside its active clusters; six maps in a 2 × 3 grid (usage, 3 programme genes, 2 marker genes); tables of programme genes and marker genes; enrichments | what the GEP does |
-| Within a cluster | the GEPs of one cluster: spread of usage; how two GEPs share the nuclei. GEP B lists the GEPs anti-correlated with GEP A in the cluster (Spearman ρ of usage < −0.3) | GEPs with high spread: only part of the cluster uses them; two GEPs that split a cluster |
+| Within a cluster | the GEPs of one cluster: spread of usage; how two GEPs share the nuclei. GEP B lists the GEPs anti-correlated with GEP A in the cluster (Spearman ρ of usage < −0.3; `--anti-rho` of `programmes_report.py`; nuclei without usage are left out) | GEPs with high spread: only part of the cluster uses them; two GEPs that split a cluster |
 | Usage by cluster ² | SuperPlots: clusters along x, usage on y, decile boxen with replicate means. Below: one boxen per sample | a GEP that changes between conditions, with replicate means that agree; a sample that differs from the others |
 | Heatmaps ⁴ | mean usage by cluster (with the row tree), by condition, by cluster × condition, and by cluster × sample | the overall pattern of all GEPs; a sample that differs from the others in one cluster |
 

@@ -29,7 +29,7 @@ import pandas as pd
 from core.log import setup_logging
 from reports import qc_page
 from reports.references import cite, inside, plotting
-from reports.report import input_file, render_page
+from reports.report import input_file, render_page, safe_command
 
 log = logging.getLogger('qc_report')
 
@@ -321,7 +321,7 @@ def main():
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
     dbl_settings = {k: v for k, v in adata.uns.get('doublets', {}).items() if k in ('methods', 'unit', 'rate')}
-    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
+    run = {'command': safe_command(sys.argv), 'pipeline_command': args.command,
            'settings': flat({'minimal filter': dict(U.get('minimal_filter', {})),
                              'topometry': dict(U.get('settings', {})), 'doublets': dbl_settings,
                              'outliers': settings, 'report': {'nuclei on maps': len(take)}}),

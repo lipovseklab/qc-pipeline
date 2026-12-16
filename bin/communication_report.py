@@ -23,7 +23,7 @@ from core.contracts import key
 from core.log import setup_logging
 from reports import communication_page as page
 from reports.references import cite, inside, plotting
-from reports.report import input_file, render_page
+from reports.report import input_file, render_page, safe_command
 
 log = logging.getLogger('communication_report')
 TABLES = ('interactions', 'replicates', 'groups')
@@ -84,7 +84,7 @@ def main(argv=None):
     payload['facts'] = page.facts(payload, rec)
     payload['methods'] = page.methods(rec, payload)
     payload['scope'] = args.scope or 'whole data'
-    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
+    run = {'command': safe_command(sys.argv), 'pipeline_command': args.command,
            'settings': {k: (', '.join(map(str, val)) if isinstance(val, list) else val)
                         for k, val in rec.get('settings', {}).items()},
            'versions': {'pipeline': args.version, **{k: str(val) for k, val in rec.get('versions', {}).items()},

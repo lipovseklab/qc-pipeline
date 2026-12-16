@@ -14,6 +14,7 @@ import gzip
 import json
 import logging
 import re
+import shlex
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -194,17 +195,45 @@ _ABSOLUTE = re.compile(r"(?<![\w.~/-])(?<!:/)/(?!/)[^\s'\"=,;:]+")
 
 
 def _local_path(text: str) -> str:
-    """One absolute path without its local folders: repo-relative inside the pipeline, else the file name."""
+    """One path without its local folders: repo-relative for a file of the pipeline, else the file name."""
     path = Path(text)
     try:
-        return path.resolve().relative_to(REPO).as_posix()
+        full = path.resolve()
+        if full.exists():                       # a pipeline file (a relative path resolves against the working folder)
+            return full.relative_to(REPO).as_posix()
     except (ValueError, OSError):
-        return path.name or text
+        pass
+    return path.name or text
+
+
+# a whole value that is a relative path with folders, ending in a file name with an extension
+# (private/study/input.h5ad)
+_RELATIVE = re.compile(r"^[^\s/:][^\s:]*/[^\s/:]+\.[A-Za-z0-9]+$")       # no ':' (URLs, file:, a:b lists)
+
+
+def _path_part(text: str) -> str:
+    """One command-line value without local folders: an absolute path, or a relative one with folders (not a URL),
+    becomes repo-relative inside the pipeline, else its file name. Anything else stays."""
+    if text.startswith('/') or ('/' in text and '://' not in text):
+        return _local_path(text)
+    return text
+
+
+def safe_command(argv) -> str:
+    """The report command for the Provenance tab: each argument (or the value after '=') without local folders
+    (_path_part), quoted as a shell would need (shlex.join), so a path with spaces is one item."""
+    out = []
+    for arg in argv:
+        key, eq, value = arg.partition('=') if arg.startswith('-') else ('', '', arg)
+        out.append(f'{key}{eq}{_path_part(value)}' if eq or not key else arg)
+    return shlex.join(out)
 
 
 def _strip(value):
     """`value` with every absolute path replaced (_local_path), through lists and dicts."""
     if isinstance(value, str):
+        if _RELATIVE.match(value):
+            return _local_path(value)
         value = _QUOTED.sub(lambda m: m.group(1) + _local_path(m.group(2)) + m.group(1), value)
         return _ABSOLUTE.sub(lambda m: _local_path(m.group(0)), value)
     if isinstance(value, dict):
