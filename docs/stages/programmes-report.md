@@ -8,7 +8,8 @@ how k was chosen, and what each gene expression programme (GEP) is.
 - File: `programmes/reports/programmes_report.html`, or
   `programmes_<subset>/reports/programmes_report_<subset>.html` for a subset. One self-contained page: it opens
   offline in any browser.
-- Every table has CSV and Excel buttons. **Download all figures** saves every plot as SVG and PNG in one zip.
+- The results tables have CSV and Excel buttons. Plain tables, for example on the Provenance tab, have none. **Download
+  all figures** saves every plot as SVG and PNG in one zip.
 
 ## Tools used
 

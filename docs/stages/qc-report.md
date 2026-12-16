@@ -73,10 +73,11 @@ The Outliers tab and the Steps tab use the `qc_<rule>` columns of each nucleus. 
 Only with CellBender. The ambient share of a nucleus is CellBender's estimate of the share of its counts that is
 ambient RNA (`background_fraction`, 0 to 1).
 
-- The Outliers tab has an ambient view: the median ambient share of each QC cluster. A line marks 0.5 (half of the
-  counts ambient).
+- The Outliers tab has an ambient view: the median ambient share of each QC cluster, over its nuclei that pass QC. A
+  line marks 0.5 (half of the counts ambient).
 - A cluster whose median is above `outliers_ambient_max` (default 0.5) gets the label `qc_ambient` on all its nuclei.
-- The Steps table has a row "Ambient label (label)". It counts the labelled nuclei. **The label removes no nuclei.**
+- The Steps table has a row "Ambient label (label)". It counts the labelled nuclei that pass QC. **The label removes no
+  nuclei.**
 
 The estimate is less certain for single-nucleus data, and how much less depends on the method:
 
@@ -106,7 +107,7 @@ report's own References list names only the tools that its run used.
 - scDblFinder: Germain PL, et al. *F1000Research* 10:979 (2021).
   [doi:10.12688/f1000research.73600.2](https://doi.org/10.12688/f1000research.73600.2). Version 1.24.10
 - vaeda (if run): Schriever H, Kostka D. *Bioinformatics* 39:btac720 (2023).
-  [doi:10.1093/bioinformatics/btac720](https://doi.org/10.1093/bioinformatics/btac720). Version 0.0.30
+  [doi:10.1093/bioinformatics/btac720](https://doi.org/10.1093/bioinformatics/btac720). Repository commit 7b4979c
 - MAD outlier rule (emulated): Heumos L, et al. *Nat Rev Genet* 24:550–572 (2023).
   [doi:10.1038/s41576-023-00586-w](https://doi.org/10.1038/s41576-023-00586-w); McCarthy DJ, et al. *Bioinformatics*
   33:1179–1186 (2017). [doi:10.1093/bioinformatics/btw777](https://doi.org/10.1093/bioinformatics/btw777)

@@ -7,6 +7,7 @@ later, Apptainer, and internet access. Each step is explained in [Install](insta
 # 1. Install Nextflow, in a folder on your PATH (here ~/bin)
 mkdir -p ~/bin && cd ~/bin
 curl -s https://get.nextflow.io | bash
+export PATH=$HOME/bin:$PATH            # also add this line to ~/.bashrc
 nextflow -version                      # must be 25.10 or later
 
 # 2. Make the pipeline folder, and download a release of the pipeline into it. It holds the setup script
@@ -14,13 +15,14 @@ mkdir -p ~/scstages && cd ~/scstages
 curl -L https://github.com/lipovseklab/scstages/archive/refs/tags/v2.0.0.tar.gz | tar xz
 
 # 3. Get the images and the resource files, into the pipeline folder (about 4.5 GB)
+#    The folder scstages-2.0.0 is named after the release: change it for another release
 #    The script also writes ~/scstages/scstages.yaml, which tells every run where they are
 ~/scstages/scstages-2.0.0/bin/helpers/setup.sh --species mouse --dest ~/scstages
 
 # 4. Run the pipeline on the test data, in a test folder
 mkdir -p ~/scstages/test && cd ~/scstages/test
 nextflow run lipovseklab/scstages -r v2.0.0 -profile test,local -params-file ~/scstages/scstages.yaml
-#    Done when the run ends with "Succeeded". The QC report is results_test/qc/reports/qc_report.html
+#    Done when it ends without an error (echo $? prints 0). The QC report is results_test/qc/reports/qc_report.html
 ```
 
 The result:

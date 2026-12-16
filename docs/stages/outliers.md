@@ -29,8 +29,10 @@ tab gives the versions of your run.
 | `mito` | more than 1% of its counts are mitochondrial | fixed cap |
 | `rrna` | more than 3% of its counts are nuclear rRNA | fixed cap |
 
-The table shows the default settings. To change them, see [Settings](#settings). To skip a cap, set it so that no nucleus can fail:
-`outliers_mito_max: 100` or `outliers_rrna_max: 100` (both are %), or `outliers_reads_max: 0`.
+The table shows the default settings. To change them, see [Settings](#settings). To skip a cap:
+
+- `outliers_reads_max: 0` or `outliers_rrna_max: 0`: the rule is off.
+- `outliers_mito_max: 100` (%): no nucleus can fail.
 
 - MAD (median absolute deviation) measures spread around the median. Four MADs is a wide limit.
 - The reads and genes limits are computed on the log1p scale (`outliers_transform`), so that the limits suit skewed
@@ -70,7 +72,8 @@ The ambient label marks QC clusters made mostly of ambient RNA. **It is a label;
 
 - For each QC cluster, take the median ambient share (`background_fraction`, from CellBender) of its passing nuclei.
 - If the median is above 0.5 (`outliers_ambient_max`), every nucleus of the cluster gets `qc_ambient` = True.
-- Without an ambient estimate (no CellBender), there is no `qc_ambient` column.
+- Without an ambient estimate (no CellBender), there is no `qc_ambient` column. A nucleus without an ambient value
+  gets NA.
 
 Look at labelled clusters in the QC report before you decide to keep or remove them.
 

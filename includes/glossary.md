@@ -31,7 +31,7 @@ and plain. This file is appended to every page by pymdownx.snippets (zensical.to
 *[GEPs]: Gene expression programmes: sets of genes that are used together
 *[usage]: How much a nucleus uses a programme. The usages of one nucleus sum to 1
 *[Otsu]: A method that finds the best cut between two groups in a histogram
-*[ULM]: Univariate linear model (decoupler): scores a gene set by how its genes rank
+*[ULM]: Univariate linear model (decoupler): fits each gene's value against membership of a gene set. The score is the t-value of the slope
 *[HVGs]: Highly variable genes: the genes that vary most between nuclei
 *[ambient RNA]: RNA free in the suspension, from cells and nuclei that broke during the preparation. A droplet or well captures it with a nucleus
 *[doublet]: A droplet or well that held two nuclei, not one

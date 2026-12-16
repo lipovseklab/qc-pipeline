@@ -56,7 +56,8 @@ are on the [tags page](https://github.com/lipovseklab/scstages/tags).
 
 The setup works when both are true:
 
-- The run ends with `Succeeded`.
+- The command ends without an error: `echo $?` straight after it prints `0`. A run longer than a minute also
+  prints a summary with `Succeeded`.
 - `results_test/pipeline_info/provenance.json` holds `"status": "completed"`.
 
 Then open `results_test/qc/reports/qc_report.html` in a browser. See [QC report](stages/qc-report.md) for what each

@@ -8,7 +8,8 @@ page. It shows which groups signal to which, through which ligand–receptor pai
 - File: `communication/reports/communication_report.html`, or
   `communication_<subset>/reports/communication_report_<subset>.html` for a subset. One self-contained page: it opens
   offline in any browser.
-- Every table has CSV and Excel buttons. **Download all figures** saves every plot as SVG and PNG in one zip.
+- The results tables have CSV and Excel buttons. Plain tables, for example on the Provenance tab, have none. **Download
+  all figures** saves every plot as SVG and PNG in one zip.
 - The file holds results per group, not per nucleus. The full tables are the stage's CSV files.
 - To change what the report shows (for example more pathways), remake it in seconds: see
   [Remake the report](communication.md#remake-the-report).
@@ -69,7 +70,11 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 - One node is one group. Node size: the nuclei in the group.
 - Arrows point from sender to receiver. A ring on a node: signals within the group.
 - Line width: the number of edges, or the normalised edge count (see [Normalisation](#normalisation)).
-- Grey lines: pairings at or below expected.
+- Grey lines depend on the line width and the view:
+    - Normalised edge count, in "all pairings", "what a group sends" or "what a group receives": pairings at or
+      below expected.
+    - Edge count, in "what a group sends" or "what a group receives": pairings outside the 4 strongest.
+    - The views of each sender's or receiver's strongest pairings have no grey lines.
 
 ### Heatmaps
 

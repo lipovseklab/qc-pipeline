@@ -6,9 +6,11 @@ The clusters report shows the outputs of the [clusters stage](clusters.md) for o
 
 - File: `clusters/reports/clusters_report.html`, or `clusters_<subset>/reports/clusters_report_<subset>.html` for a
   subset. One self-contained page: it opens offline in any browser.
-- Every table has CSV and Excel buttons. **Download all figures** saves every plot as SVG and PNG in one zip.
-- The file holds values per nucleus (a sample of the nuclei, every cluster kept), but no barcodes. Treat it as data
-  when you share it.
+- The results tables have CSV and Excel buttons. Plain tables, for example on the Provenance tab, have none. **Download
+  all figures** saves every plot as SVG and PNG in one zip.
+- The file holds values per nucleus (a sample of the nuclei, every cluster kept). It does not write the barcodes
+  (obs names), but it does write each obs text column with 100 values or fewer. Check those columns, and treat the
+  file as data when you share it.
 
 ## Tools used
 

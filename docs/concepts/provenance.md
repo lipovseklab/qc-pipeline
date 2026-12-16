@@ -12,7 +12,8 @@ A run that is not from a release tag (for example a branch) gives a warning. Use
 
 ### Run a local copy
 
-The pipeline stops if its own code has uncommitted changes, so every result has a commit. A run from GitHub with
+The pipeline stops if its own tracked files have uncommitted changes, so every result has a commit. Untracked files
+are not checked. A run from GitHub with
 `-r <tag>` always passes. For a test run of a changed local copy, add `--allow_dirty true`. The provenance record
 then lists the changed files, and says that the results cannot be tied to a commit.
 

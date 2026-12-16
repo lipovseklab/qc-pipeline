@@ -99,7 +99,8 @@ With `start: programmes`, the input AnnData must have:
 
 - raw counts in `layers['counts']` (or `.raw`), for cNMF
 - log-normalised counts in `X` (normalise total, then natural log1p), for the gene tests and the scores. The input
-  check stops a run with log2 or log10 values.
+  check stops a run with log2 or log10 values. If the check cannot tell the base, it warns and assumes the natural
+  log.
 
 And for each scope (the whole data and each subset):
 
@@ -123,7 +124,7 @@ You can change these options to suit your data.
 | Setting | Default | Change it when |
 |---|---|---|
 | `programmes_selected_k` | none (the rule) | you want a k other than the rule's, e.g. `{all: 40}` |
-| `programmes_k_steps` | 6 | the stage warns that the rule did not stop: add steps |
+| `programmes_k_steps` | 6 | the stage warns that the rule did not stop: add steps. With `programmes_k` set, add k values there instead |
 | `programmes_k_step` | 10 | you want a finer or coarser grid |
 | `programmes_k` | from the clusters | you want your own k values |
 | `programmes_order` | none | you have an ordered condition, for example age |
@@ -206,4 +207,4 @@ Every package and method that this stage uses, with versions and licences: [Cita
 *[programme genes]: Genes that follow the programme inside one active cluster (Spearman correlation with usage above 0.2)
 *[marker score]: A score per nucleus from the programme's marker genes (Scanpy score_genes), on every nucleus
 *[programme score]: A score per nucleus from the programme genes of one active cluster, on that cluster's nuclei only
-*[enrichments]: Gene-set tests (decoupler ULM): by score ranks genes by cNMF score; within cluster ranks them by correlation with usage inside an active cluster
+*[enrichments]: Gene-set tests (decoupler ULM, a linear model of gene values): by score uses the cNMF gene scores; within cluster uses each gene's correlation with usage inside an active cluster

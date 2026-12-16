@@ -30,14 +30,15 @@ flowchart LR
 
 ## Starting at any stage
 
-Each stage reads one AnnData file and writes one. You can start at any stage with an AnnData from an earlier run,
-or one that you made yourself. Before any task runs, the pipeline checks that the file has what the stage needs.
-It lists every missing part in one message.
+Each stage reads one AnnData file and writes one (one per scope when you set subsets). You can start at any stage with
+an AnnData from an earlier run, or one that you made yourself. Before any task runs, the pipeline checks that the file
+has what the stage needs. It lists every missing part in one message.
 
 ## Stopping point
 
-The pipeline stops after the programmes stage, because the next stage needs manual cell type annotation. You assign
-the cell types, then run the communication stage. See [Your own labels](your-data.md#5-your-own-labels).
+Without cell-type labels, the pipeline stops after the programmes stage, because the next stage needs manual cell
+type annotation. You assign the cell types, then run the communication stage. With `labels` set, a run goes on to
+the communication stage. See [Your own labels](your-data.md#5-your-own-labels).
 
 ## Getting started
 

@@ -11,7 +11,7 @@ This stage would not be possible without the doublet callers below. Please cite 
 | Package | What it does here | Version | Licence |
 |---|---|---|---|
 | [scDblFinder](https://bioconductor.org/packages/scDblFinder) | doublet calls (default) | 1.24.10 | GPL-3.0 |
-| [vaeda](https://github.com/kostkalab/vaeda) | doublet calls (optional) | 0.0.30 | MIT |
+| [vaeda](https://github.com/kostkalab/vaeda) | doublet calls (optional) | repository commit 7b4979c | MIT |
 
 The stage also uses [R](https://www.r-project.org) 4.5.3 and
 [BiocParallel](https://bioconductor.org/packages/BiocParallel) 1.44.0 (run scDblFinder on several cores, seeded),
@@ -21,9 +21,9 @@ of your run.
 
 ## Process
 
-1. Prepare one input per unit (the batch, or a smaller `doublets_unit`). A unit with fewer than 500 nuclei gives a
-   warning: the callers are less reliable on few nuclei.
-2. Run the chosen method(s) on each unit.
+1. Prepare the inputs: the raw counts, the unit column (the batch, or a smaller `doublets_unit`) and the highly
+   variable genes. A unit with fewer than 500 nuclei gives a warning: the callers are less reliable on few nuclei.
+2. Run each chosen method once, on the whole dataset. Each method calls doublets within each unit.
 3. Combine the calls: **a nucleus is a doublet if any method calls it.** The result is the obs column `doublet`.
 
 The stage flags doublets. It does not remove them. The outliers stage fails every nucleus with `doublet` =
@@ -48,6 +48,10 @@ The stage flags doublets. It does not remove them. The outliers stage fails ever
 **Choose the unit by how the nuclei were loaded.** Nuclei can form a doublet only if they were in the same
 droplet, well or lane. In split-and-pool methods, set `doublets_unit` to the first-round well column, if
 each well held one sample.
+
+**Unit values must be unique across batches.** The stage calls doublets on all batches together, and groups nuclei by
+the unit value only. Two batches with the same well names (for example `A1`) are pooled into one unit. If well names
+repeat across batches, add a column that joins batch and well (for example `plate1_A1`) and name that column.
 
 ## Running the stage again
 
@@ -88,12 +92,12 @@ profile.
 
 | Task | Label | Cores | Memory | Time |
 |---|---|---|---|---|
-| `doublets_inputs`: one input per unit | `process_low` | 2 | 24 GB | 2 h |
-| `doublets_scdblfinder`: one task per unit | `process_high_memory` | 8 | 150 GB (400 GB on the retry) | 4 h |
-| `doublets_vaeda`: one task per unit | `process_high` | 8 | 64 GB | 12 h |
+| `doublets_inputs`: the inputs | `process_low` | 2 | 24 GB | 2 h |
+| `doublets_scdblfinder`: one task, all units | `process_high_memory` | 8 | 150 GB (400 GB on the retry) | 4 h |
+| `doublets_vaeda`: one task, all units | `process_high` | 8 | 64 GB | 12 h |
 | `doublets_combine`: the combined call | `process_low` | 2 | 24 GB | 2 h |
 
-- scDblFinder on a large batch needs a lot of memory. A task that runs out of memory or time is retried once, with
+- scDblFinder on a large dataset needs a lot of memory. A task that runs out of memory or time is retried once, with
   more.
 - On a workstation (`-profile local`), no task asks for more cores or memory than the machine has.
 - To change a size, add a `withName` block (one task) or a `withLabel` block (every task with that label) to a `-c`
@@ -106,4 +110,4 @@ Every package that this stage uses, with versions and licences: [Citations](../c
 - scDblFinder: Germain PL, Lun A, Garcia Meixide C, Macnair W, Robinson MD. *F1000Research* 10:979 (2021).
   [doi:10.12688/f1000research.73600.2](https://doi.org/10.12688/f1000research.73600.2). Version 1.24.10
 - vaeda: Schriever H, Kostka D. *Bioinformatics* 39:btac720 (2023).
-  [doi:10.1093/bioinformatics/btac720](https://doi.org/10.1093/bioinformatics/btac720). Version 0.0.30
+  [doi:10.1093/bioinformatics/btac720](https://doi.org/10.1093/bioinformatics/btac720). Repository commit 7b4979c

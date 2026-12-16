@@ -78,8 +78,8 @@ adata.var['gene_id'] = adata.var_names
 adata.var_names = adata.var['gene_name'].astype(str)
 adata.var_names_make_unique()
 
-# 6. Save the input AnnData.
-adata.write_h5ad('my_dataset_raw.h5ad')
+# 6. Save the input AnnData, at the path the samplesheet gives.
+adata.write_h5ad('data/my_dataset_raw.h5ad')
 ```
 
 Check the file before a run:
@@ -200,6 +200,9 @@ clustering and programmes reports first.
     adata: my_labelled.h5ad     # the new AnnData; with a CSV, the programmes AnnData
     labels: cell_type           # or: labels: my_labels.csv
     ```
+
+    An outdir that holds an earlier run stops the run at launch: use a new `outdir`, add `-resume`, or set
+    `overwrite: true`.
 
 ### Subsets
 

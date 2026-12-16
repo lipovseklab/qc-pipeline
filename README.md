@@ -9,7 +9,8 @@ A Nextflow pipeline for single-nucleus RNA-seq, in stages:
 cellbender (optional) → qc → doublets → outliers → clusters → programmes → (your labels) → communication
 ```
 
-- One AnnData in, one AnnData out, per stage. Start at any stage; the input is checked first.
+- One AnnData in, one AnnData out, per stage (one per scope with subsets). Start at any stage; the input is checked
+  first.
 - Tested clusters (count splitting), gene expression programmes (cNMF) and ligand–receptor analysis (LIANA+).
 - One self-contained HTML report per stage, with methods, provenance and references.
 - Built and tested for single-nucleus RNA-seq. Single-cell data needs different QC limits.
@@ -62,7 +63,7 @@ The pipeline code has the MIT licence ([LICENSE](LICENSE)). The tools and data i
 | [scikit-learn](https://scikit-learn.org) | see each report's Provenance | BSD-3-Clause | yes | yes | [doi](https://doi.org/10.48550/arXiv.1201.0490) |  |
 | [TopOMetry](https://github.com/davisidarta/topometry) | 1.0.2 | MIT | yes | yes | [doi](https://doi.org/10.7554/eLife.100361) |  |
 | [cNMF](https://github.com/dylkot/cNMF) | 1.7.1 | MIT | yes | yes | [doi](https://doi.org/10.7554/eLife.43803) |  |
-| [vaeda](https://github.com/kostkalab/vaeda) | 0.0.30 | MIT | yes | yes | [doi](https://doi.org/10.1093/bioinformatics/btac720) |  |
+| [vaeda](https://github.com/kostkalab/vaeda) | commit 7b4979c | MIT | yes | yes | [doi](https://doi.org/10.1093/bioinformatics/btac720) |  |
 | [Plotly](https://plotly.com/python/) | 7.2.0 | MIT | yes | yes | [website](https://plotly.com/python/) |  |
 | [openpyxl](https://openpyxl.readthedocs.io) | 3.1.5 | MIT | yes | yes | [website](https://openpyxl.readthedocs.io) |  |
 | [decoupler](https://decoupler.readthedocs.io) | 2.3.1 | BSD-3-Clause | yes | yes | [doi](https://doi.org/10.1093/bioadv/vbac016) |  |

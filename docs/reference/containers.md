@@ -1,8 +1,14 @@
 # Containers
 
-Every task runs in an Apptainer image. `bin/helpers/setup-containers.sh` gets the images and checks each one against
-its recorded sha256 (see [Install](../install.md#get-the-container-images)). Each run records the sha256 of every
-image it used in `provenance.json`.
+Every task runs in an Apptainer image. `bin/helpers/setup-containers.sh` gets the images (see
+[Install](../install.md#get-the-container-images)). Each run records the sha256 of every image it used in
+`provenance.json`.
+
+- The script checks each lab image it downloads against its recorded sha256, and removes an image that does not
+  match.
+- It pulls the CellBender image from the CellBender project without a checksum.
+- It keeps an image that is already in the folder. If that image is not the registry's image for this release, the
+  script warns. Add `--force` to replace it.
 
 All lab images of a release have one tag: `v2.0.0` for this release. The setup script gets `cellbender`, `scanpy`,
 `clusters`, `doublets`, `programmes`, and `communication`. It gets `vaeda` only when you name it.
@@ -37,8 +43,7 @@ The `cellbender` image comes from the CellBender project (`us.gcr.io/broad-dsde-
 
 Sources:
 
-- Lab images: `ghcr.io/lipovseklab/scstages/<image>`. The `vaeda` image is the published v1.1.0 image with a
-  `/licenses/` layer.
+- Lab images: `ghcr.io/lipovseklab/scstages/<image>`.
 - `cellbender`: the CellBender project, `us.gcr.io/broad-dsde-methods/cellbender`.
 
 ### GPL software in the images
@@ -60,13 +65,10 @@ To read them: `apptainer exec <image>.sif cat /licenses/README.md`.
 
 The build source of each image is in the repository at the release tag:
 
-- `containers/conda.def`: one recipe for every lab image except vaeda. It builds from the lock files
+- `containers/conda.def`: one recipe for every lab image, vaeda included. It builds from the lock files
   `envs/<image>.lock.txt` (and `envs/<image>.pip.txt` for PyPI packages), so a rebuild gets the same package versions.
-- `containers/vaeda.def`: the `/licenses/` layer over the published vaeda v1.1.0 image. The setup script checks that
-  base image by its sha256. `containers/vaeda-base.def` is the recipe of that base image.
 
-Images from v1 releases stay in the registry under `ghcr.io/lipovseklab/qc-pipeline/`, for old runs. The vaeda layer
-is built on one of them.
+Images from v1 releases stay in the registry under `ghcr.io/lipovseklab/qc-pipeline/`, for old runs.
 
 The pipeline code calls this software as separate programs, or imports it as libraries. The code itself stays MIT.
 
@@ -94,7 +96,8 @@ run used.
 ## For maintainers: change an image
 
 1. Change the environment file `envs/<image>.yml`, or the shared recipe `containers/conda.def`.
-2. Set a new `TAG` in `bin/helpers/setup-containers.sh`. Every image of a release has the same tag.
+2. Set a new `TAG` in `bin/helpers/setup-containers.sh`. Every image of a release has the same tag. So build and push
+   every lab image under the new tag (vaeda too), not only the image you changed.
 3. If you changed a `.yml` file, make new lock files. The published image is built from the lock files, not the `.yml`.
     1. In `setup-containers.sh`, add `from_yml=true` to the image's entry in `how`.
     2. Build the image (step 4), then copy the lock files out of it:

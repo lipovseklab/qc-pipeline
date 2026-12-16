@@ -212,14 +212,21 @@ The report and its tabs: [Communication report](communication-report.md).
 ## Remake the report
 
 The report reads only the stage's outputs: the scope's AnnData and its tables. To change what it shows, make it again
-in the communication image. LIANA+ does not run again, so this takes seconds:
+in the communication image. LIANA+ does not run again, so this takes seconds. The script is in the release folder
+(see [Install](../install.md)), so run it from there and give the run's files by full path:
 
 ```bash
+cd ~/scstages/scstages-2.0.0
 apptainer exec <container_dir>/communication.sif python bin/communication_report.py \
-    --adata results/communication/anndatas/adata_communication.h5ad \
-    --tables results/communication/tables \
+    --adata ~/my-project/results/communication/anndatas/adata_communication.h5ad \
+    --tables ~/my-project/results/communication/tables \
+    --out ~/my-project/communication_report_v2.html \
     --min-pathway 5 --top-pairs 12 --top-share 0.2 --top-n 20
 ```
+
+Without `--out`, the report is written to the current folder as `communication_report.html` (or
+`communication_report_<subset>.html`). If the files are outside your home folder, add `--bind <folder>` after
+`apptainer exec`.
 
 | Option | Default | What it changes |
 |---|---|---|

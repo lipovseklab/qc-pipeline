@@ -55,7 +55,8 @@ The stage tests the top 200 genes of each programme (by cNMF score, `programmes_
 ### Using the two lists
 
 - The marker genes of a programme used by one cell type often overlap with the cluster's marker genes.
-- For cell identity, use the cluster DGEs from the clusters stage. They are tested on held-out counts.
+- For cell identity, use the cluster DGEs from the clusters stage. They are descriptive: the stage chose the merges
+  on the same half B (see [Cluster DGEs are descriptive](count-split.md#cluster-dges-are-descriptive)).
 - A programme that several cell types share can have few marker genes, but programme genes in each cluster where it
   is active.
 - Use the programme genes to explore what a programme does within a cell type, for example through enrichment.
@@ -72,7 +73,7 @@ says so.
 
 ## Programme enrichment
 
-| Enrichment | Ranks genes by | Shows |
+| Enrichment | Gene values | Shows |
 |---|---|---|
 | by score | the programme's cNMF gene scores | what the programme is, including cell-identity genes |
 | within cluster | each gene's correlation with usage inside an active cluster ¹ | what changes with the programme inside that cell type |
@@ -81,12 +82,13 @@ says so.
 
 How the enrichment is run:
 
-- Method: decoupler's univariate linear model (ULM), in both directions.
+- Method: decoupler's univariate linear model (ULM), in both directions. For each gene set, ULM fits the gene values
+  against set membership. The score is the t-value of the slope. It is not a rank test.
 - Gene sets: PROGENy pathways, GO biological process, and CollecTRI transcription factor targets, when the resource
   files are there. See [Resource files](../reference/resources.md).
 - p-values are adjusted with Benjamini–Hochberg within each programme (and cluster) and collection. A set is
   significant at an adjusted p below 0.05.
-- Read the enrichments as a ranking that describes the programme, not as proof.
+- Read the enrichments as a description of the programme, not as proof.
 
 ## References
 

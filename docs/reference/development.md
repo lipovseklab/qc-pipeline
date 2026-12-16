@@ -47,7 +47,7 @@ The layout follows nf-core conventions:
     pytest
     ```
 
-4. Check the Python style: `ruff check .`
+4. Check the Python style with the ruff version that CI uses: `pip install ruff==0.17.7`, then `ruff check .`
 
 CI runs all four on every pull request (`.github/workflows/ci.yml`). R tests run only where `Rscript` has edgeR, or
 with `RSCRIPT=<path>`; CI's Python job skips them.

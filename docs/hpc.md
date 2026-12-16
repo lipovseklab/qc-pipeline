@@ -21,7 +21,8 @@ Combine profiles with a comma: `-profile test,slurm`.
 - `squeue -u $USER` lists the jobs.
 - If a run stops, fix the cause and run the same command again with `-resume`. Nextflow does not repeat finished
   tasks.
-- A task that runs out of memory or time runs once more, with twice the memory and time.
+- A task that the scheduler stops for memory or time (exit codes 130–145 or 104), or loses, runs once more, with
+  twice the memory and time. Any other error stops the run when the running tasks finish.
 
 ## Run on a Slurm cluster
 
@@ -81,10 +82,10 @@ Each task has a size label. `conf/base.config` gives each label its cores, memor
 | Label | Used by | Cores | Memory | Time |
 |---|---|---|---|---|
 | `process_single` | small steps | 1 | 6 GB | 1 h |
-| `process_low` | AnnData in and out: filter, split, join, flags; reports | 2 | 24 GB | 2 h |
+| `process_low` | AnnData in and out: filter, combine, finish, flags; reports | 2 | 24 GB | 2 h |
 | `process_medium` | edgeR fits; cNMF prepare, consensus, finish | 4 | 32 GB | 6 h |
-| `process_high` | TopOMetry, vaeda | 8 | 64 GB | 12 h |
-| `process_high_memory` | scDblFinder on a large batch | 8 | 150 GB (400 GB on retry) | 4 h |
+| `process_high` | TopOMetry, vaeda; CellBender split and join; clusters prepare and split | 8 | 64 GB | 12 h |
+| `process_high_memory` | scDblFinder | 8 | 150 GB (400 GB on retry) | 4 h |
 | `process_gpu` | CellBender | 4, plus 1 GPU ¹ | 32 GB | 12 h |
 
 1. `conf/base.config` requests no GPU. The `local` and `ucl_myriad` profiles add one. With the `slurm` profile, add the

@@ -51,7 +51,9 @@ The stage checks each dispersion group in every split. When a group is too coars
 negatively correlated within the clusters of half A.
 
 1. For each gene, the stage correlates its counts in half A with its counts in half B, within the group. It first
-   removes each cluster's mean, so only the variation within clusters is compared.
+   removes each cluster's mean (per replicate), so only the variation within clusters is compared. It uses only
+   clusters with at least 20 nuclei in a replicate, and genes found in at least 10% of these nuclei. A group with
+   fewer than 20 such nuclei, or with no such gene, is not checked.
 2. A gene counts as negative when this correlation is more than 3 standard deviations below 0, for a group of that
    size. By chance, about 0.1% of genes do this.
 3. A split flags the group when more than 5% of its genes are negative.

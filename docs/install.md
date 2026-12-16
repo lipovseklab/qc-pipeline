@@ -59,7 +59,8 @@ This page puts everything in one folder, `~/scstages`:
     nextflow -version
     ```
 
-If you see `command not found`, the folder is not on your `PATH`. Add `export PATH=$HOME/bin:$PATH` to `~/.bashrc`.
+If you see `command not found`, the folder is not on your `PATH`. Run `export PATH=$HOME/bin:$PATH`, then check
+again. Add the same line to `~/.bashrc` for new shells.
 
 ## 2. Download the setup scripts
 
@@ -86,6 +87,8 @@ in it (the species files and shared code).
     ```bash
     ~/scstages/scstages-2.0.0/bin/helpers/setup.sh --species mouse --dest ~/scstages
     ```
+
+    For another release, change `scstages-2.0.0` to the folder that step 2 made (`scstages-<version>`).
 
 2. The setup uses about 4.5 GB, almost all of it images. The script warns if the folder has less than 15 GB free
    (room for the vaeda image and Apptainer's cache), and goes on.
@@ -181,7 +184,8 @@ are not included in the git repo. Without the gene sets, the stages skip the gen
 the communication stage stops at launch.
 
 You get them once per species, on a machine with internet access (on a cluster, a login node). The commands run
-inside the images from step 3.
+inside the images from step 3. Apptainer makes your home folder and the current folder visible inside the image. If
+the resource folder is somewhere else, add `--bind <folder>` after `apptainer exec`.
 
 1. Choose one folder for the resource files, for example `~/resources`.
 2. Go to the release folder (step 2).
@@ -204,9 +208,10 @@ Notes:
 - We plan to add more species. Each species needs its own species file and resource files.
 - `fetch_resources.py` skips a file that is already there. To get a new release, delete the file first.
 - `fetch_resources.py --progeny_top <n>` sets the PROGENy genes per pathway (default 500).
-- `build_liana_resource.py` writes its file again each time. It keeps its downloads and a PubMed cache in
-  `--cache-dir` (default `assets/resources/build_cache` in the release folder), so a rebuild takes about 15 seconds
-  and needs no internet. `--refetch-missing` asks PubMed again for references it did not find before.
+- `build_liana_resource.py` writes its file again each time. It keeps its downloads and a PubMed cache in `--cache-dir`
+  (default `assets/resources/build_cache` in the release folder), so a rebuild with the same `--cache-dir` takes about
+  15 seconds and needs no internet. `setup.sh` keeps its cache in `<dest>/resources/build_cache`: give that folder as
+  `--cache-dir` to reuse it. `--refetch-missing` asks PubMed again for references it did not find before.
 - For commercial use, add `--commercial-location-sources` to the build. See
   [Resource files › Ligand–receptor list](reference/resources.md#ligandreceptor-list).
 

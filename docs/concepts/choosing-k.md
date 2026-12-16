@@ -46,7 +46,8 @@ Two different cut-offs are used here. Both can be 0.9, but they measure differen
 | new | a reliable programme with no match at the previous k of the grid ² | – |
 
 1. A run finds the programme when one of its components has a cosine similarity of 0.9 or more to it.
-2. No programme at the previous k has a cosine similarity of 0.9 or more to it.
+2. No programme at the previous k has a cosine similarity of 0.9 or more to it. A k with too few components for a
+   consensus is left out of the rule, so "previous" is the previous usable k.
 
 Why two levels of r:
 
@@ -94,8 +95,10 @@ The rule judges each k at its own threshold. So it judges the same programmes th
 programmes_selected_k: {all: 40, neurons: 20}
 ```
 
-- Each k must be in that scope's grid, and usable. If not, the run stops after that scope's prepare step, before its
+- Each k must be in that scope's grid. If not, the run stops after that scope's prepare step, before its
   factorisations. Other scopes may already have started theirs.
+- Each k must also be usable. A k in the grid with too few components for a consensus (for example with a fixed
+  `programmes_threshold`) stops the run at that scope's consensus step, after its factorisations.
 - A name that is not a scope stops the run at launch.
 - A scope that you do not name uses the rule.
 - Run again with `-resume`: the stage reuses the factorisations, and only the consensus and later steps run again.
