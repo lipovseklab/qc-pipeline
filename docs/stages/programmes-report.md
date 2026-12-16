@@ -89,7 +89,7 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 | | Marker genes | Programme genes |
 |---|---|---|
 | Question | which genes track GEP usage across clusters? | which genes track GEP usage inside one cluster where the GEP is active? |
-| Rule | R² > 0.5 with a positive slope, and Spearman ρ > 0.5, across cluster × replicate groups | Spearman ρ > 0.2 across the nuclei of one cluster. Genes with ρ < −0.2 are flagged `against` |
+| Rule | R² > 0.5 with a positive slope, and Spearman ρ > 0.5, across cluster × condition groups (`programmes_order`) | Spearman ρ > 0.2 across the nuclei of one cluster. Genes with ρ < −0.2 are flagged `against` |
 | Use | identify genes correlated with a GEP across clusters and cell types | identify genes that increase (or, `against`, decrease) with GEP usage within a cell type |
 
 See [Interpreting programmes](../concepts/interpreting-programmes.md).

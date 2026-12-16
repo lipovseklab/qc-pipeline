@@ -377,7 +377,9 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                               f'{float(U["resolution"]):g}.']])
     out.append(['Outliers', ['Per QC cluster, on singlets. Limits come from the singlets of each cluster and apply to '
                              'all its nuclei. A nucleus that fails any rule does not pass.',
-                             f'Clusters with fewer than {settings.get("min_nuclei")} singlets are not tested.'],
+                             f'reads: not tested in a cluster with fewer than {settings.get("min_nuclei")} singlets. '
+                             f'genes: not tested when fewer than {settings.get("min_nuclei")} singlets are left after '
+                             'the reads rule and the reads cap. The caps and the other rules still apply.'],
                 [['metric', 'rule'], [[label(r), rule_text(r, settings)] for r in rules]]])
     if ambient:
         out.append(['Ambient RNA flag', [f'Ambient share: {ambient["column"]}, the share of a nucleus\'s counts that '
