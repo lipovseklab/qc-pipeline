@@ -651,7 +651,8 @@
   const H = D.heatmaps, L = D.heatmap_log2;
   let view = H.cluster_order ? 'cluster_order' : H.cluster_sample ? 'cluster_sample' : 'by_cluster', scale = 'usage';
   // log2 scale: log2((group mean + pseudo) / (the GEP's overall mean + pseudo)), clipped to ±clip for the colours
-  const log2 = (v, g) => v === null || L.overall[g] == null ? null : Math.log2((v + L.pseudo) / (L.overall[g] + L.pseudo));
+  // no heatmap_log2 in the payload: usage scale only (the toggle is hidden)
+  const log2 = (v, g) => !L || v === null || L.overall[g] == null ? null : Math.log2((v + L.pseudo) / (L.overall[g] + L.pseudo));
   const clip = v => v === null ? null : Math.max(-L.clip, Math.min(L.clip, v));
   const grey = () => D.missing[Report.theme()];
   function spaced(blocks, gapSize = 0.5) {
@@ -681,8 +682,8 @@
     const ys = spaced(data.blocks), xs = data.geps.map(g => `GEP ${g}`);
     const lz = data.z.map(r => r.map((v, j) => log2(v, data.geps[j])));
     const hover = data.z.map((r, i) => r.map((v, j) => `${data.blocks[i]} ${data.rows[i]}<br>${xs[j]}: ` +
-      (v === null ? `fewer than ${D.min_cells} nuclei` : `mean usage ${fmt(v)}<br>log2 enrichment ${fmt(lz[i][j])} ` +
-       `(overall mean ${fmt(L.overall[data.geps[j]])})`)));
+      (v === null ? `fewer than ${D.min_cells} nuclei` : `mean usage ${fmt(v)}` + (L ? `<br>log2 enrichment ${fmt(lz[i][j])} ` +
+       `(overall mean ${fmt(L.overall[data.geps[j]])})` : ''))));
     const colours = scale === 'log2'
       ? {colorscale: divAt(0.5), zmin: -L.clip, zmax: L.clip} : {colorscale: ramp('heatmap'), zmin: 0, zmax: 1};
     const z = scale === 'log2' ? lz.map(r => r.map(clip)) : data.z;
@@ -720,7 +721,8 @@
         (H.cluster_sample.colours ? `, sorted by ${ORDER} first. The strip shows the ${ORDER} colour.` : '.')]);
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
-  Report.segmented($('heatmap-scale'), v => { scale = v; drawHeatmaps(); });
+  if (L) Report.segmented($('heatmap-scale'), v => { scale = v; drawHeatmaps(); });
+  else $('heatmap-scale').style.display = 'none';            // .segmented's display wins over hidden
 
   // --- Programmes: within a cluster ------------------------------------------------------------------------------
   // Which GEPs split a cluster: per GEP, the mean and spread (standard deviation) of usage over the cluster's nuclei in
