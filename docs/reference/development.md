@@ -109,6 +109,14 @@ Every pipeline setting is defined in one file, `assets/settings.yaml`. Do not ed
 
 Setting names are flat: `<stage>_<name>` (`qc_min_genes`). Run settings have no prefix (`seed`, `species`).
 
+## Branches
+
+- `dev`: the work in progress. Open each pull request into `dev`; squash merge is fine.
+- `main`: releases only. A release is a pull request from `dev` into `main`, merged with a **merge commit** (not
+  squash), so that `dev` and `main` keep the same history.
+- The documentation site deploys from `main`, so it always shows the latest release.
+- CI runs on every pull request, on `main` and on each `v*` tag.
+
 ## Make a release
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [<version>] - <YYYY-MM-DD>`. Add a new, empty
@@ -123,7 +131,8 @@ Setting names are flat: `<stage>_<name>` (`qc_min_genes`). Run settings have no 
       Citing.
     - `CITATIONS.md`: the reference under "How to cite scstages" (the Citations page includes it).
     - `CITATION.cff`: `version` and `date-released` (the date of the `CHANGELOG.md` heading).
-6. Push the tag `v<version>` on the release commit. Then create the GitHub release from the tag, with the release
+6. Open a pull request from `dev` into `main` and merge it with a merge commit.
+7. Push the tag `v<version>` on that merge commit. Then create the GitHub release from the tag, with the release
    notes.
 
 CI checks that these agree: the version, its dated heading and link line in `CHANGELOG.md`, and the tag
