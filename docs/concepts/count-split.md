@@ -198,8 +198,8 @@ TopOMetry builds its neighbour index (hnswlib) on all cores. The order in which 
 the index. So the graph of each half A, and so the clusters, can differ a little between runs with the same settings
 and seed.
 
-- On the test data, two runs gave a cluster ARI of 0.84 to 1.0 across the resolutions, and 1.0 at the chosen
-  resolution.
+- Two runs of the same data gave close clusters (ARI > 0.8). The final clusters can differ more with the default
+  `clusters_min_found` (6): compare two runs before you rely on small clusters.
 - A one-core build gives the same graph every time. On large datasets it is orders of magnitude slower. The clusters
   stage always uses all its cores and has no setting for this.
 - The 2-D maps can also move a little between runs. They are for display only.
