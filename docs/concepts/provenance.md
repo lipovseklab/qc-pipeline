@@ -48,7 +48,7 @@ tests, and cNMF. The seed is recorded at each stage.
 |---|---|
 | count splits (halves A and B), nucleus samples of the cluster tests | the same |
 | QC graph and QC clusters, dispersion groups, clusters | small differences ¹ |
-| cNMF runs and the chosen k | seeded, but not yet checked across machines <!-- TODO(step 8): check with the 2c reproducibility run (run twice, compare) --> |
+| cNMF runs and the chosen k | seeded, but not yet checked across machines <!-- TODO(step 8): 2c a-vs-b result due late morning 16 Dec. If it is in before merge: change this cell to "the same k; GEP matches in footnote 3" and add footnote 3: "3. Two runs of the same data on one machine chose the same k (yes/no), and each GEP of run a matched one of run b at cosine >= <N>." Public repo: no ages, tissue, nuclei counts or k value. If not in before merge: leave the cell as it is and delete this marker. --> |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
 1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. On the test data, two runs
