@@ -1,0 +1,40 @@
+# Build the documentation site with Zensical and publish it on GitHub Pages.
+# Repository settings: Pages → Source → GitHub Actions.
+name: Documentation
+on:
+  push:
+    branches: [main]
+  pull_request:          # build only (checks every page builds); deploy runs on main
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # zensical pinned: the version the docs were built with. jsonschema and pyyaml: build_schema.py
+      # (versions as in tests/python/requirements.txt)
+      - run: pip install zensical==0.1.6 jsonschema==4.25.1 pyyaml==6.0.3
+      - run: python bin/helpers/build_schema.py --check
+      - run: zensical build --clean --strict
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push'
+        with:
+          path: site
+  deploy:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: deployment
