@@ -45,7 +45,7 @@ For the whole data and for each subset (each is a scope, with its own output fol
       1,000 in all (`clusters_max_nuclei`). Above that cap, each other cluster gives an equal share. A smaller
       cluster gives all its nuclei
     - the genes unique to each cluster (`unique`): significantly higher in the cluster in each of its pairwise
-      tests (FDR below the cut-off). Pairs that were not tested do not count
+      tests (quasi-likelihood F-test, FDR below the cut-off). Pairs that were not tested do not count
     - [camera](https://doi.org/10.1093/nar/gks461) on [GO gene sets](../reference/resources.md#go-biological-processes),
       for each pair and each cluster against the rest, when the GO file is there.
 6. **Report.** Write the clusters report, the tables and the workbook.

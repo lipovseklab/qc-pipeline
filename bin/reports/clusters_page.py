@@ -133,7 +133,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', sample
     clusters = cols.get('cluster', key('cluster', scope))
     settings = dict(rec.get('settings', {}))
     meta = {**dict(rec.get('combine', {})), 'scope': scope, 'replicate': replicate, 'graph basis': rec.get('basis'),
-            'dispersion': dict(rec.get('dispersion', {})),
+            'dispersion': dict(rec.get('dispersion', {})), 'dge settings': dict(rec.get('dge settings', {})),
             **{k.removeprefix('clusters_').replace('_', ' '): v for k, v in settings.items()}}
     take = subsample(adata.obs[clusters], max_cells)
     columns, excluded = classify_obs(adata.obs, (replicate, sample))

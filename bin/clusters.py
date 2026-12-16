@@ -55,6 +55,7 @@ PSEUDOBULK = 'pseudobulk'               # the nuclei of one cluster in one repli
 NUCLEUS = 'nucleus-level'               # no replicate column: one sample per nucleus (p-values too small)
 SEP = '|'                               # separates cluster and replicate in a pseudobulk sample name
 NO_GMT = 'GO BP sets in the GMT 0'      # clusters_edger.R's fit_info line when no GMT was given
+SETTING = 'setting '                   # clusters_edger.R's fit_info lines of its fixed settings
 DESCRIBE_MIN = 0.1                      # a cluster's name lists the describe values with at least this share
 
 
@@ -366,6 +367,7 @@ def cmd_split(args):
     log.info(f'split check: {len(coarse)} of {len(check)} dispersion groups look too coarse'
              + (f' ({", ".join(coarse)})' if coarse else ''))
     (out / 'split_check.json').write_text(json.dumps({'seed': args.split_seed, **theta_summary(theta),
+                                                      'half A min nuclei per gene': topo_script.HALF_MIN_CELLS,
                                                       'groups': check}, indent=1))
     for r in resolutions:
         lab = clusters[res_key(r)].to_numpy()
@@ -497,7 +499,9 @@ def split_check_summary(folders: dict) -> dict:
            'coarse share': COARSE_SHARE, 'min nuclei': CHECK_MIN_NUCLEI, 'coarse groups': coarse,
            'coarse negative share': [round(float(np.median([c['groups'][g]['negative share'] for c in checks
                                                             if g in c['groups']])), 4) for g in coarse],
-           'coarse splits': [flagged[g] for g in coarse]}
+           'coarse splits': [flagged[g] for g in coarse],
+           **({'half A min nuclei per gene': checks[0]['half A min nuclei per gene']}
+              if 'half A min nuclei per gene' in checks[0] else {})}
     if theta is not None:                   # every gene Poisson-like: no median (uns holds no None, JSON no NaN)
         out['median theta'] = theta
     return out
@@ -658,6 +662,18 @@ def tables_with_subset(subset: str, frames: dict):
         df.to_csv(f'{name}.csv.gz', index=False)
 
 
+def dge_settings(fit_info: str) -> dict:
+    """clusters_edger.R's fixed settings, from its fit_info 'setting' lines: the camera set size [min, max] and the
+    expression filter in words. Empty for a fit_info without them (an older run)."""
+    out = {}
+    for line in fit_info.splitlines():
+        if line.startswith(SETTING + 'camera set size '):
+            out['camera set size'] = [int(v) for v in line.split()[-2:]]
+        elif line.startswith(SETTING + 'expression filter '):
+            out['expression filter'] = line.removeprefix(SETTING + 'expression filter ')
+    return out
+
+
 def cmd_finish(args):
     from reports.clusters_tables import REST
     from core.excel import write_sheets
@@ -703,8 +719,10 @@ def cmd_finish(args):
     settings = json.loads(args.settings)
     fit_info = Path(args.fit_info).read_text()
     gmt = not re.search(f'^{NO_GMT}$', fit_info, re.M)                  # clusters_edger.R's fit_info line
+    dge = dge_settings(fit_info)
+    size = '-'.join(map(str, dge.get('camera set size', [])))
     go = ('camera, GO biological process, the same contrast' if len(camera) else
-          'none (no GO set of 15-500 tested genes)' if gmt else 'none (no GO gene sets)')
+          f'none (no GO set of {size or "the allowed size of"} tested genes)' if gmt else 'none (no GO gene sets)')
     names = describe(adata.obs[k('cluster')].astype(str), adata.obs, settings.get('clusters_describe') or '')
     info = {'subset': args.subset_name, 'nuclei': adata.n_obs, 'clusters': len(order), 'test': combine['test'],
             'markers': ('each cluster against the pooled nuclei of the other clusters' if combine['test'] == NUCLEUS
@@ -719,7 +737,7 @@ def cmd_finish(args):
     # the record topometry.py started: its settings move to topometry_settings, the versions are merged
     rec = dict(adata.uns.get(k('clusters'), {}))
     rec['topometry_settings'] = rec.pop('settings', {})
-    rec.update({'combine': combine, 'fit_info': fit_info,
+    rec.update({'combine': combine, 'fit_info': fit_info, 'dge settings': dge,
                 'settings': settings, 'names': names.to_dict(), 'columns': {'cluster': k('cluster'),
                 'support': k('cluster_support'), 'projection': k('X_projection'), 'basis': k('X_basis'),
                 'connectivities': k('connectivities')},
