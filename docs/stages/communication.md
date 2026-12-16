@@ -112,6 +112,7 @@ replicates table gives the rule, the cut-off and the size of the tie for each ru
   them (for example `P10_female`) and name it.
 - A subset can set its own `compare_within` in its entry, or `null` for none. A subset without one uses
   `communication_compare_within`.
+- The column cannot be the replicate column or a column that the stage writes (for example `edge` or `edge_rule`).
 - Different conditions can have different numbers of replicates. The counts always say "n of N". So 1 of 1 and 6 of
   6 never look the same.
 

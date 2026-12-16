@@ -85,7 +85,10 @@ Each task has a size label. `conf/base.config` gives each label its cores, memor
 | `process_medium` | edgeR fits; cNMF prepare, consensus, finish | 4 | 32 GB | 6 h |
 | `process_high` | TopOMetry, vaeda | 8 | 64 GB | 12 h |
 | `process_high_memory` | scDblFinder on a large batch | 8 | 150 GB (400 GB on retry) | 4 h |
-| `process_gpu` | CellBender | 4 + 1 GPU | 32 GB | 12 h |
+| `process_gpu` | CellBender | 4, plus 1 GPU ¹ | 32 GB | 12 h |
+
+1. `conf/base.config` requests no GPU. The `local` and `ucl_myriad` profiles add one. With the `slurm` profile, add the
+   GPU request to `process_gpu` in your own config (see [Add your cluster's own rules](#add-your-clusters-own-rules)).
 
 The programmes stage sizes its factorisation tasks by name: 1 core, 8 GB, 24 hours each. If these tasks run out of
 time, lower `programmes_stride` (fewer factorisations per task).

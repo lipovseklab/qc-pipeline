@@ -123,7 +123,8 @@ Each stage writes its AnnData to `<outdir>/<stage>/anndatas/adata_<stage>.h5ad`.
 
 - A stage adds columns. It does not remove nuclei, except the minimal filter in the qc stage.
 - The outliers stage flags nuclei (`qc_pass`). It does not remove them. The later stages use only nuclei with
-  `qc_pass`. Without a `qc_pass` column, they use every nucleus and warn at launch.
+  `qc_pass`. Without a `qc_pass` column, they use every nucleus and warn at launch. A nucleus without a `qc_pass`
+  value counts as failed. The stage log gives the count.
 - The programmes stage needs the clusters stage's output: the clusters, maps and highly variable genes of each scope.
   It uses the nuclei that pass QC and have a cluster. The communication stage uses the nuclei that pass QC and have
   a label. Each stage logs and records how many nuclei it left out.

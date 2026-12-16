@@ -42,6 +42,9 @@ animals it holds. Two plates loaded from the same pool are technical replicates 
 2. The nuclei of one animal are counted as independent samples, so the p-values are reported as smaller than the
    data support. The tests are labelled `nucleus-level`.
 
+With a replicate column, every nucleus that a stage uses must have a value. A nucleus without one stops the stage.
+Empty text, `nan` and `None` count as missing.
+
 ## Common set-ups
 
 | Your design | `batch` | `replicate` |
