@@ -4,7 +4,7 @@
   await Report.library('plotly-gz');
   const D = JSON.parse(await Report.unpack('report-data'));
   const C = D.cells, CC = D.cluster_checks, P = D.programmes;
-  const {$, css, esc, bullets} = Report.ui;
+  const {$, css, esc, bullets, divAt} = Report.ui;
   const ramp = kind => D.ramps[Report.theme()][kind].map((c, i, all) => [i / (all.length - 1), c]);
   const fmt = v => v === null || v === undefined ? 'missing' : Number(v).toPrecision(3);
   const fmtp = v => v === null || v === undefined ? '' : (v < 1e-3 ? Number(v).toExponential(1) : Number(v).toPrecision(2));
@@ -648,14 +648,17 @@
   }
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------
-  const H = D.heatmaps;
-  let view = H.cluster_order ? 'cluster_order' : H.cluster_sample ? 'cluster_sample' : 'by_cluster';
+  const H = D.heatmaps, L = D.heatmap_log2;
+  let view = H.cluster_order ? 'cluster_order' : H.cluster_sample ? 'cluster_sample' : 'by_cluster', scale = 'usage';
+  // log2 scale: log2((group mean + pseudo) / (the GEP's overall mean + pseudo)), clipped to ±clip for the colours
+  const log2 = (v, g) => v === null || L.overall[g] == null ? null : Math.log2((v + L.pseudo) / (L.overall[g] + L.pseudo));
+  const clip = v => v === null ? null : Math.max(-L.clip, Math.min(L.clip, v));
   const grey = () => D.missing[Report.theme()];
   function spaced(blocks, gapSize = 0.5) {
     let offset = 0;
     return blocks.map((b, i) => { if (i && b !== blocks[i - 1]) offset += gapSize; return i + offset; });
   }
-  function blockTraces(z, blocks, ys, xs, hover, zmax) {
+  function blockTraces(z, blocks, ys, xs, hover, colours) {
     const runs = [];
     blocks.forEach((b, i) => { if (!i || b !== blocks[i - 1]) runs.push([i, i + 1]); else runs[runs.length - 1][1] = i + 1; });
     return runs.flatMap(([a, b]) => {
@@ -663,12 +666,12 @@
       const bse = {type: 'heatmap', x: xs, y, showscale: false, xgap: 0.5, ygap: 0.5};
       return [
         Object.assign({}, bse, {z: rws.map(r => r.map(v => v === null ? 1 : null)), colorscale: [[0, grey()], [1, grey()]], hoverinfo: 'skip'}),
-        Object.assign({}, bse, {z: rws, colorscale: ramp('heatmap'), zmin: 0, zmax, hoverongaps: false, text: hover.slice(a, b), hoverinfo: 'text'}),
+        Object.assign({}, bse, {z: rws, ...colours, hoverongaps: false, text: hover.slice(a, b), hoverinfo: 'text'}),
       ];
     });
   }
-  const colourbar = (zmax, title) => ({type: 'scatter', mode: 'markers', x: [null], y: [null], hoverinfo: 'skip',
-    marker: {color: [0], cmin: 0, cmax: zmax, colorscale: ramp('heatmap'), showscale: true,
+  const colourbar = (colours, title) => ({type: 'scatter', mode: 'markers', x: [null], y: [null], hoverinfo: 'skip',
+    marker: {color: [colours.zmin], cmin: colours.zmin, cmax: colours.zmax, colorscale: colours.colorscale, showscale: true,
              colorbar: {thickness: 8, len: 0.5, y: 1, yanchor: 'top', outlinewidth: 0, title: {text: title, font: {size: 10}}}}});
   function singleHeatmap(host, data) {
     const el = document.createElement('div');
@@ -676,8 +679,13 @@
     el.style.height = `${Math.max(360, data.rows.length * (data.rows.length > 60 ? 14 : 26) + 90)}px`;
     host.append(el);
     const ys = spaced(data.blocks), xs = data.geps.map(g => `GEP ${g}`);
+    const lz = data.z.map(r => r.map((v, j) => log2(v, data.geps[j])));
     const hover = data.z.map((r, i) => r.map((v, j) => `${data.blocks[i]} ${data.rows[i]}<br>${xs[j]}: ` +
-      (v === null ? `fewer than ${D.min_cells} nuclei` : `mean usage ${fmt(v)}`)));
+      (v === null ? `fewer than ${D.min_cells} nuclei` : `mean usage ${fmt(v)}<br>log2 enrichment ${fmt(lz[i][j])} ` +
+       `(overall mean ${fmt(L.overall[data.geps[j]])})`)));
+    const colours = scale === 'log2'
+      ? {colorscale: divAt(0.5), zmin: -L.clip, zmax: L.clip} : {colorscale: ramp('heatmap'), zmin: 0, zmax: 1};
+    const z = scale === 'log2' ? lz.map(r => r.map(clip)) : data.z;
     const labels = data.rows.map((r, i) => data.blocks[i] && (!i || data.blocks[i] !== data.blocks[i - 1]) ? `${data.blocks[i]} · ${r}` : r);
     const strip = data.colours ? data.rows.map((r, i) => ({type: 'rect', xref: 'paper', yref: 'y', x0: -0.012, x1: -0.002,
       y0: ys[i] - 0.5, y1: ys[i] + 0.5, line: {width: 0}, fillcolor: data.colours[i] || grey()})) : [];
@@ -688,7 +696,8 @@
     const links = tree ? tree.map(([x, h]) => ({type: 'scatter', mode: 'lines', x: h, y: x.map(atRow), xaxis: 'x2', yaxis: 'y',
       line: {color: css('--muted'), width: 1}, hoverinfo: 'skip', showlegend: false})) : [];
     const extra = tree ? {xaxis2: axis({domain: [0.9, 0.99], visible: false, rangemode: 'tozero'})} : {};
-    draw(el, [...blockTraces(data.z, data.blocks, ys, xs, hover, 1), ...links, colourbar(1, 'mean usage')],
+    draw(el, [...blockTraces(z, data.blocks, ys, xs, hover, colours), ...links,
+      colourbar(colours, scale === 'log2' ? 'log2 enrichment' : 'mean usage')],
       {...extra, shapes: strip, margin: {l: 10, r: 10, t: 6, b: 50},
        xaxis: axis({ticks: '', showline: false, tickfont: {size: 10}, domain: [0, tree ? 0.89 : 1]}),
        yaxis: axis({autorange: 'reversed', tickvals: ys, ticktext: labels, ticks: '', showline: false,
@@ -699,7 +708,11 @@
     host.querySelectorAll('.js-plotly-plot').forEach(p => Plotly.purge(p));
     host.replaceChildren();
     singleHeatmap(host, H[view]);
-    bullets('heatmap-note', ['One cell = the mean GEP usage of one group. Scale 0–1. No cut-off. Every GEP.',
+    bullets('heatmap-note', [scale === 'log2'
+      ? `One cell = log2 of the group's mean usage over the GEP's mean over every nucleus. 0 (white) = average; ` +
+        `purple = more used, heritage blue = less used. ${L.pseudo} is added to both means, so a mean of 0 stays finite. ` +
+        `Colours end at ±${L.clip} (${2 ** L.clip}-fold); hover gives the value. No cut-off. Every GEP.`
+      : 'One cell = the mean GEP usage of one group. Scale 0–1. No cut-off. Every GEP.',
       `Grey: fewer than ${D.min_cells} nuclei.`,
       H[view].tree && H[view].tree.length && 'Rows: ordered by similarity of their usage (average linkage). The tree at the right shows it. Columns: each GEP at the row where it peaks.',
       view === 'cluster_order' && `One block of rows per cluster, one row per ${ORDER} value. The strip shows the ${ORDER} colour.`,
@@ -707,6 +720,7 @@
         (H.cluster_sample.colours ? `, sorted by ${ORDER} first. The strip shows the ${ORDER} colour.` : '.')]);
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
+  Report.segmented($('heatmap-scale'), v => { scale = v; drawHeatmaps(); });
 
   // --- Programmes: within a cluster ------------------------------------------------------------------------------
   // Which GEPs split a cluster: per GEP, the mean and spread (standard deviation) of usage over the cluster's nuclei in

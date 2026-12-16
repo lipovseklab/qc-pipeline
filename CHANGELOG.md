@@ -6,6 +6,10 @@ All notable changes to scstages are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Programmes report heatmaps: a log2 enrichment scale next to usage 0–1, to show GEPs a group uses less than average.
+
 ### Changed
 
 - The reference to cite scstages is now "scstages: a modular Nextflow pipeline for single-nucleus RNA-seq"
