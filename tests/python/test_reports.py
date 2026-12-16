@@ -712,3 +712,17 @@ def test_colour_labels_never_share_a_label():
     labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
     assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
                       ('sex', 'sex')]
+
+
+def test_topometry_tab_names_the_basis_rule_only_when_the_record_has_it():
+    import anndata as ad
+
+    from reports import clusters_page
+    adata = ad.AnnData(obs=pd.DataFrame({'cl': pd.Categorical(['a', 'b'] * 5)}, index=[str(i) for i in range(10)]))
+    ev = pd.DataFrame({'representation': ['pca', 'UMAP_on_PCA'], 'PF1': [0.5, 0.4], 'PJS': [0.5, 0.4],
+                       'SP': [0.5, 0.4]})
+    rec = {'evaluation': ev, 'basis': 'pca', 'projection': 'UMAP_on_PCA', 'basis_setting': 'auto'}
+    take = np.arange(10)
+    assert clusters_page.topometry(adata, rec, '', 'cl', take)['basis_rule'] == ''        # an older record
+    new = clusters_page.topometry(adata, {**rec, 'basis_rule': 'pair mean'}, '', 'cl', take)
+    assert new['basis_rule'] == 'pair mean'

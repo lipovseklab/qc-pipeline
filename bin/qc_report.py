@@ -280,7 +280,8 @@ def main():
     topo = qc_page.topometry(U.get('evaluation'), json.loads(U.get('global_id', '{}')),
                         obs[local] if local and local in obs else None, embeds, take, cl_colour,
                         removed=fate_colours(obs, rules, take))
-    topo.update(basis=U['basis'], projection=U['projection'], basis_setting=U.get('basis_setting', 'auto'))
+    topo.update(basis=U['basis'], projection=U['projection'], basis_setting=U.get('basis_setting', 'auto'),
+                basis_rule=U.get('basis_rule', ''))
     topo.update(qc_page.eigen(U.get('eigen')))
     resolution = f'{float(U["resolution"]):g}'
     colour_by = {f'QC cluster (res {resolution})': cl_colour}

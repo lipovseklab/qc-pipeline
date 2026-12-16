@@ -75,7 +75,8 @@ def record(path: Path, source: dict | str, fetched) -> Path:
     when unknown) and its sha256."""
     out = path.with_name(path.name + '.json')
     info = {'file': path.name, 'source': source, 'fetched': fetched, 'sha256': sha256(path)}
-    out.write_text(json.dumps(info, indent=2) + '\n')
+    text = json.dumps(info, indent=2) + '\n'
+    write_atomically(out, lambda tmp: Path(tmp).write_text(text))
     return out
 
 
@@ -90,7 +91,14 @@ def fetch(path: Path, write, source: dict) -> None:
         rec = path.with_name(path.name + '.json')
         if not rec.exists():
             record(path, UNKNOWN, None)
-        elif json.loads(rec.read_text()).get('sha256') not in (None, sha256(path)):
+            return
+        try:
+            known = json.loads(rec.read_text()).get('sha256')
+        except (json.JSONDecodeError, AttributeError):          # not JSON, or not a JSON object
+            log.warning(f'{rec} cannot be read: it is written again, with source unknown')
+            record(path, UNKNOWN, None)
+            return
+        if known not in (None, sha256(path)):
             log.warning(f'{path} changed since its record {rec.name} was written: the record now says source unknown')
             record(path, 'unknown (file changed after its record)', None)
         return

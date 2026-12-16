@@ -120,7 +120,7 @@ def topometry(adata, rec: dict, scope: str, clusters: str, take) -> Optional[dic
                        adata.obs[local] if local and local in adata.obs else None, embeds, take, colour)
     out.update(basis=rec.get('basis'), projection=rec.get('projection'),
                basis_setting=rec.get('basis_setting', rec.get('topometry_settings', {}).get('basis', 'auto')),
-               **qc_page.eigen(rec.get('eigen')))
+               basis_rule=rec.get('basis_rule', ''), **qc_page.eigen(rec.get('eigen')))
     return out
 
 

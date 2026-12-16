@@ -191,7 +191,9 @@ to write over it.
 - **To continue the earlier run:** add `-resume`. Finished tasks are not repeated. If the pipeline code is not the
   same in every launch into this `outdir` since its last fresh run (another commit, or edited files), the log shows a
   warning at each `-resume`: a cached task keeps the earlier code's result when its script did not change, so the
-  results can mix code versions. `provenance.json` lists them (`pipeline.code_history`).
+  results can mix code versions. `provenance.json` lists them (`pipeline.code_history`: the commit, whether files
+  were edited, and a label). Launches are compared on the commit, not the label, so a tag moved to another commit
+  warns too.
 - **To write over it:** set `overwrite: true`. A file that the new run does not make (for example, of a batch or
   subset you left out) stays, so the folder then mixes two runs. The log names the earlier run.
 - Each run keeps its own record: `pipeline_info/provenance_<date-time>_<first>-<last>.json` (see
