@@ -13,7 +13,7 @@ import matplotlib as mpl
 import numpy as np
 import pandas as pd
 import seaborn as sb
-from scipy.cluster.hierarchy import leaves_list, linkage
+from scipy.cluster.hierarchy import dendrogram, leaves_list, linkage
 
 from .blocks import block_labels, block_order, cluster_blocks
 from .style import age_palette, categorical_palette, projection_palette
@@ -175,20 +175,27 @@ def gep_use(adata, cluster_col, min_cells=MIN_CELLS) -> pd.DataFrame:
     return table
 
 
-def usage_by_cluster(adata, cluster_col, group_col=None, min_cells=MIN_CELLS) -> pd.DataFrame:
+def usage_by_cluster(adata, cluster_col, group_col=None, min_cells=MIN_CELLS, tree: bool = False):
     """Mean usage by cluster (rows by similarity within each block of `group_col`, small clusters last as NaN; GEPs
-    along the diagonal). Its column order is the one the other usage tables use."""
+    along the diagonal). Its column order is the one the other usage tables use.
+    With tree=True, also the row dendrograms: [[row positions], [heights]] per link, as scipy's dendrogram draws them;
+    row positions count the table's rows from 0 (a block of fewer than three clusters has none)."""
     mean = mean_usage(adata, cluster_col)
     mean = mean.loc[[str(c) for c in _sorted_categories(adata.obs[cluster_col]) if str(c) in mean.index]]
     mean = _enough(mean, _group_sizes(adata, cluster_col), min_cells)
     blocks = cluster_blocks(adata, cluster_col, group_col)
-    rows = []
+    rows, links = [], []
     for b in block_order(adata, group_col):
         members = [c for c in mean.index if blocks[c] == b]
         valid = mean.loc[members].dropna()
+        if len(valid) >= 3:        # the leaves of scipy's dendrogram are in leaves_list order (similarity_order)
+            dn = dendrogram(linkage(valid.to_numpy(), method='average'), no_plot=True)
+            links += [[[len(rows) + (x - 5) / 10 for x in ic], list(dc)]
+                      for ic, dc in zip(dn['icoord'], dn['dcoord'], strict=True)]
         rows += similarity_order(valid) + [c for c in members if c not in valid.index]
     mean = mean.loc[rows]
-    return mean[diagonal_order(mean)]
+    mean = mean[diagonal_order(mean)]
+    return (mean, links) if tree else mean
 
 
 def usage_by_order(adata, order_col, gep_order, group_col=None, min_cells=MIN_CELLS) -> pd.DataFrame:

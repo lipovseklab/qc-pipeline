@@ -642,3 +642,27 @@ def test_projection_maps_each_column_once_and_the_maps_fact_only_for_a_sample():
     assert clusters_page.projection_columns(kept, 'cluster', '', 'sample') == ['cluster']
     assert clusters_page.maps_fact(100, range(100)) == []
     assert clusters_page.maps_fact(100, range(30)) == [['Nuclei in the maps (a sample)', '30']]
+
+
+def test_usage_by_cluster_gives_the_row_tree_of_its_row_order():
+    """The heatmap's row dendrogram: scipy's links in table row positions, leaves in the table's row order."""
+    obs = pd.DataFrame({'cl': np.repeat(['a', 'b', 'c', 'd'], 25)}, index=[f'c{i}' for i in range(100)])
+    obs['GEP_1'] = np.repeat([0.9, 0.1, 0.8, 0.2], 25)
+    obs['GEP_2'] = 1 - obs['GEP_1']
+    a = ad.AnnData(np.zeros((100, 1)), obs=obs)
+    table, links = summaries.usage_by_cluster(a, 'cl', min_cells=20, tree=True)
+    assert table.equals(summaries.usage_by_cluster(a, 'cl', min_cells=20))
+    assert len(links) == 3                                              # 4 leaves, 3 links
+    leaves = sorted({x for xs, hs in links for x, h in zip(xs, hs, strict=True) if h == 0})
+    assert leaves == [0, 1, 2, 3]                                       # each leaf is a table row
+    pairs = [{table.index[int(xs[0])], table.index[int(xs[3])]} for xs, hs in links if hs[0] == hs[3] == 0]
+    assert {'a', 'c'} in pairs and {'b', 'd'} in pairs                  # similar clusters join first
+
+
+def test_explorer_maps_take_the_programme_genes_with_the_highest_rho():
+    from reports import programmes_page
+    p = pd.DataFrame({'gep': [1, 1, 1, 1, 1, 2], 'gene': ['g1', 'g2', 'g3', 'g4', 'g2', 'g5'],
+                      'cluster': ['0', '0', '0', '0', '1', '0'], 'rho': [0.3, 0.2, 0.5, 0.9, 0.7, 0.4],
+                      'programme': [True, True, True, False, True, True]})
+    got = programmes_page.programme_map_genes(p, ['g1', 'g2', 'g3', 'g4'], n=2)
+    assert got == {1: ['g2', 'g3']}      # g2's best cluster counts; g4 is not a programme gene; g5 is not in the data

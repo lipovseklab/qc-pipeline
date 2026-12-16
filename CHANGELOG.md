@@ -95,6 +95,10 @@ All notable changes to scstages are listed here. The format follows
   "rule 1" and "rule 3". The table files keep their column names. Methods is rewritten in sections (count splitting,
   clusters, pair tests, cluster DGEs). Mean ARI has 2 decimals; the across-replicates warning is shorter; the DE dot
   plot gene names are not in italics.
+- Programmes report: the GEP explorer shows the usage and five genes (3 programme genes by within-cluster ρ, 2 marker
+  genes) in a 2 × 3 grid, with the draw-order control above it. Usage by cluster has clusters as rows and usage
+  along x (one panel per order value). The by-cluster heatmap shows its row dendrogram. These two tabs scroll as a
+  page, with no inner scroll box. The overview column "against" is now "genes against", with a note.
 
 ### `Fixed`
 

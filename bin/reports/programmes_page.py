@@ -24,7 +24,8 @@ from .references import cite, plotting
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
                      input_file, render_page, subsample)
 
-PANEL_GENES = 3          # genes per GEP on the explorer maps
+PANEL_PROGRAMME = 3      # programme genes per GEP on the explorer maps (highest within-cluster rho)
+PANEL_MARKERS = 2        # marker genes per GEP on the explorer maps (best cNMF score rank)
 TABLE_GENES = 50         # genes listed for a GEP with no marker gene (its top genes by score)
 ENRICH_SETS = 40         # gene sets per GEP, source and database (significant, by |score|)
 TOP_TERMS = 3            # GO terms per GEP in the overview table
@@ -73,24 +74,35 @@ def _detected(adata, genes) -> dict:
     return dict(zip(genes, share.round(1), strict=True))
 
 
-def _geps(adata, view, rec, gene_scores, min_cells) -> dict:
-    """Per GEP: the genes of the score table (marker genes, or the top genes by score if none), the map genes and
-    the mean usage."""
+def programme_map_genes(programme: pd.DataFrame, genes, n: int = PANEL_PROGRAMME) -> dict:
+    """GEP -> its n programme genes with the highest within-cluster rho (any active cluster), among `genes`."""
+    p = programme[programme['programme'] & programme['gene'].isin(set(genes))]
+    best = p.groupby(['gep', 'gene'])['rho'].max().reset_index().sort_values(['gep', 'rho'], ascending=[True, False])
+    return {int(g): list(d['gene'].head(n)) for g, d in best.groupby('gep')}
+
+
+def _geps(adata, view, rec, gene_scores, programme, min_cells) -> dict:
+    """Per GEP: the genes of the score table (marker genes, or the top genes by score if none), the map genes
+    ([gene, 'programme' | 'marker', % detected]: programme genes first) and the mean usage."""
     use = su.gep_use(view, 'cluster', min_cells)
     shown = {}
     for g, d in gene_scores.groupby('gep'):
         d = d.sort_values('rank')
         shown[int(g)] = d[d['marker']] if d['marker'].any() else d.head(TABLE_GENES)
-    detected = _detected(adata, [x for d in shown.values() for x in d['gene']])
+    by_rho = programme_map_genes(programme, adata.var_names)
+    detected = _detected(adata, [x for d in shown.values() for x in d['gene']] +
+                         [x for v in by_rho.values() for x in v])
     out = {}
     for i, name in enumerate(rec['gep_names'], start=1):
         lists = rec['gene_lists'][name]
         d = shown.get(i, gene_scores.iloc[:0])
-        panel = [x for x in (list(lists.get('marker') or []) or list(lists.get('top') or [])) if x in adata.var_names]
+        markers = [x for x in (list(lists.get('marker') or []) or list(lists.get('top') or [])) if x in adata.var_names]
+        panel = [[x, 'programme'] for x in by_rho.get(i, [])] + [[x, 'marker'] for x in markers[:PANEL_MARKERS]]
         out[str(i)] = {
             'genes': [[r.gene, int(r.rank), *_numbers([r.score, r.r2, r.spearman]), detected.get(r.gene)]
                       for r in d.itertuples(index=False)],
-            'panel': panel[:PANEL_GENES], 'kept': int(d['marker'].sum()), 'fallback': not bool(d['marker'].any()),
+            'panel': [[x, kind, detected.get(x)] for x, kind in panel],
+            'kept': int(d['marker'].sum()), 'fallback': not bool(d['marker'].any()),
             'mean': _numbers([use.loc[i, 'mean_usage']])[0]}
     return out
 
@@ -182,12 +194,13 @@ def heatmaps(view, group, palette, min_cells: int) -> dict:
     """Mean usage by cluster, by order value and by cluster × order value (rows, row blocks, row colours, z). Groups
     under `min_cells` nuclei (programmes_min_cells_group) are left out."""
     blocks = su.cluster_blocks(view, 'cluster', group)
-    by_cluster = su.usage_by_cluster(view, 'cluster', group, min_cells)
+    by_cluster, tree = su.usage_by_cluster(view, 'cluster', group, min_cells, tree=True)
     geps = list(by_cluster.columns)
     colour = lambda a: _hex(palette[a]) if a in palette else None          # noqa: E731
     out = {'by_cluster': {'rows': [clean_label(r) for r in by_cluster.index],
                           'blocks': [clean_label(blocks[r]) for r in by_cluster.index], 'colours': None,
-                          'geps': [int(g) for g in geps], 'z': _matrix(by_cluster)}}
+                          'geps': [int(g) for g in geps], 'z': _matrix(by_cluster),
+                          'tree': [[_numbers(x, 4), _numbers(h, 4)] for x, h in tree]}}
     if view.obs['order'].nunique() < 2:
         return out
     by_order = su.usage_by_order(view, 'order', geps, group, min_cells)
@@ -293,9 +306,10 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
         columns[order] = (columns[order][0], 'cat')
     clusters_rec = plain(dict(adata.uns.get(key('clusters', scope), {})))
     projection = clusters_rec.get('columns', {}).get('projection', key('X_projection', scope))
-    gep_info = _geps(adata, view, rec, _read(tables, 'gene_scores'), rule['min_cells'])
-    panel = [g for i in gep_info.values() for g in i['panel']]
-    programmes = programme_payload(view, geps, _read(tables, 'programme_genes'), _read(tables, 'enrichment'), rule)
+    programme = _read(tables, 'programme_genes')
+    gep_info = _geps(adata, view, rec, _read(tables, 'gene_scores'), programme, rule['min_cells'])
+    panel = [g[0] for i in gep_info.values() for g in i['panel']]
+    programmes = programme_payload(view, geps, programme, _read(tables, 'enrichment'), rule)
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
         'min_cells': rule['min_cells'], 'rule': rule, 'all': [int(g) for g in geps['gep']],
