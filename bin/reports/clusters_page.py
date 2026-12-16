@@ -44,6 +44,16 @@ def cluster_names(obs: pd.DataFrame, clusters: str, names: dict) -> dict:
     return {c: f'{c} · {clean_label(names[c])}' if names.get(c) else c for c in obs[clusters].astype(str).unique()}
 
 
+def projection_columns(columns: dict, *names: str) -> list:
+    """The Projection tab's maps: the given obs columns in order, each once, if the report keeps them."""
+    return [c for c in dict.fromkeys(names) if c and c in columns]
+
+
+def maps_fact(n_obs: int, take) -> list:
+    """The 'Nuclei in the maps' key number, only when the maps show a sample of the nuclei (more than --max-cells)."""
+    return [['Nuclei in the maps (a sample)', f'{len(take):,}']] if len(take) < n_obs else []
+
+
 def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict], take) -> dict:
     """Key numbers, warnings and tables of the Overview tab."""
     obs = adata.obs
@@ -51,9 +61,11 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
     lab = obs[clusters].astype(str)
     support_col = key('cluster_support', meta.get('scope', ''))
     support = obs[support_col] if support_col in obs else None
-    facts = [['Nuclei', f'{adata.n_obs:,}'], ['Nuclei in the maps', f'{len(take):,}'], ['Genes', f'{adata.n_vars:,}'],
+    ari = meta.get('medoid mean ARI')
+    ari = f'{ari:.2f}' if isinstance(ari, (int, float)) else ari or ''
+    facts = [['Nuclei', f'{adata.n_obs:,}'], *maps_fact(adata.n_obs, take), ['Genes', f'{adata.n_vars:,}'],
              ['Final clusters', f'{len(order)}'], ['Start resolution', f'{meta.get("start resolution", "")}'],
-             ['Medoid split (mean ARI)', f'{meta.get("medoid split", "")} ({meta.get("medoid mean ARI", "")})'],
+             ['Medoid split (mean ARI)', f'{meta.get("medoid split", "")} ({ari})'],
              ['Tests', ', '.join(cc['tests']) if cc and cc.get('tests') else meta.get('test', '')]]
     warnings = []
     if cc and cc.get('replication'):                    # thin replication: the same text as on the cluster tabs
@@ -67,9 +79,9 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
     if cc and cc.get('de'):
         across = sum(1 for p in cc['de']['pairs'] if p[4] == clusters_tables.TESTS['across'])
         if across and not cc.get('replication'):
-            warnings.append(f'{across} cluster pairs share fewer than {cc["meta"]["min replicates"]} replicates: '
-                            'their differences can also be replicate differences '
-                            f'("{clusters_tables.TESTS["across"]}").')
+            warnings.append(f'{across} cluster pairs share fewer than {cc["meta"]["min replicates"]} replicates. '
+                            'For these pairs, a gene difference can come from the replicates, not the clusters. '
+                            f'The gene tables label them "{clusters_tables.TESTS["across"]}".')
     if cc is not None and 'camera' not in cc:
         warnings.append('No GO results: the run had no GO gene sets, or none of 15-500 tested genes.')
     sizes = lab.value_counts()
@@ -82,10 +94,10 @@ def overview(adata, clusters: str, replicate: str, meta: dict, cc: Optional[dict
     tables = [{'title': 'Nuclei by cluster', 'header': header, 'rows': rows}]
     tables.append({'title': 'Clusters by step', 'header': ['step', 'clusters'],
                    'rows': [['start (medoid split)', meta.get('clusters at start', '')],
-                            ['after rule 1 (merge)', meta.get('clusters after rule 1', '')],
-                            ['final (after rule 3)', meta.get('clusters final', '')]],
-                   'note': ['Rule 1 merges neighbours with 0 genes beyond the fold change.',
-                            'Rule 3 keeps clusters that enough splits find.']})
+                            ['after the merge rule', meta.get('clusters after rule 1', '')],
+                            ['final (after cluster selection)', meta.get('clusters final', '')]],
+                   'note': ['Merge rule: neighbours with 0 genes beyond the fold change merge.',
+                            'Cluster selection: clusters that enough splits find stay.']})
     if replicate and replicate in obs:
         ct = pd.crosstab(obs[replicate].astype(str), lab)
         tables.append({'title': f'Nuclei by {replicate}', 'header': [replicate, 'nuclei', 'clusters present'],
@@ -110,7 +122,8 @@ def topometry(adata, rec: dict, scope: str, clusters: str, take) -> Optional[dic
     return out
 
 
-def build_payload(adata, tables, *, scope: str = '', replicate: str = '', max_cells: int = 30000) -> dict:
+def build_payload(adata, tables, *, scope: str = '', replicate: str = '', sample: str = '',
+                  max_cells: int = 30000) -> dict:
     """Everything the clusters report shows, as JSON-ready values."""
     record = key('clusters', scope)
     rec = plain(dict(adata.uns.get(record, {})))
@@ -121,9 +134,9 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', max_ce
             'dispersion': dict(rec.get('dispersion', {})),
             **{k.removeprefix('clusters_').replace('_', ' '): v for k, v in settings.items()}}
     take = subsample(adata.obs[clusters], max_cells)
-    columns, excluded = classify_obs(adata.obs, (replicate,))
+    columns, excluded = classify_obs(adata.obs, (replicate, sample))
     projection = cols.get('projection', key('X_projection', scope))
-    summary = [c for c in (clusters, replicate) if c and c in columns]
+    summary = projection_columns(columns, clusters, replicate, sample)
     cc = clusters_tables.cluster_payload(tables, adata, clusters, clean_label, meta)
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,

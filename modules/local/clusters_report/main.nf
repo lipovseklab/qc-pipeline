@@ -15,7 +15,7 @@ process clusters_report {
     script:
     """
     clusters_report.py --adata=${adata} --tables tables --scope='${meta.scope}' --replicate='${meta.replicate ?: ''}' \\
-        --max-cells ${params.report_max_cells} --version '${workflow.manifest.version}'
+        --sample='${meta.sample ?: ''}' --max-cells ${params.report_max_cells} --version '${workflow.manifest.version}'
     """
 
     stub:

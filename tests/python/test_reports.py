@@ -378,7 +378,7 @@ def test_cluster_tab_lists_pairs_sharing_no_replicate_as_not_tested(tmp_path):
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=out)
-    assert 'shares no replicate is not tested' in html
+    assert 'except pairs that share no replicate' in html
 
 
 def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
@@ -427,7 +427,7 @@ def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unp
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=out)
-    assert ('shared replicate: 0 genes' in html) == ('no shared replicate' in html) == bool(out['unpaired'])
+    assert ('shared replicate: 0 genes' in html) == bool(out['unpaired'])
 
 
 @pytest.mark.parametrize('basis, text', [('pca', 'PCA cosine kNN graph of half A'),
@@ -486,7 +486,7 @@ def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(t
     assert panel.count('cluster and pool are confounded') == 3
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=cc)
-    assert 'lower = more variable between nuclei than Poisson' in html
+    assert 'lower = more variable than Poisson' in html
     assert 'theta infinite): 12.0%' in html and 'Median theta of the other genes: 2.1' in html
     assert 'look too coarse: 2 (31% of genes, 2 of 2 splits)' in html
     # checked of total, and why the rest were skipped
@@ -631,3 +631,14 @@ def test_provenance_inputs_give_the_file_date(tmp_path):
     assert input_file(tmp_path / 'h5')['modified'] == '2026-12-14 20:57'
     (tmp_path / 'empty').mkdir()
     assert input_file(tmp_path / 'empty')['modified'] == 'folder'
+
+
+def test_projection_maps_each_column_once_and_the_maps_fact_only_for_a_sample():
+    """Projection: cluster, replicate and sample maps, each once (sample can be the replicate), only kept columns.
+    'Nuclei in the maps' is a key number only when the maps hold a sample of the nuclei."""
+    from reports import clusters_page
+    kept = {'cluster': ('Clusterings', 'cat'), 'pool': ('Design', 'cat')}
+    assert clusters_page.projection_columns(kept, 'cluster', 'pool', 'pool') == ['cluster', 'pool']
+    assert clusters_page.projection_columns(kept, 'cluster', '', 'sample') == ['cluster']
+    assert clusters_page.maps_fact(100, range(100)) == []
+    assert clusters_page.maps_fact(100, range(30)) == [['Nuclei in the maps (a sample)', '30']]

@@ -88,12 +88,21 @@ All notable changes to scstages are listed here. The format follows
   - pip checks the vaeda source archive against its sha256; `/licenses/packages.tsv` names its commit as the version.
   - The pip record of a build (`envs/<name>.pip.txt`) keeps a package installed from a URL as `name @ URL`
     (`containers/pip_record.py`).
+- Clusters and programmes reports: the Projection tab shows three maps in a line, and adds a map by sample (the
+  samplesheet's `sample` column; new report option `--sample`). "Nuclei in the maps" is shown only when the maps hold
+  a sample of the nuclei.
+- Clusters report: the text uses the terms of the docs (merge rule, split selection, cluster selection) in place of
+  "rule 1" and "rule 3". The table files keep their column names. Methods is rewritten in sections (count splitting,
+  clusters, pair tests, cluster DGEs). Mean ARI has 2 decimals; the across-replicates warning is shorter; the DE dot
+  plot gene names are not in italics.
 
 ### `Fixed`
 
 - Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
   score group (local, global, mean), over bases and maps, with a colour bar each.
 - QC report: going from one damage-panel gene back to the grid no longer breaks the plots (the hidden plot is freed).
+- Clusters and programmes reports: on a window narrower than 1000 px, the Final splits plots no longer collapse to
+  zero height.
 - **Doc links**: code comments and two error messages (the missing ligand–receptor resource) named doc pages that
   the new site moved; they now name the new pages, and the messages give the site URL. A test checks that every doc
   page and site link named in the code exists. The samplesheet `name` message says the name is recorded in the

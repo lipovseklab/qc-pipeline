@@ -306,7 +306,7 @@ def test_finish_copes_with_one_k_a_missing_replicate_and_slashes_in_labels(tmp_p
     programme = a.uns['programmes']['gene_lists']['GEP_2']['programme']
     assert list(programme) == ['a_b'] and len(programme['a_b'])          # a flat key, as in the score names
     run(ROOT / 'bin' / 'programmes_report.py', '--adata', 'out.h5ad', '--tables', '.', '--replicate',
-        'no_such_column', cwd=tmp_path)
+        'no_such_column', '--sample', 'no_such_column', cwd=tmp_path)
 
 
 def test_clashing_cluster_labels_are_refused(tmp_path):

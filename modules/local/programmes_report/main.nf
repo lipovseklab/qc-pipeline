@@ -16,7 +16,8 @@ process programmes_report {
     script:
     """
     programmes_report.py --adata=${adata} --tables tables --scope='${meta.scope}' --replicate='${meta.replicate ?: ''}' \\
-        ${args} --max-cells ${params.report_max_cells} --version '${workflow.manifest.version}'
+        --sample='${meta.sample ?: ''}' ${args} \\
+        --max-cells ${params.report_max_cells} --version '${workflow.manifest.version}'
     """
 
     stub:

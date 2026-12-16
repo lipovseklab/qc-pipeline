@@ -210,7 +210,7 @@
       rows.forEach((r, i) => {
         const v = dot.logcpm[r][gi[c.gene]], p = dot.pct[r][gi[c.gene]];
         x.push(xs[j]); y.push(i); size.push(p || 0); colour.push(v === null || hi === lo ? 0 : (v - lo) / (hi - lo));
-        text.push(`<i>${c.gene}</i> · ${esc(name(r))}<br>log CPM ${fmt(v)}<br>${fmt(p)}% of cells detect it`);
+        text.push(`${esc(c.gene)} · ${esc(name(r))}<br>log CPM ${fmt(v)}<br>${fmt(p)}% of cells detect it`);
       });
     });
     const biggest = Math.min(15, (width - 200) / (xs[xs.length - 1] + 1) * 1.05);
@@ -233,7 +233,7 @@
         marker: {size: biggest * Math.sqrt(p / 100), color: css('--muted')}}))],
       {showlegend: true, legend: {x: 1.1, y: 1, yanchor: 'top', itemsizing: 'trace', title: {text: '% detected', font: {size: 10}}},
        margin: {l: 10, r: 200, t: opts.top || 10, b: 90}, annotations,
-       xaxis: axis({tickvals: xs, ticktext: cols.map(c => `<i>${esc(c.gene)}</i>`), tickangle: -90, tickfont: {size: 10.5}, ticks: '',
+       xaxis: axis({tickvals: xs, ticktext: cols.map(c => esc(c.gene)), tickangle: -90, tickfont: {size: 11.5}, ticks: '',
          showline: false, range: [-0.8, xs[xs.length - 1] + 0.8]}),
        yaxis: axis({autorange: 'reversed', tickvals: rows.map((r, i) => i), ticktext: rows.map(r => esc(name(r))), ticks: '',
          showline: false})});
@@ -280,10 +280,10 @@
       const rows = CC.lineage.map(([s, n, mid, found, jac, kept, fin]) => [`${s} → ${mid} → ${fin}`, Number(s), n,
         mid === s ? 'kept' : `→ ${mid}`, found, jac, rule(kept), Number(fin), name(fin)]);
       table('lineage-table', [{label: 'path', type: 'text'}, {label: 'starting cluster', type: 'num'}, {label: 'nuclei', type: 'num'},
-        {label: 'rule 1: neighbours', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'},
-        {label: `rule 3: found in (of ${CC.meta.splits || '?'})`, type: 'num', title: 'of the cluster after rule 1'},
-        {label: 'rule 3: median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after rule 1'},
-        {label: 'rule 3: result', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
+        {label: 'merge rule', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'},
+        {label: `found in (of ${CC.meta.splits || '?'} splits)`, type: 'num', title: 'of the cluster after the merge rule'},
+        {label: 'median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after the merge rule'},
+        {label: 'cluster selection', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
         {label: 'final cluster name', type: 'text'}], rows, {sort: 7, desc: false, name: 'split_process'});
     }
   }

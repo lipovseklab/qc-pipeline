@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from . import summaries as su
-from .clusters_page import cluster_names, key, plain
+from .clusters_page import cluster_names, key, maps_fact, plain, projection_columns
 from programme_rules.membership import MIN_GROUPS
 from .references import cite, plotting
 from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _numbers, classify_obs, clean_label,
@@ -229,7 +229,7 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
     """Key numbers, warnings and tables of the Overview tab."""
     chosen = rec['chosen']
     grid = rec.get('grid', {})
-    facts = [['Nuclei', f'{adata.n_obs:,}'], ['Nuclei in the maps', f'{len(take):,}'], ['GEPs (k)', f'{rec["k"]}'],
+    facts = [['Nuclei', f'{adata.n_obs:,}'], *maps_fact(adata.n_obs, take), ['GEPs (k)', f'{rec["k"]}'],
              ['Density threshold', f'{rec["threshold"]}'], ['cNMF genes', f'{rec["genes"]["cnmf genes"]:,}'],
              [f'Clusters ({clusters})', f'{view.obs["cluster"].nunique()}']]
     how = {'title': 'How k was chosen', 'header': ['item', 'value'],
@@ -268,7 +268,7 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
 
 
 # --- the page ---------------------------------------------------------------------------------------------------
-def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group: str = '',
+def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group: str = '', sample: str = '',
                   max_cells: int = 30000) -> dict:
     """Everything the programmes report shows, as JSON-ready values."""
     tables = Path(tables)
@@ -288,7 +288,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     palette = palettes.get(order, {})
     geps = _read(tables, 'geps')
     take = subsample(adata.obs[clusters], max_cells)
-    columns, excluded = classify_obs(adata.obs, (replicate, order))
+    columns, excluded = classify_obs(adata.obs, (replicate, order, sample))
     if order in columns:          # a condition, drawn in its colours as in the heatmap rows (even if stored as numbers)
         columns[order] = (columns[order][0], 'cat')
     clusters_rec = plain(dict(adata.uns.get(key('clusters', scope), {})))
@@ -300,7 +300,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
         'min_cells': rule['min_cells'], 'rule': rule, 'all': [int(g) for g in geps['gep']],
         'gep_prefix': key('GEP', scope), 'order': order, 'replicate': replicate,
-        'projection_columns': [c for c in (clusters, order, replicate) if c and c in columns],
+        'projection_columns': projection_columns(columns, clusters, order, replicate, sample),
         'cluster_column': clusters,
         'cells': _cells(adata, adata, list(dict.fromkeys(panel)), projection, columns, palettes, take),
         'geps': gep_info,

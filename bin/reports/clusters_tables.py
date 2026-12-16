@@ -32,7 +32,7 @@ TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
 # the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
 # A column that is empty for every split (the two across-replicates columns without a replicate column) is left out.
-# The two across-replicates columns are written by clusters.py combine (reported only; rule 1 does not use them):
+# The two across-replicates columns come from clusters.py combine (reported only; the merge rule ignores them):
 UNPAIRED_ZERO = 'across-replicates pairs sharing a replicate, 0 genes (would merge if tested)'
 NO_SHARED = 'across-replicates pairs sharing no replicate (cannot be tested)'
 RESOLUTION_COLUMNS = [
@@ -41,10 +41,10 @@ RESOLUTION_COLUMNS = [
     ('pairs merged', 'sum', 'pairs merged', ''),
     ('pairs not tested', 'sum', 'pairs not tested', 'fewer shared replicates than the minimum, or too few nuclei'),
     (UNPAIRED_ZERO, 'sum', 'shared replicate: 0 genes',
-     'pairs not tested by rule 1 (1 or more shared replicates, but fewer than the minimum) with 0 genes beyond the '
-     'fold change. They would merge at a lower minimum. Reported only: rule 1 does not merge them'),
+     'pairs the merge rule does not test (1 or more shared replicates, but fewer than the minimum) with 0 genes '
+     'beyond the fold change. They would merge at a lower minimum. Reported only: the merge rule does not merge them'),
     (NO_SHARED, 'sum', 'no shared replicate',
-     'pairs whose clusters share no replicate with enough nuclei in both: rule 1 cannot test them at any minimum'),
+     'pairs whose clusters share no replicate with enough nuclei in both: no test is possible at any minimum'),
 ]
 TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
