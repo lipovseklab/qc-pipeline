@@ -197,7 +197,7 @@
     common: cur => {
       bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets. A singlet is removed if it fails any rule. See Methods for the rules.`,
         ...(A ? [A.flagged.length
-          ? `Ambient RNA flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} passing nuclei. They are flagged, not removed.`
+          ? `Ambient RNA flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} passing nuclei. They are flagged, not removed. On the plots, a flagged cluster has a purple number.`
           : `Ambient RNA flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
       $('ol-legend').innerHTML = 'Removal step: ' + O.rules.map(r => `<span><i style="background:${r.colour}"></i>${esc(r.label)} (${n0(T0[r.key])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
@@ -306,6 +306,10 @@
     const hover = j => DM.values[j].map(v => `${DM.genes[j]} ${v}% of counts`);
     // the grid is one figure with a subplot per gene: one WebGL context (a browser keeps only a few)
     const COLS = Math.min(5, DM.genes.length), ROWS = Math.ceil(DM.genes.length / COLS);
+    // the small maps draw every k-th nucleus of the sample (at most GRID_MAX each): many large WebGL plots are slow
+    const GRID_MAX = 8000, step = Math.max(1, Math.ceil(XY.x.length / GRID_MAX));
+    const thin = v => step === 1 ? v : v.filter((_, i) => i % step === 0);
+    const gx = thin(XY.x), gy = thin(XY.y);
     function gridFigure() {
       const layout = {margin: {l: 4, r: 4, t: 20, b: 4}, annotations: []};
       const traces = DM.genes.map((g, j) => {
@@ -317,8 +321,8 @@
           colorbar: {thickness: 8, len: 0.55 / ROWS, x: x1 + 0.005, xanchor: 'left', y: (y0 + y1) / 2, outlinewidth: 0}};
         layout.annotations.push({text: esc(g), x: x0, y: y1 + 0.01, xref: 'paper', yref: 'paper', xanchor: 'left',
           yanchor: 'bottom', showarrow: false, font: {size: 12}});
-        return {type: 'scattergl', mode: 'markers', x: XY.x, y: XY.y, xaxis: `x${n}`, yaxis: `y${n}`, text: hover(j),
-          hoverinfo: 'text', marker: {size: 2.5, opacity: 0.5, color: DM.values[j], coloraxis: `coloraxis${n}`}};
+        return {type: 'scattergl', mode: 'markers', x: gx, y: gy, xaxis: `x${n}`, yaxis: `y${n}`, text: thin(hover(j)),
+          hoverinfo: 'text', marker: {size: 2.5, opacity: 0.5, color: thin(DM.values[j]), coloraxis: `coloraxis${n}`}};
       });
       draw('dm-grid', traces, layout);
     }
@@ -333,7 +337,8 @@
       const pick = curGene();
       bullets('dm-note', ['The damage panel: genes the species file lists as signs of damaged nuclei, debris or stress. The table groups them by function.',
         'The panel is only shown. No rule reads it, and it removes no nucleus.',
-        'Use the buttons to show every gene as a small map (Grid), or one gene on a large map.']);
+        'Use the buttons to show every gene as a small map (Grid), or one gene on a large map.',
+        step > 1 ? `The small maps show every ${step}th nucleus of the sample (${n0(gx.length)}), so they draw fast; a large map shows all.` : null]);
       // one plot at a time: free the hidden one (a browser keeps only a few WebGL contexts)
       const [on, off] = pick === GRID ? ['dm-grid', 'dm-map'] : ['dm-map', 'dm-grid'];
       if ($(off).classList.contains('js-plotly-plot')) Plotly.purge($(off));

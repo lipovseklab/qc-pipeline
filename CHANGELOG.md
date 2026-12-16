@@ -150,6 +150,14 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Fixed`
 
+- **Reports, shared plots** (no results change): Plotly wrote axis domains back into a shared layout object, so a
+  plot drawn after another could lose its subplot layout (QC report: the damage grid drew every gene in one box after
+  a single-gene map). `draw()` now gives Plotly a copy.
+- **TopOMetry tab** (no results change): the colour bars of the scores table get a fixed width beside each block, so
+  they no longer overlap the next block on a narrow page.
+- **QC report, Damage panel** (no results change): the small maps of the grid draw at most 8,000 nuclei each (the
+  large map draws the whole sample), so the tab opens faster. The Outliers note says what a purple cluster number
+  means (the ambient RNA flag).
 - **Communication report, Table downloads** (no results change): types whose names differ only in punctuation (e.g.
   `A/B` and `A B`) get different file names (`A-B`, `A-B-2`).
 - Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
