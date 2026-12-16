@@ -27,8 +27,8 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 
 ## Header
 
-Tiles with the key numbers: nuclei in, doublets, other outliers, nuclei that pass, nuclei with the ambient label (if
-any), QC clusters and batches.
+Tiles with the key numbers: nuclei in, doublets, other outliers, nuclei that pass, nuclei with the ambient RNA flag
+(if any), QC clusters and batches.
 
 ## Tabs
 
@@ -65,19 +65,22 @@ The Outliers tab and the Steps tab use the `qc_<rule>` columns of each nucleus. 
 
 - The **Steps** funnel counts each nucleus once, at the first rule it failed (`qc_first_fail`). A rule late in the
   order can show few nuclei, even if many nuclei fail it as well as an earlier rule.
-- The **Outliers** table counts every failure per rule (`fail_<rule>` in `outliers_limits.csv`).
+- The **Outliers** table has one row per QC cluster: singlets, kept (number and % of singlets), then the median and
+  limits of each metric, and the nuclei removed by each rule. It also counts each nucleus once, at its first failed
+  rule.
+- `outliers_limits.csv` counts every failure per rule (`fail_<rule>`).
 - Empty limits in a cluster mean "not tested": the cluster had too few singlets.
 
-## Ambient label
+## Ambient RNA flag
 
 Only with CellBender. The ambient share of a nucleus is CellBender's estimate of the share of its counts that is
 ambient RNA (`background_fraction`, 0 to 1).
 
 - The Outliers tab has an ambient view: the median ambient share of each QC cluster, over its nuclei that pass QC. A
   line marks 0.5 (half of the counts ambient).
-- A cluster whose median is above `outliers_ambient_max` (default 0.5) gets the label `qc_ambient` on all its nuclei.
-- The Steps table has a row "Ambient label (label)". It counts the labelled nuclei that pass QC. **The label removes no
-  nuclei.**
+- A cluster whose median is above `outliers_ambient_max` (default 0.5) gets the flag `qc_ambient` on all its nuclei.
+- The Steps table has a row "Ambient RNA flag (flag only)". It counts the flagged nuclei that pass QC. **The flag
+  removes no nuclei.**
 
 The estimate is less certain for single-nucleus data, and how much less depends on the method:
 
@@ -85,7 +88,7 @@ The estimate is less certain for single-nucleus data, and how much less depends 
 - Split-and-pool methods have no empty droplets. CellBender learns the ambient profile from the barcodes with the
   fewest counts instead.
 
-Use the label to find clusters to check, not to remove them.
+Use the flag to find clusters to check, not to remove them.
 
 ## References
 

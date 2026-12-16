@@ -80,12 +80,10 @@ Optional: `qc_pass` (without it, every nucleus is used) and the replicate column
 
 | Report tab | Look for |
 |---|---|
-| Clusters › Split process | which clusters the stage kept and which it merged, through each rule |
-| Start resolution table | the start resolution used, merges per split, and pairs that share too few replicates |
-| Cluster DGEs | marker genes of each cluster, and the genes that differ between pairs |
-| GO sets | gene sets up or down in each cluster and pair |
-
-<!-- TODO(step 8): tab names change with the report text rename. Check each tab in a test-data report. -->
+| Clusters › Final splits | agreement between the splits (ARI), and the final clusters on the map |
+| Clusters › Split process | the start resolution table, and which clusters the merge rule and cluster selection kept |
+| Clusters › DE dot plot | the genes unique to each cluster |
+| Clusters › DE contrasts | the genes and GO sets that differ between a cluster and its closest clusters |
 
 ## Options
 

@@ -66,16 +66,16 @@ A nucleus that fails one rule is still tested by the others, so it can fail seve
 - `qc_first_fail`: the first rule it failed, in the order above. Empty if it passed. The QC report's step funnel
   counts each nucleus once, by this column.
 
-## Ambient label
+## Ambient RNA flag
 
-The ambient label marks QC clusters made mostly of ambient RNA. **It is a label; it removes nothing.**
+The ambient RNA flag marks QC clusters made mostly of ambient RNA. **It is a flag only. It removes no nuclei.**
 
 - For each QC cluster, take the median ambient share (`background_fraction`, from CellBender) of its passing nuclei.
 - If the median is above 0.5 (`outliers_ambient_max`), every nucleus of the cluster gets `qc_ambient` = True.
 - Without an ambient estimate (no CellBender), there is no `qc_ambient` column. A nucleus without an ambient value
   gets NA.
 
-Look at labelled clusters in the QC report before you decide to keep or remove them.
+Look at flagged clusters in the QC report before you decide to keep or remove them.
 
 ## Single-cell data
 
@@ -127,7 +127,7 @@ Columns added: `qc_doublet`, `qc_reads`, `qc_genes`, `qc_reads_max`, `qc_mito`, 
 | `outliers_mito_max` | 1 | mitochondrial cap, % |
 | `outliers_rrna_max` | 3 | nuclear rRNA cap, % (0 = no rRNA rule) |
 | `outliers_ambient_column` | `background_fraction` | the obs column with the ambient share |
-| `outliers_ambient_max` | 0.5 | the cluster median above which a cluster is labelled ambient |
+| `outliers_ambient_max` | 0.5 | the cluster median above which a cluster gets the ambient RNA flag |
 | `outliers_min_nuclei` | 10 | clusters with fewer singlets get no reads or genes limits |
 | `outliers_metrics` | `{reads: mread_count, transcripts: tscp_count, genes: gene_count}` | the obs columns of the metrics |
 

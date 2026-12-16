@@ -1,6 +1,6 @@
 # Clusters report
 
-<!-- WAITING(step 8): the report still says "rule 1" and "rule 3". The step 8 PR renames them to the cluster merge rule and cluster selection; check the tab and section names in a test-data report then. Screenshots: post-v2 (notes/post-v2.md). -->
+<!-- Screenshots: post-v2 (notes/post-v2.md). -->
 
 The clusters report shows the outputs of the [clusters stage](clusters.md) for one scope, in one page.
 
@@ -33,18 +33,21 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 
 | Tab | Shows | Look for |
 |---|---|---|
-| Overview | key numbers; warnings; nuclei by cluster, by step and by replicate | a warning ¹ |
-| Projection | one map per obs column | how your metadata is distributed across the clusters |
+| Overview | key numbers ¹; warnings; nuclei by cluster, by step and by replicate | a warning ² |
+| Projection | three maps in a line: by cluster, replicate and sample ³ | how your metadata is distributed across the clusters |
 | TopOMetry | scores of each basis and map; intrinsic dimension; maps | why the stage chose its basis and map |
 | Explore obs | any obs column on any map, or two columns as a scatter | the distribution of any metadata column, on the map or against another column |
 | Clusters | the count-split results, in four views (below) | – |
 | Methods | each step in words, with its settings | – |
 | Provenance | the report command, settings, software versions, inputs | – |
-| References ² | every tool used or emulated, with version and DOI | – |
+| References ⁴ | every tool used or emulated, with version and DOI | – |
 
-1. No replicate column, no merge at any resolution, pairs that share too few replicates, or no GO results. See
+1. "Nuclei in the maps (a sample)" shows only when the maps show a sample of the nuclei (more than
+   `report_max_cells`).
+2. No replicate column, no merge at any resolution, pairs that share too few replicates, or no GO results. See
    [Replication warnings](#replication-warnings).
-2. A tab of its own when there are more than 8 references; otherwise under Provenance.
+3. A map for each of these columns that the data has. Explore obs shows any other column.
+4. A tab of its own when there are more than 8 references; otherwise under Provenance.
 
 The Provenance tab gives the command that wrote the report. The pipeline run's own command, settings, and code
 version are in `pipeline_info/provenance.json` in the run's output folder. See
