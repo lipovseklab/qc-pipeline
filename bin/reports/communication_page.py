@@ -230,6 +230,22 @@ def qc_text(qc: dict) -> str:
             + (f' Labels on {failed:,} nuclei that failed QC are left out.' if failed else ''))
 
 
+def caveat_text(record: dict) -> str:
+    """The caveats this run could give: contact, not adjacent needs the adjacency table and the resource's type;
+    the other two need their resource columns (bin/communication.py caveats)."""
+    cols = set(record.get('resource_columns', []))
+    checked = [name for name, ok in [
+        ('"contact, not adjacent" (a contact-type interaction between groups that the adjacency table calls distant)',
+         bool(record['settings'].get('communication_adjacency')) and 'type' in cols),
+        ('"type disputed" (the databases disagree on contact or secreted)', 'type check' in cols),
+        ('"connectomeDB rejected" (connectomeDB2020 excluded the pair)',
+         bool(cols & {'connectomedb rejected', 'connectomedb rejected subunit pair'}))] if ok]
+    if not checked:
+        return ('Caveats: none checked. The run has no adjacency table (communication_adjacency), and the resource '
+                'has no type check or connectomeDB2020 columns.')
+    return 'Caveats (labels only, nothing is removed): ' + ', '.join(checked) + '.'
+
+
 def methods(record: dict, payload: dict) -> list:
     """The Methods tab: one block per step, one fact per bullet. Sections and terms as in
     docs/stages/communication.md."""
@@ -237,6 +253,7 @@ def methods(record: dict, payload: dict) -> list:
     rep = record['replicate']
     comp = record.get('compare_within')
     rule = s.get('communication_edges')
+    cutoff = record.get('rank_cutoff', 0.01)          # a record made before rank_cutoff: v2.0.0 used 0.01
     share = f'{payload["top_share"] * 100:g}%'
     out = [['Groups and replicates', [
         f'Labels: {record["labels_source"]}. Nuclei without a label are left out.',
@@ -262,8 +279,9 @@ def methods(record: dict, payload: dict) -> list:
             'An edge is an interaction that is specific to its pair of groups in one replicate.',
             ('below_tie: an edge ranks better than the tie value of its run. The tie value is the specificity_rank '
              'shared by the interactions whose only strong specificity score is a CellPhoneDB p-value of 0. Each run '
-             'has its own tie value; the Overview table gives it. A run with no tie uses specificity_rank < 0.01.'
-             if rule == 'below_tie' else 'rank: an edge has a specificity_rank below 0.01.')]],
+             'has its own tie value; the Overview table gives it. A run with no tie uses specificity_rank '
+             f'< {cutoff:g}.'
+             if rule == 'below_tie' else f'rank: an edge has a specificity_rank below {cutoff:g}.')]],
         ['Replicate agreement (n of N)', [
             'tested_in (N): the replicates that tested both groups' + (f', with the same {comp}' if comp else '')
             + '. edge_in (n): the replicates where the interaction is an edge.',
@@ -285,9 +303,7 @@ def methods(record: dict, payload: dict) -> list:
             f'{payload["top_pairs"]} ligand-receptor pairs each.']]]
     labels = [f'evidence: the strongest kind of paper behind the pair ({RESEARCH} = a research article; '
               'weaker: ' + (', '.join(payload['weak']) or 'none') + ').' if payload['has']['evidence'] else None,
-              'Caveats (labels only, nothing is removed): "contact, not adjacent" (a contact-type interaction between '
-              'groups that the adjacency table calls distant), "type disputed" (the databases disagree on contact or '
-              'secreted), "connectomeDB rejected" (connectomeDB2020 excluded the pair).',
+              caveat_text(record),
               ('type: the interaction type from the resource (' + ', '.join(payload['types']) + '). The Type list '
                'redraws every tab from the interactions of one type. Table and Dot plot then show the top '
                f'{payload["top_n"]} of that type in each pairing (rank_in_type: the rank by specificity_rank inside '
