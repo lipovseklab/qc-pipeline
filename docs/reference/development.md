@@ -52,6 +52,10 @@ The layout follows nf-core conventions:
 CI runs all four on every pull request (`.github/workflows/ci.yml`). R tests run only where `Rscript` has edgeR, or
 with `RSCRIPT=<path>`; CI's Python job skips them.
 
+The report scripts (`bin/reports/templates/*.js`) are checked with `node --check` (`tests/python/test_report_js.py`).
+A syntax error there only shows in a browser, as an empty report. The test is skipped where `node` is not installed;
+CI's runners have it.
+
 For an end-to-end check, run the `test` profile with real images, to `programmes` (see [First run](../first-run.md)).
 
 ## Test data

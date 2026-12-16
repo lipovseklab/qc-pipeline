@@ -8,6 +8,8 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Added`
 
+- **JS syntax check** (no results change): `tests/python/test_report_js.py` runs `node --check` on each report
+  script, so CI finds a syntax error before a report is empty. Skipped where `node` is not installed.
 - **Programmes report, Cluster × sample heatmap** (no results change): with a sample column, the Heatmaps tab always
   has a Cluster × sample view (one block per cluster, one row per sample). Samples are in samplesheet order;
   `programmes_order` sorts them by its value first. The usage-by-sample plot uses the same order.
