@@ -165,5 +165,6 @@ Settings shared by every report.
 | Setting | Default | Description |
 |---|---|---|
 | `report_max_cells` | `30000` | Nuclei shown in the report maps. `0`: all. (≥ 0) |
+| `report_well` | – | obs column of a well (or another part of a batch, e.g. a barcode well). The QC report shows the doublet rate of each as a plate grid. Report only: doublets are still called within `doublets_unit`. Default: `doublets_unit`. |
 
 </div>

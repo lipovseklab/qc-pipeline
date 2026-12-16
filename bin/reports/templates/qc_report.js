@@ -156,7 +156,8 @@
       hovertemplate: `${esc(L.unit)} %{y}%{x}<br>%{z:.1f}% doublets of %{customdata:,} nuclei<extra></extra>`, colorbar: {title: '%', thickness: 8}}],
       {xaxis: axis({side: 'top', type: 'category'}), yaxis: axis({autorange: 'reversed', type: 'category'}), margin: {l: 30, r: 10, t: 30, b: 10}});
     bullets('db-wells-note', [`The ${L.unit} grid of one ${BATCH}: letters = rows, numbers = columns. Each box: % of its nuclei called doublets.`,
-      `Doublets were called within each ${L.unit}. Hover for the number of nuclei.`]);
+      L.called_in === L.unit ? `Doublets were called within each ${L.unit}. Hover for the number of nuclei.`
+        : `Doublets were called within each ${L.called_in || BATCH}, not each ${L.unit}: the grid only shows where they are. Hover for the number of nuclei.`]);
     }
     table('db-table', [BATCH, 'nuclei', ...DB.callers.map(c => `% doublets: ${short(c)}`)],
       DB.by_plate.map(p => [p.plate, p.n, ...DB.callers.map(c => p[c])]), BATCH);

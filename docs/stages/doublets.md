@@ -49,6 +49,9 @@ The stage flags doublets. It does not remove them. The outliers stage fails ever
 droplet, well or lane. In split-and-pool methods, set `doublets_unit` to the first-round well column, if
 each well held one sample.
 
+**To see doublet rates per well without calling within wells**, set `report_well` to the well column. The QC report
+then shows % doublets per well as a plate grid. The calls do not change.
+
 **Unit values must be unique across batches.** The stage calls doublets on all batches together, and groups nuclei by
 the unit value only. Two batches with the same well names (for example `A1`) are pooled into one unit. If well names
 repeat across batches, add a column that joins batch and well (for example `plate1_A1`) and name that column.

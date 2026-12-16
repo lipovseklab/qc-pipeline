@@ -8,6 +8,8 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Added`
 
+- **`report_well`** (report only; no results change): an obs column of wells. The QC report shows % doublets per well
+  as a plate grid, also when doublets are called per batch. Default: `doublets_unit`, as before.
 - **JS syntax check** (no results change): `tests/python/test_report_js.py` runs `node --check` on each report
   script, so CI finds a syntax error before a report is empty. Skipped where `node` is not installed.
 - **Programmes report, Cluster × sample heatmap** (no results change): with a sample column, the Heatmaps tab always

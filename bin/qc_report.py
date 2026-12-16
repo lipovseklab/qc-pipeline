@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--sample', required=True, help='obs column of the sample')
     p.add_argument('--metrics', required=True,
                    help='JSON {reads, transcripts, genes}: the obs columns of the per-nucleus metrics')
-    p.add_argument('--well', default='', help='obs column of the doublet unit drawn as a grid (e.g. a well); optional')
+    p.add_argument('--well', default='', help='obs column drawn as a grid of doublet rates (e.g. a well); optional')
     p.add_argument('--colour-by', default='', help='more obs columns to colour the cluster maps by, comma-separated')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
@@ -266,9 +266,13 @@ def main():
     # --- doublets
     calls = [c for c in ('doublet_scdblfinder', 'doublet_vaeda') if c in obs]
     shown = [(metrics[k], k) for k in ('genes', 'transcripts', 'reads') if metrics.get(k)]
-    # the doublet unit: the setting, else the unit the doublets stage saved (a restart at outliers has no setting)
-    unit = args.well or str(adata.uns.get('doublets', {}).get('unit') or '')
+    # the grid unit: --well (report_well, else doublets_unit), else the unit the doublets stage saved (a restart at
+    # outliers has no setting); the calls themselves were made within the saved unit (the batch when none)
+    called_in = str(adata.uns.get('doublets', {}).get('unit') or '') or batch
+    unit = args.well or (called_in if called_in != batch else '')
     well = unit if unit != batch else ''
+    if well and well not in obs:
+        log.warning(f"obs has no {well!r} column (report_well): no grid of doublet rates")
     dbl = qc_page.doublets(obs, calls, batch, well, emb, take, shown)
 
     # --- damage panel: shown only (qc_filter.py computes it; no rule reads it); none in an older AnnData
@@ -306,7 +310,7 @@ def main():
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} batches (obs column {batch})',
                      'Hover for values, drag to zoom, double-click to reset'],
-        'labels': {'batch': 'batch', 'unit': unit or 'batch',
+        'labels': {'batch': 'batch', 'unit': unit or 'batch', 'called_in': 'batch' if called_in == batch else called_in,
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
         'outliers': outl, 'damage': damage, 'topometry': topo, 'clusters': clus,
