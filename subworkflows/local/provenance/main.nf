@@ -136,7 +136,10 @@ def codeHistory(Map code) {
     } catch( Exception e ) {
         log.debug "could not read ${earlier}: ${e.message}"
     }
-    def history = (before?.code_history ?: [codeName(before)]) + [now]
+    def history = before?.code_history ?: [codeName(before)]
+    // one entry per change of code: a run resumed many times on the same clean code adds nothing
+    if( history.last() != now || now.contains('edited files') )
+        history = history + [now]
     def text = resumeCodeWarning(history)
     if( text )
         log.warn text

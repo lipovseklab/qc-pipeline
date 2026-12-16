@@ -70,7 +70,7 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def record(path: Path, source: dict, fetched) -> Path:
+def record(path: Path, source: dict | str, fetched) -> Path:
     """<file>.json beside the file: its source (URL, or the decoupler call and version), when it was fetched (UTC; null
     when unknown) and its sha256."""
     out = path.with_name(path.name + '.json')
