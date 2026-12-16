@@ -8,6 +8,12 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Added`
 
+- **Reference files in provenance** (no results change): `provenance.json` gives the path and sha256 of each
+  reference file the run can read (species file, `genes_gtf`, gene sets, ligand-receptor resource,
+  `communication_resource`, `programmes_hvgs`). `fetch_resources.py` writes `<file>.json` beside each download
+  (source, date, sha256).
+- **Reports** (no results change): the QC report's Damage panel links its sources (DOIs in the species files); the
+  clusters report's TopOMetry tab has the eigenvalue plots, as in the QC report.
 - **`-resume` warning** (wording/docs only; no results change): when the pipeline code is not the same as the earlier
   run's in `outdir` (another commit, or edited files), the log warns that cached tasks can keep the earlier code's
   results.
