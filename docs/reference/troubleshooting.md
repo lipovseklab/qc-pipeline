@@ -15,6 +15,7 @@ Find the message or symptom, then do what the second column says.
 | `<outdir> holds a run from <date>` | `outdir` holds an earlier run, and this run is not `-resume` | Use a new `outdir`, add `-resume`, or set `overwrite: true` ¹ |
 | `stop (X) comes before start (Y)` | `start` and `stop` in the wrong order | Change one of them. See [Stage overview](../stages/index.md) |
 | `The communication stage needs cell-type labels` | `stop: communication` without `labels` | Set `labels`, or stop at `programmes` |
+| warning: `-resume with different pipeline code` | you resumed a run with another commit, or with edited files | Fine for a test. For results you keep, start a new run in a new `outdir` |
 | warning: `This run is not from a release tag` | you ran a branch or a commit | Fine for a test. For results you keep, use `-r <version>` |
 | `Missing unknown <commit>` with `-r <commit>` | Nextflow's saved copy of the pipeline does not hold that commit ² | Run `nextflow pull lipovseklab/scstages -r <branch>`, then run again |
 

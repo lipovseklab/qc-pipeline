@@ -99,8 +99,6 @@ REFERENCES = {
               'using NATMI. Nat Commun 11, 5011 (2020)', '10.1038/s41467-020-18873-z'),
     'OmniPath': ('Türei D et al. Integrated intra- and intercellular signaling knowledge for multicellular omics '
                  'analysis. Mol Syst Biol 17, e9923 (2021)', '10.15252/msb.20209923'),
-    "Otsu's method": ('Otsu N. A threshold selection method from gray-level histograms. IEEE Trans Syst Man Cybern 9, '
-                      '62-66 (1979)', '10.1109/TSMC.1979.4310076'),
     'PaCMAP': ('Wang Y, Huang H, Rudin C, Shaposhnik Y. Understanding how dimension reduction tools work: an '
                'empirical approach to deciphering t-SNE, UMAP, TriMAP, and PaCMAP for data visualization. J Mach '
                'Learn Res 22, 1-73 (2021); arXiv:2012.04456', '10.48550/arXiv.2012.04456'),

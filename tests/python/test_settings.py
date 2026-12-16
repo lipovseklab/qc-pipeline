@@ -31,6 +31,7 @@ def test_decided_defaults():
     assert d['outliers_transform'] == 'log1p' and d['outliers_ambient_max'] == 0.5
     assert d['qc_leiden'] == 'igraph' and d['qc_basis'] == 'auto'
     assert d['programmes_k_step'] == 10
+    assert (d['clusters_splits'], d['clusters_min_found']) == (10, 5)
 
 
 @pytest.mark.parametrize('edit, message', [

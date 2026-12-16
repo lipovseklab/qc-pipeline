@@ -6,9 +6,9 @@ Order:
 2. PCA baseline (--pca-comps computed, --pca-npcs used for its graph and UMAP), for comparison.
 3. TopOMetry's bases (spectral scaffolds, diffusion and multiscale diffusion) and maps (--projections).
 4. Intrinsic dimension and the geometry-preservation scores of every basis and map (evaluate first).
-5. The basis: --basis, or with 'auto' the basis with the best scores (SP, then PF1, then PJS). The map: the best-scoring
-   map made from that basis. The graph: the basis's own graph (TopOMetry's refined diffusion operator; for PCA, a
-   cosine kNN graph).
+5. The basis and the map: with --basis auto, the basis-and-map pair with the best mean score (choose()); with a basis
+   given, that basis and its best-scoring map. The graph: the basis's own graph (TopOMetry's refined diffusion
+   operator; for PCA, a cosine kNN graph).
 6. Leiden at every --resolutions on that graph only (seed --seed); the clusters at --resolution are cluster_<scope>.
    The clusters stage gives no resolutions: its clusters come from the count splits (bin/clusters.py split).
 
@@ -43,6 +43,7 @@ from core.plain_strings import write_plain
 log = logging.getLogger('topometry')
 
 HALF_MIN_CELLS = 3      # half A: genes in fewer of its nuclei are left out before the HVGs (fit_graph)
+BASIS_RULE = 'pair mean'  # choose()'s rule, in the record; a record without it used an older rule (best SP first)
 
 # each basis with the maps made from it and the graph its clusters use
 BASES = {'ms_spectral_scaffold': {'maps': ('msTopoMAP', 'msTopoPaCMAP'), 'graph': 'P_of_msZ'},
@@ -97,13 +98,22 @@ def pca_baseline(adata, comps, npcs, n_neighbors, seed, umap=True):
 
 
 def choose(evaluation: pd.DataFrame, basis: str) -> tuple[str, str]:
-    """The basis (given, or the best by SP, then PF1, then PJS) and the best map made from it (mean of the scores)."""
+    """The basis and the map. With 'auto': the basis-and-map pair with the best score, where a pair scores the mean of
+    the basis's mean and the map's mean (mean = mean of PF1, PJS and SP); a map is paired only with the basis it is
+    made from. With a basis given: that basis and its best map (by mean; by the map alone when the basis has no
+    scores). A pair with no score (NaN) never wins."""
     ev = evaluation.set_index('representation') if 'representation' in evaluation else evaluation
+    mean = ev[['PF1', 'PJS', 'SP']].mean(axis=1)
     if basis == 'auto':
-        bases = ev.loc[ev.index.isin(list(BASES))]
-        basis = bases.sort_values(['SP', 'PF1', 'PJS'], ascending=False).index[0]
-    maps = ev.loc[ev.index.isin(BASES[basis]['maps'])]
-    projection = maps[['PF1', 'PJS', 'SP']].mean(axis=1).sort_values(ascending=False).index[0]
+        pairs = [((mean[b] + mean[m]) / 2, b, m) for b in BASES if b in mean for m in BASES[b]['maps'] if m in mean]
+    else:
+        pairs = [((mean[basis] + mean[m]) / 2 if basis in mean else mean[m], basis, m)
+                 for m in BASES.get(basis, {}).get('maps', ()) if m in mean]
+    pairs = [p for p in pairs if np.isfinite(p[0])]
+    if not pairs:
+        raise SystemExit(f'basis {basis}: no basis and map with scores in the TopOMetry evaluation '
+                         f'(rows: {", ".join(map(str, ev.index))})')
+    _, basis, projection = max(pairs, key=lambda p: p[0])      # max keeps the first of equal scores (BASES order)
     return basis, projection
 
 
@@ -221,7 +231,8 @@ def main():
     # added to the record, which earlier steps of the stage may have started (the QC filter's step records)
     record = args.uns_key or scope
     full.uns[record] = {**dict(full.uns.get(record, {})),
-        'basis': basis, 'projection': projection, 'basis_setting': args.basis, 'maps': maps,
+        'basis': basis, 'projection': projection, 'basis_setting': args.basis, 'basis_rule': BASIS_RULE,
+        'maps': maps,
         'evaluation': evaluation,
         'global_id': json.dumps(est.get('global_id', {}), default=float),
         'local_id': k(local_id[0]) if local_id else '',

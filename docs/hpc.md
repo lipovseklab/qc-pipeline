@@ -95,6 +95,8 @@ The programmes stage sizes its factorisation tasks by name: 1 core, 8 GB, 24 hou
 time, lower `programmes_stride` (fewer factorisations per task).
 
 To change a size, add a `withLabel` or `withName` block to your `-c` config.
+A change of size (cores, memory or time) does not make `-resume` run a finished task again: Nextflow does not
+include the size in a task's cache key.
 
 ## UCL Myriad
 

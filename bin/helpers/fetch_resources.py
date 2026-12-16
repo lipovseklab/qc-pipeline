@@ -17,6 +17,10 @@ Writes (names from the species file)
 Not this script: the communication stage's ligand-receptor resource (resources: liana). Build it once with
 bin/helpers/build_liana_resource.py, in the communication image; the last line it logs gives the command.
 
+Beside each file, <file>.json records where it came from, when, and its sha256 (record()). A file that was already
+there gets a record with fetched: null when it has none. The run's provenance.json gives the sha256 of the files it
+read.
+
 The files are not part of the repository; compute nodes may not have internet access, so the analysis reads these
 files instead of downloading anything. See docs/reference/resources.md for each file and the stage that uses it.
 
@@ -27,6 +31,9 @@ References
 - Badia-i-Mompel P et al. (2022). Bioinform Adv 2:vbac016. doi:10.1093/bioadv/vbac016 (decoupler)
 """
 import argparse
+import datetime
+import hashlib
+import json
 import logging
 import re
 import sys
@@ -55,12 +62,58 @@ def species_resources(species: str) -> dict:
     return res
 
 
-def fetch(path: Path, write) -> None:
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def record(path: Path, source: dict | str, fetched) -> Path:
+    """<file>.json beside the file: its source (URL, or the decoupler call and version), when it was fetched (UTC; null
+    when unknown) and its sha256."""
+    out = path.with_name(path.name + '.json')
+    info = {'file': path.name, 'source': source, 'fetched': fetched, 'sha256': sha256(path)}
+    text = json.dumps(info, indent=2) + '\n'
+    write_atomically(out, lambda tmp: Path(tmp).write_text(text))
+    return out
+
+
+UNKNOWN = 'unknown (file present before)'
+
+
+def fetch(path: Path, write, source: dict) -> None:
+    """Download to `path` unless it is there, with its record. A file that was there: a record with an unknown source
+    when it has none; when its record has another sha256, a warning and a new record (source unknown)."""
     if path.exists():
         log.info(f'{path} already exists, skipping')
+        rec = path.with_name(path.name + '.json')
+        if not rec.exists():
+            record(path, UNKNOWN, None)
+            return
+        try:
+            known = json.loads(rec.read_text()).get('sha256')
+        except (json.JSONDecodeError, AttributeError):          # not JSON, or not a JSON object
+            log.warning(f'{rec} cannot be read: it is written again, with source unknown')
+            record(path, UNKNOWN, None)
+            return
+        if known not in (None, sha256(path)):
+            log.warning(f'{path} changed since its record {rec.name} was written: the record now says source unknown')
+            record(path, 'unknown (file changed after its record)', None)
         return
     write_atomically(path, write)
+    record(path, source, datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'))
     log.info(f'Wrote {path}')
+
+
+def decoupler_source(call: str, **kw) -> dict:
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        v = version('decoupler')
+    except PackageNotFoundError:
+        v = None
+    return {'via': f'decoupler {call}', 'decoupler': v, 'database': 'OmniPath', **kw}
 
 
 def main():
@@ -79,12 +132,12 @@ def main():
         url = res.get('go_gmt_url')
         if not url:
             raise SystemExit(f'the species file names go_gmt ({res["go_gmt"]}) but not go_gmt_url')
-        fetch(out / res['go_gmt'], lambda tmp: urllib.request.urlretrieve(url, tmp))
+        fetch(out / res['go_gmt'], lambda tmp: urllib.request.urlretrieve(url, tmp), {'url': url})
     if res.get('collectri'):
         def collectri(tmp):
             import decoupler as dc
             dc.op.collectri(organism=organism, verbose=True).to_parquet(tmp)
-        fetch(out / res['collectri'], collectri)
+        fetch(out / res['collectri'], collectri, decoupler_source('op.collectri', organism=organism))
     if res.get('progeny'):
         top = re.search(r'top(\d+)', res['progeny'])
         if top and int(top.group(1)) != args.progeny_top:
@@ -93,7 +146,8 @@ def main():
         def progeny(tmp):
             import decoupler as dc
             dc.op.progeny(organism=organism, top=args.progeny_top, verbose=True).to_parquet(tmp)
-        fetch(out / res['progeny'], progeny)
+        fetch(out / res['progeny'], progeny,
+              decoupler_source('op.progeny', organism=organism, top=args.progeny_top))
 
     if res.get('liana') and not (out / res['liana']).exists():
         log.info('The communication stage\'s ligand-receptor resource is not downloaded: build it once with\n'

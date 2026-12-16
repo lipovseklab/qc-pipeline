@@ -8,11 +8,17 @@
   const pct = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : '';
   const L = D.labels, BATCH = L.batch, ALL = 'all';
 
-  // a plain table with the shared tool row (downloads); rows already in their default order
-  function table(id, head, rows, order, full) {
+  // text with sources as '(Author year, doi:<doi>)': the source becomes a link to the paper (species file reasons)
+  const DOI = /\(([^()]*?),\s*doi:(10\.[^\s()]+)\)/g;
+  const doiHtml = s => esc(s).replace(DOI, (_, who, doi) => `(<a href="https://doi.org/${encodeURI(doi)}" target="_blank" rel="noopener">${who}</a>)`);
+
+  // a plain table with the shared tool row (downloads); rows already in their default order. links: cells of these
+  // columns show their DOIs as links (the downloads keep the text)
+  function table(id, head, rows, order, full, links = []) {
     const host = $(id), t = document.createElement('table');
     const tr = cells => { const r = document.createElement('tr');
-      cells.forEach((c, j) => { const td = document.createElement(cells === head ? 'th' : 'td'); td.textContent = c;
+      cells.forEach((c, j) => { const td = document.createElement(cells === head ? 'th' : 'td');
+        if (cells !== head && links.includes(j)) td.innerHTML = doiHtml(c); else td.textContent = c;
         if (typeof rows[0]?.[j] === 'number') td.className = 'num'; r.append(td); }); return r; };
     const th = document.createElement('thead'); th.append(tr(head));
     const tb = document.createElement('tbody'); rows.forEach(r => tb.append(tr(r.map(v => typeof v !== 'number' ? v
@@ -320,9 +326,9 @@
     const oneMap = j => { const s = scale(j);
       map('dm-map', XY, {color: DM.values[j], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, opacity: 0.5,
         colorbar: {thickness: 8, len: 0.5, title: {text: '%', side: 'top'}}}, hover(j),
-        {title: {text: `<b>${esc(DM.genes[j])}</b><br><span style="font-size:12px;color:${css('--muted')}">${esc(DM.reasons[j] || 'no reason given in the species file')}</span>`,
+        {title: {text: `<b>${esc(DM.genes[j])}</b><br><span style="font-size:12px;color:${css('--muted')}">${doiHtml(DM.reasons[j] || 'no reason given in the species file')}</span>`,
           font: {size: 14}, x: 0.02, y: 0.98, yanchor: 'top'}, margin: {l: 4, r: 4, t: 56, b: 4}}); };
-    table('dm-table', ['function', 'genes', 'notes'], DM.groups.map(g => [g.function, g.genes.join(', '), g.notes.join('; ')]), 'species file order');
+    table('dm-table', ['function', 'genes', 'notes'], DM.groups.map(g => [g.function, g.genes.join(', '), g.notes.join('; ')]), 'species file order', undefined, [0, 2]);
     Report.onShow('damage', () => {
       const pick = curGene();
       bullets('dm-note', ['The damage panel: genes the species file lists as signs of damaged nuclei, debris or stress. The table groups them by function.',

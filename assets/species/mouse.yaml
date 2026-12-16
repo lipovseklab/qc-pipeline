@@ -22,10 +22,10 @@ gene_sets:
   hemo:                 # haemoglobins (metric only)
     names: '^Hb[ab]-.*$'
 # Orthogonal QC panel: shown on the QC report's Damage panel tab, never used to remove nuclei. Each gene with the
-# reason (the tab shows it).
+# reason (the tab shows it). A source as (Author year, doi:<doi>) becomes a link to the paper in the report.
 damage_panel:
-  Malat1: nuclear lncRNA; low = cytoplasm carry-over or debris (Montserrat-Ayuso & Esteve-Codina 2024)
-  Cdk8: stress and survival after ribosome stress (Friedson et al. 2025)
+  Malat1: nuclear lncRNA; low = cytoplasm carry-over or debris (Montserrat-Ayuso & Esteve-Codina 2024, doi:10.1186/s12864-024-11015-5)
+  Cdk8: stress and survival after ribosome stress (Friedson et al. 2025, doi:10.1091/mbc.E24-04-0164)
   Lars2: often reported with rRNA-rich, low-quality nuclei
   Cmss1: often reported with rRNA-rich, low-quality nuclei
   Mir6236: often reported with rRNA-rich, low-quality nuclei

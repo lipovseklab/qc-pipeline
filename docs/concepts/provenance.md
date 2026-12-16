@@ -29,7 +29,7 @@ Each run writes `pipeline_info/provenance.json`, and its own copy, `provenance_<
 | `nextflow` | version and build |
 | `dataset` | the samplesheet row and the stages run |
 | `params` | every setting, after defaults |
-| at the end | status, duration, error message, the sha256 of each container image ¹ |
+| at the end | status, duration, error message, the sha256 of each container image ¹, and the path and sha256 of each reference file the run can read (species file, `genes_gtf`, the gene sets and ligand-receptor resource in `resources_dir`, `communication_resource`, `programmes_hvgs`). The stages download nothing while they run |
 
 1. Status is `completed` or `failed`.
 
@@ -52,10 +52,10 @@ tests, and cNMF. The seed is recorded at each stage.
 | cNMF programmes (GEPs) | close; the chosen k can differ ³ |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
-1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data
-   gave close clusters (ARI > 0.8). The final clusters can differ more with the default `clusters_min_found` (6):
-   compare two runs before you rely on small clusters. With `qc_n_jobs: 1`, the QC graph is expected to be the same
-   (not tested). See [Repeatability](count-split.md#repeatability).
+1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data gave
+   close clusters (ARI > 0.8) with the default `clusters_min_found` (5). With a higher `clusters_min_found`, the final
+   clusters can differ more: compare two runs before you rely on small clusters. With `qc_n_jobs: 1`, the QC graph is
+   expected to be the same (not tested). See [Repeatability](count-split.md#repeatability).
 2. The maps are for display only. No result depends on them.
 3. Two runs of the same data, with the same code, seed and images on the same machine, gave close programmes. The
    clusters of the two runs differed (¹), so cNMF did not get the same input, and the k rule chose a different k.

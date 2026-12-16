@@ -149,7 +149,7 @@ qc:
     where: obsm
     written_by: qc
     type: matrix
-    meaning: "The QC basis: the TopOMetry embedding the QC graph is built on (uns['qc']['basis'] says which)."
+    meaning: "The QC basis: the embedding the QC graph is built on, a TopOMetry basis or Scanpy PCA (uns['qc']['basis'] says which)."
   X_projection_qc:
     where: obsm
     written_by: qc
@@ -263,7 +263,7 @@ clusters:
     where: obsm
     written_by: clusters
     type: matrix
-    meaning: "The basis the graph is built on: the TopOMetry embedding that best preserves the data's geometry (uns['clusters{scope}']['basis'] says which)."
+    meaning: "The basis the graph is built on: the embedding of the best basis-and-map pair (a TopOMetry basis, or Scanpy PCA when the pca and UMAP_on_PCA pair scores best), or the one the basis setting names (uns['clusters{scope}']['basis'] says which)."
   X_projection{scope}:
     where: obsm
     written_by: clusters

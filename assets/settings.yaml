@@ -63,7 +63,7 @@ qc:
     min_cells_per_gene:  {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer nuclei than this are removed."}
     n_hvgs:              {type: integer, default: null, minimum: 100, description: "Highly variable genes for TopOMetry. Default: TopOMetry's own."}
     basis:               {type: string, default: auto,
-                          description: "Basis whose graph is clustered and whose map the reports use. `auto`: the winner of TopOMetry's geometry-preservation comparison."}
+                          description: "Basis whose graph is clustered and whose map the reports use. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP)."}
     resolutions:         {type: array, items: {type: number, minimum: 0}, default: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], description: "Leiden resolutions for the QC cluster series. A list. For one resolution, give a list of one, for example `[0.4]`. It must hold `qc_resolution`."}
     resolution:          {type: number, default: 0.4, minimum: 0, description: "The resolution whose clusters the outlier rule uses."}
     leiden:              {type: string, default: igraph, enum: [igraph, leidenalg], description: "Leiden implementation. One of `igraph` or `leidenalg`."}
@@ -114,7 +114,7 @@ clusters:
   settings:
     min_cells_per_gene:  {type: integer, default: 3, minimum: 0, description: "Genes detected in fewer kept nuclei than this are removed."}
     basis:               {type: string, default: auto, enum: [auto, ms_spectral_scaffold, spectral_scaffold, pca],
-                          description: "Basis whose graph is clustered, for the full counts and every half A. `auto`: the winner of TopOMetry's geometry-preservation comparison on the full counts.<br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`."}
+                          description: "Basis whose graph is clustered, for the full counts and every half A. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP) on the full counts.<br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`."}
     splits:              {type: integer, default: 10, minimum: 2, description: "Number of count splits. Each split repeats the clustering and the tests on a new random split of the counts."}
     resolutions:         {type: array, items: {type: number, exclusiveMinimum: 0}, minItems: 1, default: [0.6, 0.8, 1.0],
                           description: "Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last."}
@@ -125,7 +125,7 @@ clusters:
     fdr:                 {type: number, default: 0.05, minimum: 0, maximum: 1, description: "Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged."}
     min_replicates:      {type: integer, default: 3, minimum: 1, description: "The fewest shared replicates for the merge rule to test a pair. A pair with fewer is not merged.<br>The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). If the two clusters share no replicate, the DGEs do not test it either."}
     min_jaccard:         {type: number, default: 0.6, minimum: 0, maximum: 1, description: "A cluster is found in another split if its best Jaccard is at least this."}
-    min_found:           {type: integer, default: 6, minimum: 1, description: "A cluster is kept if it is found in at least this many splits (at most `clusters_splits`)."}
+    min_found:           {type: integer, default: 5, minimum: 1, description: "A cluster is kept if it is found in at least this many splits (at most `clusters_splits`)."}
     min_nuclei:          {type: integer, default: 10, minimum: 1, description: "Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped.<br>A pair that loses a cluster is not tested, so not merged."}
     max_nuclei:          {type: integer, default: 1000, minimum: 10, description: "Without a replicate column: the number of nuclei per cluster in each nucleus-level edgeR test. A seeded random sample selects them. At least `clusters_min_nuclei`."}
     describe:            {type: string, default: null, description: "obs column shown next to the clusters. The report shows its two most common values per cluster."}
@@ -142,7 +142,7 @@ programmes:
     stride:              {type: integer, default: 10, minimum: 1, description: "Factorisations per task. Each task runs one cNMF worker."}
     hvgs:                {type: string, format: file-path, default: null, description: "Gene list for cNMF. Default: the clusters stage's HVGs."}
     selected_k:          {type: object, default: null, additionalProperties: {type: integer, minimum: 2}, description: "Default: the k rule chooses k for each scope.<br>To choose k yourself, give it per scope by name: `all` for the whole data, else the subset's name, for example {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid."}
-    threshold:           {type: number, default: null, exclusiveMinimum: 0, description: "Default: per k, the valley of the local density histogram (Otsu).<br>A number: one local density threshold for every k, in the k rule and the consensus."}
+    threshold:           {type: number, default: null, exclusiveMinimum: 0, description: "Default: per k, the first gap above the main peak of the local density histogram.<br>A number: one local density threshold for every k, in the k rule and the consensus."}
     k_rule_reproducibility: {type: array, items: {type: number, minimum: 0, maximum: 1}, default: [0.8, 0.9], description: "A GEP is reliable if it is found in at least this share of the runs."}
     k_rule_cosine:       {type: number, default: 0.9, minimum: 0, maximum: 1, description: "Cosine at which two GEPs count as the same."}
     group:               {type: string, default: null, description: "obs column that splits the heatmap rows into blocks (for example tissue)."}

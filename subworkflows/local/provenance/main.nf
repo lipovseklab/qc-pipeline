@@ -92,12 +92,95 @@ def imageSha256(path) {
     return sha
 }
 
+// the reference files of the run (utils_pipeline referenceFiles): role -> [path, sha256]. Skipped for stub runs. Never
+// stops the final provenance.json: a file that can't be hashed gets sha256 null.
+def referenceHashes(Map files) {
+    if( workflow.stubRun ) return [:]
+    return files.collectEntries { role, f -> [(role): [path: f.toString(), sha256: fileSha256(f)]] }
+}
+
+def fileSha256(path) {
+    try {
+        def proc = ['sha256sum', path.toString()].execute()
+        def out = new StringBuilder()
+        def err = new StringBuilder()
+        proc.waitForProcessOutput(out, err)
+        return proc.exitValue() == 0 ? out.toString().tokenize(' ')[0] : null
+    } catch( Exception e ) {
+        log.warn "Couldn't hash ${path}: ${e.message}"
+        return null
+    }
+}
+
 // make params JSON-friendly (paths, GStrings and other objects -> text)
 def plain(v) {
     if( v instanceof Map )        return v.collectEntries { k, x -> [(k.toString()): plain(x)] }
     if( v instanceof Collection ) return v.collect { x -> plain(x) }
     if( v == null || v instanceof Number || v instanceof Boolean ) return v
     return v.toString()
+}
+
+// -resume reuses the cached tasks of earlier runs. If the pipeline code changed since then, a task whose script did
+// not change keeps its result from the earlier code, so the results can mix code versions. provenance.json keeps the
+// code of every launch into this outdir since the last fresh run (pipeline.code_history), so a second -resume on the
+// new code still warns. Called before writeProvenance, which replaces the earlier provenance.json. Returns the history
+// for this run's record.
+def codeHistory(Map code) {
+    def now = codeEntry(code)
+    def earlier = file("${params.outdir}/pipeline_info/provenance.json")
+    if( !workflow.resume || !earlier.exists() )
+        return [now]
+    def before = null
+    try {
+        before = new groovy.json.JsonSlurper().parseText(earlier.text)?.pipeline
+    } catch( Exception e ) {
+        log.debug "could not read ${earlier}: ${e.message}"
+    }
+    // an entry that is not a map (an older record) has no commit on record
+    def history = (before?.code_history ?: [codeEntry(before)]).collect { h -> historyEntry(h) }
+    // one entry per change of code: a run resumed many times on the same clean commit adds nothing
+    if( !sameCode(history.last(), now) )
+        history = history + [now]
+    def text = resumeCodeWarning(history)
+    if( text )
+        log.warn text
+    return history
+}
+
+// one entry of pipeline.code_history: the commit, whether files were edited, and a label for people (git describe).
+// Launches are compared on commit and edits, not on the label: a tag moved to another commit keeps its label.
+def codeEntry(Map c) {
+    [commit: c?.commit ?: null, changed: c?.changed ? true : false, label: codeName(c)]
+}
+
+// an entry of an older record (a label only): no commit on record
+def historyEntry(h) {
+    if( h instanceof Map )
+        return h
+    return [commit: null, changed: false, label: h.toString()]
+}
+
+// the same clean commit. Edited files or an unknown commit never count as the same: two launches "with edited files"
+// can hold different edits.
+def sameCode(Map a, Map b) {
+    a.commit && a.commit == b.commit && !a.changed && !b.changed
+}
+
+// the warning text for the code history of an outdir (oldest first, codeEntry maps), or null when every launch used
+// the same clean commit
+def resumeCodeWarning(List history) {
+    if( history.size() < 2 || history.every { h -> sameCode(h, history[0]) } )
+        return null
+    def names = history.collect { h -> h.commit && !h.label.contains(h.commit.take(12)) ? "${h.label} @ ${h.commit.take(12)}" : h.label }
+    "-resume with different pipeline code: this outdir holds results from ${names.unique(false).join(', ')}. " +
+        "Cached tasks whose scripts did not change keep the earlier code's results, so the results can mix code " +
+        "versions. For results you may use, start a new run in a new outdir."
+}
+
+def codeName(Map c) {
+    if( !c?.commit )
+        return 'an unknown commit'
+    return "${c.describe ?: c.commit.take(12)}${c.changed ? ' with edited files' : ''}"
 }
 
 def writeProvenance(Map code, Map dataset, String range, Map extra = [:]) {

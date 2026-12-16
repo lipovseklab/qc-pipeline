@@ -559,58 +559,81 @@
   // usage by cluster x age: one row per cluster (every cluster; grey: clusters that do not use the GEP), one panel per
   // age (one panel without an order column), usage along x. Decile boxes (boxen) from every nucleus, a marker per
   // replicate. The page scrolls; the plot is as tall as its rows.
-  function drawUsage() {
-    const U = P && P.usage, el = $('usage-plot');
-    if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
-    const data = U.data[gep];
-    const used = new Set(row(gep).using || []);
-    const rows = U.clusters.filter(c => U.groups.some(g => g[0] === c));
-    const ages = U.ages.filter(a => U.groups.some(g => g[1] === a));
-    const yOf = Object.fromEntries(rows.map((c, k) => [c, k]));
-    const top = Math.max(0.02, ...U.groups.map((g, k) => Math.max(data[k][8], ...data[k][10].map(r => r[1])))) * 1.05;
-    bullets('usage-note', [`GEP ${gep}. One row = one cluster.${ORDER ? ` One panel = one ${ORDER} value.` : ''} Bold purple rows: clusters that use the GEP (${rows.filter(c => used.has(c)).length}). Grey rows: the other clusters.`,
-      'Bands: the deciles of the usage of every nucleus, from the 10th to the 90th percentile. Bands get taller and darker towards the median. Line: the median.',
-      `◆: the mean of each ${U.replicate || 'replicate'}. Every panel has the same usage scale. Groups with fewer than ${D.min_cells} nuclei are left out.`]);
-    const M = {t: 30, b: 50}, rowPx = 34;
-    el.style.height = `${rows.length * rowPx + M.t + M.b}px`;
-    const left = Math.min(280, 20 + 6.5 * Math.max(...rows.map(c => String(name(c)).length)));
-    const traces = [], shapes = [], annotations = [], lay = {};
-    // seaborn's light_palette: from near the background to the row's colour; t in 0-1
+  // vertical boxen, as seaborn.boxenplot: one band between each pair of neighbouring deciles (10-20, ..., 80-90); bands
+  // nearer the median are wider and darker. Width is proportional to the share of nuclei outside the band's box (40-60:
+  // 40% each side, 30-70: 30%, 20-80: 20%, 10-90: 10%), as seaborn's 'exponential' widths are for letter values; colour
+  // strength follows seaborn's 2^((exponent + 2) / 3). items: {x, half (half-width of the central bands), d (deciles,
+  // n), colour, strong, hover, reps ([[name, mean, n]])}
+  // At least 8 category widths on the x axis, so a few categories keep narrow boxes.
+  function boxen(el, items, ticks, top, title, height) {
     const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const [br, bg, bb] = rgb(css('--bg'));
     const mixer = hex => { const [ar, ag, ab] = rgb(hex);
       return t => `rgb(${[ar * t + br * (1 - t), ag * t + bg * (1 - t), ab * t + bb * (1 - t)].map(Math.round).join(',')})`; };
-    // boxen as in seaborn.boxenplot: one band between each pair of neighbouring deciles (10-20, ..., 80-90); bands
-    // nearer the median are taller and darker. Height is proportional to the share of nuclei outside the band's box
-    // (40-60: 40% each side, 30-70: 30%, 20-80: 20%, 10-90: 10%), as seaborn's 'exponential' widths are for letter
-    // values; colour strength follows seaborn's 2^((exponent + 2) / 3).
-    const HALF = 0.3;                                               // half-height of the central bands (row units)
-    const band = lv => ({w: HALF * (lv + 1) / 4, a: Math.pow(2, (lv - 3) / 3)});   // lv 3 = central, 0 = outermost
+    const band = (lv, half) => ({w: half * (lv + 1) / 4, a: Math.pow(2, (lv - 3) / 3)});      // lv 3 = central
     const bands = [[0, 1, 0], [1, 2, 1], [2, 3, 2], [3, 4, 3], [4, 5, 3], [5, 6, 2], [6, 7, 1], [7, 8, 0]];
-    const gapX = 0.03, wide = (1 - gapX * (ages.length - 1)) / ages.length;
-    ages.forEach((age, j) => {
-      const ax = j ? j + 1 : '', xname = `x${ax}`, x0 = j * (wide + gapX);
-      lay[`xaxis${ax}`] = axis({domain: [x0, x0 + wide], range: [0, top], anchor: 'y', nticks: 4, tickfont: {size: 9},
-        title: ages.length > 1 ? {text: esc(age), font: {size: 11}} : {text: 'usage', font: {size: 11}}});
-      const pts = {x: [], y: [], text: [], colour: []};
-      U.groups.forEach((g, gi) => {
-        if (g[1] !== age) return;
-        const c = g[0], k = yOf[c], d = data[gi], on = used.has(c), mix = mixer(on ? css('--accent') : css('--muted'));
-        bands.forEach(([lo, hi, lv]) => { const b = band(lv); shapes.push({type: 'rect', xref: xname, yref: 'y', x0: d[lo], x1: d[hi],
-          y0: k - b.w, y1: k + b.w, fillcolor: mix(b.a), line: {color: css('--bg'), width: 0.6}, layer: 'below'}); });
-        shapes.push({type: 'line', xref: xname, yref: 'y', x0: d[4], x1: d[4], y0: k - HALF, y1: k + HALF,
-          line: {color: on ? css('--text') : css('--muted'), width: 1.2}});
-        traces.push({type: 'scatter', mode: 'markers', x: [d[4]], y: [k], xaxis: xname, yaxis: 'y', marker: {size: 18, opacity: 0}, hoverinfo: 'text',
-          text: [`${esc(name(c))}${on ? ' (uses this GEP)' : ''}${ORDER ? `, ${esc(age)}` : ''}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
-        d[10].forEach(r => { pts.x.push(r[1]); pts.y.push(k + HALF + 0.12); pts.colour.push(on ? css('--text') : css('--muted'));
-          pts.text.push(`${esc(name(c))}${ORDER ? `, ${esc(age)}` : ''}<br>${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} nuclei)`); });
-      });
-      traces.push({type: 'scatter', mode: 'markers', x: pts.x, y: pts.y, xaxis: xname, yaxis: 'y', text: pts.text, hoverinfo: 'text',
-        marker: {size: 5, color: pts.colour, symbol: 'diamond'}});
+    const shapes = [], traces = [], reps = {x: [], y: [], text: [], colour: []};
+    items.forEach(it => {
+      const mix = mixer(it.colour), d = it.d;
+      bands.forEach(([lo, hi, lv]) => { const b = band(lv, it.half); shapes.push({type: 'rect', xref: 'x', yref: 'y',
+        x0: it.x - b.w, x1: it.x + b.w, y0: d[lo], y1: d[hi], fillcolor: mix(b.a), line: {width: 0}, layer: 'below'}); });
+      shapes.push({type: 'line', xref: 'x', yref: 'y', x0: it.x - it.half, x1: it.x + it.half, y0: d[4], y1: d[4],
+        line: {color: it.strong ? css('--text') : css('--muted'), width: 1.2}});
+      traces.push({type: 'scatter', mode: 'markers', x: [it.x], y: [d[4]], marker: {size: 14, opacity: 0}, hoverinfo: 'text', text: [it.hover]});
+      (it.reps || []).forEach(r => { reps.x.push(it.x); reps.y.push(r[1]); reps.colour.push(it.strong ? css('--text') : css('--muted'));
+        reps.text.push(`${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} nuclei)`); });
     });
-    lay.yaxis = axis({range: [rows.length - 0.4, -0.6], tickvals: rows.map((c, k) => k), ticks: '', showline: false,
-      ticktext: rows.map(c => used.has(c) ? `<b>${esc(name(c))}</b>` : esc(name(c))), tickfont: {size: 11}});
-    draw(el, traces, Object.assign(lay, {shapes, annotations, showlegend: false, margin: {l: left, r: 20, t: M.t, b: M.b}}));
+    if (reps.x.length) traces.push({type: 'scatter', mode: 'markers', x: reps.x, y: reps.y, text: reps.text, hoverinfo: 'text',
+      marker: {size: 6, color: reps.colour, symbol: 'diamond', line: {color: css('--bg'), width: 0.8}}});
+    // height: of the plot area; the figure adds the margins (the bottom one fits the slanted names)
+    const bottom = 20 + 6.2 * Math.min(40, Math.max(...ticks.text.map(t => String(t).replace(/<[^>]+>/g, '').length)));
+    el.style.height = `${height + 10 + bottom}px`;
+    draw(el, traces, {shapes, showlegend: false, margin: {l: 60, r: 20, t: 10, b: bottom},
+      xaxis: axis({tickvals: ticks.vals, ticktext: ticks.text, tickangle: -40, ticks: '', showline: false, range: [-0.6, Math.max(ticks.n, 8) - 0.4], tickfont: {size: 11}}),
+      yaxis: axis({range: [0, top], title: {text: title, font: {size: 11}}, nticks: 6})});
+  }
+
+  // GEP usage by cluster (x), one boxen per order value (e.g. age) inside each cluster, in the order colours
+  function drawUsage() {
+    const U = P && P.usage, el = $('usage-plot');
+    drawUsageBySample();                                             // also when no cluster group is large enough
+    if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
+    const data = U.data[gep];
+    const used = new Set(row(gep).using || []);
+    const cols = U.clusters.filter(c => U.groups.some(g => g[0] === c));
+    const ages = U.ages.filter(a => U.groups.some(g => g[1] === a));
+    const xOf = Object.fromEntries(cols.map((c, k) => [c, k]));
+    const slot = 0.84 / ages.length, many = ages.length > 1;
+    const top = Math.max(0.02, ...U.groups.map((g, k) => Math.max(data[k][8], ...data[k][10].map(r => r[1])))) * 1.05;
+    const ageColour = a => U.colours[a] || css('--accent');
+    bullets('usage-note', [`GEP ${gep}. x: clusters.${many ? ` Inside each cluster: one boxen per ${ORDER} value, in the ${ORDER} colours, in order.` : ''} Bold names: the clusters that use the GEP (${cols.filter(c => used.has(c)).length}).`,
+      'Bands: the deciles of the usage of every nucleus, from the 10th to the 90th percentile. Bands get wider and darker towards the median. Line: the median.',
+      `◆: the mean of each ${U.replicate || 'replicate'}. Groups with fewer than ${D.min_cells} nuclei are left out.`]);
+    if (many) $('usage-note').insertAdjacentHTML('beforeend', `<li>${esc(ORDER)}: ${ages.map(a =>
+      `<span style="color:${ageColour(a)}">■</span>&nbsp;${esc(a)}`).join(' &nbsp; ')}</li>`);
+    const items = U.groups.map((g, gi) => {
+      const [c, a] = g, d = data[gi], on = used.has(c), j = ages.indexOf(a);
+      return {x: xOf[c] - 0.42 + slot * (j + 0.5), half: slot * 0.45, d, strong: on,
+        colour: many ? ageColour(a) : (on ? css('--accent') : css('--muted')), reps: d[10].map(r => [`${U.replicate} ${r[0]}`, r[1], r[2]]),
+        hover: `${esc(name(c))}${on ? ' (uses this GEP)' : ''}${many ? `, ${esc(a)}` : ''}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`};
+    });
+    boxen(el, items, {vals: cols.map((c, k) => k), n: cols.length, text: cols.map(c => used.has(c) ? `<b>${esc(name(c))}</b>` : esc(name(c)))},
+      top, 'usage', 150);
+  }
+
+  // GEP usage by sample (x), one boxen each, in its order value's colour
+  function drawUsageBySample() {
+    const S = P && P.usage && P.usage.samples, el = $('usage-sample-plot');
+    $('usage-sample').hidden = !S;
+    if (!S || !S.names.length) { if (el.classList.contains('js-plotly-plot')) Plotly.purge(el); return; }
+    const data = S.data[gep], U = P.usage;
+    const top = Math.max(0.02, ...data.map(d => d[8])) * 1.05;
+    bullets('usage-sample-note', [`GEP ${gep}. x: samples${ORDER ? `, in ${ORDER} order, in the ${ORDER} colours` : ''}. Every nucleus of the sample, all clusters together.`,
+      'Bands and line as above. A sample with fewer than ' + D.min_cells + ' nuclei is left out.']);
+    const items = S.names.map((s, k) => { const d = data[k], a = S.order[k];
+      return {x: k, half: 0.38, d, strong: true, colour: U.colours[a] || css('--accent'),
+        hover: `${esc(s)}${ORDER ? ` (${esc(a)})` : ''}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`}; });
+    boxen(el, items, {vals: S.names.map((s, k) => k), n: S.names.length, text: S.names.map(esc)}, top, 'usage', 130);
   }
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------

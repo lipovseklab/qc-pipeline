@@ -30,6 +30,16 @@ communication stage stops at launch.
 3. From [CellChatDB](https://github.com/jinworks/CellChat). The location labels come from sources with their own
    licences: see [Ligand–receptor list](#ligandreceptor-list).
 
+Beside each file, `fetch_resources.py` writes `<file>.json`, with the file's sha256:
+
+- A new download: the source (the URL, or the decoupler call with its version) and the date of the download.
+- A file that was already there: the source "unknown (…)" and a null date.
+- A record that cannot be read, or that has another sha256 than the file: written again, with an unknown source.
+
+The run's `provenance.json` gives the sha256 of the reference files it can read, so you can check that two runs used
+the same files. The sha256 is taken when the run ends. Do not change reference files while a run uses them. A null
+sha256 means the file could not be read.
+
 ## GO biological processes
 
 | | |

@@ -25,7 +25,7 @@ The stage also uses [Scanpy](https://scanpy.readthedocs.io) 1.12.5 (marker and p
 [Jinja](https://jinja.palletsprojects.com) 3.1.6 and [openpyxl](https://openpyxl.readthedocs.io) 3.1.5 for the report
 and the Excel workbook. Each report's Provenance tab gives the versions of your run.
 
-The k rule, the threshold per k ([Otsu's method](https://doi.org/10.1109/TSMC.1979.4310076)), the active clusters
+The k rule, the threshold per k (the first gap), the active clusters
 ([Kneedle](https://doi.org/10.1109/ICDCSW.2011.20)) and the marker rule
 ([Tsukahara et al. 2021](https://doi.org/10.1016/j.cell.2021.11.022)) are implemented in scstages. They follow the
 cited methods (see References).
@@ -78,8 +78,12 @@ The rule increases k step by step. It stops at the first step that adds no new r
 Before it builds the consensus, cNMF leaves out the run components that are far from all the others. The local
 density threshold sets which ones.
 
-- The stage sets the threshold for each k, at the valley of that k's histogram of local densities (Otsu's method).
-- If that cut would leave out half of the components or more, or keep fewer than k, the stage keeps every component.
+- The stage sets the threshold for each k, in the first gap above the main peak of that k's histogram of local
+  densities: the middle of the first run of 2 or more empty bins (60 bins, as the report draws them).
+- If there is no gap, or the cut would leave out half of the components or more, or keep fewer than k, the stage
+  keeps every component.
+- The rule is permissive on purpose: a cut in the tail keeps a few outlier components, which matters less than a
+  cut in the main group, which drops real ones.
 - `programmes_threshold` sets one threshold for every k instead.
 
 ## Running the stage
@@ -188,8 +192,6 @@ Every package and method that this stage uses, with versions and licences: [Cita
 
 - cNMF: Kotliar D, Veres A, Nagy MA, et al. *eLife* 8:e43803 (2019).
   [doi:10.7554/eLife.43803](https://doi.org/10.7554/eLife.43803). Version 1.7.1
-- Otsu's method: Otsu N. *IEEE Trans Syst Man Cybern* 9:62–66 (1979).
-  [doi:10.1109/TSMC.1979.4310076](https://doi.org/10.1109/TSMC.1979.4310076)
 - Kneedle: Satopää V, Albrecht J, Irwin D, Raghavan B. *ICDCSW* (2011).
   [doi:10.1109/ICDCSW.2011.20](https://doi.org/10.1109/ICDCSW.2011.20)
 - Marker rule: Tsukahara T, et al. *Cell* 184:6326–6343 (2021).

@@ -9,6 +9,7 @@ rule itself is bin/core/outliers.py; this module only draws its labels and limit
 """
 from __future__ import annotations
 
+import json
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
@@ -253,6 +254,14 @@ def _num(v):
 
 
 # --- TopOMetry -------------------------------------------------------------------------------------------------------
+def eigen(record_eigen) -> dict:
+    """{'eigen': the eigenvalues of the basis TopOMetry used, its name and kNN}, for the TopOMetry tab's eigenvalue
+    plots, from the record's 'eigen' (JSON text, bin/topometry.py eigenvalues()); {} for an older record."""
+    eig = json.loads(record_eigen or '{}')
+    name = eig.get('_settings', {}).get('current_eigenbasis')
+    return {'eigen': {'name': name, **eig[name], 'knn': eig['_settings'].get('base_knn')}} if name in eig else {}
+
+
 def topometry(evaluation: Optional[pd.DataFrame], global_id: Optional[dict], local_id: Optional[pd.Series],
               embeddings: Dict[str, np.ndarray], take: np.ndarray, colour: dict, removed: Optional[dict] = None,
               k_ecc: int = 30) -> dict:

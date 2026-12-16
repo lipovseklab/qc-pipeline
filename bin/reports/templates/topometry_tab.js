@@ -56,8 +56,10 @@ const TopoTab = (() => {
     bullets('tp-eval-note', ['One row = one representation. Top block: bases (high-dimensional). Bottom block: 2-D maps. Higher is better.',
         'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
         'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. Purple bold: the basis and map this run used.',
-        (!T.basis_setting || T.basis_setting === 'auto' ? 'The run uses the basis with the best SP (then PF1, then PJS), and ' : `The basis is set by the basis setting (${esc(T.basis_setting)}). The run uses `) +
-          'the best map (by mean) made from that basis, because the map draws that basis\'s graph. A map made from another basis can score higher.',
+        (!T.basis_setting || T.basis_setting === 'auto'
+          ? (T.basis_rule ? 'The run uses the best basis-and-map pair: each map is paired with the basis it is made from, and a pair scores the mean of the two means. So the chosen basis can have a lower mean than another basis, when its map is much better.'
+            : 'Purple bold: the basis and map the run chose. Its record does not name the rule (an older run): it can differ from the pair rule of this version.')
+          : `The basis is set by the basis setting (${esc(T.basis_setting)}). The run uses the best map (by mean) made from that basis, because the map draws that basis's graph. A map made from another basis can score higher.`),
         'One colour scale for local, one for global and one for mean, each over bases and maps together. The bars beside them show the ranges.',
         T.diverging ? 'Colour: white = the median of the column group. Blue = below, purple = above.' : '']);
       if (T.eigen) {
@@ -86,6 +88,8 @@ const TopoTab = (() => {
           ? 'All eigenvalues are positive, so the eigengap is the largest first difference.'
           : `${ev.length - npos} eigenvalues are negative, so the eigengap is the number of positive eigenvalues.`),
         `The basis keeps ${T.eigen.n_components} components. A slow, smooth decay means many components carry signal.`,
+        // both spectral scaffolds are built from this eigenbasis; the PCA basis is not
+        T.basis === 'pca' ? `This run used the PCA basis, not this eigenbasis. The plot shows TopOMetry's eigenbasis for comparison.` : '',
         T.global_id ? `Global intrinsic dimension: ${Object.entries(T.global_id).map(([k, v]) => `${k} ${v}`).join(', ')}.` : '']);
     } else if (T.local_id) {
       const L = T.local_id;

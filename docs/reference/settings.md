@@ -53,7 +53,7 @@ QC metrics, minimal filter, TopOMetry, and QC clusters.
 | `qc_min_genes` | `200` | Nuclei with fewer genes than this are removed before QC. (≥ 0) |
 | `qc_min_cells_per_gene` | `3` | Genes detected in fewer nuclei than this are removed. (≥ 0) |
 | `qc_n_hvgs` | – | Highly variable genes for TopOMetry. Default: TopOMetry's own. (≥ 100) |
-| `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. `auto`: the winner of TopOMetry's geometry-preservation comparison. |
+| `qc_basis` | `auto` | Basis whose graph is clustered and whose map the reports use. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP). |
 | `qc_resolutions` | `[0.2, 0.4, 0.6, 0.8, 1.0, 1.2]` | Leiden resolutions for the QC cluster series. A list. For one resolution, give a list of one, for example `[0.4]`. It must hold `qc_resolution`. |
 | `qc_resolution` | `0.4` | The resolution whose clusters the outlier rule uses. (≥ 0) |
 | `qc_leiden` | `igraph` | Leiden implementation. One of `igraph` or `leidenalg`. |
@@ -103,7 +103,7 @@ Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole 
 | Setting | Default | Description |
 |---|---|---|
 | `clusters_min_cells_per_gene` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
-| `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. `auto`: the winner of TopOMetry's geometry-preservation comparison on the full counts.<br><br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`. |
+| `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP) on the full counts.<br><br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`. |
 | `clusters_splits` | `10` | Number of count splits. Each split repeats the clustering and the tests on a new random split of the counts. (≥ 2) |
 | `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last. |
 | `clusters_dispersion_resolution` | `0.4` | Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's dispersion within dispersion group × replicate, so the groups should separate the cell types. (> 0) |
@@ -113,7 +113,7 @@ Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole 
 | `clusters_fdr` | `0.05` | Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged. (0–1) |
 | `clusters_min_replicates` | `3` | The fewest shared replicates for the merge rule to test a pair. A pair with fewer is not merged.<br><br>The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). If the two clusters share no replicate, the DGEs do not test it either. (≥ 1) |
 | `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (0–1) |
-| `clusters_min_found` | `6` | A cluster is kept if it is found in at least this many splits (at most `clusters_splits`). (≥ 1) |
+| `clusters_min_found` | `5` | A cluster is kept if it is found in at least this many splits (at most `clusters_splits`). (≥ 1) |
 | `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped.<br><br>A pair that loses a cluster is not tested, so not merged. (≥ 1) |
 | `clusters_max_nuclei` | `1000` | Without a replicate column: the number of nuclei per cluster in each nucleus-level edgeR test. A seeded random sample selects them. At least `clusters_min_nuclei`. (≥ 10) |
 | `clusters_describe` | – | obs column shown next to the clusters. The report shows its two most common values per cluster. |
@@ -132,7 +132,7 @@ cNMF over a k grid, the k rule, consensus, and the GEP analysis.
 | `programmes_stride` | `10` | Factorisations per task. Each task runs one cNMF worker. (≥ 1) |
 | `programmes_hvgs` | – | Gene list for cNMF. Default: the clusters stage's HVGs. |
 | `programmes_selected_k` | – | Default: the k rule chooses k for each scope.<br><br>To choose k yourself, give it per scope by name: `all` for the whole data, else the subset's name, for example {all: 40, neurons: 20}. A scope not named here uses the k rule. Each k must be in that scope's grid. |
-| `programmes_threshold` | – | Default: per k, the valley of the local density histogram (Otsu).<br><br>A number: one local density threshold for every k, in the k rule and the consensus. (> 0) |
+| `programmes_threshold` | – | Default: per k, the first gap above the main peak of the local density histogram.<br><br>A number: one local density threshold for every k, in the k rule and the consensus. (> 0) |
 | `programmes_k_rule_reproducibility` | `[0.8, 0.9]` | A GEP is reliable if it is found in at least this share of the runs. |
 | `programmes_k_rule_cosine` | `0.9` | Cosine at which two GEPs count as the same. (0–1) |
 | `programmes_group` | – | obs column that splits the heatmap rows into blocks (for example tissue). |

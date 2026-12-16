@@ -142,7 +142,7 @@ def cmd_consensus(args):
     rel = k_rule.reliability(run_dir, NAME, k, steps['threshold'].to_dict(),
                              run_dir / f'{NAME}.spectra.k_{k}.dt_{dt}.consensus.txt', ks, args.cosine)
     rel.round(4).to_csv(out / 'reliability.csv', index=False)
-    res['steps'].round(4).to_csv(out / 'k_rule_steps.csv', index=False)
+    write_steps(res['steps'], out / 'k_rule_steps.csv')
     res['per_gep'].round(4).to_csv(out / 'k_rule_geps.csv.gz', index=False)
     steps_list = sorted({b - a for a, b in zip(ks[:-1], ks[1:], strict=True)})
     (out / 'consensus.json').write_text(json.dumps({
@@ -394,7 +394,7 @@ def build_parser():
     c.add_argument('--r', type=float, nargs='+', default=[0.8, 0.9], help='reproducibility cut-offs')
     c.add_argument('--cosine', type=float, default=0.9)
     c.add_argument('--selected-k', type=int, default=0, help='0 = the k rule')
-    c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (Otsu)')
+    c.add_argument('--threshold', type=float, default=0, help='one threshold for every k; 0 = per k (first gap)')
     c.add_argument('--out', required=True)
     f = sub.add_parser('finish', help='the AnnData, tables and Excel')
     f.add_argument('--adata', required=True)
@@ -415,6 +415,11 @@ def build_parser():
     f.add_argument('--settings', default='{}', help='JSON: the stage settings, for the record')
     f.add_argument('--out', required=True)
     return p
+
+
+def write_steps(steps: pd.DataFrame, path) -> None:
+    """The k rule table: numbers to 4 decimals, but the threshold as used (the first-gap cut can have up to 9)."""
+    steps.round({c: 4 for c in steps.columns if c != 'threshold'}).to_csv(path, index=False)
 
 
 def main(argv=None):

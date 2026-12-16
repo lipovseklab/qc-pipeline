@@ -63,8 +63,8 @@ def test_grid_suggests_the_true_k(run):
     assert set(steps['method']) == {'programmes_threshold setting'} and set(steps['threshold']) == {2}
 
 
-def test_grid_at_otsu_thresholds_suggests_the_true_k(run):
-    """The default: each k judged at its own threshold (Otsu, or keep all)."""
+def test_grid_at_first_gap_thresholds_suggests_the_true_k(run):
+    """The default: each k judged at its own threshold (first gap, or keep all)."""
     res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8, 0.9], cosine=0.9)
     assert res['picks'] == {0.8: TRUE_K, 0.9: TRUE_K}
 
@@ -102,13 +102,38 @@ def test_density_threshold_cuts_off_an_outlier_mode():
     rng = np.random.default_rng(0)
     density = np.r_[rng.normal(0.02, 0.005, 190), rng.normal(0.4, 0.02, 10)]
     t = k_rule.density_threshold(density, k=5)
-    assert t['method'] == 'otsu' and 0.05 < t['threshold'] < 0.38 and t['kept'] == pytest.approx(0.95)
+    assert t['method'] == 'first gap' and 0.05 < t['threshold'] < 0.38 and t['kept'] == pytest.approx(0.95)
 
 
-def test_density_threshold_keeps_everything_without_an_outlier_mode():
-    rng = np.random.default_rng(0)
-    density = rng.normal(0.1, 0.01, 200)                          # one mode: Otsu cuts it near the middle
+def test_the_cut_is_the_first_gap_above_the_peak_not_a_later_one():
+    # 60 bins of 0.01 from 0 to 0.6. Main mass 0-0.1; a one-bin gap at 0.1 (no cut); a tail 0.11-0.2; a gap
+    # 0.2-0.3; a small mode at 0.3; a second gap 0.31-0.59; the last value at 0.6
+    density = np.r_[np.repeat(np.arange(10) * 0.01 + 0.005, 30), np.arange(11, 20) * 0.01 + 0.005,
+                    np.full(5, 0.305), 0.6, 0.0]
+    assert k_rule.first_gap(density) == pytest.approx(0.25)      # the middle of 0.20-0.30, not the one-bin gap
     t = k_rule.density_threshold(density, k=5)
+    assert t['method'] == 'first gap' and t['threshold'] == 0.25 and t['kept'] == pytest.approx(1 - 6 / len(density))
+
+
+def test_density_threshold_keeps_everything_without_a_gap():
+    rng = np.random.default_rng(0)
+    density = rng.normal(0.1, 0.01, 2000)                          # one mode, no empty bins above its peak
+    assert np.isnan(k_rule.first_gap(density))
+    t = k_rule.density_threshold(density, k=5)
+    assert t == {'threshold': k_rule.KEEP_ALL, 'method': 'keep all (no gap)', 'kept': 1.0}
+
+
+def test_density_threshold_never_drops_the_larger_group():
+    # a tall peak of 40 at 0.005 and a spread group of 60 above a gap: the search starts at the median (in the spread
+    # group), so the gap below it is not a cut, and everything is kept
+    density = np.r_[np.full(40, 0.005), np.linspace(0.2, 0.6, 60)]
+    t = k_rule.density_threshold(density, k=5)
+    assert t == {'threshold': k_rule.KEEP_ALL, 'method': 'keep all (no gap)', 'kept': 1.0}
+
+
+def test_density_threshold_keeps_everything_when_fewer_than_k_would_stay():
+    density = np.r_[np.full(6, 0.01), np.full(4, 0.5)]
+    t = k_rule.density_threshold(density, k=8)
     assert t == {'threshold': k_rule.KEEP_ALL, 'method': 'keep all (no outlier mode)', 'kept': 1.0}
 
 
@@ -171,8 +196,8 @@ def test_reliability_at_the_edge_of_the_grid(run):
 
 
 def test_equal_densities_keep_every_component():
-    # every component equally dense (one value): Otsu has no cut, so nothing is an outlier
-    assert np.isnan(k_rule.otsu(np.full(50, 0.2)))
+    # every component equally dense (one value): no gap, so nothing is an outlier
+    assert np.isnan(k_rule.first_gap(np.full(50, 0.2)))
     t = k_rule.density_threshold(np.full(50, 0.2), 3)
     assert t['threshold'] == k_rule.KEEP_ALL and t['kept'] == 1.0
 
@@ -185,7 +210,7 @@ def test_one_usable_k_is_used_without_the_rule():
 
 
 def test_the_rule_judges_each_k_at_its_own_threshold(run, monkeypatch):
-    """Without a fixed threshold, each k's consensus for the rule is built at that k's Otsu threshold."""
+    """Without a fixed threshold, each k's consensus for the rule is built at that k's own threshold."""
     used = {}
     build = k_rule.build_consensus
 
@@ -195,7 +220,7 @@ def test_the_rule_judges_each_k_at_its_own_threshold(run, monkeypatch):
     monkeypatch.setattr(k_rule, 'build_consensus', spy)
     res = k_rule.grid(run, 'run', [2, 3, 4, 5, 6], [0.8], cosine=0.9)
     assert used == dict(zip(res['steps']['k'], res['steps']['threshold'], strict=True))
-    assert set(res['steps']['method']) <= {'otsu', 'keep all (no outlier mode)'}
+    assert set(res['steps']['method']) <= {'first gap', 'keep all (no gap)', 'keep all (no outlier mode)'}
 
 
 def test_selected_k_must_be_usable():
@@ -203,3 +228,18 @@ def test_selected_k_must_be_usable():
     with pytest.raises(SystemExit, match='programmes_selected_k 40 has no consensus'):
         k_rule.choose([20, 30], {0.8: 20}, 40)
     assert k_rule.choose([20, 30], {0.8: 20}, 30) == {'k': 30, 'how': 'selected_k setting', 'extend': False}
+
+
+def test_the_search_starts_in_the_main_mode_when_a_tight_outlier_group_has_the_tallest_bin():
+    # broad main mode over 0-0.3 (no bin taller than 20), a gap, then 40 outliers in one bin at 0.55 (tallest bin)
+    density = np.r_[np.linspace(0.0, 0.3, 200), np.full(40, 0.55), 0.6]
+    t = k_rule.density_threshold(density, k=5)
+    assert t['method'] == 'first gap' and 0.3 < t['threshold'] < 0.55 and t['kept'] == pytest.approx(200 / 241)
+
+
+def test_a_narrow_range_keeps_the_cut_inside_the_gap():
+    # the whole range is 0.006 wide: 3 decimals would put the cut on a component
+    density = np.r_[np.linspace(0.1, 0.1035, 100), 0.106]
+    lo, hi = k_rule.gap_bounds(density)
+    t = k_rule.density_threshold(density, k=5)
+    assert lo < t['threshold'] < hi and t['kept'] == pytest.approx(100 / 101)

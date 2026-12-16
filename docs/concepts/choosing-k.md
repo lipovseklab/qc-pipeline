@@ -12,7 +12,6 @@ This method would not be possible without the packages and methods below. Please
 | Package | What it does here | Version | Licence |
 |---|---|---|---|
 | [cNMF](https://doi.org/10.7554/eLife.43803) ([GitHub](https://github.com/dylkot/cNMF)) | runs the factorisations and builds the consensus | 1.7.1 | MIT |
-| [Otsu's method](https://doi.org/10.1109/TSMC.1979.4310076) (method) | the cut in each density histogram | – | – |
 
 Versions are those in the v2.0.0 images. Each report's Provenance tab gives the versions of your run.
 
@@ -79,10 +78,12 @@ stop at a smaller k. Report the step together with k.
 Before it builds the consensus, [cNMF](https://doi.org/10.7554/eLife.43803) removes the run components that are far from all the others. The local density
 threshold sets which ones.
 
-- The stage sets the threshold for each k from that k's histogram of local densities. It cuts at the valley between
-  the main group and the outliers (Otsu's method).
-- If the cut would remove half of the components or more, or keep fewer than k, there is no clear outlier group. The
-  stage then keeps every component.
+- The stage sets the threshold for each k from that k's histogram of local densities. It cuts in the first gap above
+  the main group: the middle of the first run of 2 or more empty bins (60 bins, as the report draws them).
+- If there is no gap, or the cut would remove half of the components or more, or keep fewer than k, there is no
+  clear outlier group. The stage then keeps every component.
+- The rule is permissive on purpose. A cut in the tail keeps a few outliers. A cut in the main group drops real
+  components.
 - `programmes_threshold` sets one threshold for every k instead.
 
 The rule judges each k at its own threshold. So it judges the same programmes that the stage keeps.
@@ -112,5 +113,3 @@ Every package and method on this page, with versions and licences: [Citations](.
 
 - cNMF: Kotliar D, Veres A, Nagy MA, et al. *eLife* 8:e43803 (2019).
   [doi:10.7554/eLife.43803](https://doi.org/10.7554/eLife.43803). Version 1.7.1
-- Otsu's method: Otsu N. *IEEE Trans Syst Man Cybern* 9:62–66 (1979).
-  [doi:10.1109/TSMC.1979.4310076](https://doi.org/10.1109/TSMC.1979.4310076)

@@ -250,7 +250,8 @@ def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeyp
     monkeypatch.setattr(sys, 'argv', ['fetch_resources.py', '--species', species, '--outdir', str(tmp_path)])
     with caplog.at_level('INFO'):
         fetch_resources.main()
-    assert sorted(f.name for f in tmp_path.iterdir()) == sorted([spec['go_gmt'], spec['progeny'], spec['collectri']])
+    files = [spec['go_gmt'], spec['progeny'], spec['collectri']]
+    assert sorted(f.name for f in tmp_path.iterdir()) == sorted(files + [f'{f}.json' for f in files])   # + records
     assert ('collectri', species) in asked and ('progeny', species) in asked and ('gmt', spec['go_gmt_url']) in asked
     assert f'--species {species} --out {tmp_path / spec["liana"]}' in caplog.text
 
@@ -678,9 +679,50 @@ def test_too_few_replicates_in_a_scope_is_warned():
     assert replication_warning({**cc, 'replicates': 3}) is None
 
 
+def test_eigen_payload_from_the_record_and_none_for_an_older_record():
+    import json
+
+    from reports import qc_page
+    rec = json.dumps({'_settings': {'current_eigenbasis': 'msDM with bw_adaptive', 'base_knn': 30},
+                      'msDM with bw_adaptive': {'eigenvalues': [1.0, 0.8, 0.5]}})
+    assert qc_page.eigen(rec) == {'eigen': {'name': 'msDM with bw_adaptive', 'eigenvalues': [1.0, 0.8, 0.5], 'knn': 30}}
+    assert qc_page.eigen(None) == {} and qc_page.eigen('{}') == {}
+
+
+def test_usage_by_sample_in_order_value_order_with_the_order_colours():
+    import anndata as ad
+
+    from reports import programmes_page as pp
+    n = 30
+    obs = pd.DataFrame({'GEP_1': np.r_[np.full(n, 0.1), np.full(n, 0.5), np.full(n, 0.9), np.full(5, 1.0)],
+                        'cluster': pd.Categorical(['a'] * (3 * n + 5)),
+                        'order': pd.Categorical(['P4'] * n + ['E14'] * n + ['P4'] * n + ['P4'] * 5,
+                                                categories=['E14', 'P4']),
+                        'sample': pd.Categorical(['s2'] * n + ['s9'] * n + ['s1'] * n + ['s3'] * 5)})
+    out = pp.usage_deciles(ad.AnnData(obs=obs), [1], None, min_cells=10, palette={'E14': '#112233', 'P4': '#445566'})
+    assert out['colours'] == {'E14': '#112233', 'P4': '#445566'}
+    s = out['samples']
+    assert s['names'] == ['s9', 's1', 's2'] and s['order'] == ['E14', 'P4', 'P4']       # s3: too few nuclei
+    assert [d[4] for d in s['data']['1']] == [0.5, 0.9, 0.1] and s['data']['1'][0][9] == n
+
+
 def test_colour_labels_never_share_a_label():
     import qc_report
     obs = pd.DataFrame(columns=['plate', 'batch (obs)', 'batch', 'sex'])
     labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
     assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
                       ('sex', 'sex')]
+
+
+def test_topometry_tab_names_the_basis_rule_only_when_the_record_has_it():
+    import anndata as ad
+
+    from reports import clusters_page
+    adata = ad.AnnData(obs=pd.DataFrame({'cl': pd.Categorical(['a', 'b'] * 5)}, index=[str(i) for i in range(10)]))
+    ev = pd.DataFrame({'representation': ['pca', 'UMAP_on_PCA'], 'PF1': [0.5, 0.4], 'PJS': [0.5, 0.4],
+                       'SP': [0.5, 0.4]})
+    rec = {'evaluation': ev, 'basis': 'pca', 'projection': 'UMAP_on_PCA', 'basis_setting': 'auto'}
+    take = np.arange(10)
+    assert clusters_page.topometry(adata, rec, '', 'cl', take)['basis_rule'] == ''        # an older record
+    new = clusters_page.topometry(adata, {**rec, 'basis_rule': 'pair mean'}, '', 'cl', take)
+    assert new['basis_rule'] == 'pair mean'

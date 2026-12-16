@@ -1,0 +1,38 @@
+/*
+* referenceHashes (subworkflows/local/provenance): the sha256 of the run's reference files, for provenance.json.
+*/
+
+nextflow_function {
+
+    name "provenance: sha256 of the reference files"
+    script "../subworkflows/local/provenance/main.nf"
+    function "referenceHashes"
+
+    test("each file gets its path and sha256") {
+        when {
+            function { """
+                def f = file("${outputDir}/abc.txt")
+                f.parent.mkdirs()
+                f.text = 'abc\\n'
+                input[0] = [go_gmt: f]
+            """ }
+        }
+        then {
+            assert function.success
+            assert function.result.go_gmt.sha256 == 'edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb'
+            assert function.result.go_gmt.path.endsWith('abc.txt')
+        }
+    }
+
+    test("a file that can't be hashed gets null and does not stop the record") {
+        when {
+            function { """
+                input[0] = [progeny: file("${outputDir}/missing.parquet")]
+            """ }
+        }
+        then {
+            assert function.success
+            assert function.result.progeny.sha256 == null
+        }
+    }
+}

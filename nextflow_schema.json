@@ -275,7 +275,7 @@
         },
         "qc_basis": {
           "type": "string",
-          "description": "Basis whose graph is clustered and whose map the reports use. `auto`: the winner of TopOMetry's geometry-preservation comparison.",
+          "description": "Basis whose graph is clustered and whose map the reports use. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP).",
           "default": "auto"
         },
         "qc_resolutions": {
@@ -523,7 +523,7 @@
         },
         "clusters_basis": {
           "type": "string",
-          "description": "Basis whose graph is clustered, for the full counts and every half A. `auto`: the winner of TopOMetry's geometry-preservation comparison on the full counts. One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`.",
+          "description": "Basis whose graph is clustered, for the full counts and every half A. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP) on the full counts. One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`.",
           "default": "auto",
           "enum": [
             "auto",
@@ -601,7 +601,7 @@
         "clusters_min_found": {
           "type": "integer",
           "description": "A cluster is kept if it is found in at least this many splits (at most `clusters_splits`).",
-          "default": 6,
+          "default": 5,
           "minimum": 1
         },
         "clusters_min_nuclei": {
@@ -698,7 +698,7 @@
             "number",
             "null"
           ],
-          "description": "Default: per k, the valley of the local density histogram (Otsu). A number: one local density threshold for every k, in the k rule and the consensus.",
+          "description": "Default: per k, the first gap above the main peak of the local density histogram. A number: one local density threshold for every k, in the k rule and the consensus.",
           "exclusiveMinimum": 0
         },
         "programmes_k_rule_reproducibility": {

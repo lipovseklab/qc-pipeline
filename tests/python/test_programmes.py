@@ -127,7 +127,7 @@ def made_up_consensus(folder: Path, adata, clusters):
                   'cosine at previous k': 0.95, 'previous k': 2, 'cosine at next k': 0.98, 'next k': 4}
                  ).to_csv(folder / 'reliability.csv', index=False)
     steps = pd.DataFrame({'k': [2, 3, 4], 'components': [40, 60, 80], 'threshold': [0.1, 0.12, 2.0],
-                          'method': ['otsu', 'otsu', 'keep all (no outlier mode)'], 'kept': [0.95, 0.9, 1.0],
+                          'method': ['first gap', 'first gap', 'keep all (no outlier mode)'], 'kept': [0.95, 0.9, 1.0],
                           'new reliable (r >= 0.8)': [np.nan, 1, 0]})
     steps.to_csv(folder / 'k_rule_steps.csv', index=False)
     pd.DataFrame({'k': [3], 'gep': [1], 'reproducibility': [1.0], 'cosine at previous k': [0.9],
@@ -137,7 +137,7 @@ def made_up_consensus(folder: Path, adata, clusters):
     (folder / 'consensus.json').write_text(json.dumps({
         'k': [2, 3, 4], 'grid': 'programmes_k setting', 'k_step': 1, 'clusters': 4, 'grid steps': [1],
         'chosen': {'k': K, 'how': 'k rule (smallest pick over r)', 'extend': False}, 'threshold': 0.12,
-        'threshold method': 'otsu', 'picks': {'0.8': 3}, 'skipped': {}, 'genes': len(genes),
+        'threshold method': 'first gap', 'picks': {'0.8': 3}, 'skipped': {}, 'genes': len(genes),
         'genes_from': "var['highly_variable']", 'rule': {'reproducibility': [0.8], 'cosine': 0.9},
         'histograms': hist, 'versions': {'cnmf': '1.7.1'}}))
     # gene sets: each GEP's top genes plus filler (sets need more than 15 genes)
@@ -337,3 +337,11 @@ def test_scope_nuclei_keeps_clustered_nuclei_that_pass_qc(tmp_path):
     a.write_h5ad(tmp_path / 'no_qc.h5ad')
     kept, qc = programmes.scope_nuclei(tmp_path / 'no_qc.h5ad', '')
     assert list(kept.obs_names) == ['a', 'b', 'c', 'd'] and qc == {'qc_pass column': False}
+
+
+def test_k_rule_steps_keep_the_threshold_as_used(tmp_path):
+    from programmes import write_steps
+    steps = pd.DataFrame({'k': [3], 'threshold': [0.123456789], 'kept': [0.912345678]})
+    write_steps(steps, tmp_path / 'steps.csv')
+    back = pd.read_csv(tmp_path / 'steps.csv')
+    assert back['threshold'].item() == 0.123456789 and back['kept'].item() == 0.9123
