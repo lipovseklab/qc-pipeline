@@ -118,7 +118,8 @@ def topometry(adata, rec: dict, scope: str, clusters: str, take) -> Optional[dic
     colour = qc_page._cat(adata.obs[clusters].iloc[take], adata.uns.get(f'{clusters}_colors'))
     out = qc_page.topometry(ev, json.loads(rec.get('global_id') or '{}'),
                        adata.obs[local] if local and local in adata.obs else None, embeds, take, colour)
-    out.update(basis=rec.get('basis'), projection=rec.get('projection'))
+    out.update(basis=rec.get('basis'), projection=rec.get('projection'),
+               basis_setting=rec.get('basis_setting', rec.get('topometry_settings', {}).get('basis', 'auto')))
     return out
 
 

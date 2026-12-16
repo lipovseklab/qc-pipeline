@@ -138,7 +138,7 @@
     <ul class="note">
       <li>One row = one Leiden resolution, over all {{ cc.meta.get('splits', '') }} splits.</li>
       <li>The start resolution is the first at which at least half the splits merge a pair (merge rule; median merged pairs above 0). If there is none, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
-      {% if cc.unpaired and cc.unpaired.zero %}<li>"{{ cc.unpaired.zero }}": pairs that the merge rule does not test (1 to {{ (cc.meta['min replicates'] | int) - 1 }} shared {{ rep }}s), but that have 0 genes beyond {{ cc.fold }}-fold in the same test at a lower minimum (same fit). They would merge at that minimum. Reported only: the clusters do not change.</li>{% endif %}
+      {% if cc.unpaired and cc.unpaired.zero %}<li>"{{ cc.unpaired.zero }}": pairs that the merge rule does not test (fewer than {{ cc.meta['min replicates'] }} shared {{ rep }}s, but at least 1), but that have 0 genes beyond {{ cc.fold }}-fold in the same test at a lower minimum (same fit). They would merge at that minimum. Reported only: the clusters do not change.</li>{% endif %}
       {% if cc.unpaired and cc.unpaired.none %}<li>"{{ cc.unpaired.none }}": the two clusters share no {{ rep }} with at least {{ cc.meta['min nuclei'] }} nuclei of each. No test is possible at any minimum: not tested, not merged. Marker genes decide them.</li>{% endif %}
     </ul>
     <div class="table-wrap" id="resolution-table"></div>
@@ -228,7 +228,7 @@
       <ul>
         {% if lab.paired in tests or lab.across in tests %}
         <li>{{ lab.paired }}: the two clusters share at least {{ cc.meta['min replicates'] }} {{ rep }}s. One sample = the nuclei of one cluster in one {{ rep }}. The model holds the {{ rep }}.</li>
-        <li>{{ lab.across }}: they share 1 to {{ (cc.meta['min replicates'] | int) - 1 }} {{ rep }}s. A difference can also be a {{ rep }} difference, so the merge rule does not use these tests.{% if cc.unpaired and cc.unpaired.zero %} Their gene count is reported only (start resolution table: "{{ cc.unpaired.zero }}").{% endif %}</li>
+        <li>{{ lab.across }}: they share at least 1 {{ rep }}, but fewer than {{ cc.meta['min replicates'] }}. A difference can also be a {{ rep }} difference, so the merge rule does not use these tests.{% if cc.unpaired and cc.unpaired.zero %} Their gene count is reported only (start resolution table: "{{ cc.unpaired.zero }}").{% endif %}</li>
         <li>{{ lab.none }}: they share no {{ rep }}. Not tested, not merged. Marker genes decide them.</li>
         {% endif %}
         {% if lab.nucleus in tests %}

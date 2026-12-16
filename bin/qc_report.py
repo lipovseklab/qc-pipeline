@@ -264,15 +264,16 @@ def main():
     topo = qc_page.topometry(U.get('evaluation'), json.loads(U.get('global_id', '{}')),
                         obs[local] if local and local in obs else None, embeds, take, cl_colour,
                         removed=fate_colours(obs, rules, take))
-    topo.update(basis=U['basis'], projection=U['projection'])
+    topo.update(basis=U['basis'], projection=U['projection'], basis_setting=U.get('basis_setting', 'auto'))
     eig = json.loads(U.get('eigen', '{}'))
     key = eig.get('_settings', {}).get('current_eigenbasis')
     if key in eig:
         topo['eigen'] = {'name': key, **eig[key], 'knn': eig['_settings'].get('base_knn')}
     resolution = f'{float(U["resolution"]):g}'
     colour_by = {f'QC cluster (res {resolution})': cl_colour}
-    for c in [batch, args.sample] + [c for c in args.colour_by.split(',') if c and c in obs]:
-        colour_by['batch' if c == batch else c] = qc_page._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
+    for c in dict.fromkeys([batch, args.sample] + [c for c in args.colour_by.split(',') if c and c in obs]):
+        name = 'batch' if c == batch else f'{c} (obs)' if c == 'batch' else c     # an obs column named 'batch' stays
+        colour_by[name] = qc_page._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
     resolutions = [f'cluster_qc_res{float(r):g}' for r in np.atleast_1d(U['resolutions'])]
     clus = qc_page.clusters(obs, resolutions, emb, take, colour_by)
     clus['chosen'] = f'cluster_qc_res{resolution}'

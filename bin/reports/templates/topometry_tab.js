@@ -56,7 +56,8 @@ const TopoTab = (() => {
     bullets('tp-eval-note', ['One row = one representation. Top block: bases (high-dimensional). Bottom block: 2-D maps. Higher is better.',
         'Local scores (PF1, PJS): how well each nucleus keeps its nearest neighbours. Global score (SP): how well the overall shape is kept.',
         'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. Purple bold: the basis and map this run used.',
-        'The run uses the basis with the best SP (then PF1, then PJS), and the best map (by mean) made from that basis, because the map draws that basis\'s graph. A map made from another basis can score higher.',
+        (!T.basis_setting || T.basis_setting === 'auto' ? 'The run uses the basis with the best SP (then PF1, then PJS), and ' : `The basis is set by the basis setting (${esc(T.basis_setting)}). The run uses `) +
+          'the best map (by mean) made from that basis, because the map draws that basis\'s graph. A map made from another basis can score higher.',
         'One colour scale for local, one for global and one for mean, each over bases and maps together. The bars beside them show the ranges.',
         T.diverging ? 'Colour: white = the median of the column group. Blue = below, purple = above.' : '']);
       if (T.eigen) {

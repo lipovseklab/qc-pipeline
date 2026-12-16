@@ -26,6 +26,7 @@ from .report import (DARKPUR, DEEPPUR, MISSING, RAMPS, _cells, _hex, _matrix, _n
 
 PANEL_PROGRAMME = 3      # programme genes per GEP on the explorer maps (highest within-cluster rho)
 PANEL_MARKERS = 2        # marker genes per GEP on the explorer maps (best cNMF score rank)
+PANEL_MAPS = PANEL_PROGRAMME + PANEL_MARKERS   # gene maps in all: free programme slots take more markers
 TABLE_GENES = 50         # genes listed for a GEP with no marker gene (its top genes by score)
 ENRICH_SETS = 40         # gene sets per GEP, source and database (significant, by |score|)
 TOP_TERMS = 3            # GO terms per GEP in the overview table
@@ -96,8 +97,11 @@ def _geps(adata, view, rec, gene_scores, programme, min_cells) -> dict:
     for i, name in enumerate(rec['gep_names'], start=1):
         lists = rec['gene_lists'][name]
         d = shown.get(i, gene_scores.iloc[:0])
-        markers = [x for x in (list(lists.get('marker') or []) or list(lists.get('top') or [])) if x in adata.var_names]
-        panel = [[x, 'programme'] for x in by_rho.get(i, [])] + [[x, 'marker'] for x in markers[:PANEL_MARKERS]]
+        kind = 'marker' if lists.get('marker') else 'top-score'          # no marker gene: the top genes by score
+        prog = by_rho.get(i, [])
+        markers = [x for x in (list(lists.get('marker') or []) or list(lists.get('top') or []))
+                   if x in adata.var_names and x not in prog]
+        panel = [[x, 'programme'] for x in prog] + [[x, kind] for x in markers[:PANEL_MAPS - len(prog)]]
         out[str(i)] = {
             'genes': [[r.gene, int(r.rank), *_numbers([r.score, r.r2, r.spearman]), detected.get(r.gene)]
                       for r in d.itertuples(index=False)],
@@ -200,7 +204,7 @@ def heatmaps(view, group, palette, min_cells: int) -> dict:
     out = {'by_cluster': {'rows': [clean_label(r) for r in by_cluster.index],
                           'blocks': [clean_label(blocks[r]) for r in by_cluster.index], 'colours': None,
                           'geps': [int(g) for g in geps], 'z': _matrix(by_cluster),
-                          'tree': [[_numbers(x, 4), _numbers(h, 4)] for x, h in tree]}}
+                          'tree': [[[round(v, 2) for v in x], _numbers(h, 4)] for x, h in tree]}}
     if view.obs['order'].nunique() < 2:
         return out
     by_order = su.usage_by_order(view, 'order', geps, group, min_cells)
