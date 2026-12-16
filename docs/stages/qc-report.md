@@ -107,7 +107,7 @@ report's own References list names only the tools that its run used.
   [doi:10.1038/s41598-019-41695-z](https://doi.org/10.1038/s41598-019-41695-z). leidenalg 0.10.2
 - igraph: Csardi G, Nepusz T. *InterJournal Complex Systems* 1695 (2006); igraph C library, Zenodo.
   [doi:10.5281/zenodo.3630268](https://doi.org/10.5281/zenodo.3630268). python-igraph 0.11.9
-- scDblFinder: Germain PL, et al. *F1000Research* 10:979 (2021).
+- scDblFinder: Germain PL, et al. *F1000Research* 10:979 (2022).
   [doi:10.12688/f1000research.73600.2](https://doi.org/10.12688/f1000research.73600.2). Version 1.24.10
 - vaeda (if run): Schriever H, Kostka D. *Bioinformatics* 39:btac720 (2023).
   [doi:10.1093/bioinformatics/btac720](https://doi.org/10.1093/bioinformatics/btac720). Repository commit 7b4979c

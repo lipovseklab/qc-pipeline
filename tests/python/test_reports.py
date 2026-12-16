@@ -563,6 +563,40 @@ def test_every_reference_has_a_doi_and_citations_md_agrees():
     assert listed - code - NOT_IN_REPORTS == set(), 'in CITATIONS.md, not in bin/reports/references.py'
 
 
+def _cited_items(text: str) -> list:
+    """The bullets, table rows and quotes of a Markdown page, each joined with its continuation lines."""
+    out, cur = [], None
+    for line in text.splitlines():
+        if re.match(r'^\s*(- |\* |\||> )', line) or not line.strip():
+            if cur:
+                out.append(cur)
+            cur = line if line.strip() else None
+        elif cur is not None:
+            cur += ' ' + line.strip()
+    return out + ([cur] if cur else [])
+
+
+def test_the_docs_cite_each_reference_with_its_year():
+    """Where CITATIONS.md, README.md or a docs page cites a DOI of the reports' References, it gives the same year as
+    bin/reports/references.py (one DOI per entry; entries with more than one DOI are left out)."""
+    from reports.references import REFERENCES
+    pages = [ROOT / 'CITATIONS.md', ROOT / 'README.md', *sorted((ROOT / 'docs').rglob('*.md'))]
+    items = {page: _cited_items(page.read_text()) for page in pages}
+    checked, wrong = 0, []
+    for name, (ref, dois) in REFERENCES.items():
+        years = re.findall(r'\((\d{4})\)', ref)
+        if ';' in dois or not years:
+            continue
+        for page, page_items in items.items():
+            for item in page_items:
+                cited = re.findall(r'\((\d{4})\)', item) if dois in item else []
+                checked += bool(cited)
+                if cited and years[-1] not in cited:
+                    wrong.append(f'{page.relative_to(ROOT)}: {name} cited as {cited}, not ({years[-1]})')
+    assert checked > 0, 'no citation with a year found: the check found nothing to compare'
+    assert wrong == []
+
+
 def test_every_report_cites_its_colours_with_a_link():
     """plotting() adds the UCL colour palette to every report; its web address is a plain link, not a doi: link."""
     import jinja2
