@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = 'https://lipovseklab.github.io/scstages/'
-SOURCES = ['bin', 'modules', 'subworkflows', 'conf', 'assets', 'main.nf', 'nextflow.config', 'README.md']
+SOURCES = ['bin', 'modules', 'subworkflows', 'conf', 'assets', 'examples', '.github', 'main.nf', 'nextflow.config',
+           'README.md']
 SUFFIXES = {'.py', '.R', '.nf', '.json', '.yaml', '.yml', '.j2', '.js', '.config', '.md'}
 PAGE = re.compile(r'docs/[\w./-]+\.md')
 URL = re.compile(re.escape(SITE) + r'([\w./-]*)')
