@@ -44,15 +44,16 @@ def _read(folder: Path, name: str) -> pd.DataFrame:
     return table.drop(columns='subset', errors='ignore')
 
 
-def _view(adata, names, clusters, order, replicate, group) -> ad.AnnData:
+def _view(adata, names, clusters, order, replicate, group, sample='') -> ad.AnnData:
     """An obs-only AnnData with usage as GEP_<n>, the cluster as 'cluster', the order as 'order' (a constant
-    column when no order is set), and the replicate and group, when set, as 'replicate' and 'group', for the summaries
-    in reports.summaries. Fixed names, so a source column called e.g. 'order' cannot take the place of another."""
+    column when no order is set), and the replicate, group and sample, when set, as 'replicate', 'group' and
+    'sample', for the summaries in reports.summaries. Fixed names, so a source column called e.g. 'order' cannot
+    take the place of another."""
     obs = pd.DataFrame({f'GEP_{i}': adata.obs[n].to_numpy(dtype=float) for i, n in enumerate(names, start=1)},
                        index=adata.obs_names)
     obs['cluster'] = adata.obs[clusters].to_numpy()
     obs['order'] = adata.obs[order].to_numpy() if order else NO_ORDER
-    for name, col in (('replicate', replicate), ('group', group)):
+    for name, col in (('replicate', replicate), ('group', group), ('sample', sample)):
         if col:
             obs[name] = adata.obs[col].to_numpy()
     for col in obs.columns[[dt == np.dtype(object) or pd.api.types.is_string_dtype(dt) for dt in obs.dtypes]]:
@@ -135,7 +136,7 @@ def _top_go(terms, used) -> tuple:
     return by_score, list(dict.fromkeys(x[0] for x in within))[:TOP_TERMS]
 
 
-def programme_payload(view, geps, programme, enrichment, rule) -> dict:
+def programme_payload(view, geps, programme, enrichment, rule, palette=None) -> dict:
     """Per GEP: reliability, η², active clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
     and the usage deciles per cluster × order group."""
     cut, pval, min_cells = rule['programme_rho'], rule['pval'], rule['min_cells']
@@ -165,12 +166,14 @@ def programme_payload(view, geps, programme, enrichment, rule) -> dict:
             genes[str(g)] = {'clusters': cl, 'rows': [[x['gene'], int(x['rank']), *_numbers([x[c] for c in cl])]
                                                       for _, x in wide.iterrows()]}
     return {'cut': cut, 'rows': rows, 'curves': curves, 'genes': genes, 'terms': terms,
-            'usage': usage_deciles(view, [int(g) for g in geps['gep']], rule.get('replicate'), min_cells)}
+            'usage': usage_deciles(view, [int(g) for g in geps['gep']], rule.get('replicate'), min_cells, palette)}
 
 
-def usage_deciles(view, geps, replicate, min_cells) -> dict:
+def usage_deciles(view, geps, replicate, min_cells, palette=None) -> dict:
     """Per GEP, cluster and order value: the deciles of usage over every nucleus (10th to 90th percentile), the
-    number of nuclei, and the mean usage of each replicate. Groups under `min_cells` nuclei are left out."""
+    number of nuclei, and the mean usage of each replicate. Groups under `min_cells` nuclei are left out. With a sample
+    column in the view: the same per sample ('samples'), samples in order-value order (then by name). `palette`:
+    order value -> colour."""
     obs = view.obs
     lab, order = obs['cluster'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
     rep = obs['replicate'].astype(str).to_numpy() if replicate else None      # `replicate`: the source column's name
@@ -190,8 +193,25 @@ def usage_deciles(view, geps, replicate, min_cells) -> dict:
                 reps = [[clean_label(k), *_numbers([m]), int(n)] for k, (m, n) in s.iterrows() if n >= min_cells]
             out.append([*_numbers(np.percentile(x, QS)), int(len(x)), reps])
         data[str(g)] = out
-    return {'groups': [[c, a] for c, a, _ in groups], 'ages': values, 'clusters': clusters, 'data': data,
-            'replicate': replicate or ''}
+    out = {'groups': [[c, a] for c, a, _ in groups], 'ages': values, 'clusters': clusters, 'data': data,
+           'replicate': replicate or '', 'colours': {a: _hex(palette[a]) for a in values if a in (palette or {})}}
+    if 'sample' in obs:
+        out['samples'] = sample_deciles(obs, geps, values, min_cells)
+    return out
+
+
+def sample_deciles(obs, geps, values, min_cells) -> dict:
+    """Per GEP and sample: the usage deciles and the number of nuclei (usage_deciles). Samples in order-value order,
+    then by name; each with its order value (the most common one)."""
+    sample, order = obs['sample'].astype(str).to_numpy(), obs['order'].astype(str).to_numpy()
+    of = pd.Series(order).groupby(sample).agg(lambda s: s.value_counts().index[0])
+    rank = {a: i for i, a in enumerate(values)}
+    names = sorted((s for s in of.index if (sample == s).sum() >= min_cells),
+                   key=lambda s: (rank.get(of[s], len(rank)), s))
+    idx = {s: np.flatnonzero(sample == s) for s in names}
+    data = {str(g): [[*_numbers(np.percentile(v[idx[s]], QS)), int(len(idx[s]))] for s in names]
+            for g in geps for v in [obs[f'GEP_{g}'].to_numpy(dtype=float)]}
+    return {'names': [clean_label(s) for s in names], 'order': [of[s] for s in names], 'data': data}
 
 
 def heatmaps(view, group, palette, min_cells: int) -> dict:
@@ -295,7 +315,8 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     clusters, order = cols['clusters'], cols.get('order') or ''
     group = group if group and group in adata.obs else None
     names = list(rec['gep_names'])
-    view = _view(adata, names, clusters, order, replicate, group)
+    sample = sample if sample and sample in adata.obs else ''
+    view = _view(adata, names, clusters, order, replicate, group, sample)
     # the order colours from the AnnData (stored ones kept), so the maps and the heatmap rows agree. On a copy:
     # group_palettes rewrites the column it colours as text categories
     palettes = {}
@@ -313,7 +334,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
     programme = _read(tables, 'programme_genes')
     gep_info = _geps(adata, view, rec, _read(tables, 'gene_scores'), programme, rule['min_cells'])
     panel = [g[0] for i in gep_info.values() for g in i['panel']]
-    programmes = programme_payload(view, geps, programme, _read(tables, 'enrichment'), rule)
+    programmes = programme_payload(view, geps, programme, _read(tables, 'enrichment'), rule, palette)
     return {
         'ramps': RAMPS, 'missing': MISSING, 'accent': {'light': DARKPUR, 'dark': '#ba82ff'}, 'deep': DEEPPUR,
         'min_cells': rule['min_cells'], 'rule': rule, 'all': [int(g) for g in geps['gep']],

@@ -55,12 +55,13 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 | Overview | the active clusters of every GEP; a table of every GEP, with its programme genes and genes against ¹ | GEPs used by one cluster (identity) or by many (state or activity) |
 | GEP explorer | one GEP: six maps in a 2 × 3 grid (usage, 3 programme genes, 2 marker genes); tables of programme genes and marker genes; enrichments | what the GEP does |
 | Within a cluster | the GEPs of one cluster: spread of usage; how two GEPs share the nuclei | GEPs with high spread: only part of the cluster uses them |
-| Usage by cluster ² | SuperPlots: one row per cluster, usage along x, with replicate means | a GEP that changes between conditions, with replicate means that agree |
+| Usage by cluster ² | SuperPlots: clusters along x, usage on y, decile boxen with replicate means. Below: one boxen per sample | a GEP that changes between conditions, with replicate means that agree; a sample that differs from the others |
 | Heatmaps | mean usage by cluster (with the row tree), by replicate, and by cluster × replicate | the overall pattern of all GEPs |
 
 1. The numbers of genes whose expression goes up (programme genes) or down (genes against) with usage, inside the
    active clusters. See [Two kinds of gene](#two-kinds-of-gene).
-2. With `programmes_order`, the view is "Usage by cluster × <condition>", with one panel per condition value.
+2. With `programmes_order`, each cluster has one boxen per condition value, in the condition's colours, and the
+   samples are in condition order. The by-sample plot needs the samplesheet's sample column.
 3. The plot has one line for each reliability level of the k rule (80% and 90%). See
    [Choosing the number of programmes](../concepts/choosing-k.md).
 

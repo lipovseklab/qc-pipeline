@@ -686,3 +686,20 @@ def test_eigen_payload_from_the_record_and_none_for_an_older_record():
                       'msDM with bw_adaptive': {'eigenvalues': [1.0, 0.8, 0.5]}})
     assert qc_page.eigen(rec) == {'eigen': {'name': 'msDM with bw_adaptive', 'eigenvalues': [1.0, 0.8, 0.5], 'knn': 30}}
     assert qc_page.eigen(None) == {} and qc_page.eigen('{}') == {}
+
+
+def test_usage_by_sample_in_order_value_order_with_the_order_colours():
+    import anndata as ad
+
+    from reports import programmes_page as pp
+    n = 30
+    obs = pd.DataFrame({'GEP_1': np.r_[np.full(n, 0.1), np.full(n, 0.5), np.full(n, 0.9), np.full(5, 1.0)],
+                        'cluster': pd.Categorical(['a'] * (3 * n + 5)),
+                        'order': pd.Categorical(['P4'] * n + ['E14'] * n + ['P4'] * n + ['P4'] * 5,
+                                                categories=['E14', 'P4']),
+                        'sample': pd.Categorical(['s2'] * n + ['s9'] * n + ['s1'] * n + ['s3'] * 5)})
+    out = pp.usage_deciles(ad.AnnData(obs=obs), [1], None, min_cells=10, palette={'E14': '#112233', 'P4': '#445566'})
+    assert out['colours'] == {'E14': '#112233', 'P4': '#445566'}
+    s = out['samples']
+    assert s['names'] == ['s9', 's1', 's2'] and s['order'] == ['E14', 'P4', 'P4']       # s3: too few nuclei
+    assert [d[4] for d in s['data']['1']] == [0.5, 0.9, 0.1] and s['data']['1'][0][9] == n
