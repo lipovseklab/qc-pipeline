@@ -401,6 +401,8 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     out = ad.read_h5ad('out.h5ad')
     rec = out.uns['communication']
     assert rec['labels_column'] == 'cell_type' and rec['resource_pairs'] == 12
+    # the adjacency file was used without the setting: the Methods list its caveat
+    assert rec['adjacency_used'] and 'contact, not adjacent' in communication_report.page.caveat_text(rec)
     assert 'communication_prepare' not in out.uns
     Path('tables').mkdir()
     for t in ('interactions', 'replicates', 'groups'):
@@ -462,6 +464,8 @@ def test_methods_list_only_the_caveats_the_run_could_give():
     assert all(c in text for c in ('contact, not adjacent', 'type disputed', 'connectomeDB rejected'))
     text = page.caveat_text({'settings': {}, 'resource_columns': ['type', 'connectomedb rejected subunit pair']})
     assert 'contact, not adjacent' not in text and 'type disputed' not in text and 'connectomeDB rejected' in text
+    text = page.caveat_text({'settings': {}, 'adjacency_used': False, 'resource_columns': ['type']})
+    assert 'contact, not adjacent' not in text
     text = page.caveat_text({'settings': {'communication_adjacency': 'a.csv'}, 'resource_columns': []})
     assert text.startswith('Caveats: none checked:') and 'no type column' in text and 'adjacency' not in text
 

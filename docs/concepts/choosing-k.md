@@ -84,7 +84,8 @@ threshold sets which ones.
   clear outlier group. The stage then keeps every component.
 - The rule is permissive on purpose. A cut in the tail keeps a few outliers. A cut in the main group drops real
   components.
-- `programmes_threshold` sets one threshold for every k instead.
+- `programmes_threshold` sets one threshold for every k instead. A k where it keeps fewer than k components is
+  left out of the k rule.
 
 The rule judges each k at its own threshold. So it judges the same programmes that the stage keeps.
 

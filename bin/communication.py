@@ -519,7 +519,7 @@ def cmd_finish(args):
         'databases': databases(res),
         'replicates': reps.drop(columns='subset').to_dict(orient='list'),
         'edges': int(table['edge'].sum()), 'interactions': len(table), 'settings': settings, 'seed': args.seed,
-        'rank_cutoff': RANK_CUTOFF,
+        'rank_cutoff': RANK_CUTOFF, 'adjacency_used': bool(args.adjacency),
         'tables': ['interactions.csv.gz', 'pairings.csv.gz', 'replicates.csv.gz', 'groups.csv.gz',
                    f'{args.record}.xlsx'],
         'versions': {**{p: installed(p) for p in ('liana', 'scanpy', 'anndata', 'pandas')},

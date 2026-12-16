@@ -176,7 +176,7 @@ def references(payload: dict, versions: dict, leiden: str = 'igraph') -> list:
 
 def r_versions(fit_info: str) -> dict:
     """edgeR and limma versions from the first line of fit_info.txt ('edgeR 4.8.2 limma 3.66.0 R version …')."""
-    words = (fit_info or '').split()
+    words = (fit_info or '').split('\n', 1)[0].split()
     return {name: words[i + 1] for i, name in enumerate(words[:-1]) if name in ('edgeR', 'limma')}
 
 

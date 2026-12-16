@@ -562,6 +562,9 @@ def test_clusters_report_helpers():
     assert cluster_names(obs, 'cl', None) == {'0': '0', '1': '1'}
     assert cs.describe(obs['cl'], obs, 'no such column').empty      # a reading aid: a warning, not an error
     assert r_versions('edgeR 4.8.2 limma 3.66.0 R version 4.5.3\ntest: x') == {'edgeR': '4.8.2', 'limma': '3.66.0'}
+    # only the first line: a later setting line that names edgeR is not a version
+    assert r_versions('edgeR 4.8.2 limma 3.66.0\nsetting expression filter: filterByExpr, edgeR defaults') == {
+        'edgeR': '4.8.2', 'limma': '3.66.0'}
 
 
 # packaging and runtime: cited in CITATIONS.md, never in a report (Apptainer, Bioconda, conda-forge)

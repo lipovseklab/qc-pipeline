@@ -234,16 +234,18 @@ def caveat_text(record: dict) -> str:
     """The caveats this run could give: contact, not adjacent needs the adjacency table and the resource's type;
     the other two need their resource columns (bin/communication.py caveats)."""
     cols = set(record.get('resource_columns', []))
+    # older records have no adjacency_used: fall back to the setting
+    adjacency = record.get('adjacency_used', bool(record['settings'].get('communication_adjacency')))
     checked = [name for name, ok in [
         ('"contact, not adjacent" (a contact-type interaction between groups that the adjacency table calls distant)',
-         bool(record['settings'].get('communication_adjacency')) and 'type' in cols),
+         adjacency and 'type' in cols),
         ('"type disputed" (the databases disagree on contact or secreted)', 'type check' in cols),
         ('"connectomeDB rejected" (connectomeDB2020 excluded the pair)',
          bool(cols & {'connectomedb rejected', 'connectomedb rejected subunit pair'}))] if ok]
     if not checked:
         missing = [why for why, gone in [
             ('the run has no adjacency table (communication_adjacency)',
-             not record['settings'].get('communication_adjacency')),
+             not adjacency),
             ('the resource has no type column', 'type' not in cols),
             ('the resource has no type check column', 'type check' not in cols),
             ('the resource has no connectomeDB2020 columns',

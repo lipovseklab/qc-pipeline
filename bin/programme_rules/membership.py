@@ -1,10 +1,11 @@
 """Which genes belong to a GEP: the membership rule.
 
-A gene's cNMF score says how specific it is to a GEP, not whether its expression follows the GEP across the data. So
-the top-scoring genes of each GEP are tested against the GEP's usage across groups of cells (cluster x
-programmes_order groups): the group-mean log-normalised expression of the gene must follow the group-mean usage of
-the GEP, with a linear-regression R² above `min_r2` and a positive slope, and a Spearman correlation above `min_rho`
-(as in Tsukahara et al. 2021, Cell 184:6326, and Brann et al. 2026, Cell, doi 10.1016/j.cell.2026.03.051).
+A gene's cNMF score says how specific it is to a GEP, not whether its expression follows the GEP across the data. So the
+top-scoring genes of each GEP are tested against the GEP's usage across groups of cells (the clusters, or cluster x
+programmes_order groups when programmes_order is set): the group-mean log-normalised expression of the gene must follow
+the group-mean usage of the GEP, with a linear-regression R² above `min_r2` and a positive slope, and a Spearman
+correlation above `min_rho` (as in Tsukahara et al. 2021, Cell 184:6326, and Brann et al. 2026, Cell, doi
+10.1016/j.cell.2026.03.051).
 """
 from __future__ import annotations
 

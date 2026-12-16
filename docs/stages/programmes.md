@@ -85,7 +85,8 @@ density threshold sets which ones.
   keeps every component.
 - The rule is permissive on purpose: a cut in the tail keeps a few outlier components, which matters less than a
   cut in the main group, which drops real ones.
-- `programmes_threshold` sets one threshold for every k instead.
+- `programmes_threshold` sets one threshold for every k instead. A k where it keeps fewer than k components is
+  left out of the k rule.
 
 ## Running the stage
 
