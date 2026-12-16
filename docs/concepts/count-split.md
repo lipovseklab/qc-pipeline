@@ -161,11 +161,12 @@ decide which clusters stay apart.
 
 ### Cluster selection
 
-**A cluster of the selected split stays only if most other splits find it again.**
+**A cluster of the selected split stays only if at least half the splits find it again.**
 
 - A split finds the cluster when the cluster's best match in that split has a Jaccard index of at least 0.6
   (`clusters_min_jaccard`).
-- A cluster stays if at least 6 of the 10 splits find it (`clusters_min_found`).
+- A cluster stays if at least 5 of the 10 splits find it (`clusters_min_found`). The selected split counts as one
+  of them.
 - Each cluster that does not stay joins the kept cluster that most of its nuclei go to in the other splits.
 - The final clusters are numbered by size. Cluster 0 is the largest.
 

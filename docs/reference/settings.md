@@ -113,7 +113,7 @@ Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole 
 | `clusters_fdr` | `0.05` | Merge rule: the FDR below which a gene counts as differentially expressed. A pair with no differentially expressed genes is merged. (0–1) |
 | `clusters_min_replicates` | `3` | The fewest shared replicates for the merge rule to test a pair. A pair with fewer is not merged.<br><br>The cluster DGEs still test it, labelled across replicates (cluster and replicate confounded). If the two clusters share no replicate, the DGEs do not test it either. (≥ 1) |
 | `clusters_min_jaccard` | `0.6` | A cluster is found in another split if its best Jaccard is at least this. (0–1) |
-| `clusters_min_found` | `6` | A cluster is kept if it is found in at least this many splits (at most `clusters_splits`). (≥ 1) |
+| `clusters_min_found` | `5` | A cluster is kept if it is found in at least this many splits (at most `clusters_splits`). (≥ 1) |
 | `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped.<br><br>A pair that loses a cluster is not tested, so not merged. (≥ 1) |
 | `clusters_max_nuclei` | `1000` | Without a replicate column: the number of nuclei per cluster in each nucleus-level edgeR test. A seeded random sample selects them. At least `clusters_min_nuclei`. (≥ 10) |
 | `clusters_describe` | – | obs column shown next to the clusters. The report shows its two most common values per cluster. |

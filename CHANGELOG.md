@@ -52,6 +52,8 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **`clusters_min_found` default 6 → 5** (step `clusters`; changes results): a cluster of the selected split stays
+  when at least 5 of the 10 splits find it (half, the selected split included).
 - **TopOMetry basis choice** (steps `qc` and `clusters`, `*_basis: auto`; changes results): the basis and the map
   are chosen together. Each map is paired with the basis it is made from; a pair scores the mean of the basis's and
   the map's mean of PF1, PJS and SP; the best pair wins. Before, the basis with the best SP was chosen first, then

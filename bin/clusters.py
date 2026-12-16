@@ -770,7 +770,7 @@ def build_parser():
     c.add_argument('--splits', type=Path, nargs='+', required=True, help='folders split_<seed> (clusters.py split)')
     c.add_argument('--tests', type=Path, nargs='+', required=True, help='folders tests_<seed> (clusters_edger.R)')
     c.add_argument('--min-jaccard', type=float, default=0.6)
-    c.add_argument('--min-found', type=int, default=6)
+    c.add_argument('--min-found', type=int, default=5)
     c.add_argument('--describe', default='', help='obs column named next to each cluster (its two commonest values)')
     c.add_argument('--subset-name', default='all', help='the subset column of the tables')
     f = sub.add_parser('finish')
