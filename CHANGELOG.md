@@ -8,6 +8,9 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Added`
 
+- **Programmes report, anti-correlated GEPs** (no results change): inside each cluster, the Spearman ρ between GEP
+  usages. The GEP explorer names the GEPs anti-correlated with the GEP (ρ < −0.3) in its active clusters; in Within
+  a cluster, GEP B lists only the GEPs anti-correlated with GEP A.
 - **Reference files in provenance** (no results change): `provenance.json` gives the path and sha256 of each
   reference file the run can read (species file, `genes_gtf`, gene sets, ligand-receptor resource,
   `communication_resource`, `programmes_hvgs`). `fetch_resources.py` writes `<file>.json` beside each download

@@ -144,7 +144,8 @@ const Report = (() => {
     };
     document.addEventListener('mousedown', outside);
     set(value);
-    return {get: () => selected, set};
+    // setOptions: a new list (the current value is kept; set() another one if it left the list)
+    return {get: () => selected, set, setOptions: o => { options = o; }};
   }
 
   function segmented(host, onChange) {

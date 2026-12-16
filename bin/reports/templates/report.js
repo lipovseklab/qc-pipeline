@@ -477,12 +477,20 @@
     chips.append(b);
   });
   let database = D.databases.length ? D.databases[0][0] : null, enrichView = 'heatmap';
+  // the GEPs anti-correlated with GEP g inside its active clusters (Spearman ρ of usage < −anti_rho), for the explorer
+  function antiNote(g, using) {
+    if (!P || !P.anti) return null;
+    const hits = using.flatMap(c => (((P.anti[clean(c)] || {})[g]) || []).map(([h, rho]) => [h, rho, c])).sort((x, y) => x[1] - y[1]);
+    if (!hits.length) return `No GEP is anti-correlated with GEP ${g} inside its active clusters (Spearman ρ of usage < −${P.anti_rho}).`;
+    const shown = hits.slice(0, 6).map(([h, rho, c]) => `GEP ${h} in ${name(c)} (ρ ${fmt(rho)})`).join(', ');
+    return `Anti-correlated inside its active clusters (Spearman ρ of usage < −${P.anti_rho}): ${shown}${hits.length > 6 ? `, and ${hits.length - 6} more` : ''}. Compare them in Within a cluster.`;
+  }
   function drawGep() {
     const info = D.geps[gep], r = row(gep), R = D.rule;
     [...chips.children].forEach(b => b.setAttribute('aria-pressed', String(Number(b.textContent) === gep)));
     const rel = r.reliability ? Object.entries(r.reliability).map(([k, v]) => `${k} ${v === null ? '–' : v.toFixed(2)}`).join(', ') : null;
     bullets('gep-note', [`GEP ${gep}. Mean usage ${fmt(info.mean)}.` + (r.eta2 !== undefined ? ` η² ${fmt(r.eta2)}.` : '') + (rel ? ` Reliability: ${rel}.` : ''),
-      `Used by ${(r.using || []).length} cluster(s): ${usingNames(gep) || 'none'}.`]);
+      `Used by ${(r.using || []).length} cluster(s): ${usingNames(gep) || 'none'}.`, antiNote(gep, r.using || [])]);
     map($('gep-map'), gepCol(gep), `GEP ${gep} usage`, false, drawOrder.gep);
     // the explorer maps: usage, then the programme genes, then the marker genes (reports/programmes_page.py _geps)
     [0, 1, 2, 3, 4].forEach(i => {
@@ -738,10 +746,17 @@
     if (!W.stats || W.stats.code !== W.code) W.stats = {code: W.code, rows: withinStats(idx)};
     const rows = W.stats.rows, bySpread = rows.filter(r => finite(r.sd)).sort((x, y) => y.sd - x.sd);
     if (W.a === null) W.a = bySpread[0] ? bySpread[0].g : D.all[0];
-    if (W.b === null) W.b = (bySpread.find(r => r.g !== W.a) || {g: D.all.find(g => g !== W.a) ?? W.a}).g;
+    // GEP B: the GEPs anti-correlated with GEP A in this cluster (most negative ρ first); all GEPs when there are none
+    const anti = ((P && P.anti && P.anti[W.cluster]) || {})[W.a] || [];
+    const antiOpts = anti.map(([h, rho]) => ({value: D.all.find(g => Number(g) === h) ?? h, label: `GEP ${h} (ρ ${fmt(rho)})`}));
+    wPickers.b.setOptions(antiOpts.length ? antiOpts : D.all.filter(g => g !== W.a).map(g => ({value: g, label: `GEP ${g}`})));
+    if (W.b === null || W.b === W.a || (antiOpts.length && !antiOpts.some(o => o.value === W.b)))
+      W.b = antiOpts.length ? antiOpts[0].value : (bySpread.find(r => r.g !== W.a) || {g: D.all.find(g => g !== W.a) ?? W.a}).g;
     wPickers.cluster.set(String(W.code)); wPickers.a.set(W.a); wPickers.b.set(W.b);
     bullets('within-cluster-note', [`Cluster ${name(W.cluster)}: ${idx.length.toLocaleString()} nuclei in the sample of this report. Every GEP is listed.`,
-      'A GEP with a high spread and a low mean is used by part of the cluster only. It can mark a subtype or a state.']);
+      'A GEP with a high spread and a low mean is used by part of the cluster only. It can mark a subtype or a state.',
+      antiOpts.length ? `GEP B lists the GEPs anti-correlated with GEP ${W.a} in this cluster (Spearman ρ of usage < −${P.anti_rho}), most negative first.`
+        : `No GEP is anti-correlated with GEP ${W.a} in this cluster (ρ < −${P && P.anti_rho}), so GEP B lists every GEP.`]);
     if (!W.table) {
       const cols = [{label: 'GEP', type: 'num'}, {label: 'mean usage', type: 'num', fmt}, {label: 'spread (SD)', type: 'num', fmt},
         {label: 'highest mean, other cluster', type: 'num', fmt, title: 'mean usage of the other cluster that uses this GEP most (every nucleus)'},

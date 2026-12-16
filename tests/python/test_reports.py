@@ -712,3 +712,17 @@ def test_colour_labels_never_share_a_label():
     labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
     assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
                       ('sex', 'sex')]
+
+
+def test_anti_correlated_geps_inside_each_cluster():
+    import anndata as ad
+
+    from reports import programmes_page as pp
+    rng = np.random.default_rng(0)
+    a = rng.uniform(0, 1, 100)                  # in cluster x, GEPs 1 and 2 split the usage; GEP 3 is independent
+    obs = pd.DataFrame({'GEP_1': np.r_[a, rng.uniform(0, 1, 100)], 'GEP_2': np.r_[1 - a, rng.uniform(0, 1, 100)],
+                        'GEP_3': rng.uniform(0, 1, 200), 'cluster': pd.Categorical(['x'] * 100 + ['y'] * 100)})
+    out = pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=20)
+    assert out['x'] == {'1': [[2, -1.0]], '2': [[1, -1.0]]}
+    assert 'y' not in out                       # nothing anti-correlated there
+    assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=150) == {}      # clusters too small

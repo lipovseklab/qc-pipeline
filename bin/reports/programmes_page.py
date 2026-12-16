@@ -136,6 +136,39 @@ def _top_go(terms, used) -> tuple:
     return by_score, list(dict.fromkeys(x[0] for x in within))[:TOP_TERMS]
 
 
+ANTI_RHO = 0.3        # two GEPs are anti-correlated in a cluster when their usages have Spearman rho below -ANTI_RHO
+
+
+def anti_correlated(view, geps, min_cells: int) -> dict:
+    """Per cluster (at least `min_cells` nuclei) and GEP: the GEPs whose usage is anti-correlated with it across the
+    nuclei of the cluster (Spearman rho < -ANTI_RHO), most negative first, as [[gep, rho]]. Usages share each nucleus
+    (they sum to 1), so two GEPs that split a cluster between them are anti-correlated. GEPs with no usage spread in
+    the cluster have no rho."""
+    from scipy.stats import spearmanr
+    lab = view.obs['cluster'].astype(str).to_numpy()
+    X = view.obs[[f'GEP_{g}' for g in geps]].to_numpy(dtype=float)
+    out = {}
+    for c in [str(c) for c in su._sorted_categories(view.obs['cluster'])]:
+        idx = np.flatnonzero(lab == c)
+        if len(idx) < min_cells:
+            continue
+        x = X[idx]
+        varies = np.nanstd(x, axis=0) > 0
+        if varies.sum() < 2:
+            continue
+        rho = np.full((len(geps), len(geps)), np.nan)
+        sub = spearmanr(x[:, varies]).statistic
+        rho[np.ix_(varies, varies)] = sub if np.ndim(sub) == 2 else np.array([[1, sub], [sub, 1]])
+        per = {}
+        for a, g in enumerate(geps):
+            hits = sorted((rho[a, b], h) for b, h in enumerate(geps) if b != a and rho[a, b] < -ANTI_RHO)
+            if hits:
+                per[str(g)] = [[int(h), round(float(r), 2)] for r, h in hits]
+        if per:
+            out[clean_label(c)] = per
+    return out
+
+
 def programme_payload(view, geps, programme, enrichment, rule, palette=None) -> dict:
     """Per GEP: reliability, η², active clusters and the knee curve, programme genes (within-cluster ρ), enrichment,
     and the usage deciles per cluster × order group."""
@@ -166,7 +199,8 @@ def programme_payload(view, geps, programme, enrichment, rule, palette=None) -> 
             genes[str(g)] = {'clusters': cl, 'rows': [[x['gene'], int(x['rank']), *_numbers([x[c] for c in cl])]
                                                       for _, x in wide.iterrows()]}
     return {'cut': cut, 'rows': rows, 'curves': curves, 'genes': genes, 'terms': terms,
-            'usage': usage_deciles(view, [int(g) for g in geps['gep']], rule.get('replicate'), min_cells, palette)}
+            'usage': usage_deciles(view, [int(g) for g in geps['gep']], rule.get('replicate'), min_cells, palette),
+            'anti': anti_correlated(view, [int(g) for g in geps['gep']], min_cells), 'anti_rho': ANTI_RHO}
 
 
 def usage_deciles(view, geps, replicate, min_cells, palette=None) -> dict:
