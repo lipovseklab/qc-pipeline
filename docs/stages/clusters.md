@@ -125,7 +125,7 @@ Tables in `tables/`:
 | `camera_go.csv.gz` | GO sets of each pair and of each cluster against the rest |
 | `cluster_logcpm.csv.gz` | mean log CPM of each gene in each cluster |
 | `clusters_summary.csv`, `lineage.csv` | each cluster through the merge rule, and each start cluster to its final cluster |
-| `splits_summary.csv`, `merge_tests.csv.gz` | per split and resolution, the counts of pairs tested and merged. Every test. |
+| `splits_summary.csv`, `merge_tests.csv.gz` | per split and resolution, the counts of pairs tested and merged, and (`merge_tests`) every test |
 | `ari.csv`, `splits.csv.gz` | agreement between splits, and each nucleus's cluster in each split |
 
 The AnnData holds log-normalised `X`, raw counts in `layers['counts']`, the final cluster (`cluster[_<subset>]`),
