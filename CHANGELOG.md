@@ -99,6 +99,9 @@ All notable changes to scstages are listed here. The format follows
   genes) in a 2 × 3 grid, with the draw-order control above it. Usage by cluster has clusters as rows and usage
   along x (one panel per order value). The by-cluster heatmap shows its row dendrogram. These two tabs scroll as a
   page, with no inner scroll box. The overview column "against" is now "genes against", with a note.
+- Communication report: the edge-count heatmap is titled "edges per sender → receiver", with a note on what an edge
+  is; the dot plot grows with the number of pairs; Methods follows the sections and terms of the stage docs (and no
+  longer points to an Uptake tab that does not exist).
 
 ### `Fixed`
 
