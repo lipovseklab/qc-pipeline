@@ -25,8 +25,8 @@ MIN_PATHWAY = 10       # pathways listed: at least this many edges in the replic
 TOP_PAIRS = 8          # ligand-receptor pairs listed under a pathway
 RESEARCH = 'research'  # the evidence label of a pair with a research article behind it
 TABLE_COLUMNS = ['replicate', 'source', 'target', 'ligand', 'receptor', 'pathway', 'type', 'receptor class',
-                 'evidence', 'caveat', 'caveat_detail', 'relation', 'rank_in_pairing', 'specificity_rank',
-                 'magnitude_rank', 'edge', 'edge_in', 'top_n_in', 'tested_in', 'replication']
+                 'evidence', 'caveat', 'caveat_detail', 'relation', 'rank_in_pairing', 'rank_in_type',
+                 'specificity_rank', 'magnitude_rank', 'edge', 'edge_in', 'top_n_in', 'tested_in', 'replication']
 SHORT_TYPE = {'Cell-Cell Contact': 'contact', 'Secreted Signaling': 'secreted', 'ECM-Receptor': 'ECM'}
 NO_TYPE = 'no type'    # the Type list's name for interactions without a type in the resource
 
@@ -162,10 +162,15 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
         views = {key: view(r, tested, has, min_pathway, top_pairs, listed) for key, r in shown.items()}
         per[rep] = {'groups': tested, 'colour': [colours[groups.index(g)] for g in tested],
                     'size': [int(s.loc[g, 'n_nuclei']) for g in tested], 'views': views}
+    keep = inter['rank_in_pairing'] <= top_n
+    if has['type']:             # the top N of each pairing inside each type too, for the Type list (stage's rank rule)
+        inter = inter.assign(rank_in_type=inter.groupby(['replicate', 'source', 'target', 'type'])['specificity_rank']
+                             .rank(method='min').astype(int))
+        keep |= inter['rank_in_type'] <= top_n
     cols = [c for c in TABLE_COLUMNS if c in inter.columns]
-    tab = inter[inter['rank_in_pairing'] <= top_n][cols].copy()
+    tab = inter[keep][cols].copy()
     for c in cols:
-        if c in ('rank_in_pairing', 'edge_in', 'top_n_in', 'tested_in'):
+        if c in ('rank_in_pairing', 'rank_in_type', 'edge_in', 'top_n_in', 'tested_in'):
             tab[c] = tab[c].astype(int)
         elif c in ('specificity_rank', 'magnitude_rank'):
             tab[c] = [float(f'{v:.3g}') for v in tab[c]]
@@ -267,7 +272,9 @@ def methods(record: dict, payload: dict) -> list:
               'groups that the adjacency table calls distant), "type disputed" (the databases disagree on contact or '
               'secreted), "connectomeDB rejected" (connectomeDB2020 excluded the pair).',
               ('type: the interaction type from the resource (' + ', '.join(payload['types']) + '). The Type list '
-               'redraws every tab from the interactions of one type.' if payload['has']['type'] else
+               'redraws every tab from the interactions of one type. Table and Dot plot then show the top '
+               f'{payload["top_n"]} of that type in each pairing (rank_in_type: the rank by specificity_rank inside '
+               'the type, ties share a rank).' if payload['has']['type'] else
                'type: no Type list. The interactions have no type in the resource, or only one.')]
     out[0][1] = [x for x in out[0][1] if x]          # no qc line in a record made before it
     out.append(['Labels', [x for x in labels if x]])

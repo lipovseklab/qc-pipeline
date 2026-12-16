@@ -16,8 +16,8 @@
   const itype = () => HAS.type ? $('itype').value : '';
   const V = () => R().views[evidence + (itype() ? '|' + itype() : '')];
   const typeNote = () => itype() ? ` Type: ${itype()}.` : '';
-  // the table holds the top N of each pairing over all types, so a chosen type shows only its share of that top N
-  const topNote = () => itype() ? ` Only the ${itype()} interactions of this top ${D.top_n} are shown (the top ${D.top_n} is over all types).` : '';
+  // the table holds the top N of each pairing over all types (rank_in_pairing) and inside each type (rank_in_type)
+  const topNote = () => itype() ? ` Type ${itype()}: the top ${D.top_n} of its interactions in each pairing (rank_in_type).` : '';
   $('rep').addEventListener('change', () => { fillGroups(); Report.redraw(); });
   if (HAS.evidence) Report.segmented($('evidence'), v => { evidence = v; Report.redraw(); });
   if (HAS.type) $('itype').addEventListener('change', () => Report.redraw());
@@ -223,7 +223,7 @@
   ['dot-group', 'dot-n'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
   const research = row => !HAS.evidence || row[C.evidence] === 'research';
   const rowsNow = () => D.table.filter(row => row[C.replicate] === $('rep').value && (evidence === 'all' || research(row))
-    && (!itype() || row[C.type] === itype()));
+    && (itype() ? row[C.type] === itype() && row[C.rank_in_type] <= D.top_n : row[C.rank_in_pairing] <= D.top_n));
   Report.onShow('dot', () => {
     const G = R().groups, g = $('dot-group').value, send = dotDir === 'sends', k = +$('dot-n').value, cav = css('--caveat') || '#E36C2A';
     const rows = rowsNow().filter(row => (send ? row[C.source] : row[C.target]) === g);
@@ -258,7 +258,7 @@
   filters.forEach(id => { opt($(id), [...new Set(D.table.map(row => row[C[colOf[id]]]))].filter(Boolean).sort(), 'all');
     $(id).addEventListener('change', () => Report.redraw()); });
   $('t-edges').addEventListener('change', () => Report.redraw());
-  const NUM = new Set(['rank_in_pairing', 'specificity_rank', 'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in'].map(c => C[c]));
+  const NUM = new Set(['rank_in_pairing', 'rank_in_type', 'specificity_rank', 'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in'].map(c => C[c]));
   const SHOWN = D.cols.map((c, i) => i).filter(i => D.cols[i] !== 'caveat_detail');
   let sortCol = null, sortDir = 1;
   Report.onShow('table', () => {

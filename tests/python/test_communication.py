@@ -440,7 +440,12 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     assert again['top_share'] == 0.25 and again['min_pathway'] == 1 and Path('again.html').exists()
     pathways = [p for r in again['replicates'] for p in again['per'][r]['views']['all'].get('pw', {}).values()]
     assert all(len(p['lr']) <= 2 for p in pathways)
-    assert max(row[again['cols'].index('rank_in_pairing')] for row in again['table']) <= 3
+    # the table: the top 3 of each pairing, and the top 3 of each type in each pairing (the Type list's view)
+    col = {c: again['cols'].index(c) for c in again['cols']}
+    assert all(min(row[col['rank_in_pairing']], row[col['rank_in_type']]) <= 3 for row in again['table'])
+    full = tables['interactions'].assign(type=communication_report.page.type_labels(tables['interactions']['type']))
+    per_type = full.groupby(['replicate', 'source', 'target', 'type'])['specificity_rank'].rank(method='min') <= 3
+    assert per_type.sum() == sum(row[col['rank_in_type']] <= 3 for row in again['table'])
     # the display limit (3) is not the run's communication_top_n (5), which top_n_in counts
     agreement = dict(communication_report.page.methods(communication_report.page.plain(dict(rec)), again))[
         'Replicate agreement (n of N)']

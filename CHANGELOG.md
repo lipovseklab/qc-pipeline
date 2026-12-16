@@ -71,6 +71,9 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **Communication report, Type list** (no results change): with a type chosen, Table and Dot plot show the top N of
+  that type in each pairing (new column `rank_in_type`). Before, they showed only that type's share of the top N over
+  all types.
 - **Reports, Provenance tab** (no results change): no absolute local paths. A pipeline script shows as its path in
   the pipeline (e.g. `bin/qc_report.py`); other paths (commands, settings such as the labels file) show as the file
   name.

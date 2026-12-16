@@ -39,7 +39,8 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 - **Show**: all interactions, or research-backed only (the interactions with a research article behind them, from the
   resource's `evidence` label). Your choice applies to every tab.
 - **Type**: all types, contact, secreted, ECM, other types, or no type. Your choice redraws every tab from the
-  interactions of that type. Observed / expected is then within that type. The list shows only when the resource has a
+  interactions of that type. Observed / expected is then within that type. Table and Dot plot show the top N of
+  that type in each pairing (column `rank_in_type`), not the share of the overall top N. The list shows only when the resource has a
   `type` column with more than one type (the LIANA+ consensus resource has none).
 
 ## Tabs
