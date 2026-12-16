@@ -1,6 +1,6 @@
 # scstages
 
-**Author:** [Rachel Honeyghan-Williams](https://profiles.ucl.ac.uk/94388-rachel-honeyghanwilliams) · [Lipovsek Lab](https://www.lipovsek-lab.org/), [UCL Ear Institute](https://www.ucl.ac.uk/ear)
+**Authors:** [Rachel Honeyghan-Williams](https://profiles.ucl.ac.uk/94388-rachel-honeyghanwilliams) (developer, contact) · Marcela Lipovsek (principal investigator) · [Lipovsek Lab](https://www.lipovsek-lab.org/), [UCL Ear Institute](https://www.ucl.ac.uk/ear)
 
 scstages is a Nextflow pipeline for single-nucleus RNA-seq. It takes raw counts in one AnnData file. It gives you
 quality-controlled nuclei, tested clusters and gene expression programmes. After you assign the cell types, it also

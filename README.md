@@ -17,6 +17,8 @@ cellbender (optional) → qc → doublets → outliers → clusters → programm
 
 **Documentation: <https://lipovseklab.github.io/scstages/>**
 
+Changes: [CHANGELOG.md](CHANGELOG.md) and the [release notes](https://github.com/lipovseklab/scstages/releases).
+
 ## Quick start
 
 You need Nextflow 25.10 or later, Java 17 or later, and Apptainer.
@@ -24,7 +26,7 @@ You need Nextflow 25.10 or later, Java 17 or later, and Apptainer.
 1. Download a release and run the setup script. It gets the images and the resource files:
 
     ```bash
-    curl -L https://github.com/lipovseklab/scstages/archive/refs/tags/<version>.tar.gz | tar xz
+    curl -L https://github.com/lipovseklab/scstages/archive/refs/tags/v2.0.0.tar.gz | tar xz
     cd scstages-*/
     bin/helpers/setup.sh --species mouse --dest ~/scstages
     ```
@@ -32,7 +34,7 @@ You need Nextflow 25.10 or later, Java 17 or later, and Apptainer.
 2. Run the test data:
 
     ```bash
-    nextflow run lipovseklab/scstages -r <version> -profile test,local -params-file ~/scstages/scstages.yaml
+    nextflow run lipovseklab/scstages -r v2.0.0 -profile test,local -params-file ~/scstages/scstages.yaml
     ```
 
 3. Open `results_test/qc/reports/qc_report.html`.
@@ -41,7 +43,19 @@ Then read [Your data](https://lipovseklab.github.io/scstages/your-data/) to run 
 
 ## Citing
 
-Cite the tools that your run used: see [CITATIONS.md](CITATIONS.md).
+> Honeyghan-Williams R, Lipovsek M. scstages: a staged Nextflow pipeline for single-nucleus RNA-seq. Version 2.0.0.
+> Lipovsek Lab, UCL Ear Institute, University College London. <https://github.com/lipovseklab/scstages> (2026).
+
+Please also cite the tools that your run used: see [CITATIONS.md](CITATIONS.md). [CITATION.cff](CITATION.cff) has
+the same reference ("Cite this repository" on GitHub).
+
+## Authors
+
+- Rachel Honeyghan-Williams: developer, contact.
+- Marcela Lipovsek: principal investigator.
+
+[Lipovsek Lab](https://www.lipovsek-lab.org/), UCL Ear Institute, University College London. For questions and
+problems, open a [GitHub issue](https://github.com/lipovseklab/scstages/issues).
 
 ## Licences
 

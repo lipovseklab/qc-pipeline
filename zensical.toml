@@ -3,7 +3,7 @@
 
 [project]
 site_name = "scstages"
-site_author = "Rachel Honeyghan-Williams, Lipovsek Lab, UCL Ear Institute"
+site_author = "Rachel Honeyghan-Williams, Marcela Lipovsek, Lipovsek Lab, UCL Ear Institute"
 site_description = "Single-nucleus RNA-seq analysis in stages: QC, doublets, outliers, clusters, programmes, communication"
 site_url = "https://lipovseklab.github.io/scstages/"
 repo_url = "https://github.com/lipovseklab/scstages"

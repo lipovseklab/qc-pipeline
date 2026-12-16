@@ -116,11 +116,20 @@ Setting names are flat: `<stage>_<name>` (`qc_min_genes`). Run settings have no 
 2. Sort the items into `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, and `Security`. Leave out the empty ones.
 3. Add the version link at the end of the file:
    `[<version>]: https://github.com/lipovseklab/scstages/compare/v<previous>...v<version>`.
-4. Set the same version, without `dev`, in `manifest.version` in `nextflow.config`.
-5. Push the tag `v<version>` on the release commit.
+4. Set the same version, without `dev`, in `manifest.version` in `nextflow.config` and in `version` in
+   `.nf-core.yml`.
+5. Set the version in the places that name the newest release:
+    - `README.md`: the quick start (`refs/tags/v<version>.tar.gz` and `-r v<version>`) and the reference under
+      Citing.
+    - `CITATIONS.md`: the reference under "How to cite scstages" (the Citations page includes it).
+    - `CITATION.cff`: `version` and `date-released` (the date of the `CHANGELOG.md` heading).
+6. Push the tag `v<version>` on the release commit. Then create the GitHub release from the tag, with the release
+   notes.
 
-CI checks that the three agree: the version, its dated heading and link line in `CHANGELOG.md`, and the tag
-(`tests/python/test_changelog.py`). A development version (for example `2.0.0dev`) skips the check.
+CI checks that these agree: the version, its dated heading and link line in `CHANGELOG.md`, and the tag
+(`tests/python/test_changelog.py`); the README, `CITATIONS.md` and `CITATION.cff`
+(`tests/python/test_release_versions.py`).
+A development version (for example `2.0.1dev`) skips the checks.
 
 During development, add each user-facing change under `## [Unreleased]` in the same pull request as the change.
 

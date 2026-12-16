@@ -1,5 +1,17 @@
 # scstages: citations
 
+<!-- --8<-- [start:cite] -->
+## How to cite scstages
+
+> Honeyghan-Williams R, Lipovsek M. scstages: a staged Nextflow pipeline for single-nucleus RNA-seq. Version 2.0.0.
+> Lipovsek Lab, UCL Ear Institute, University College London. <https://github.com/lipovseklab/scstages> (2026).
+
+`CITATION.cff` has the same reference: on GitHub, use "Cite this repository". Please also cite the tools that your
+run used (below).
+<!-- --8<-- [end:cite] -->
+
+## Tools and data
+
 Cite the tools and data that your run used. Each report's References list names them, with the versions of the run.
 Versions below are those in the v2.0.0 images.
 
