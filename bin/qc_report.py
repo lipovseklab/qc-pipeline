@@ -8,7 +8,8 @@ The script reads everything from the AnnData:
 - the doublet calls: obs doublet*, uns['doublets']
 - the outlier labels and limits: obs qc_<rule> and qc_first_fail, uns['outliers']
 - TopOMetry's choices and scores: uns['qc']
-The page shows the run's own column names. reports/qc_page.py builds the payload parts and holds the label and colour of
+The page calls the batch column "batch" (the subtitle names the obs column) and shows the run's other column names.
+reports/qc_page.py builds the payload parts and holds the label and colour of
 each outlier rule.
 
 Writes qc_report.html in the current directory.
@@ -60,7 +61,8 @@ def doublet_rule(doublets: dict, batch: str, column: str) -> str:
     """How the outlier rule's doublets were called, in words: the doublets stage's call, or another obs column."""
     if column != 'doublet':
         return f'The calls in the obs column {column} (outliers_doublet_column)'
-    text = f'{methods_text(doublets)} within each {doublets.get("unit") or batch}'
+    unit = doublets.get('unit') or batch
+    text = f'{methods_text(doublets)} within each {"batch" if unit == batch else unit}'
     if len(doublets.get('methods', [])) > 1:
         text += '; a nucleus is a doublet if either method calls it'
     return text
@@ -161,14 +163,14 @@ def step_rows(adata: ad.AnnData, batch: str, metrics: dict, rules: list, setting
         before = n
     if ambient:
         labelled = obs['qc_ambient'].fillna(False).astype(bool).to_numpy() & keep
-        rows.append(['Ambient label (label)', 'Labels the passing nuclei of QC clusters with mostly ambient RNA; '
+        rows.append(['Ambient RNA flag (flag only)', 'Flags the passing nuclei of QC clusters with mostly ambient RNA; '
                      'removes none', f'cluster median {ambient["column"]} > {ambient["max_median"]:g}; '
-                     f'{int(labelled.sum()):,} nuclei labelled', n, n, 0, reads, mg, mt])
+                     f'{int(labelled.sum()):,} nuclei flagged', n, n, 0, reads, mg, mt])
     return rows
 
 
 def ambient_summary(obs: pd.DataFrame, clusters: str, record: dict):
-    """The ambient label for the report: the rule, each cluster's median over its passing nuclei, the labelled
+    """The ambient RNA flag for the report: the rule, each cluster's median over its passing nuclei, the labelled
     clusters and nuclei. None when the run had no ambient estimate."""
     if 'ambient' not in record:
         return None
@@ -191,6 +193,22 @@ def fate_colours(obs: pd.DataFrame, rules: list, take: np.ndarray) -> dict:
     colours = [qc_page.KEPT_COLOUR, qc_page.DOUBLET_COLOUR] + [qc_page.RULE_STYLE[r][1] for r in rules]
     return {'codes': pd.Categorical(fate[take], categories=cats).codes.tolist(), 'categories': cats,
             'colours': colours}
+
+
+def colour_labels(batch: str, sample: str, extra: str, obs, taken: list) -> list:
+    """[(label, obs column)] of the Clusters tab's colour list: the batch column as 'batch', the sample, and the
+    --colour-by columns, each once. An obs column named 'batch' becomes 'batch (obs)'; a label already taken gets
+    ' (obs)' again, so two columns never share a label."""
+    out, used = [], set(taken)
+    for c in dict.fromkeys([batch, sample] + [c for c in extra.split(',') if c and c in obs]):
+        if not c:
+            continue
+        name = 'batch' if c == batch else f'{c} (obs)' if c == 'batch' else c
+        while name in used:
+            name = f'{name} (obs)'
+        used.add(name)
+        out.append((name, c))
+    return out
 
 
 def main():
@@ -262,15 +280,15 @@ def main():
     topo = qc_page.topometry(U.get('evaluation'), json.loads(U.get('global_id', '{}')),
                         obs[local] if local and local in obs else None, embeds, take, cl_colour,
                         removed=fate_colours(obs, rules, take))
-    topo.update(basis=U['basis'], projection=U['projection'])
+    topo.update(basis=U['basis'], projection=U['projection'], basis_setting=U.get('basis_setting', 'auto'))
     eig = json.loads(U.get('eigen', '{}'))
     key = eig.get('_settings', {}).get('current_eigenbasis')
     if key in eig:
         topo['eigen'] = {'name': key, **eig[key], 'knn': eig['_settings'].get('base_knn')}
     resolution = f'{float(U["resolution"]):g}'
     colour_by = {f'QC cluster (res {resolution})': cl_colour}
-    for c in [batch, args.sample] + [c for c in args.colour_by.split(',') if c and c in obs]:
-        colour_by[c] = qc_page._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
+    for name, c in colour_labels(batch, args.sample, args.colour_by, obs, list(colour_by)):
+        colour_by[name] = qc_page._cat(obs[c].iloc[take], adata.uns.get(f'{c}_colors'))
     resolutions = [f'cluster_qc_res{float(r):g}' for r in np.atleast_1d(U['resolutions'])]
     clus = qc_page.clusters(obs, resolutions, emb, take, colour_by)
     clus['chosen'] = f'cluster_qc_res{resolution}'
@@ -282,15 +300,15 @@ def main():
              [f'{n_dbl:,}', 'doublets'], [f'{len(obs) - n_pass - n_dbl:,}', 'other outliers'],
              [f'{n_pass:,}', 'nuclei pass']]
     if ambient:
-        facts.append([f'{ambient["n"]:,}', 'pass, ambient label'])
+        facts.append([f'{ambient["n"]:,}', 'pass, with ambient RNA flag'])
     facts += [[str(obs['cluster_qc'].nunique()), 'QC clusters']]
     if clusters != 'cluster_qc':                     # the outlier limits were set per other groups
         facts += [[str(obs[clusters].nunique()), f'{clusters} groups (outlier limits)']]
-    facts += [[str(len(batches)), f'{batch} groups']]
+    facts += [[str(len(batches)), 'batches']]
     payload = {
-        'subtitle': [f'{len(obs):,} nuclei in {len(batches)} {batch} groups',
+        'subtitle': [f'{len(obs):,} nuclei in {len(batches)} batches (obs column {batch})',
                      'Hover for values, drag to zoom, double-click to reset'],
-        'labels': {'batch': batch, 'unit': unit or batch,
+        'labels': {'batch': 'batch', 'unit': unit or 'batch',
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
         'outliers': outl, 'damage': damage, 'topometry': topo, 'clusters': clus,
@@ -346,7 +364,7 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
     out = []
     CB = adata.uns.get('cellbender')
     if CB is not None:
-        out.append(['CellBender', [f'CellBender {CB.get("version", "")} remove-background, one run per {batch}.',
+        out.append(['CellBender', [f'CellBender {CB.get("version", "")} remove-background, one run per batch.',
                                    f'Nuclei kept: cell probability > {CB["min_probability"]:g}. The counts stay raw.']])
     mf = U.get('minimal_filter', {})
     listed = ', '.join(f'{k} ({v} gene{"" if v == 1 else "s"})' for k, v in dict(U.get('gene_sets', {})).items())
@@ -364,10 +382,10 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                              f'Clusters with fewer than {settings.get("min_nuclei")} singlets are not tested.'],
                 [['metric', 'rule'], [[label(r), rule_text(r, settings)] for r in rules]]])
     if ambient:
-        out.append(['Ambient label', [f'Ambient share: {ambient["column"]}, the share of a nucleus\'s counts that '
-                                      'CellBender estimates to be ambient RNA.',
-                                      f'A QC cluster is labelled if the median ambient share of its passing nuclei is '
-                                      f'above {ambient["max_median"]:g}. No nucleus is removed by this label.']])
+        out.append(['Ambient RNA flag', [f'Ambient share: {ambient["column"]}, the share of a nucleus\'s counts that '
+                                         'CellBender estimates to be ambient RNA.',
+                                         f'A QC cluster is flagged if the median ambient share of its passing nuclei '
+                                         f'is above {ambient["max_median"]:g}. The flag removes no nucleus.']])
     panel = dict(U.get('damage_panel', {}))
     if panel and 'qc_damage_panel' in adata.obsm:
         out.append(['Damage panel', [f'Each gene\'s share of the nucleus\'s counts (%), for the species file\'s '

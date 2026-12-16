@@ -1,6 +1,6 @@
 # Programmes report
 
-<!-- WAITING(step 8): check the view names in a test-data report after the step 8 report-text rename. Screenshots: post-v2 (notes/post-v2.md). -->
+<!-- Screenshots: post-v2 (notes/post-v2.md). -->
 
 The programmes report shows the outputs of the [programmes stage](programmes.md) for one scope, in one page. It shows
 how k was chosen, and what each gene expression programme (GEP) is.
@@ -34,7 +34,7 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 
 | Tab | Shows |
 |---|---|
-| Overview, Projection, TopOMetry, Explore obs | the scope's nuclei and maps, as in the [clusters report](clusters-report.md#tabs) |
+| Overview, Projection, TopOMetry, Explore obs | the scope's nuclei and maps, as in the [clusters report](clusters-report.md#tabs). Projection also has a map by condition (`programmes_order`) |
 | Clusters | the clusters stage's results, when the scope has them |
 | Programmes | the GEPs, in six views (below) |
 | Methods | each step in words, with its settings |
@@ -51,16 +51,18 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 
 | View | Shows | Look for |
 |---|---|---|
-| Choosing k | new reliable GEPs at each k; local density at each k; the grid table | where the new reliable GEPs stop ¹ |
-| Overview | the active clusters of every GEP; a table of every GEP | GEPs used by one cluster (identity) or by many (state or activity) |
-| GEP explorer | one GEP: usage on the map, marker genes, programme genes, enrichments | what the GEP does |
+| Choosing k | new reliable GEPs at each k; local density at each k; the grid table | where the new reliable GEPs stop ³ |
+| Overview | the active clusters of every GEP; a table of every GEP, with its programme genes and genes against ¹ | GEPs used by one cluster (identity) or by many (state or activity) |
+| GEP explorer | one GEP: six maps in a 2 × 3 grid (usage, 3 programme genes, 2 marker genes); tables of programme genes and marker genes; enrichments | what the GEP does |
 | Within a cluster | the GEPs of one cluster: spread of usage; how two GEPs share the nuclei | GEPs with high spread: only part of the cluster uses them |
-| Usage by cluster × condition ² | SuperPlots: boxen plots per cluster and condition, with replicate means | a GEP that changes between conditions, with replicate means that agree |
-| Heatmaps | mean usage by cluster, by replicate, and by cluster × replicate | the overall pattern of all GEPs |
+| Usage by cluster ² | SuperPlots: one row per cluster, usage along x, with replicate means | a GEP that changes between conditions, with replicate means that agree |
+| Heatmaps | mean usage by cluster (with the row tree), by replicate, and by cluster × replicate | the overall pattern of all GEPs |
 
-1. The plot has one line for each reliability level of the k rule (80% and 90%). See
+1. The numbers of genes whose expression goes up (programme genes) or down (genes against) with usage, inside the
+   active clusters. See [Two kinds of gene](#two-kinds-of-gene).
+2. With `programmes_order`, the view is "Usage by cluster × <condition>", with one panel per condition value.
+3. The plot has one line for each reliability level of the k rule (80% and 90%). See
    [Choosing the number of programmes](../concepts/choosing-k.md).
-2. Only with `programmes_order`.
 
 ### Reading the local-density plot
 

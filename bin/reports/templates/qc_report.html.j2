@@ -18,7 +18,7 @@
   <div class="controls">
     <div class="segmented" id="steps-by"><button type="button" data-value="n" aria-pressed="true">nuclei</button>
       <button type="button" data-value="reads" aria-pressed="false">reads</button></div>
-    <label>{{ payload.labels.batch }} <select id="steps-plate"><option value="">all</option></select></label>
+    <div class="segmented" id="steps-batch"></div>
   </div>
   <div class="row">
     <div class="card"><div id="steps-funnel" style="height:320px"></div></div>
@@ -32,9 +32,9 @@
   <div class="grid-4" id="cb-knees"></div>
   <ul class="note" id="cb-knee-note"></ul>
   <div class="grid-3c">
-    <div class="card"><div id="cb-curves" style="height:300px"></div><ul class="note" id="cb-curves-note"></ul></div>
-    <div class="card"><div id="cb-fate" style="height:300px"></div><ul class="note" id="cb-fate-note"></ul></div>
-    <div class="card"><div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div><ul class="note" id="cb-metrics-note"></ul></div>
+    <div class="card"><h3>Training curves</h3><div id="cb-curves" style="height:300px"></div><ul class="note" id="cb-curves-note"></ul></div>
+    <div class="card"><h3>Nuclei kept after QC</h3><div id="cb-fate" style="height:300px"></div><ul class="note" id="cb-fate-note"></ul></div>
+    <div class="card"><h3>Summary table</h3><div class="table-wrap" id="cb-metrics" data-name="cellbender_metrics"></div><ul class="note" id="cb-metrics-note"></ul></div>
   </div>
 </section>
 {% endif %}
@@ -69,7 +69,7 @@
   <div class="legend" id="ol-legend"></div>
   <div class="legend" id="ol-symkey"></div>
   <div class="subpanel" data-tab="outliers" data-sub="plots">
-    <div class="controls"><div class="segmented" id="ol-metric"></div></div>
+    <div class="controls"><div class="segmented" id="ol-metric"></div><div class="segmented" id="ol-show"></div></div>
     <div id="ol-plot" style="height:660px"></div>
     <ul class="note" id="ol-read"></ul>
   </div>
@@ -93,9 +93,10 @@
 {% if payload.damage %}
 <section role="tabpanel" id="panel-damage" class="page" hidden>
   <ul class="note" id="dm-note"></ul>
+  <div class="table-wrap" id="dm-table" data-name="damage_panel_genes"></div>
   <div class="controls"><div class="segmented" id="dm-gene"></div></div>
   <div id="dm-grid" style="height:{{ 270 * (((payload.damage.genes | length) + 4) // 5) }}px"></div>
-  <div id="dm-map" style="height:640px; max-width:900px" hidden></div>
+  <div id="dm-map" style="height:680px; max-width:900px" hidden></div>
   <ul class="note" id="dm-read"></ul>
 </section>
 {% endif %}

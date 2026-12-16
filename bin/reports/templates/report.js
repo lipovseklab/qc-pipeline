@@ -210,7 +210,7 @@
       rows.forEach((r, i) => {
         const v = dot.logcpm[r][gi[c.gene]], p = dot.pct[r][gi[c.gene]];
         x.push(xs[j]); y.push(i); size.push(p || 0); colour.push(v === null || hi === lo ? 0 : (v - lo) / (hi - lo));
-        text.push(`<i>${c.gene}</i> · ${esc(name(r))}<br>log CPM ${fmt(v)}<br>${fmt(p)}% of cells detect it`);
+        text.push(`${esc(c.gene)} · ${esc(name(r))}<br>log CPM ${fmt(v)}<br>${fmt(p)}% of cells detect it`);
       });
     });
     const biggest = Math.min(15, (width - 200) / (xs[xs.length - 1] + 1) * 1.05);
@@ -233,7 +233,7 @@
         marker: {size: biggest * Math.sqrt(p / 100), color: css('--muted')}}))],
       {showlegend: true, legend: {x: 1.1, y: 1, yanchor: 'top', itemsizing: 'trace', title: {text: '% detected', font: {size: 10}}},
        margin: {l: 10, r: 200, t: opts.top || 10, b: 90}, annotations,
-       xaxis: axis({tickvals: xs, ticktext: cols.map(c => `<i>${esc(c.gene)}</i>`), tickangle: -90, tickfont: {size: 10.5}, ticks: '',
+       xaxis: axis({tickvals: xs, ticktext: cols.map(c => esc(c.gene)), tickangle: -90, tickfont: {size: 11.5}, ticks: '',
          showline: false, range: [-0.8, xs[xs.length - 1] + 0.8]}),
        yaxis: axis({autorange: 'reversed', tickvals: rows.map((r, i) => i), ticktext: rows.map(r => esc(name(r))), ticks: '',
          showline: false})});
@@ -280,10 +280,10 @@
       const rows = CC.lineage.map(([s, n, mid, found, jac, kept, fin]) => [`${s} → ${mid} → ${fin}`, Number(s), n,
         mid === s ? 'kept' : `→ ${mid}`, found, jac, rule(kept), Number(fin), name(fin)]);
       table('lineage-table', [{label: 'path', type: 'text'}, {label: 'starting cluster', type: 'num'}, {label: 'nuclei', type: 'num'},
-        {label: 'rule 1: neighbours', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'},
-        {label: `rule 3: found in (of ${CC.meta.splits || '?'})`, type: 'num', title: 'of the cluster after rule 1'},
-        {label: 'rule 3: median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after rule 1'},
-        {label: 'rule 3: result', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
+        {label: 'merge rule', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'},
+        {label: `found in (of ${CC.meta.splits || '?'} splits)`, type: 'num', title: 'of the cluster after the merge rule'},
+        {label: 'median best Jaccard', type: 'num', fmt: v => v === null ? '' : v.toFixed(2), title: 'of the cluster after the merge rule'},
+        {label: 'cluster selection', type: 'text', cls: v => v === 'kept' ? 'weak' : 'strong'}, {label: 'final cluster', type: 'num'},
         {label: 'final cluster name', type: 'text'}], rows, {sort: 7, desc: false, name: 'split_process'});
     }
   }
@@ -423,7 +423,7 @@
       get.push(g => (row(g).using || []).length, g => (row(g).using || []).join(', '));
       cols.push({label: 'marker genes', type: 'num', title: 'pass the across-cluster rule'}); get.push(g => row(g).markers ?? null);
       if (D.all.some(g => row(g).programme !== undefined)) {
-        cols.push({label: 'programme genes', type: 'num', title: `within-cluster ρ > ${P.cut}`}, {label: 'against', type: 'num', title: `ρ < −${P.cut}`});
+        cols.push({label: 'programme genes', type: 'num', title: `number of genes with within-cluster ρ > ${P.cut}`}, {label: 'genes against', type: 'num', title: `number of genes with within-cluster ρ < −${P.cut}`});
         get.push(g => row(g).programme ?? null, g => row(g).against ?? null);
       }
       cols.push({label: 'top GO, within cluster', type: 'text', clip: true}, {label: 'top GO, by score', type: 'text', clip: true});
@@ -484,15 +484,14 @@
     bullets('gep-note', [`GEP ${gep}. Mean usage ${fmt(info.mean)}.` + (r.eta2 !== undefined ? ` η² ${fmt(r.eta2)}.` : '') + (rel ? ` Reliability: ${rel}.` : ''),
       `Used by ${(r.using || []).length} cluster(s): ${usingNames(gep) || 'none'}.`]);
     map($('gep-map'), gepCol(gep), `GEP ${gep} usage`, false, drawOrder.gep);
-    [0, 1, 2].forEach(i => {
+    // the explorer maps: usage, then the programme genes, then the marker genes (reports/programmes_page.py _geps)
+    [0, 1, 2, 3, 4].forEach(i => {
       const el = $(`gep-gene-${i}`);
-      const gene = info.panel[i];
+      const [gene, kind, detected] = info.panel[i] || [];
       const values = gene && C.expression[gene];
       if (!values) { Plotly.purge(el); el.textContent = ''; return; }
-      const g = info.genes.find(x => x[0] === gene);
-      const detected = g ? g[g.length - 1] : null;
-      draw(el, numericTrace(C.x, C.y, values, el, gene, C.limits[gene], drawOrder.gep), Object.assign({title: {text: `<i>${gene}</i>` +
-        (detected === null ? '' : ` · detected in ${detected}%`), font: {size: 13}, x: 0.01, xanchor: 'left'}}, embeddingAxes()));
+      draw(el, numericTrace(C.x, C.y, values, el, gene, C.limits[gene], drawOrder.gep), Object.assign({title: {text: `${esc(gene)} · ${kind} gene` +
+        (detected === null || detected === undefined ? '' : ` · detected in ${detected}%`), font: {size: 13}, x: 0.01, xanchor: 'left'}}, embeddingAxes()));
     });
     // programme genes (within the active clusters)
     const W = P && P.genes[gep];
@@ -557,8 +556,9 @@
   Report.segmented($('enrich-db'), v => { database = v; drawEnrichment(); });
   Report.segmented($('enrich-view'), v => { enrichView = v; drawEnrichment(); });
 
-  // usage by cluster x age: one row per cluster (every cluster; grey: clusters that do not use the GEP), decile boxes
-  // (boxen) from every nucleus, a marker per replicate. Rows share the page height (at least 30 px each).
+  // usage by cluster x age: one row per cluster (every cluster; grey: clusters that do not use the GEP), one panel per
+  // age (one panel without an order column), usage along x. Decile boxes (boxen) from every nucleus, a marker per
+  // replicate. The page scrolls; the plot is as tall as its rows.
   function drawUsage() {
     const U = P && P.usage, el = $('usage-plot');
     if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
@@ -566,17 +566,13 @@
     const used = new Set(row(gep).using || []);
     const rows = U.clusters.filter(c => U.groups.some(g => g[0] === c));
     const ages = U.ages.filter(a => U.groups.some(g => g[1] === a));
-    const ax = Object.fromEntries(ages.map((a, i) => [a, i]));
-    const top = Math.max(0.02, ...U.groups.map((g, k) => Math.max(data[k][8], ...data[k][10].map(r => r[1])))) * 1.08;
-    // the note first: its height changes the space left for the plot
-    bullets('usage-note', [`GEP ${gep}. One row = one cluster.${ORDER ? ` One column = one ${ORDER} value.` : ''} Purple rows: clusters that use the GEP (${rows.filter(c => used.has(c)).length}). Grey rows: the other clusters.`,
-      'Bands: the deciles of the usage of every nucleus, from the 10th to the 90th percentile. Bands get wider and darker towards the median. Line: the median.',
-      `◆: the mean of each ${U.replicate || 'replicate'}. Every row has the same y scale. Groups with fewer than ${D.min_cells} nuclei are left out.`]);
-    const M = {t: 10, b: 50}, gap = 6;
-    const height = Math.max(el.parentElement.clientHeight - 4, rows.length * 30 + M.t + M.b);
-    const rowH = (height - M.t - M.b) / rows.length - gap;
-    el.style.height = `${height}px`;
-    el.style.width = `${Math.max(el.parentElement.clientWidth - 4, ages.length * 60 + 260)}px`;
+    const yOf = Object.fromEntries(rows.map((c, k) => [c, k]));
+    const top = Math.max(0.02, ...U.groups.map((g, k) => Math.max(data[k][8], ...data[k][10].map(r => r[1])))) * 1.05;
+    bullets('usage-note', [`GEP ${gep}. One row = one cluster.${ORDER ? ` One panel = one ${ORDER} value.` : ''} Bold purple rows: clusters that use the GEP (${rows.filter(c => used.has(c)).length}). Grey rows: the other clusters.`,
+      'Bands: the deciles of the usage of every nucleus, from the 10th to the 90th percentile. Bands get taller and darker towards the median. Line: the median.',
+      `◆: the mean of each ${U.replicate || 'replicate'}. Every panel has the same usage scale. Groups with fewer than ${D.min_cells} nuclei are left out.`]);
+    const M = {t: 30, b: 50}, rowPx = 34;
+    el.style.height = `${rows.length * rowPx + M.t + M.b}px`;
     const left = Math.min(280, 20 + 6.5 * Math.max(...rows.map(c => String(name(c)).length)));
     const traces = [], shapes = [], annotations = [], lay = {};
     // seaborn's light_palette: from near the background to the row's colour; t in 0-1
@@ -585,36 +581,36 @@
     const mixer = hex => { const [ar, ag, ab] = rgb(hex);
       return t => `rgb(${[ar * t + br * (1 - t), ag * t + bg * (1 - t), ab * t + bb * (1 - t)].map(Math.round).join(',')})`; };
     // boxen as in seaborn.boxenplot: one band between each pair of neighbouring deciles (10-20, ..., 80-90); bands
-    // nearer the median are wider and darker. Width is proportional to the share of nuclei outside the band's box
+    // nearer the median are taller and darker. Height is proportional to the share of nuclei outside the band's box
     // (40-60: 40% each side, 30-70: 30%, 20-80: 20%, 10-90: 10%), as seaborn's 'exponential' widths are for letter
     // values; colour strength follows seaborn's 2^((exponent + 2) / 3).
-    const HALF = 0.26;                                              // half-width of the central bands (x units)
+    const HALF = 0.3;                                               // half-height of the central bands (row units)
     const band = lv => ({w: HALF * (lv + 1) / 4, a: Math.pow(2, (lv - 3) / 3)});   // lv 3 = central, 0 = outermost
     const bands = [[0, 1, 0], [1, 2, 1], [2, 3, 2], [3, 4, 3], [4, 5, 3], [5, 6, 2], [6, 7, 1], [7, 8, 0]];
-    rows.forEach((c, k) => {
-      const on = used.has(c), colour = on ? css('--accent') : css('--muted'), mix = mixer(colour);
-      const yname = k ? `y${k + 1}` : 'y', key = k ? `yaxis${k + 1}` : 'yaxis';
-      const span = height - M.t - M.b, y1 = 1 - (k * (rowH + gap)) / span, y0 = y1 - rowH / span;
-      lay[key] = axis({domain: [Math.max(0, y0), Math.min(1, y1)], range: [0, top], anchor: 'x', nticks: 2, tickfont: {size: 9}});
-      annotations.push({xref: 'paper', yref: 'paper', x: 0, xshift: -34, y: (y0 + y1) / 2, xanchor: 'right', yanchor: 'middle',
-        text: on ? `<b>${esc(name(c))}</b>` : esc(name(c)), showarrow: false, font: {size: 11, color: on ? css('--text') : css('--muted')}});
-      const pts = {x: [], y: [], text: []};
+    const gapX = 0.03, wide = (1 - gapX * (ages.length - 1)) / ages.length;
+    ages.forEach((age, j) => {
+      const ax = j ? j + 1 : '', xname = `x${ax}`, x0 = j * (wide + gapX);
+      lay[`xaxis${ax}`] = axis({domain: [x0, x0 + wide], range: [0, top], anchor: 'y', nticks: 4, tickfont: {size: 9},
+        title: ages.length > 1 ? {text: esc(age), font: {size: 11}} : {text: 'usage', font: {size: 11}}});
+      const pts = {x: [], y: [], text: [], colour: []};
       U.groups.forEach((g, gi) => {
-        if (g[0] !== c) return;
-        const d = data[gi], x = ax[g[1]];
-        bands.forEach(([lo, hi, lv]) => { const b = band(lv); shapes.push({type: 'rect', xref: 'x', yref: yname, x0: x - b.w, x1: x + b.w,
-          y0: d[lo], y1: d[hi], fillcolor: mix(b.a), line: {color: css('--bg'), width: 0.6}, layer: 'below'}); });
-        shapes.push({type: 'line', xref: 'x', yref: yname, x0: x - HALF, x1: x + HALF, y0: d[4], y1: d[4], line: {color: on ? css('--text') : css('--muted'), width: 1.2}});
-        traces.push({type: 'scatter', mode: 'markers', x: [x], y: [d[4]], yaxis: yname, marker: {size: 18, opacity: 0}, hoverinfo: 'text',
-          text: [`${esc(name(c))}${on ? ' (uses this GEP)' : ''}, ${esc(g[1])}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
-        const stepR = Math.min(0.05, 0.3 / Math.max(d[10].length - 1, 1));   // all replicates stay inside the age's slot
-        d[10].forEach((r, j) => { pts.x.push(x + HALF + 0.08 + j * stepR); pts.y.push(r[1]); pts.text.push(`${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} nuclei)`); });
+        if (g[1] !== age) return;
+        const c = g[0], k = yOf[c], d = data[gi], on = used.has(c), mix = mixer(on ? css('--accent') : css('--muted'));
+        bands.forEach(([lo, hi, lv]) => { const b = band(lv); shapes.push({type: 'rect', xref: xname, yref: 'y', x0: d[lo], x1: d[hi],
+          y0: k - b.w, y1: k + b.w, fillcolor: mix(b.a), line: {color: css('--bg'), width: 0.6}, layer: 'below'}); });
+        shapes.push({type: 'line', xref: xname, yref: 'y', x0: d[4], x1: d[4], y0: k - HALF, y1: k + HALF,
+          line: {color: on ? css('--text') : css('--muted'), width: 1.2}});
+        traces.push({type: 'scatter', mode: 'markers', x: [d[4]], y: [k], xaxis: xname, yaxis: 'y', marker: {size: 18, opacity: 0}, hoverinfo: 'text',
+          text: [`${esc(name(c))}${on ? ' (uses this GEP)' : ''}${ORDER ? `, ${esc(age)}` : ''}: ${d[9].toLocaleString()} nuclei<br>median ${fmt(d[4])}<br>10th–90th percentile ${fmt(d[0])}–${fmt(d[8])}`]});
+        d[10].forEach(r => { pts.x.push(r[1]); pts.y.push(k + HALF + 0.12); pts.colour.push(on ? css('--text') : css('--muted'));
+          pts.text.push(`${esc(name(c))}${ORDER ? `, ${esc(age)}` : ''}<br>${U.replicate} ${esc(r[0])}: mean ${fmt(r[1])} (${r[2]} nuclei)`); });
       });
-      traces.push({type: 'scatter', mode: 'markers', x: pts.x, y: pts.y, yaxis: yname, text: pts.text, hoverinfo: 'text',
-        marker: {size: 5, color: on ? css('--text') : css('--muted'), symbol: 'diamond'}});
+      traces.push({type: 'scatter', mode: 'markers', x: pts.x, y: pts.y, xaxis: xname, yaxis: 'y', text: pts.text, hoverinfo: 'text',
+        marker: {size: 5, color: pts.colour, symbol: 'diamond'}});
     });
-    draw(el, traces, Object.assign(lay, {shapes, annotations, margin: {l: left + 34, r: 20, t: M.t, b: M.b},
-      xaxis: axis({tickvals: ages.map((a, i) => i), ticktext: ages, range: [-0.6, ages.length - 0.2], anchor: rows.length > 1 ? `y${rows.length}` : 'y'})}));
+    lay.yaxis = axis({range: [rows.length - 0.4, -0.6], tickvals: rows.map((c, k) => k), ticks: '', showline: false,
+      ticktext: rows.map(c => used.has(c) ? `<b>${esc(name(c))}</b>` : esc(name(c))), tickfont: {size: 11}});
+    draw(el, traces, Object.assign(lay, {shapes, annotations, showlegend: false, margin: {l: left, r: 20, t: M.t, b: M.b}}));
   }
 
   // --- Heatmaps --------------------------------------------------------------------------------------------------
@@ -643,7 +639,7 @@
   function singleHeatmap(host, data) {
     const el = document.createElement('div');
     el.className = 'plot';
-    el.style.height = `${Math.max(host.clientHeight - 4, data.rows.length * 16 + 90)}px`;
+    el.style.height = `${Math.max(360, data.rows.length * (data.rows.length > 60 ? 14 : 26) + 90)}px`;
     host.append(el);
     const ys = spaced(data.blocks), xs = data.geps.map(g => `GEP ${g}`);
     const hover = data.z.map((r, i) => r.map((v, j) => `${data.blocks[i]} ${data.rows[i]}<br>${xs[j]}: ` +
@@ -651,8 +647,16 @@
     const labels = data.rows.map((r, i) => data.blocks[i] && (!i || data.blocks[i] !== data.blocks[i - 1]) ? `${data.blocks[i]} · ${r}` : r);
     const strip = data.colours ? data.rows.map((r, i) => ({type: 'rect', xref: 'paper', yref: 'y', x0: -0.012, x1: -0.002,
       y0: ys[i] - 0.5, y1: ys[i] + 0.5, line: {width: 0}, fillcolor: data.colours[i] || grey()})) : [];
-    draw(el, [...blockTraces(data.z, data.blocks, ys, xs, hover, 1), colourbar(1, 'mean usage')],
-      {shapes: strip, margin: {l: 10, r: 10, t: 6, b: 40}, xaxis: axis({ticks: '', showline: false, tickfont: {size: 10}}),
+    // the row dendrogram (average linkage; reports/summaries.py usage_by_cluster) to the right of the rows: leaves at
+    // the heatmap's edge, the root furthest right. Row positions count the rows; ys adds the gaps between blocks.
+    const tree = data.tree && data.tree.length ? data.tree : null;
+    const atRow = p => ys[Math.floor(p)] + (p - Math.floor(p));
+    const links = tree ? tree.map(([x, h]) => ({type: 'scatter', mode: 'lines', x: h, y: x.map(atRow), xaxis: 'x2', yaxis: 'y',
+      line: {color: css('--muted'), width: 1}, hoverinfo: 'skip', showlegend: false})) : [];
+    const extra = tree ? {xaxis2: axis({domain: [0.9, 0.99], visible: false, rangemode: 'tozero'})} : {};
+    draw(el, [...blockTraces(data.z, data.blocks, ys, xs, hover, 1), ...links, colourbar(1, 'mean usage')],
+      {...extra, shapes: strip, margin: {l: 10, r: 10, t: 6, b: 50},
+       xaxis: axis({ticks: '', showline: false, tickfont: {size: 10}, domain: [0, tree ? 0.89 : 1]}),
        yaxis: axis({autorange: 'reversed', tickvals: ys, ticktext: labels, ticks: '', showline: false,
          ticklabelstandoff: data.colours ? 14 : 0, tickfont: {size: data.rows.length > 60 ? 8 : 10.5}})});
   }
@@ -662,7 +666,9 @@
     host.replaceChildren();
     singleHeatmap(host, H[view]);
     bullets('heatmap-note', ['One cell = the mean GEP usage of one group. Scale 0–1. No cut-off. Every GEP.',
-      `Grey: fewer than ${D.min_cells} nuclei.`, view === 'cluster_order' && `One block of rows per cluster, one row per ${ORDER} value. The strip shows the ${ORDER} colour.`]);
+      `Grey: fewer than ${D.min_cells} nuclei.`,
+      H[view].tree && H[view].tree.length && 'Rows: ordered by similarity of their usage (average linkage). The tree at the right shows it. Columns: each GEP at the row where it peaks.',
+      view === 'cluster_order' && `One block of rows per cluster, one row per ${ORDER} value. The strip shows the ${ORDER} colour.`]);
   }
   Report.segmented($('heatmap-view'), v => { view = v; drawHeatmaps(); });
 

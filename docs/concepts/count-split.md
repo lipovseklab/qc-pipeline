@@ -120,19 +120,15 @@ The stage still makes the test, and reports the gene count without using it.
 |---|---|---|---|
 | `merge_tests.csv.gz`: `de_treat` | gene count | empty | empty |
 | `merge_tests.csv.gz`: `de_treat_unpaired` | empty | gene count ¹ | empty |
-| `splits_summary.csv` | "pairs tested", "merged" | ² | "share no replicate" |
+| `splits_summary.csv` | "pairs tested", "pairs merged" | "pairs not tested" ² | "pairs not tested" ³ |
 
 1. Reported only. The merge rule does not use it.
-2. Counted in "share too few replicates: no genes differ".
+2. A pair with 0 genes is also in "across-replicates pairs sharing a replicate, 0 genes (would merge if tested)".
+3. Also in "across-replicates pairs sharing no replicate (cannot be tested)".
 
-<!-- TODO(step 8): column and table labels change when the report text is renamed in the step 8 PR. Use the new
-labels here. -->
-
-Without a replicate column, these columns are empty (not 0), and the report leaves them out.
+Without a replicate column, the two across-replicates columns are empty (not 0), and the report leaves them out.
 
 ### Merging clusters
-
-<!-- WAITING(step 8): the report calls this "rule 1" until the report-text rename. -->
 
 **Two neighbours merge when no gene differs between them.**
 
@@ -158,16 +154,12 @@ decide which clusters stay apart.
 
 ### Split selection
 
-<!-- WAITING(step 8): the report calls this "rule 2" until the report-text rename. -->
-
 **The stage keeps the split that agrees best with all the others.**
 
 - It compares every pair of splits with the ARI.
 - It keeps the split with the highest mean ARI to the others: the medoid split.
 
 ### Cluster selection
-
-<!-- WAITING(step 8): the report calls this "rule 3" until the report-text rename. -->
 
 **A cluster of the selected split stays only if most other splits find it again.**
 

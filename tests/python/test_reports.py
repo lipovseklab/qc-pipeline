@@ -378,7 +378,7 @@ def test_cluster_tab_lists_pairs_sharing_no_replicate_as_not_tested(tmp_path):
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=out)
-    assert 'shares no replicate is not tested' in html
+    assert 'except pairs that share no replicate' in html
 
 
 def test_cluster_tab_reads_the_clusters_stage_tables(tmp_path):
@@ -427,7 +427,7 @@ def test_start_resolution_table_takes_its_columns_from_the_payload(tmp_path, unp
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES), autoescape=True)
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=out)
-    assert ('shared replicate: 0 genes' in html) == ('no shared replicate' in html) == bool(out['unpaired'])
+    assert ('shared replicate: 0 genes' in html) == bool(out['unpaired'])
 
 
 @pytest.mark.parametrize('basis, text', [('pca', 'PCA cosine kNN graph of half A'),
@@ -486,7 +486,7 @@ def test_cluster_tabs_show_the_replication_warning_and_methods_the_split_check(t
     assert panel.count('cluster and pool are confounded') == 3
     html = env.from_string("{% from '_shared.html.j2' import clusters_methods %}{{ clusters_methods(cc) }}"
                            ).render(cc=cc)
-    assert 'lower = more variable between nuclei than Poisson' in html
+    assert 'lower = more variable than Poisson' in html
     assert 'theta infinite): 12.0%' in html and 'Median theta of the other genes: 2.1' in html
     assert 'look too coarse: 2 (31% of genes, 2 of 2 splits)' in html
     # checked of total, and why the rest were skipped
@@ -631,3 +631,56 @@ def test_provenance_inputs_give_the_file_date(tmp_path):
     assert input_file(tmp_path / 'h5')['modified'] == '2026-12-14 20:57'
     (tmp_path / 'empty').mkdir()
     assert input_file(tmp_path / 'empty')['modified'] == 'folder'
+
+
+def test_projection_maps_each_column_once_and_the_maps_fact_only_for_a_sample():
+    """Projection: cluster, replicate and sample maps, each once (sample can be the replicate), only kept columns.
+    'Nuclei in the maps' is a key number only when the maps hold a sample of the nuclei."""
+    from reports import clusters_page
+    kept = {'cluster': ('Clusterings', 'cat'), 'pool': ('Design', 'cat')}
+    assert clusters_page.projection_columns(kept, 'cluster', 'pool', 'pool') == ['cluster', 'pool']
+    assert clusters_page.projection_columns(kept, 'cluster', '', 'sample') == ['cluster']
+    assert clusters_page.maps_fact(100, range(100)) == []
+    assert clusters_page.maps_fact(100, range(30)) == [['Nuclei in the maps (a sample)', '30']]
+
+
+def test_usage_by_cluster_gives_the_row_tree_of_its_row_order():
+    """The heatmap's row dendrogram: scipy's links in table row positions, leaves in the table's row order."""
+    obs = pd.DataFrame({'cl': np.repeat(['a', 'b', 'c', 'd'], 25)}, index=[f'c{i}' for i in range(100)])
+    obs['GEP_1'] = np.repeat([0.9, 0.1, 0.8, 0.2], 25)
+    obs['GEP_2'] = 1 - obs['GEP_1']
+    a = ad.AnnData(np.zeros((100, 1)), obs=obs)
+    table, links = summaries.usage_by_cluster(a, 'cl', min_cells=20, tree=True)
+    assert table.equals(summaries.usage_by_cluster(a, 'cl', min_cells=20))
+    assert len(links) == 3                                              # 4 leaves, 3 links
+    leaves = sorted({x for xs, hs in links for x, h in zip(xs, hs, strict=True) if h == 0})
+    assert leaves == [0, 1, 2, 3]                                       # each leaf is a table row
+    pairs = [{table.index[int(xs[0])], table.index[int(xs[3])]} for xs, hs in links if hs[0] == hs[3] == 0]
+    assert {'a', 'c'} in pairs and {'b', 'd'} in pairs                  # similar clusters join first
+
+
+def test_explorer_maps_take_the_programme_genes_with_the_highest_rho():
+    from reports import programmes_page
+    p = pd.DataFrame({'gep': [1, 1, 1, 1, 1, 2], 'gene': ['g1', 'g2', 'g3', 'g4', 'g2', 'g5'],
+                      'cluster': ['0', '0', '0', '0', '1', '0'], 'rho': [0.3, 0.2, 0.5, 0.9, 0.7, 0.4],
+                      'programme': [True, True, True, False, True, True]})
+    got = programmes_page.programme_map_genes(p, ['g1', 'g2', 'g3', 'g4'], n=2)
+    assert got == {1: ['g2', 'g3']}      # g2's best cluster counts; g4 is not a programme gene; g5 is not in the data
+
+
+def test_too_few_replicates_in_a_scope_is_warned():
+    """One pool in a scope: pseudobulk has one sample per cluster, so nothing is tested. The report says so."""
+    from reports.clusters_tables import replication_warning
+    cc = {'meta': {'replicate': 'pool', 'min replicates': 3}, 'replicates': 1, 'de': {'pairs': []}}
+    w = replication_warning(cc)
+    assert w.startswith('Too few pools: this scope has 1') and 'no cluster DGEs' in w
+    assert 'The merge rule merged no pair.' in w and 'Cluster selection still applies.' in w
+    assert replication_warning({**cc, 'replicates': 3}) is None
+
+
+def test_colour_labels_never_share_a_label():
+    import qc_report
+    obs = pd.DataFrame(columns=['plate', 'batch (obs)', 'batch', 'sex'])
+    labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
+    assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
+                      ('sex', 'sex')]

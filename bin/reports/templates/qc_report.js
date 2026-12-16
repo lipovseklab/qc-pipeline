@@ -30,13 +30,12 @@
   let stepsBy = 'n';
   Report.segmented($('steps-by'), v => { stepsBy = v; Report.redraw(); });
   const ST = D.step_table;                    // all nuclei, and each batch apart (a batch may be named 'all')
-  Object.keys(ST.batches).forEach(p => $('steps-plate').add(new Option(p, p)));
-  $('steps-plate').addEventListener('change', () => Report.redraw());
+  const curBatch = buttons('steps-batch', [['', 'all batches'], ...Object.keys(ST.batches).map(b => [b, b])], () => Report.redraw());
   const STEP_HEAD = ['step', 'what it does', 'settings', 'nuclei in', 'nuclei out', 'removed', 'reads kept', 'median genes', 'median transcripts'];
   Report.onShow('steps', () => {
-    const pick = $('steps-plate').value, scope = pick ? `${BATCH} ${pick}` : `all ${BATCH} groups`;
+    const pick = curBatch(), scope = pick ? `${BATCH} ${pick}` : 'all batches';
     const rows = pick ? ST.batches[pick] : ST.all;
-    const fr = rows.filter(r => !String(r[0]).endsWith('(label)'));        // label rows remove nothing: table only
+    const fr = rows.filter(r => !String(r[0]).endsWith('(flag only)'));    // flag rows remove nothing: table only
     draw('steps-funnel', [{type: 'funnel', y: fr.map(r => r[0]), x: fr.map(r => stepsBy === 'n' ? r[4] : r[6]),
       texttemplate: '%{x:,} (%{percentInitial:.0%})', marker: {color: css('--accent')}, connector: {line: {color: css('--line')}},
       hovertemplate: `%{y}<br>%{x:,} ${stepsBy === 'n' ? 'nuclei' : 'reads'}<extra></extra>`}],
@@ -44,11 +43,11 @@
        title: {text: `${stepsBy === 'n' ? 'Nuclei' : 'Reads'} left after each step: ${scope}`, font: {size: 13}, x: 0.01}});
     bullets('steps-note', ['One row per step, in pipeline order. The outlier step has one row per rule, in rule order.',
       'Outlier rows: a nucleus counts under the first rule it fails, so each row starts from the nuclei left by the row above.',
-      'Rows marked "(label)" add a label and remove no nucleus. They are in the table, not the plot.',
-      `Use the buttons to count nuclei or reads. The ${BATCH} list changes the plot and the table.`,
-      `Downloads hold every scope (all ${BATCH} groups, and each ${BATCH}), with a scope column.`]);
+      'Rows marked "(flag only)" add a flag and remove no nucleus. They are in the table, not the plot.',
+      `Use the buttons to count nuclei or reads, and to choose one ${BATCH} or all. The choice changes the plot and the table.`,
+      `Downloads hold every scope (all batches, and each ${BATCH}), with a scope column.`]);
     table('steps-table', STEP_HEAD, rows.map(r => r.map(v => v ?? '')), 'pipeline order',
-      () => [['scope', ...STEP_HEAD], [[`all ${BATCH} groups`, ST.all], ...Object.entries(ST.batches)]
+      () => [['scope', ...STEP_HEAD], [['all batches', ST.all], ...Object.entries(ST.batches)]
         .flatMap(([k, rs]) => rs.map(r => [k, ...r.map(v => v ?? '')]))]);
   });
 
@@ -59,7 +58,7 @@
   B.plates.forEach(() => { const d = document.createElement('div'); d.style.height = '280px'; knees.append(d); });
   Report.onShow('cellbender', () => {
     bullets('cellbender-note', [`CellBender runs once per ${BATCH}. It gives each barcode a cell probability and estimates the share of ambient RNA in each nucleus.`,
-      'The counts stay raw. The report uses the ambient estimate only (ambient label, Outliers tab).',
+      'The counts stay raw. The report uses the ambient estimate only (ambient RNA flag, Outliers tab).',
       `A barcode with probability above ${B.min_probability} is kept as a nucleus.`]);
     B.plates.forEach((p, i) => {
       const K = B.knee[p], an = K.p.map((v, j) => v === null ? null : j).filter(j => j !== null);
@@ -154,7 +153,7 @@
       `Doublets were called within each ${L.unit}. Hover for the number of nuclei.`]);
     }
     table('db-table', [BATCH, 'nuclei', ...DB.callers.map(c => `% doublets: ${short(c)}`)],
-      DB.by_plate.map(p => [p.plate, p.n, ...DB.callers.map(c => p[c])]), 'plate');
+      DB.by_plate.map(p => [p.plate, p.n, ...DB.callers.map(c => p[c])]), BATCH);
   });
 
   // --- Outliers ------------------------------------------------------------------------------------------------------
@@ -172,11 +171,15 @@
   const dotStyle = k => ({size: k ? 3.5 : 2.5, color: k ? O.rules[k - 1].colour : css('--rule'), opacity: k ? 0.9 : 0.6});
   const metric = col => O.metrics.find(m => m.column === col);
   const curMetric = buttons('ol-metric', O.metrics.map(m => [m.column, m.label]), () => Report.redraw());
+  const curShow = buttons('ol-show', [['all', 'all nuclei'], ['kept', 'kept nuclei only']], () => Report.redraw());
   const A = O.ambient, AMB = A ? A.column : null, FLAG = A ? new Set(A.flagged) : new Set();
   const flagged = i => P.reason[i] === 0 && FLAG.has(O.clusters[P.cluster[i]]);
   const curMapRule = buttons('ol-map-rule', [['all', 'all rules'], ...O.rules.map(r => [r.key, r.label]),
-    ...(A ? [['ambient', 'ambient label']] : [])], () => Report.redraw());
+    ...(A ? [['ambient', 'ambient RNA flag']] : [])], () => Report.redraw());
   const tickText = () => O.clusters.map(c => FLAG.has(c) ? `<b><span style="color:${DIVS[5]}">${c}</span></b>` : c);
+  // cluster label with its kept nuclei under it: the number, then the % of the cluster's singlets
+  const tickKept = () => tickText().map((t, i) => `${t}<br><span style="font-size:10px;color:${css('--muted')}">` +
+    `${n0(O.kept[i][0])}<br>${O.kept[i][1].toFixed(0)}%</span>`);
   const axisLabel = m => m.log ? `log1p ${m.label}` : m.label;
   O.metrics.forEach(m => { $('ol-x').add(new Option(axisLabel(m), m.column)); $('ol-y').add(new Option(axisLabel(m), m.column)); });
   $('ol-x').value = O.metrics[0].column; $('ol-y').value = O.metrics[Math.min(1, O.metrics.length - 1)].column;
@@ -188,16 +191,16 @@
     common: cur => {
       bullets('ol-note', [`Kept: ${n0(T0.kept)} of ${n0(T0.singlets)} singlets. A singlet is removed if it fails any rule. See Methods for the rules.`,
         ...(A ? [A.flagged.length
-          ? `Ambient label: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} passing nuclei. They are labelled, not removed.`
-          : `Ambient label: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
+          ? `Ambient RNA flag: QC cluster ${A.flagged.map(c => `${c} (median ambient share ${A.medians[c].toFixed(2)})`).join(', ')}, ${n0(A.n)} passing nuclei. They are flagged, not removed.`
+          : `Ambient RNA flag: no QC cluster has a median ambient share above ${A.max_median}.`] : [])]);
       $('ol-legend').innerHTML = 'Removal step: ' + O.rules.map(r => `<span><i style="background:${r.colour}"></i>${esc(r.label)} (${n0(T0[r.key])})</span>`).join('') +
         `<span><i style="background:${css('--rule')}"></i>kept</span>`;
       $('ol-symkey').innerHTML = MED && cur === 'plots' ? `${esc(BATCH)} medians: ` +
         MED.groups.map((g, j) => `<span>${SYM_TEXT[j % 6]} ${esc(g)}</span>`).join('') : '';
     },
     plots: () => {
-      const m = curMetric(), {label, log} = metric(m);
-      const traces = ORDER.map(k => ({type: 'scattergl', mode: 'markers', x: IDX[k].map(i => P.cluster[i] + jitter(i)),
+      const m = curMetric(), {label, log} = metric(m), keptOnly = curShow() === 'kept';
+      const traces = (keptOnly ? [0] : ORDER).map(k => ({type: 'scattergl', mode: 'markers', x: IDX[k].map(i => P.cluster[i] + jitter(i)),
         y: IDX[k].map(i => P.values[m][i]), customdata: IDX[k].map(i => O.clusters[P.cluster[i]]), marker: dotStyle(k),
         hovertemplate: `cluster %{customdata}<br>${label} %{y:,}<br>${reasonLabel(k)}<extra></extra>`}));
       if (MED) MED.groups.forEach((g, j) => traces.push({type: 'scattergl', mode: 'markers',
@@ -214,17 +217,20 @@
           if (FLAG.has(c)) shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.47, x1: i + 0.47, y0: v, y1: v, line: {color: css('--text'), width: 5}});
           shapes.push({type: 'line', xref: 'x', yref: 'y', x0: i - 0.45, x1: i + 0.45, y0: v, y1: v, line: {color: FLAG.has(c) ? '#ffffff' : css('--text'), width: 2.5}}); });
       }
-      draw('ol-plot', traces, {shapes, xaxis: axis({title: 'QC cluster', range: [-0.6, O.clusters.length - 0.4],
-        tickvals: O.clusters.map((_, i) => i), ticktext: tickText()}), yaxis: axis({title: label, type: log ? 'log' : 'linear'}),
-        margin: {l: 64, r: 10, t: 14, b: 44}});
-      if (isAmb) return bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it.',
+      draw('ol-plot', traces, {shapes, xaxis: axis({title: 'QC cluster (under it: kept nuclei, % of its singlets)',
+        range: [-0.6, O.clusters.length - 0.4], tickvals: O.clusters.map((_, i) => i), ticktext: tickKept()}),
+        yaxis: axis({title: label, type: log ? 'log' : 'linear'}), margin: {l: 64, r: 10, t: 14, b: 80}});
+      const under = 'Under each cluster number: its kept nuclei, and their share of the cluster\'s singlets.';
+      const show = keptOnly ? `Dots: up to ${O.sample} kept nuclei per cluster ("kept nuclei only").`
+        : `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`;
+      if (isAmb) return bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it.', show, under,
         'Ambient share: the share of a nucleus\'s transcripts that CellBender estimates to be ambient RNA (0 = none, 1 = all).',
         `Thick line: the median of the cluster's passing nuclei. Dashed line: the label limit, ${A.max_median}.`,
-        'A cluster with its median above the limit is labelled: white line with a dark edge, and a purple cluster number. The label removes no nucleus.',
+        'A cluster with its median above the limit is flagged: white line with a dark edge, and a purple cluster number. The flag removes no nucleus.',
         `Open symbols: the median of each ${BATCH} in the cluster, from all of its singlets: ` + (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.',
-        'The share differs between cell types, so the label works per cluster, not per nucleus.']);
-      bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric with the buttons.',
-        `Dots: every removed nucleus and up to ${O.sample} kept nuclei per cluster. Colour: the first rule that removes the nucleus, in the legend order.`,
+        'The share differs between cell types, so the flag works per cluster, not per nucleus.']);
+      bullets('ol-read', ['One column = one QC cluster; dots spread at random inside it. Choose the metric, and all nuclei or the kept ones only, with the buttons.',
+        show, under,
         'Lines: the cluster\'s limits. Dark line: upper limit. Blue line: lower limit.',
         `Open symbols: the median of each ${BATCH} in the cluster, from all of its singlets: ` +
         (MED ? MED.groups.map((g, j) => `${SYM_TEXT[j % 6]} ${g}`).join(', ') : '') + '.']);
@@ -251,13 +257,13 @@
       if (!M.x.length) return;
       if (r === 'ambient') {
         const on = M.reason.flatMap((_, i) => flagged(i) ? [i] : []), off = M.reason.flatMap((_, i) => flagged(i) ? [] : [i]);
-        draw('ol-map', [[off, {size: 2.5, color: css('--line'), opacity: 0.25}, 'not labelled'], [on, {size: 3, color: DIVS[5], opacity: 0.6}, 'passes, ambient label']]
+        draw('ol-map', [[off, {size: 2.5, color: css('--line'), opacity: 0.25}, 'not flagged'], [on, {size: 3, color: DIVS[5], opacity: 0.6}, 'passes, ambient RNA flag']]
           .map(([idx, marker, what]) => ({type: 'scattergl', mode: 'markers', x: idx.map(i => M.x[i]), y: idx.map(i => M.y[i]), marker,
             customdata: idx.map(i => [O.clusters[M.cluster[i]], M.values[AMB][i]]),
             hovertemplate: `cluster %{customdata[0]}<br>ambient share %{customdata[1]:.2f}<br>${what}<extra></extra>`})),
           {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
-        return bullets('ol-map-note', [`The QC map (${L.map}). Purple: kept nuclei in a labelled QC cluster. Grey: all other singlets. Kept nuclei are a sample.`,
-          'A labelled cluster that sits apart on the map is a group of its own. Labelled nuclei spread over the map sit near real cell types.']);
+        return bullets('ol-map-note', [`The QC map (${L.map}). Purple: kept nuclei in a flagged QC cluster. Grey: all other singlets. Kept nuclei are a sample.`,
+          'A flagged cluster that sits apart on the map is a group of its own. Flagged nuclei spread over the map sit near real cell types.']);
       }
       const kOf = key => O.rules.findIndex(x => x.key === key) + 1;
       const traces = ORDER.map(k => { const on = r === 'all' || k === kOf(r);
@@ -268,13 +274,14 @@
       if (r !== 'all') { const k = kOf(r); traces.push(traces.splice(ORDER.indexOf(k), 1)[0]); }
       draw('ol-map', traces, {xaxis: blank, yaxis: Object.assign({scaleanchor: 'x'}, blank), margin: {l: 4, r: 4, t: 10, b: 4}});
       bullets('ol-map-note', [`The QC map (${L.map}). One dot = one singlet: every removed nucleus and a sample of the kept ones.`,
-        'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).' + (A ? ' "ambient label" shows the labelled passing nuclei.' : '')]);
+        'Buttons: show all rules, or only the nuclei removed first by one rule (the rest in grey).' + (A ? ' "ambient RNA flag" shows the flagged passing nuclei.' : '')]);
     },
     table: () => {
       bullets('ol-table-note', ['One row per QC cluster, in cluster order. Sort by a column with its header; reset restores cluster order.',
+        'Kept: nuclei that pass every rule. Kept (%): their share of the cluster\'s singlets.',
         'Median and limits per metric are for the cluster\'s singlets. Blank: no limit on that side.',
         '"removed: <rule>" counts each nucleus once, under the first rule it fails, so the counts add up to the removed total.',
-        ...(A ? [`Ambient label: "labelled" if the median ambient share of the passing nuclei is above ${A.max_median}. Blank: not labelled.`] : [])]);
+        ...(A ? [`Ambient RNA flag: "flagged" if the median ambient share of the passing nuclei is above ${A.max_median}. Blank: not flagged.`] : [])]);
       table('ol-table', O.table.header, O.table.rows, 'cluster');
     },
   });
@@ -309,22 +316,27 @@
       });
       draw('dm-grid', traces, layout);
     }
+    // one gene: the species file's reason under the gene name
     const oneMap = j => { const s = scale(j);
       map('dm-map', XY, {color: DM.values[j], colorscale: s.colorscale, cmin: s.lo, cmax: s.hi, opacity: 0.5,
         colorbar: {thickness: 8, len: 0.5, title: {text: '%', side: 'top'}}}, hover(j),
-        {title: {text: DM.genes[j], font: {size: 12}, x: 0.02}}); };
+        {title: {text: `<b>${esc(DM.genes[j])}</b><br><span style="font-size:12px;color:${css('--muted')}">${esc(DM.reasons[j] || 'no reason given in the species file')}</span>`,
+          font: {size: 14}, x: 0.02, y: 0.98, yanchor: 'top'}, margin: {l: 4, r: 4, t: 56, b: 4}}); };
+    table('dm-table', ['function', 'genes', 'notes'], DM.groups.map(g => [g.function, g.genes.join(', '), g.notes.join('; ')]), 'species file order');
     Report.onShow('damage', () => {
       const pick = curGene();
-      bullets('dm-note', ['The damage panel: genes the species file lists as signs of damaged nuclei, debris or stress.',
+      bullets('dm-note', ['The damage panel: genes the species file lists as signs of damaged nuclei, debris or stress. The table groups them by function.',
         'The panel is only shown. No rule reads it, and it removes no nucleus.',
         'Use the buttons to show every gene as a small map (Grid), or one gene on a large map.']);
-      $('dm-grid').hidden = pick !== GRID; $('dm-map').hidden = pick === GRID;
+      // one plot at a time: free the hidden one (a browser keeps only a few WebGL contexts)
+      const [on, off] = pick === GRID ? ['dm-grid', 'dm-map'] : ['dm-map', 'dm-grid'];
+      if ($(off).classList.contains('js-plotly-plot')) Plotly.purge($(off));
+      $(off).hidden = true; $(on).hidden = false;
       if (pick === GRID) gridFigure(); else oneMap(+pick);
-      const why = (j => `${DM.genes[j]}: ${DM.reasons[j] || 'no reason given in the species file'}`);
       bullets('dm-read', [`The QC map (${L.map}). One dot = one nucleus (a sample). Colour: the gene's share of the nucleus's counts (%).`,
         'Colour limit: the 99th percentile of each gene, or of the nuclei with the gene when most have none. Nuclei above it get the top colour.',
-        'Colour: centred on the median (white). Blue = below the median, purple = above. A gene absent from most nuclei is white to purple.',
-        ...(pick === GRID ? DM.genes.map((_, j) => why(j)) : [why(+pick)])]);
+        'White = the median nucleus. Blue = below the median, purple = above.',
+        'Most nuclei have none of some genes: their median is 0, so their scale runs from white (0) to purple, with no blue.']);
     });
   }
 

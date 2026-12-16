@@ -57,7 +57,8 @@
     </ul>
     <div class="plot" id="knee-grid"></div>
     <h2>Every GEP</h2>
-    <ul class="note"><li>One row = one GEP. Click a row to select it. Drag the bottom edge of the table to resize it.</li></ul>
+    <ul class="note"><li>One row = one GEP. Click a row to select it. Drag the bottom edge of the table to resize it.</li>
+      <li>programme genes and genes against: numbers of genes. Inside the active clusters, their expression goes up (programme genes) or down (genes against) as the usage goes up.</li></ul>
     <div class="table-wrap resizable" id="summary-table"></div>
   </div>
 
@@ -66,28 +67,22 @@
       <span class="chips" id="gep-chips"></span>
     </div>
     <ul class="note" id="gep-note"></ul>
+    <div class="controls">
+      <span class="note">Map draw order</span>
+      <div class="segmented order-toggle" data-scope="gep">
+        <button type="button" data-value="value" aria-pressed="true">Highest on top</button>
+        <button type="button" data-value="random" aria-pressed="false">Random order</button>
+      </div>
+    </div>
+    <div class="maps-2x3">
+      <div class="plot" id="gep-map"></div>
+      {% for i in range(5) %}<div class="plot" id="gep-gene-{{ i }}"></div>{% endfor %}
+    </div>
     <div class="explorer">
-      <div>
-        <div class="maps-2x2">
-          <div class="plot" id="gep-map"></div>
-          <div class="plot" id="gep-gene-0"></div>
-          <div class="plot" id="gep-gene-1"></div>
-          <div class="plot" id="gep-gene-2"></div>
-        </div>
-        <div class="controls">
-          <span class="note">Map draw order</span>
-          <div class="segmented order-toggle" data-scope="gep">
-            <button type="button" data-value="value" aria-pressed="true">Highest on top</button>
-            <button type="button" data-value="random" aria-pressed="false">Random order</button>
-          </div>
-        </div>
-      </div>
-      <div class="stack">
-        <div class="card"><h2>Programme genes: inside the active clusters</h2>
-          <ul class="note" id="within-note"></ul><div class="table-wrap half" id="within-table"></div></div>
-        <div class="card"><h2>Genes by cNMF score: across clusters</h2>
-          <ul class="note" id="score-note"></ul><div class="table-wrap half" id="score-table"></div></div>
-      </div>
+      <div class="card"><h2>Programme genes: inside the active clusters</h2>
+        <ul class="note" id="within-note"></ul><div class="table-wrap tall" id="within-table"></div></div>
+      <div class="card"><h2>Genes by cNMF score: across clusters</h2>
+        <ul class="note" id="score-note"></ul><div class="table-wrap tall" id="score-table"></div></div>
     </div>
     <div class="card"><div class="controls"><h2>Enrichment</h2>
         <div class="segmented" id="enrich-db">
@@ -125,12 +120,12 @@
     </div>
   </div>
 
-  <div class="subpanel fill" data-tab="programmes" data-sub="usage" hidden>
+  <div class="subpanel scroll" data-tab="programmes" data-sub="usage" hidden>
     <ul class="note" id="usage-note"></ul>
-    <div class="fill scroll"><div class="plot" id="usage-plot"></div></div>
+    <div class="plot" id="usage-plot"></div>
   </div>
 
-  <div class="subpanel fill" data-tab="programmes" data-sub="heatmaps" hidden>
+  <div class="subpanel scroll" data-tab="programmes" data-sub="heatmaps" hidden>
     <div class="controls">
       <div class="segmented" id="heatmap-view">
         {% if payload.heatmaps.cluster_order %}
@@ -143,7 +138,7 @@
       </div>
     </div>
     <ul class="note" id="heatmap-note"></ul>
-    <div class="fill scroll" id="heatmap-area"></div>
+    <div id="heatmap-area"></div>
   </div>
 </section>
 

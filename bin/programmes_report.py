@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--tables', required=True, type=Path, help='folder with the scope\'s programmes tables')
     p.add_argument('--scope', default='', help='subset name; empty for the whole data')
     p.add_argument('--replicate', default='', help='obs column of the replicate; empty = none')
+    p.add_argument('--sample', default='', help='obs column of the sample; empty = none (Projection maps)')
     p.add_argument('--group', default='', help='obs column that splits heatmap rows into blocks; empty = none')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
@@ -45,7 +46,7 @@ def main(argv=None):
         raise SystemExit(f'{args.adata} has no uns[{record!r}]: it is not the programmes stage\'s AnnData of this '
                          'scope')
     payload = page.build_payload(adata, args.tables, scope=args.scope, replicate=args.replicate, group=args.group,
-                                 max_cells=args.max_cells)
+                                 sample=args.sample, max_cells=args.max_cells)
     rec = page.plain(dict(adata.uns[record]))
     run = page.run_record(adata, rec, payload, adata_path=args.adata, tables=args.tables,
                           command=' '.join(sys.argv), pipeline_command=args.command, pipeline_version=args.version,

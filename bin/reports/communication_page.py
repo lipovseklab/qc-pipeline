@@ -161,6 +161,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
                   .reindex(groups).astype(int))
     return plain({'groups': groups, 'colours': colours, 'replicates': replicates, 'per': per, 'has': has,
             'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share, 'types': types,
+            'top_n_run': record.get('settings', {}).get('communication_top_n', ''),
             'min_pathway': min_pathway, 'top_pairs': top_pairs, 'weak': weak,
             'edge_rule': record['settings'].get('communication_edges', ''),
             'rep_table': {'header': list(rep_rows.columns), 'rows': rep_rows.astype(object).where(
@@ -190,51 +191,62 @@ def qc_text(qc: dict) -> str:
 
 
 def methods(record: dict, payload: dict) -> list:
-    """The Methods tab: one block per step, one fact per bullet."""
+    """The Methods tab: one block per step, one fact per bullet. Sections and terms as in
+    docs/stages/communication.md."""
     s = record['settings']
     rep = record['replicate']
     comp = record.get('compare_within')
     rule = s.get('communication_edges')
+    share = f'{payload["top_share"] * 100:g}%'
     out = [['Groups and replicates', [
         f'Labels: {record["labels_source"]}. Nuclei without a label are left out.',
         qc_text(record.get('qc') or {}),
-        (f'One LIANA+ run per replicate ({rep}). Each run compares the groups with at least '
-         f'{s.get("communication_min_nuclei")} nuclei in that replicate.' if rep else
+        (f'A group is tested in a replicate ({rep}) when it has at least {s.get("communication_min_nuclei")} nuclei '
+         'there. Each replicate with at least 2 tested groups gets its own LIANA+ run. Replicates are never pooled.'
+         if rep else
          f'No replicate column: one LIANA+ run. Groups with fewer than {s.get("communication_min_nuclei")} nuclei '
          'are left out.'),
-        'Specificity ranks compare each group with the other groups of the same run. Runs on different groups can '
-        'differ for that reason alone.']],
-        ['LIANA+', [
-            f'rank_aggregate: CellPhoneDB, Connectome, log2FC, NATMI and SingleCellSignalR, aggregated by robust rank '
-            f'aggregation. expr_prop {s.get("communication_expr_prop")}, {s.get("communication_n_perms")} '
-            f'permutations, seed {record.get("seed")}.',
-            'X holds log-normalised counts (normalise_total, natural log1p).',
-            f'Resource: {record["resource"]} ({record["resource_pairs"]:,} ligand-receptor pairs).']],
-        ['Edges', [
-            ('below_tie: an edge has a specificity_rank below the value shared by the interactions whose only '
-             'specificity support is a permutation p-value of 0. Each run uses its own value. A run with no tied '
-             'block uses specificity_rank < 0.01.' if rule == 'below_tie' else
-             'rank: an edge has a specificity_rank below 0.01.'),
-            'Network and heatmap counts leave out uptake receptors (receptor class "uptake"); the Uptake tab shows '
-            'them.' if payload['has']['uptake'] else 'Every edge counts in the network and heatmaps.',
-            'Observed / expected: edges of a pairing × overall mean / (sender mean × receiver mean).',
+        'A run ranks each group against the other groups of that run. Runs on different groups can differ for that '
+        'reason alone.']],
+        ['Scores and ranks', [
+            f'Resource: {record["resource"]} ({record["resource_pairs"]:,} ligand-receptor pairs). LIANA+ scores only '
+            'these pairs.',
+            'LIANA+ rank_aggregate: five methods (CellPhoneDB, Connectome, log2FC, NATMI, SingleCellSignalR), '
+            'combined by robust rank aggregation into two ranks. A lower rank is stronger evidence.',
+            'specificity_rank: how specific the interaction is to this pair of groups. magnitude_rank: how strongly '
+            'the two groups express it.',
+            f'A gene counts only when at least {s.get("communication_expr_prop")} of the group\'s nuclei express it. '
+            f'{s.get("communication_n_perms")} permutations, seed {record.get("seed")}.',
+            'Input: log-normalised counts (normalise_total, natural log1p).']],
+        ['The edge rule', [
+            'An edge is an interaction that is specific to its pair of groups in one replicate.',
+            ('below_tie: an edge ranks better than the tie value of its run. The tie value is the specificity_rank '
+             'shared by the interactions whose only strong specificity score is a CellPhoneDB p-value of 0. Each run '
+             'has its own tie value; the Overview table gives it. A run with no tie uses specificity_rank < 0.01.'
+             if rule == 'below_tie' else 'rank: an edge has a specificity_rank below 0.01.')]],
+        ['Replicate agreement (n of N)', [
+            'tested_in (N): the replicates that tested both groups' + (f', with the same {comp}' if comp else '')
+            + '. edge_in (n): the replicates where the interaction is an edge.',
+            f'top_n_in: the replicates where it is in its pairing\'s top {payload["top_n_run"]} '
+            '(communication_top_n of the run).',
+            'N = 1: labelled "not replicated". Agreement is a label. Nothing is removed for it.']],
+        ['Views in this report', [
+            'Network and heatmap counts leave out uptake receptors (receptor class "uptake"). The Heatmaps tab shows '
+            'them apart.' if payload['has']['uptake'] else 'Every edge counts in the network and heatmaps.',
+            'Observed / expected: the edges of a pairing × the overall mean / (the sender\'s mean × the receiver\'s '
+            'mean).',
             'Pathways and uptake receptors: their edges of a pairing / (their total × the sender\'s share × the '
-            'receiver\'s share of the signalling edges). So a pathway is compared with the whole network\'s '
-            'senders and receivers.',
-            f'Network, default view: each sender\'s strongest {payload["top_share"] * 100:g}% of the pairings it '
-            f'sends. Receiver view: each receiver\'s strongest {payload["top_share"] * 100:g}% of the pairings it '
-            'receives.',
-            f'Pathways listed: at least {payload["min_pathway"]} edges; {payload["top_pairs"]} ligand-receptor pairs '
-            'each.']],
-        ['Agreement', [
-            'edge in n of N: in how many replicates the interaction is an edge. N counts the replicates that tested '
-            'both its groups' + (f', with the same {comp}' if comp else '') + '.',
-            'N = 1 (only one replicate tested both groups): labelled "not replicated". Agreement is a label. Nothing '
-            'is removed for it.']]]
+            'receiver\'s share of the signalling edges). So a pathway is compared with the senders and receivers of '
+            'the whole network.',
+            f'Network, default view: each sender\'s strongest {share} of the pairings it sends. Receiver view: each '
+            f'receiver\'s strongest {share} of the pairings it receives.',
+            f'Pathways listed: at least {payload["min_pathway"]} edges in the run shown; {payload["top_pairs"]} '
+            'ligand-receptor pairs each.']]]
     labels = [f'evidence: the strongest kind of paper behind the pair ({RESEARCH} = a research article; '
               'weaker: ' + (', '.join(payload['weak']) or 'none') + ').' if payload['has']['evidence'] else None,
-              'caveat: a contact-type interaction between groups that do not touch (adjacency table), a type the '
-              'databases dispute, or a pair connectomeDB2020 excluded. A label only.',
+              'Caveats (labels only, nothing is removed): "contact, not adjacent" (a contact-type interaction between '
+              'groups that the adjacency table calls distant), "type disputed" (the databases disagree on contact or '
+              'secreted), "connectomeDB rejected" (connectomeDB2020 excluded the pair).',
               ('type: the interaction type from the resource (' + ', '.join(payload['types']) + '). The Type list '
                'redraws every tab from the interactions of one type.' if payload['has']['type'] else
                'type: no Type list. The interactions have no type in the resource, or only one.')]

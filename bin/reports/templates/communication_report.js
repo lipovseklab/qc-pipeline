@@ -159,7 +159,7 @@
     const txt = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>×${(v.both[s][t] ?? 0).toFixed(2)} of expected<br>${breakdown(v, s, t)}`));
     const lz = log2(v.both, (s, t) => v.counts[s][t] > 0);
     heat('heat-both', G, lz, txt, 'observed / expected (log2)', divScale(lz));
-    heat('heat-count', G, v.counts, txt, `edges (${D.edge_rule})`, countScale(v.counts));
+    heat('heat-count', G, v.counts, txt, 'edges per sender → receiver', countScale(v.counts));
     if (HAS.uptake && v.uptake) {
       const ut = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>${v.uptake[s][t]} uptake edges`));
       const uz = oe(v.uptake, v).map(row => row.map(x => x === null ? null : Math.log2(x)));
@@ -167,6 +167,7 @@
       heat('heat-up', G, v.uptake, ut, 'uptake receptors: edges', countScale(v.uptake));
     }
     bullets('heat-note', [`Rows send, columns receive.${typeNote()}`,
+      `Edge: one ligand–receptor interaction between a sender and a receiver that passes the edge rule (${D.edge_rule}; Methods). The edges heatmap counts them for each sender → receiver.`,
       'Observed / expected: edges × overall mean / (sender mean × receiver mean). Heritage blue = fewer than expected, purple = more, white = as expected. Empty = no edge.',
       HAS.uptake ? 'Uptake observed / expected: uptake edges / (all uptake edges × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no uptake edge, or a group with no signalling edges (no expected value); the uptake count heatmap shows the edges.' : null,
       HAS.uptake ? 'Uptake receptors (receptor class "uptake", e.g. scavenger and cargo receptors) are counted apart: they take up their ligand rather than signal.' : null]);
@@ -226,6 +227,7 @@
     const rr = rows.filter(row => ks.has(lr(row))), partner = row => send ? row[C.target] : row[C.source];
     const sp = rr.map(row => -Math.log10(Math.max(row[C.specificity_rank], 1e-6))), spm = Math.max(1e-9, ...sp);
     const hasCav = rr.map(row => !!row[C.caveat]);
+    $('dot').style.height = `${Math.max(420, keep.length * 26 + 260)}px`;     // about 26 px per pair: dots do not overlap
     draw('dot', [{type: 'scatter', mode: 'markers', x: rr.map(partner), y: rr.map(lr),
       marker: {size: sp.map(x => 6 + 17 * x / spm), color: rr.map(row => 1 - row[C.magnitude_rank]), colorscale: magnitude(), cmin: 0, cmax: 1,
                colorbar: {title: {text: 'magnitude'}, thickness: 12}, opacity: rr.map(row => research(row) ? 1 : 0.45),

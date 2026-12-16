@@ -35,7 +35,7 @@ Provenance tab gives the versions of your run.
 | unfiltered, and you have an NVIDIA GPU | `cellbender: auto`, or a CSV of settings per batch |
 | unfiltered, and you ran CellBender elsewhere | `cellbender_h5: <folder>` |
 
-Without CellBender, the QC report has no CellBender tab and no ambient label.
+Without CellBender, the QC report has no CellBender tab and no ambient RNA flag.
 
 ## Process
 

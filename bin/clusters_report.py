@@ -31,6 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--tables', required=True, type=Path, help='folder with the scope\'s clusters tables')
     p.add_argument('--scope', default='', help='subset name; empty for the whole data')
     p.add_argument('--replicate', default='', help='obs column of the replicate; empty = none')
+    p.add_argument('--sample', default='', help='obs column of the sample; empty = none (Projection maps)')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
     p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
@@ -46,7 +47,7 @@ def main(argv=None):
     if record not in adata.uns:
         raise SystemExit(f'{args.adata} has no uns[{record!r}]: it is not the clusters stage\'s AnnData of this scope')
     payload = clusters_page.build_payload(adata, args.tables, scope=args.scope, replicate=args.replicate,
-                                          max_cells=args.max_cells)
+                                          sample=args.sample, max_cells=args.max_cells)
     rec = clusters_page.plain(dict(adata.uns[record]))
     versions = {**{k: str(v) for k, v in dict(rec.get('versions', {})).items()},
                 **clusters_page.r_versions(rec.get('fit_info', ''))}

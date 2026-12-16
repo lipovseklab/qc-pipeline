@@ -52,6 +52,11 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **QC report**: the batch column is called "batch" on every tab (the subtitle names the obs column), and the Steps
+  tab chooses a batch with buttons. The ambient label is called the ambient RNA flag. CellBender plots and table have
+  titles. Outliers: a "kept nuclei only" toggle; under each cluster, its kept nuclei and their % of its singlets; the
+  table has kept and kept (%) after singlets. Damage panel: a table groups the genes by function (the reason's text
+  before ";"); one gene's map shows its reason under the name.
 - **Cluster DGEs: a pair of clusters that shares no replicate is not tested** (label `sharing no replicate (cannot be
   tested)`). It has no gene or GO rows, and its `pair_summary` counts are empty. `unique` markers and
   `min_logFC_vs_others` cover the clusters that were tested. The report lists the untested clusters. **Results
@@ -83,9 +88,31 @@ All notable changes to scstages are listed here. The format follows
   - pip checks the vaeda source archive against its sha256; `/licenses/packages.tsv` names its commit as the version.
   - The pip record of a build (`envs/<name>.pip.txt`) keeps a package installed from a URL as `name @ URL`
     (`containers/pip_record.py`).
+- Clusters and programmes reports: the Projection tab shows three maps in a line, and adds a map by sample (the
+  samplesheet's `sample` column; new report option `--sample`). "Nuclei in the maps" is shown only when the maps hold
+  a sample of the nuclei.
+- Clusters report: the text uses the terms of the docs (merge rule, split selection, cluster selection) in place of
+  "rule 1" and "rule 3". The table files keep their column names. Methods is rewritten in sections (count splitting,
+  clusters, pair tests, cluster DGEs). Mean ARI has 2 decimals; the across-replicates warning is shorter; the DE dot
+  plot gene names are not in italics.
+- Programmes report: the GEP explorer shows the usage and five genes (3 programme genes by within-cluster ρ, 2 marker
+  genes) in a 2 × 3 grid, with the draw-order control above it. Usage by cluster has clusters as rows and usage
+  along x (one panel per order value). The by-cluster heatmap shows its row dendrogram. These two tabs scroll as a
+  page, with no inner scroll box. The overview column "against" is now "genes against", with a note.
+- Communication report: the edge-count heatmap is titled "edges per sender → receiver", with a note on what an edge
+  is; the dot plot grows with the number of pairs; Methods follows the sections and terms of the stage docs (and no
+  longer points to an Uptake tab that does not exist).
 
 ### `Fixed`
 
+- Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
+  score group (local, global, mean), over bases and maps, with a colour bar each.
+- QC report: going from one damage-panel gene back to the grid no longer breaks the plots (the hidden plot is freed).
+- Clusters and programmes reports: on a window narrower than 1000 px, the Final splits plots no longer collapse to
+  zero height.
+- Clusters report: a scope with fewer replicates than `clusters_min_replicates` (for example one pool) now gets a
+  warning on the Overview and cluster tabs: the merge rule can merge no pair (pairs that share fewer replicates are
+  tested and reported, but cannot merge). Before, the report was silent.
 - **Doc links**: code comments and two error messages (the missing ligand–receptor resource) named doc pages that
   the new site moved; they now name the new pages, and the messages give the site URL. A test checks that every doc
   page and site link named in the code exists. The samplesheet `name` message says the name is recorded in the

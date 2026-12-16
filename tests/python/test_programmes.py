@@ -218,7 +218,9 @@ def test_report_holds_every_tab(whole):
     assert p['programmes']['rows']['1']['using'] == ['0']
     assert {'by_cluster', 'by_order', 'cluster_order'} <= set(p['heatmaps'])
     assert p['databases'] == [['gobp', 'GO biological process']]
-    assert all(len(g['panel']) <= 3 for g in p['geps'].values())
+    assert all(len(g['panel']) <= 5 and all(k in ('programme', 'marker', 'top-score') for _, k, _ in g['panel'])
+               and len({x for x, _, _ in g['panel']}) == len(g['panel'])
+               for g in p['geps'].values())   # up to 3 programme genes and 2 marker genes
     html = (whole / 'programmes_report.html').read_text()
     assert 'Usage by cluster × plate' in html and 'Choosing k' in html
 
@@ -306,7 +308,7 @@ def test_finish_copes_with_one_k_a_missing_replicate_and_slashes_in_labels(tmp_p
     programme = a.uns['programmes']['gene_lists']['GEP_2']['programme']
     assert list(programme) == ['a_b'] and len(programme['a_b'])          # a flat key, as in the score names
     run(ROOT / 'bin' / 'programmes_report.py', '--adata', 'out.h5ad', '--tables', '.', '--replicate',
-        'no_such_column', cwd=tmp_path)
+        'no_such_column', '--sample', 'no_such_column', cwd=tmp_path)
 
 
 def test_clashing_cluster_labels_are_refused(tmp_path):

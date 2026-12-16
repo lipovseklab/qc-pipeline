@@ -441,6 +441,10 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     pathways = [p for r in again['replicates'] for p in again['per'][r]['views']['all'].get('pw', {}).values()]
     assert all(len(p['lr']) <= 2 for p in pathways)
     assert max(row[again['cols'].index('rank_in_pairing')] for row in again['table']) <= 3
+    # the display limit (3) is not the run's communication_top_n (5), which top_n_in counts
+    agreement = dict(communication_report.page.methods(communication_report.page.plain(dict(rec)), again))[
+        'Replicate agreement (n of N)']
+    assert again['top_n_run'] == 5 and any("pairing's top 5 (communication_top_n of the run)" in t for t in agreement)
 
 
 def test_type_labels_are_short_and_name_a_missing_type():

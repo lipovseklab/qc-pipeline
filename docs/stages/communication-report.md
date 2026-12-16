@@ -1,6 +1,6 @@
 # Communication report
 
-<!-- WAITING(step 8): check the tab names in a test-data report. Screenshots: post-v2 (notes/post-v2.md). -->
+<!-- Screenshots: post-v2 (notes/post-v2.md). -->
 
 The communication report shows the outputs of the [communication stage](communication.md) for one scope, in one
 page. It shows which groups signal to which, through which ligand–receptor pairs, and in how many replicates.

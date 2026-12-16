@@ -32,7 +32,7 @@ TESTS = {'paired': 'paired', 'across': 'across replicates', 'nucleus': 'nucleus-
 REST = 'vs rest'          # the camera contrast of a cluster against the rest (clusters_edger.R)
 # the report's start-resolution table: (splits_summary.csv column, sum or median over the splits, label, hover note).
 # A column that is empty for every split (the two across-replicates columns without a replicate column) is left out.
-# The two across-replicates columns are written by clusters.py combine (reported only; rule 1 does not use them):
+# The two across-replicates columns come from clusters.py combine (reported only; the merge rule ignores them):
 UNPAIRED_ZERO = 'across-replicates pairs sharing a replicate, 0 genes (would merge if tested)'
 NO_SHARED = 'across-replicates pairs sharing no replicate (cannot be tested)'
 RESOLUTION_COLUMNS = [
@@ -41,10 +41,10 @@ RESOLUTION_COLUMNS = [
     ('pairs merged', 'sum', 'pairs merged', ''),
     ('pairs not tested', 'sum', 'pairs not tested', 'fewer shared replicates than the minimum, or too few nuclei'),
     (UNPAIRED_ZERO, 'sum', 'shared replicate: 0 genes',
-     'pairs not tested by rule 1 (1 or more shared replicates, but fewer than the minimum) with 0 genes beyond the '
-     'fold change. They would merge at a lower minimum. Reported only: rule 1 does not merge them'),
+     'pairs the merge rule does not test (1 or more shared replicates, but fewer than the minimum) with 0 genes '
+     'beyond the fold change. They would merge at a lower minimum. Reported only: the merge rule does not merge them'),
     (NO_SHARED, 'sum', 'no shared replicate',
-     'pairs whose clusters share no replicate with enough nuclei in both: rule 1 cannot test them at any minimum'),
+     'pairs whose clusters share no replicate with enough nuclei in both: no test is possible at any minimum'),
 ]
 TEXT_SETTINGS = ('min replicates', 'min nuclei', 'max nuclei')   # stage settings the report text quotes
 
@@ -203,6 +203,8 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                          for r in pair.itertuples(index=False) if (r.group1, r.group2) in pi]
         out['camera_rest'] = [[r.group1, clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]
                               for r in rest.itertuples(index=False)]
+    rep_col = meta.get('replicate')
+    out['replicates'] = int(logn.obs[rep_col].nunique()) if rep_col and rep_col in logn.obs else None
     out['replication'] = replication_warning(out)
     return out
 
@@ -212,10 +214,17 @@ THIN_SHARE = 0.5        # more than this share of the tested pairs across replic
 
 def replication_warning(cc: dict) -> Optional[str]:
     """The warning at the top of the cluster tabs when replication is thin: no replicate column (nucleus-level
-    tests), or most tested pairs across replicates (cluster and replicate confounded). None otherwise."""
+    tests), fewer replicates in the scope than clusters_min_replicates (no pair can be tested for merging), or most
+    tested pairs across replicates (cluster and replicate confounded). None otherwise."""
     meta = cc.get('meta') or {}
     rep = meta.get('replicate') or 'replicate'
     pairs = (cc.get('de') or {}).get('pairs') or []
+    n, need = cc.get('replicates'), meta.get('min replicates')
+    if n is not None and need is not None and n < int(need):
+        return (f'Too few {rep}s: this scope has {n}, and the merge rule needs pairs that share at least '
+                f'{need} (clusters_min_replicates). The merge rule merged no pair. Pairs that share fewer {rep}s are '
+                f'tested and reported, but cannot merge. Cluster selection still applies.'
+                + ('' if pairs else ' There are no cluster DGEs.'))
     if meta.get('test') == TESTS['nucleus'] or (pairs and all(p[4] == TESTS['nucleus'] for p in pairs)):
         return ('No replicate column: each nucleus is one sample, so p-values and FDRs are underestimated: they are '
                 'reported as smaller than the data support (nuclei of one animal are not independent). Use them to '
