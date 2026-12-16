@@ -6,178 +6,168 @@ All notable changes to scstages are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-16
+
+v2.0.0 rebuilds the pipeline as a chain of stages. Each stage reads one AnnData and writes one.
+
+Highlights:
+
+- **Stages**: cellbender (optional) → qc → doublets → outliers → clusters → programmes → communication. `start` and
+  `stop` choose the stages. A run can start at any stage from a saved AnnData (`adata`).
+- **Input checks**: before any task runs, the first stage's contract check names every missing or wrong part of the
+  input in one message.
+- **New stages**: count-split clusters with dispersion groups and pseudobulk edgeR tests (clusters); cNMF over a k
+  grid with the k rule (programmes); LIANA+ per replicate with "n of N" agreement (communication).
+- **Replicates**: a `replicate` column in the samplesheet gives pseudobulk tests and per-replicate summaries.
+  Without one, the stages run at nucleus level and say so.
+- **One-command setup** (`bin/helpers/setup.sh`): the images, the resource files and a params file.
+- **Reports**: one self-contained HTML report per stage, with Methods, Provenance and References tabs, CSV and Excel
+  tables.
+- **Documentation site** on GitHub Pages.
+
+Breaking changes from 1.x:
+
+- **v1 run files do not work.** `run.yaml`, `step:` and the v1 steps (`qc`, `outliers`, `all`, `cluster`,
+  `cluster_checks`, `cnmf`, `consensus`, `analysis`) are removed. Give a samplesheet (`input`) and a params file.
+- **Settings have new names**: flat names by stage (`<stage>_<name>`, for example `qc_min_cells_per_gene`). The
+  launch check stops a run that gives an unknown setting. `qc_min_cells` and `clusters_min_cells` get a message with
+  the new name.
+- **The repository is renamed** `qc-pipeline` → `scstages`. GitHub forwards the old address. The images move to
+  `ghcr.io/lipovseklab/scstages/`. The v1 images stay under `ghcr.io/lipovseklab/qc-pipeline/`.
+- **Outliers are flagged, not removed**: `qc_pass` and one `qc_<rule>` column per rule (`pass`, `fail`, `not tested`).
+  The later stages use only nuclei with `qc_pass`. A nucleus without a `qc_pass` value counts as failed, with a
+  warning. Without the column, every nucleus is used.
+- **Outputs move** to `<stage>/anndatas`, `<stage>/tables` and `<stage>/reports`. The reports replace the loose PNG
+  plots, `qc_stats` and the filtering summary.
+- **The cell-typing step** (`celltype_csv`) is removed. Label clusters yourself, then start at communication with
+  `labels`.
+- **Results differ from 1.x**: the outlier rule changed, and vaeda uses a seeded generator.
+
 ### `Added`
 
-- **`report_well`** (report only; no results change): an obs column of wells. The QC report shows % doublets per well
-  as a plate grid, also when doublets are called per batch. Default: `doublets_unit`, as before.
-- **JS syntax check** (no results change): `tests/python/test_report_js.py` runs `node --check` on each report
-  script, so CI finds a syntax error before a report is empty. Skipped where `node` is not installed.
-- **Programmes report, Cluster × sample heatmap** (no results change): with a sample column, the Heatmaps tab always
-  has a Cluster × sample view (one block per cluster, one row per sample). Samples are in samplesheet order;
-  `programmes_order` sorts them by its value first. The usage-by-sample plot uses the same order.
-- **Programmes report, anti-correlated GEPs** (no results change): inside each cluster, the Spearman ρ between GEP
-  usages. The GEP explorer names the GEPs anti-correlated with the GEP (ρ < −0.3, `--anti-rho`) in its active
-  clusters; in Within a cluster, GEP B lists only the GEPs anti-correlated with GEP A. A cluster that is not tested
-  (too few nuclei with usage) is named as such.
-- **Reference files in provenance** (no results change): `provenance.json` gives the path and sha256 of each
-  reference file the run can read (species file, `genes_gtf`, gene sets, ligand-receptor resource,
-  `communication_resource`, `programmes_hvgs`), taken when the run ends. `fetch_resources.py` writes `<file>.json`
-  beside each file (source, date, sha256); a file already there, or a record it cannot read, gets an unknown source.
-- **Programmes report, Usage by cluster** (no results change): clusters on the x axis, GEP usage on y, one decile
-  boxen per order value inside each cluster (order colours). New: usage by sample, one boxen per sample, in order
-  value order. Both plots are short (one third of the earlier height). No warning when there is no order column.
-- **Reports** (no results change): the QC report's Damage panel links its sources (DOIs in the species files); the
-  clusters report's TopOMetry tab has the eigenvalue plots, as in the QC report.
-- **`-resume` warning** (wording/docs only; no results change): when the pipeline code is not the same as the earlier
-  run's in `outdir` (another commit, or edited files), the log warns that cached tasks can keep the earlier code's
-  results. `provenance.json` keeps the code of every launch since the last fresh run (`pipeline.code_history`: commit,
-  edited files, label), so each later `-resume` warns too. Launches are compared on the commit, so a moved tag warns.
-- **Documentation site** (Zensical, published on GitHub Pages by `.github/workflows/docs.yml`): Quickstart, Install,
-  First run, Your data, Running on a cluster; a page per stage and per report; concept pages (replicates, count
-  splitting, dispersion, choosing k, interpreting programmes, provenance); Settings, Columns, Resource files,
-  Containers, Troubleshooting, Development and testing, Planned updates, Citations, and this changelog. The README
-  is shorter and points to the site.
-- **Split check** (step `clusters`): in each count split, a dispersion group is flagged as too coarse when more than
-  5% of its genes have negatively correlated half-A and half-B residuals within half-A clusters × replicate. The
-  Methods tab lists the groups flagged in half or more of the splits, the share of Poisson-like genes and the median
-  theta.
-- **Replication warning**: the cluster tabs and the Overview warn when there are no replicates or when most cluster
-  pairs share too few replicates to pair.
-- **Damage tab** in the QC report. The Inputs table shows file dates.
+- **Stages**: cellbender (optional) → qc → doublets → outliers → clusters → programmes → communication. `start` and
+  `stop` choose the stages. Without `labels`, a run stops after programmes.
+- **Input check (contract)** for the first stage: every missing or wrong part in one message, before any task runs.
+  The passed check is in `pipeline_info/contract_check_<stage>.txt`.
+- **Samplesheet** (`input`): the AnnData and the names of its batch, sample, replicate and gene-symbol columns.
+  Settings go in a params file.
+- **Settings by stage**, with flat names (`<stage>_<name>`). One source (`assets/settings.yaml`) makes the schema,
+  the defaults and the settings page.
 - **`overwrite`** setting and an outdir check at launch: a new run stops if the outdir holds an earlier run's results,
   unless `-resume` or `overwrite: true`.
-- **Report command** on the Provenance tab, with a pointer to `pipeline_info/provenance.json`.
-- `docs/reference/columns.md`, generated from `assets/columns.yaml`.
-- CI: on a tag push, the tag must be `v<manifest.version>` and CHANGELOG.md must have the release heading.
-- **compare_within per subset**: a `subsets` entry can set `compare_within` (an obs column, or null for none). Without
-  it, the subset uses `communication_compare_within`. The Excel info tab shows each scope's value.
+- **Species files** (`species`: `mouse`, `human`): gene sets by name, chromosome and biotype; optional GTF
+  (`genes_gtf`); gene IDs with a symbols column.
+- **One `seed`** (444) for every random step, recorded by each stage.
+- **Subsets** (`subsets`): clusters, programmes and communication run on the whole data and on each subset. A subset
+  can set its own `compare_within` (an obs column, or null for none); without it, the subset uses
+  `communication_compare_within`.
+- **Outlier flags**: every rule gives `pass`, `fail` or `not tested` per nucleus (`qc_<rule>`), plus `qc_pass` and
+  `qc_first_fail`. Nothing is removed. Ambient RNA flag per QC cluster (`qc_ambient`).
+- **QC report**: steps, CellBender, doublets, damage, outliers, TopOMetry and clusters in one page, with Methods,
+  Provenance and References. The Inputs table shows file dates. % doublets per well as a plate grid (`report_well`,
+  default `doublets_unit`). The small maps of the Damage panel draw about 8,000 nuclei, sampled from every QC
+  cluster.
+- **TopOMetry basis and map** (`qc_basis`, `clusters_basis`: `auto`): chosen together. Each map is paired with the
+  basis it is made from; the pair with the best mean of PF1, PJS and SP wins.
+- **Clusters stage**: count-split clusters with a merge rule, split selection and cluster selection; cluster DGEs and
+  GO sets (camera); pseudobulk tests with a replicate column, nucleus-level tests without one; a count of the pairs
+  that share too few replicates to test. The split estimates theta within dispersion groups (Leiden at
+  `clusters_dispersion_resolution` 0.4 on each scope's graph, or `clusters_dispersion_groups`), in obs
+  `dispersion_group[_<subset>]`.
+  - **Split check**: in each count split, a dispersion group is flagged as too coarse when more than 5% of its genes
+    have negatively correlated half-A and half-B residuals within half-A clusters × replicate. The Methods tab lists
+    the groups flagged in half or more of the splits, the share of Poisson-like genes and the median theta.
+  - Pairs of clusters that share no replicate are not tested (label `sharing no replicate (cannot be tested)`). The
+    report lists them.
+  - A cluster of the selected split is kept when at least `clusters_min_found` (5) of the 10 splits find it.
+- **Replication warning**: the cluster tabs and the Overview warn when there are no replicates (p-values and FDRs are
+  then underestimated), when most cluster pairs share too few replicates to pair, or when a scope has fewer
+  replicates than `clusters_min_replicates` (the merge rule can then merge no pair).
+- **Programmes stage**: cNMF over a k grid; the k rule with cNMF outlier removal per k; marker genes and programme
+  genes; two enrichments; scores per nucleus. The density threshold per k is the first gap above the main peak of
+  the local-density histogram (with no gap, every component is kept). The report shows usage by cluster and by
+  sample, a cluster × sample heatmap, and the GEPs anti-correlated within each cluster (Spearman ρ < −0.3).
+- **Communication stage**: LIANA+ `rank_aggregate` once per replicate; an edge rule below the tied block of
+  specificity ranks (`communication_edges`); "n of N" replicate agreement, optionally within a condition
+  (`communication_compare_within`); caveat labels from the resource and an optional adjacency table; a report, CSV
+  tables and an Excel workbook per sender group; the report lists every pathway and the top N per interaction type.
+  `communication_report.py` remakes the report without running LIANA+ again.
+- **Profiles**: `local`, `slurm`, `ucl_myriad`; nf-core institutional configs on request (`custom_config_base`).
+- **Reports**: "Download all figures" (SVG and PNG); CSV and Excel for every table; one Excel workbook per stage and
+  scope. A **report command** on the Provenance tab, with a pointer to `pipeline_info/provenance.json`. The clusters
+  and programmes reports have a Projection tab with three maps, one by sample (report option `--sample`).
+- **Provenance**: `provenance.json` gives the path and sha256 of each reference file the run can read.
+  `fetch_resources.py` writes a `<file>.json` record (source, date, sha256) beside each file. When `-resume` runs
+  other code than the earlier run in `outdir`, the log warns that cached tasks can keep the earlier code's results.
+  The Provenance tab of a report shows no local folders.
+- **Resource files**: `resources_dir` (one folder for all resource files); `fetch_resources.py --species` (mouse,
+  human; file names from the species file); `build_liana_resource.py` builds the ligand–receptor list from
+  CellChatDB v2 and connectomeDB2020, without R, with `--commercial-location-sources` for commercial use.
+- **Start from a saved AnnData** (`adata`): a run that starts after its first stage can read an AnnData that is not
+  in the samplesheet, for example one a run wrote. It is checked against the stage's contract.
+- **CellBender version** (`cellbender_version`) for CellBender outputs made elsewhere (`cellbender_h5`); without it,
+  the stage reads the version from `cellbender_<batch>.log`.
 - **One-command setup**: `bin/helpers/setup.sh --species <mouse|human> --dest <dir>` gets the images
   (setup-containers.sh), makes the reference files in them (fetch_resources.py, build_liana_resource.py) and writes
   `<dir>/scstages.yaml` (`container_dir`, `resources_dir`) for `-params-file`. It logs to `<dir>/setup.log` and is safe
   to run again: it keeps what is there, and never changes a `scstages.yaml` that sets other folders. `<dir>` may not
   hold spaces, quotes or shell characters (the pipeline refuses them). `--vaeda`, `--build`, `--force` as for
   setup-containers.sh, which now warns when a kept image is not the registry's image for this version.
-
-- **k rule** (`k_rule: true`, default): step `cnmf` rebuilds the consensus at every `k` of the run and counts the new
-  reliable GEPs per step of the grid (reliable = found in >= 0.8 / 0.9 of the runs at cosine >= 0.9; new = no match
-  at the previous k). It suggests the k before the first step that adds none (`k_rule/k_rule.png`, tables). Step
-  `consensus` then writes each GEP's reproducibility at `selected_k` with cNMF's GEP numbers
-  (`gep_checks/reliability.csv`), which the report's programme tab now uses by default (`gep_checks: none` leaves it
-  out). New settings `k_rule`, `k_rule_reproducibility`, `k_rule_threshold`, `k_rule_cosine`; the k rule settings
-  don't invalidate a resumed factorisation. `bin/k_rule.py`; docs/cnmf-reference.md, "Choosing k".
-  - A k with too few replicate components below `k_rule_threshold` is left out of the rule (named in `k_rule.json`).
-  - `gep_checks/` is used by default when it holds tables; if it has a `reliability.json` (from step consensus), only
-    when that matches `selected_k` and `threshold` and its checksum of `reliability.csv` is right (otherwise step
-    analysis warns and leaves it out). `reliability.json` also records when it was written and the report's
-    description, so the pipeline never writes `meta.json`; your own tables there stay, and steps consensus and
-    analysis warn when they may belong to an earlier k.
-  - A resumed run that reuses a cached k rule or reliability task copies its results again (`overwrite: true`).
-  - The neighbour matches in `reliability.csv` are rebuilt as the k rule builds them (`k_rule_threshold`).
+- **References**: every report has a References list with a DOI or URL for each tool and method; `CITATIONS.md`
+  lists them all, with the licences.
+- **Documentation site** (Zensical, published on GitHub Pages by `.github/workflows/docs.yml`): Quickstart, Install,
+  First run, Your data, Running on a cluster; a page per stage and per report; concept pages (replicates, count
+  splitting, dispersion, choosing k, interpreting programmes, provenance); Settings, Columns, Resource files,
+  Containers, Troubleshooting, Development and testing, Planned updates, Citations, and this changelog. The README
+  is shorter and points to the site.
+- `docs/reference/columns.md`, generated from `assets/columns.yaml`.
+- CI: on a tag push, the tag must be `v<manifest.version>` and CHANGELOG.md must have the release heading. A test
+  checks the report scripts with `node --check`.
+- **How to cite scstages**: `CITATION.cff` (GitHub's "Cite this repository") and a "How to cite" block at the top of
+  `CITATIONS.md` and the Citations page. The README names the authors.
 
 ### `Changed`
 
-- **Ambient RNA flag** (wording/docs only; no results change): settings, column meanings, log messages and code
-  comments say "ambient RNA flag", as the reports do, not "ambient label". The column (`qc_ambient`) and the record
-  keys keep their names.
-- **Communication report, Type list** (no results change): with a type chosen, Table and Dot plot show the top N of
-  that type in each pairing (new column `rank_in_type`). Before, they showed only that type's share of the top N over
-  all types.
-- **Reports, Provenance tab** (no results change): no local folders. A pipeline script shows as its path in the
-  pipeline (e.g. `bin/qc_report.py`); other paths, absolute or relative with folders (commands, settings such as the
-  labels file), show as the file name. The report command is quoted per argument, so a path with spaces stays one
-  item.
-- **Communication report, Pathways tab** (no results change): every pathway with enough edges in at least one
-  replicate is listed, the same list in every replicate and view (a pathway with no edge shows 0), as a bar chart
-  on the right; click a bar to open the pathway. Sort by only sorts the bars. "sends / receives" shows only when a
-  group is picked.
-- **cNMF density threshold per k** (step `programmes`; changes results): the first gap above the main peak of the
-  local density histogram (the middle of the first run of 2 or more empty bins, of the 60 the report draws),
-  instead of Otsu's method. Otsu cut inside the main group at most k. With no gap, every component is kept. The rule
-  is permissive on purpose. `k_rule_steps.csv` keeps the threshold as used (not rounded to 4 decimals).
-- **`clusters_min_found` default 6 → 5** (step `clusters`; changes results): a cluster of the selected split stays
-  when at least 5 of the 10 splits find it (half, the selected split included).
-- **TopOMetry basis choice** (steps `qc` and `clusters`, `*_basis: auto`; changes results): the basis and the map
-  are chosen together. Each map is paired with the basis it is made from; a pair scores the mean of the basis's and
-  the map's mean of PF1, PJS and SP; the best pair wins. Before, the basis with the best SP was chosen first, then
-  its best map. A basis with a lower mean can now win when its map is much better. The record names the rule
-  (`basis_rule`); the TopOMetry tab of an older record does not state the pair rule.
-- **QC report**: the batch column is called "batch" on every tab (the subtitle names the obs column), and the Steps
-  tab chooses a batch with buttons. The ambient label is called the ambient RNA flag. CellBender plots and table have
-  titles. Outliers: a "kept nuclei only" toggle; under each cluster, its kept nuclei and their % of its singlets; the
-  table has kept and kept (%) after singlets. Damage panel: a table groups the genes by function (the reason's text
-  before ";"); one gene's map shows its reason under the name.
-- **Cluster DGEs: a pair of clusters that shares no replicate is not tested** (label `sharing no replicate (cannot be
-  tested)`). It has no gene or GO rows, and its `pair_summary` counts are empty. `unique` markers and
-  `min_logFC_vs_others` cover the clusters that were tested. The report lists the untested clusters. **Results
-  differ from earlier runs** with such pairs.
+- **Outlier rule**: reads first, then genes, on the log1p scale, 4 MADs per QC cluster; caps: reads 75,000,
+  mitochondrial 1%, nuclear rRNA 3%. The rRNA rule counts nuclear rRNA genes only.
+- **Doublets** are their own stage, per batch or per `doublets_unit`; `doublets_rate` for scDblFinder.
+- **Leiden** uses igraph by default (`qc_leiden`).
 - **Missing replicate values are refused**: clusters, programmes (before cNMF) and communication (labelled nuclei)
   stop when a nucleus of the scope has no replicate. Blank text (`''`, `nan`, `None`) counts as missing. A blank
   `clusters_dispersion_groups` value is refused too.
-- **compare_within** is checked on the labelled nuclei only, and each needs a value. It may not name a column that
-  the stage writes (e.g. `edge`, `edge_rule`).
-- **Settings renamed**: `qc_min_cells` is now `qc_min_cells_per_gene`, `clusters_min_cells` is now
-  `clusters_min_cells_per_gene`. The old names stop the run with a message.
-- The `geps.csv` column `using clusters` is now `active clusters`.
 - Cluster markers without replicates: the rest takes an equal share of nuclei from each other cluster (it was a
   random sample of all other nuclei, so the largest clusters supplied most of it).
-- Steps `programmes` and `communication` use only nuclei that pass QC (`qc_pass`). In all three later stages
-  (clusters, programmes, communication) a missing `qc_pass` counts as failed, with a warning that gives the count
-  (step clusters kept NaN as passed).
-- `docs/parameters.md` is now `docs/reference/settings.md` (generated).
-- The old pages `docs/getting-started.md`, `docs/clusters.md`, `docs/programmes.md` and `docs/communication.md` are
-  replaced by the documentation site.
-- The no-replicate warning says that p-values and FDRs are underestimated.
+- The `geps.csv` column `using clusters` is now `active clusters`.
 - **vaeda image** rebuilt from conda-forge and PyPI (no Anaconda `defaults`, no test.pypi), from lock files like the
   other images, on a base image pinned by tag and digest. vaeda itself comes from its repository at commit
-  7b4979c12d92 (0.0.30 was on test.pypi only). Its simulated doublets now use a seeded NumPy Generator, so **vaeda's
-  doublet calls differ from v1**. No CUDA packages: the pipeline runs vaeda on the CPU.
-- **Release images** `v2.0.0` (`bin/helpers/setup-containers.sh`).
-  - R in the images uses only the image's library, also when the host sets `R_LIBS`, `R_LIBS_USER` or `R_LIBS_SITE`
-    and with `Rscript --vanilla` (a direct `apptainer exec` passes host variables in; pipeline tasks never had them).
-  - pip checks the vaeda source archive against its sha256; `/licenses/packages.tsv` names its commit as the version.
-  - The pip record of a build (`envs/<name>.pip.txt`) keeps a package installed from a URL as `name @ URL`
-    (`containers/pip_record.py`).
-- Clusters and programmes reports: the Projection tab shows three maps in a line, and adds a map by sample (the
-  samplesheet's `sample` column; new report option `--sample`). "Nuclei in the maps" is shown only when the maps hold
-  a sample of the nuclei.
-- Clusters report: the text uses the terms of the docs (merge rule, split selection, cluster selection) in place of
-  "rule 1" and "rule 3". The table files keep their column names. Methods is rewritten in sections (count splitting,
-  clusters, pair tests, cluster DGEs). Mean ARI has 2 decimals; the across-replicates warning is shorter; the DE dot
-  plot gene names are not in italics.
-- Programmes report: the GEP explorer shows the usage and five genes (3 programme genes by within-cluster ρ, 2 marker
-  genes) in a 2 × 3 grid, with the draw-order control above it. Usage by cluster has clusters as rows and usage
-  along x (one panel per order value). The by-cluster heatmap shows its row dendrogram. These two tabs scroll as a
-  page, with no inner scroll box. The overview column "against" is now "genes against", with a note.
-- Communication report: the edge-count heatmap is titled "edges per sender → receiver", with a note on what an edge
-  is; the dot plot grows with the number of pairs; Methods follows the sections and terms of the stage docs (and no
-  longer points to an Uptake tab that does not exist).
+  7b4979c12d92 (0.0.30 was on test.pypi only); pip checks the source archive against its sha256. Its simulated
+  doublets now use a seeded NumPy Generator, so **vaeda's doublet calls differ from v1**. No CUDA packages: the
+  pipeline runs vaeda on the CPU.
+- **TopOMetry** builds its neighbour index on all cores. Repeat runs can differ slightly (see "Reproducibility and
+  provenance" on the documentation site).
+- **Images** (`v2.0.0`, `bin/helpers/setup-containers.sh`): one slim image per stage (`scanpy`, `doublets`,
+  `clusters`, `programmes`, `communication`), built from one template (`containers/conda.def`), from conda-forge and
+  bioconda only, with lock files and licence texts in `/licenses/`. R in an image uses only the image's own packages,
+  also when the host sets `R_LIBS`, `R_LIBS_USER` or `R_LIBS_SITE` and with `Rscript --vanilla`. The pip record of a
+  build (`envs/<name>.pip.txt`, `containers/pip_record.py`) keeps a package installed from a URL as
+  `name @ URL#sha256=<hash>`.
+- **Outputs**: `<stage>/anndatas`, `tables`, `reports`. Tables as `.csv.gz` with a `subset` column first.
+- `docs/parameters.md` is now `docs/reference/settings.md` (generated).
+- **Doc links**: code comments and error messages name the pages of the documentation site. The two messages for a
+  missing ligand–receptor resource give the site URL. A test checks that every doc page and site link named in the
+  code exists. The samplesheet `name` message says the name is recorded in the provenance (it is not used in file
+  names).
+- The old pages `docs/getting-started.md`, `docs/clusters.md`, `docs/programmes.md` and `docs/communication.md` are
+  replaced by the documentation site.
 
-### `Fixed`
+### `Removed`
 
-- **Reports, shared plots** (no results change): Plotly wrote axis domains back into a shared layout object, so a
-  plot drawn after another could lose its subplot layout (QC report: the damage grid drew every gene in one box after
-  a single-gene map). `draw()` now gives Plotly a copy.
-- **TopOMetry tab** (no results change): the colour bars of the scores table get a fixed width beside each block, so
-  they no longer overlap the next block on a narrow page.
-- **QC report, Damage panel** (no results change): the small maps of the grid draw about 8,000 nuclei each,
-  sampled from every QC cluster (at least 20 each); the large map draws the whole sample. The tab opens faster. The Outliers note says what a purple cluster number
-  means (the ambient RNA flag).
-- **Communication report, Table downloads** (no results change): types whose names differ only in punctuation (e.g.
-  `A/B` and `A B`) get different file names (`A-B`, `A-B-2`).
-- Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
-  score group (local, global, mean), over bases and maps, with a colour bar each.
-- QC report: going from one damage-panel gene back to the grid no longer breaks the plots (the hidden plot is freed).
-- Clusters and programmes reports: on a window narrower than 1000 px, the Final splits plots no longer collapse to
-  zero height.
-- Clusters report: a scope with fewer replicates than `clusters_min_replicates` (for example one pool) now gets a
-  warning on the Overview and cluster tabs: the merge rule can merge no pair (pairs that share fewer replicates are
-  tested and reported, but cannot merge). Before, the report was silent.
-- **Doc links**: code comments and two error messages (the missing ligand–receptor resource) named doc pages that
-  the new site moved; they now name the new pages, and the messages give the site URL. A test checks that every doc
-  page and site link named in the code exists. The samplesheet `name` message says the name is recorded in the
-  provenance (it is not used in file names).
-- Reports: diverging colour scales no longer fall back to Plotly's red default (the last stop could round to just
-  above 1).
+- `run.yaml`, `step:` and the v1 steps (`qc`, `outliers`, `all`, `cluster`, `cluster_checks`, `cnmf`, `consensus`,
+  `analysis`).
+- The cell-typing step (`celltype_csv`).
+- `mito_mad_floor` and the per-cluster mitochondrial MAD rule.
+- Loose PNG plots, `qc_stats` and the filtering summary: the reports replace them.
+- The v1 QC image and the `cnmf-analysis`, `clustree` and `r-clustering` images.
 
 ## [1.2.0] - 2026-12-08
 
@@ -458,3 +448,9 @@ All notable changes to scstages are listed here. The format follows
 - Ported from the flat pipeline in the parent `nextflow/` directory
   (2026-08-24). Only the modules/scripts actually used by
   `qc-pipeline.nf` and `outlier_removal.nf` were carried over.
+
+[unreleased]: https://github.com/lipovseklab/scstages/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/lipovseklab/scstages/compare/v1.2.0...v2.0.0
+[1.2.0]: https://github.com/lipovseklab/scstages/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/lipovseklab/scstages/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/lipovseklab/scstages/releases/tag/v1.0.0
