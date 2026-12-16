@@ -389,6 +389,22 @@ def speciesResource(String key, String without) {
     return null
 }
 
+// The reference files this run can read, by role: the species file, genes_gtf, the species file's resources in
+// resourcesDir(), communication_resource and programmes_hvgs; only those that exist. For provenance.json (their sha256).
+// No warnings here: speciesResource() warns when a stage needs a missing one. The stages download nothing at run time.
+def referenceFiles() {
+    def files = [species: speciesFile()]
+    def named = new org.yaml.snakeyaml.Yaml().load(speciesFile().text)?.resources ?: [:]
+    ['go_gmt', 'progeny', 'collectri', 'liana'].each { k ->
+        if( named[k] && named[k] ==~ /[A-Za-z0-9][A-Za-z0-9_.+-]*/ )
+            files[k] = file("${resourcesDir()}/${named[k]}")
+    }
+    if( params.genes_gtf )              files.genes_gtf = file(params.genes_gtf)
+    if( params.communication_resource ) files.communication_resource = file(params.communication_resource)
+    if( params.programmes_hvgs )        files.programmes_hvgs = file(params.programmes_hvgs)
+    return files.findAll { _k, f -> f.exists() }
+}
+
 // GO biological process gene sets for camera; without them the clusters stage runs without camera
 def goGmt() { speciesResource('go_gmt', 'the clusters stage runs without camera') ?: [] }
 

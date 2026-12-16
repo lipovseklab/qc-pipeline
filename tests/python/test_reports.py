@@ -250,7 +250,8 @@ def test_fetch_takes_file_names_from_the_species_file(species, tmp_path, monkeyp
     monkeypatch.setattr(sys, 'argv', ['fetch_resources.py', '--species', species, '--outdir', str(tmp_path)])
     with caplog.at_level('INFO'):
         fetch_resources.main()
-    assert sorted(f.name for f in tmp_path.iterdir()) == sorted([spec['go_gmt'], spec['progeny'], spec['collectri']])
+    files = [spec['go_gmt'], spec['progeny'], spec['collectri']]
+    assert sorted(f.name for f in tmp_path.iterdir()) == sorted(files + [f'{f}.json' for f in files])   # + records
     assert ('collectri', species) in asked and ('progeny', species) in asked and ('gmt', spec['go_gmt_url']) in asked
     assert f'--species {species} --out {tmp_path / spec["liana"]}' in caplog.text
 
@@ -675,3 +676,13 @@ def test_too_few_replicates_in_a_scope_is_warned():
     w = replication_warning(cc)
     assert w.startswith('Too few pools: this scope has 1') and 'no cluster DGEs' in w
     assert replication_warning({**cc, 'replicates': 3}) is None
+
+
+def test_eigen_payload_from_the_record_and_none_for_an_older_record():
+    import json
+
+    from reports import qc_page
+    rec = json.dumps({'_settings': {'current_eigenbasis': 'msDM with bw_adaptive', 'base_knn': 30},
+                      'msDM with bw_adaptive': {'eigenvalues': [1.0, 0.8, 0.5]}})
+    assert qc_page.eigen(rec) == {'eigen': {'name': 'msDM with bw_adaptive', 'eigenvalues': [1.0, 0.8, 0.5], 'knn': 30}}
+    assert qc_page.eigen(None) == {} and qc_page.eigen('{}') == {}

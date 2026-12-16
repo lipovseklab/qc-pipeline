@@ -29,7 +29,7 @@ Each run writes `pipeline_info/provenance.json`, and its own copy, `provenance_<
 | `nextflow` | version and build |
 | `dataset` | the samplesheet row and the stages run |
 | `params` | every setting, after defaults |
-| at the end | status, duration, error message, the sha256 of each container image ¹ |
+| at the end | status, duration, error message, the sha256 of each container image ¹, and the path and sha256 of each reference file the run can read (species file, `genes_gtf`, the gene sets and ligand-receptor resource in `resources_dir`, `communication_resource`, `programmes_hvgs`). The stages download nothing while they run |
 
 1. Status is `completed` or `failed`.
 

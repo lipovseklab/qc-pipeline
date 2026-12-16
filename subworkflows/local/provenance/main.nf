@@ -92,6 +92,26 @@ def imageSha256(path) {
     return sha
 }
 
+// the reference files of the run (utils_pipeline referenceFiles): role -> [path, sha256]. Skipped for stub runs. Never
+// stops the final provenance.json: a file that can't be hashed gets sha256 null.
+def referenceHashes(Map files) {
+    if( workflow.stubRun ) return [:]
+    return files.collectEntries { role, f -> [(role): [path: f.toString(), sha256: fileSha256(f)]] }
+}
+
+def fileSha256(path) {
+    try {
+        def proc = ['sha256sum', path.toString()].execute()
+        def out = new StringBuilder()
+        def err = new StringBuilder()
+        proc.waitForProcessOutput(out, err)
+        return proc.exitValue() == 0 ? out.toString().tokenize(' ')[0] : null
+    } catch( Exception e ) {
+        log.warn "Couldn't hash ${path}: ${e.message}"
+        return null
+    }
+}
+
 // make params JSON-friendly (paths, GStrings and other objects -> text)
 def plain(v) {
     if( v instanceof Map )        return v.collectEntries { k, x -> [(k.toString()): plain(x)] }

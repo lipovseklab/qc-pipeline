@@ -30,6 +30,10 @@ communication stage stops at launch.
 3. From [CellChatDB](https://github.com/jinworks/CellChat). The location labels come from sources with their own
    licences: see [Ligand–receptor list](#ligandreceptor-list).
 
+Beside each file, `fetch_resources.py` writes `<file>.json`: the URL or the decoupler call (with its version), the
+date of the download, and the sha256. The run's `provenance.json` gives the sha256 of the files it read, so you can
+check that two runs used the same files.
+
 ## GO biological processes
 
 | | |

@@ -14,8 +14,8 @@
 */
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stagesToRun; checkRenamedSettings; checkOutdir; readSamplesheet; contractArgs; speciesFile; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
-include { checkCodeState; warnIfNotRelease; warnIfResumeChangedCode; writeProvenance; containerHashes } from './subworkflows/local/provenance/main.nf'
+include { stagesToRun; checkRenamedSettings; checkOutdir; readSamplesheet; contractArgs; speciesFile; referenceFiles; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
+include { checkCodeState; warnIfNotRelease; warnIfResumeChangedCode; writeProvenance; containerHashes; referenceHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
 include { STAGE_QC }       from './subworkflows/local/stage_qc/main.nf'
@@ -55,6 +55,7 @@ workflow {
     writeProvenance(code, record, range, [status: 'running'])
     def wf = workflow                       // `workflow` and `params` are not visible inside the handler closure
     def container_dir = params.container_dir
+    def references = referenceFiles()      // hashed when the run ends (cheap: no AnnData)
     wf.onComplete {
         writeProvenance(code, record, range, [
             status    : wf.success ? 'completed' : 'failed',
@@ -62,6 +63,7 @@ workflow {
             duration  : wf.duration?.toString(),
             error     : wf.errorMessage,
             containers: [dir: container_dir, sha256: containerHashes()],
+            references: referenceHashes(references),
         ])
     }
 
