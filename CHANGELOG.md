@@ -65,6 +65,10 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **Communication report, Pathways tab** (no results change): every pathway with enough edges in at least one
+  replicate is listed, the same list in every replicate and view (a pathway with no edge shows 0), as a bar chart
+  on the right; click a bar to open the pathway. Sort by only sorts the bars. "sends / receives" shows only when a
+  group is picked.
 - **cNMF density threshold per k** (step `programmes`; changes results): the first gap above the main peak of the
   local density histogram (the middle of the first run of 2 or more empty bins, of the 60 the report draws),
   instead of Otsu's method. Otsu cut inside the main group at most k. With no gap, every component is kept. The rule

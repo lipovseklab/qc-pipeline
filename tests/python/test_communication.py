@@ -471,3 +471,20 @@ def test_databases_of_a_read_resource_leave_out_empty_columns(tmp_path):
     pd.DataFrame({'ligand': ['A', 'B'], 'receptor': ['R', 'S'], 'in': ['CellChatDB v2', ''],
                   'location source': ['', ''], 'orthologs': ['', '']}).to_csv(path, index=False)
     assert cm.databases(cm.read_resource(path)) == ['CellChatDB v2']
+
+
+def test_the_pathway_list_is_the_same_in_every_replicate_and_view():
+    from reports import communication_page as cp
+    row = dict(source='A', target='B', ligand='L', receptor='R', specificity_rank=0.001, edge=True, uptake=False,
+               evidence='research', caveat='')
+    inter = pd.DataFrame([{**row, 'replicate': 'p1', 'pathway': 'LAMININ'}] * 3
+                         + [{**row, 'replicate': 'p2', 'pathway': 'WNT'}] * 3
+                         + [{**row, 'replicate': 'p2', 'pathway': 'LAMININ'}])
+    listed = cp.listed_pathways(inter, min_pathway=3)
+    assert listed == ['LAMININ', 'WNT']
+    has = {'evidence': True, 'pathway': True, 'uptake': False}
+    v = cp.view(inter[inter['replicate'] == 'p2'], ['A', 'B'], has, 3, 5, listed)
+    assert set(v['pw']) == {'LAMININ', 'WNT'} and v['pw']['LAMININ']['n'] == 1      # below 3 here, still listed
+    v1 = cp.view(inter[inter['replicate'] == 'p1'], ['A', 'B'], has, 3, 5, listed)
+    assert v1['pw']['WNT'] == {'m': [[0, 0], [0, 0]], 'n': 0, 'median': None, 'breadth': None, 'lr': []}
+    assert v1['orders']['size'] == ['LAMININ', 'WNT'] and v1['orders']['specificity'][-1] == 'WNT'   # no edge: last

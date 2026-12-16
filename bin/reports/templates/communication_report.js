@@ -175,37 +175,43 @@
 
   // --- Pathways ------------------------------------------------------------------------------------------------
   if (HAS.pathway) {
+    // Left: one pathway (heatmap, pairs). Right: every listed pathway as a bar (the same list in every replicate and
+    // view), clickable. "Edges of" counts the bars for one group (sends or receives); Sort by only sorts the bars.
     let dir = 'sends', scale = 'both';
     Report.segmented($('pw-dir'), x => { dir = x; Report.redraw(); });
     Report.segmented($('pw-scale'), x => { scale = x; Report.redraw(); });
-    ['pw-group', 'pw-order'].forEach(id => $(id).addEventListener('change', () => { $('pw').value = ''; Report.redraw(); }));
-    $('pw').addEventListener('change', () => Report.redraw());
+    ['pw-group', 'pw-order', 'pw'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
     Report.onShow('pathways', () => {
       const r = R(), v = V(), G = r.groups, gi = G.indexOf($('pw-group').value), cur = $('pw').value;
-      $('pw-order').disabled = gi >= 0;
-      const list = gi < 0 ? v.orders[$('pw-order').value].map(p => [p, v.pw[p].n])
-        : v.orders.size.map(p => [p, dir === 'sends' ? v.pw[p].m[gi].reduce((a, b) => a + b, 0) : v.pw[p].m.reduce((a, row) => a + row[gi], 0)])
-            .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
-      $('pw').replaceChildren(...list.map(([p, c]) => new Option(`${p} (${c})`, p)));
-      if (list.some(x => x[0] === cur)) $('pw').value = cur;
+      $('pw-dir').style.display = gi < 0 ? 'none' : '';          // .segmented sets display, so not hidden
+      const count = p => gi < 0 ? v.pw[p].n
+        : dir === 'sends' ? v.pw[p].m[gi].reduce((a, b) => a + b, 0) : v.pw[p].m.reduce((a, row) => a + row[gi], 0);
+      const sorted = v.orders[$('pw-order').value], list = sorted.map(p => [p, count(p)]);
+      if ($('pw').options.length !== sorted.length || [...$('pw').options].some(o => !v.pw[o.value]))
+        $('pw').replaceChildren(...[...sorted].sort().map(p => new Option(p, p)));
+      $('pw').value = v.pw[cur] ? cur : sorted[0];
       const name = $('pw').value, p = v.pw[name];
-      if (!p) { bullets('pw-info', [`No pathway with at least ${D.min_pathway} edges for this choice.`]);
+      if (!p) { bullets('pw-info', [`No pathway has at least ${D.min_pathway} edges in any replicate.`]);
         Plotly.purge($('pw-heat')); Plotly.purge($('pw-bar')); $('pw-lr').replaceChildren(); return; }
-      bullets('pw-info', [`${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.${typeNote()}`,
-        `Pathways listed: at least ${D.min_pathway} edges in this run.`,
+      bullets('pw-info', [p.n ? `${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.${typeNote()}`
+        : `${name}: no edge in this replicate and view.${typeNote()}`,
         'Observed / expected: the pathway\'s edges / (its total × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no edge, or no expected value.',
-        'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:']);
+        p.n ? 'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:' : null]);
       $('pw-lr').replaceChildren(...p.lr.map(([x, res, cav]) => { const li = document.createElement('li'); li.textContent = x;
         li.className = (res ? '' : 'weak') + (cav ? ' cav' : ''); return li; }));
       const txt = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>${p.m[s][t]} ${esc(name)} edges`));
       if (scale === 'both') { const z = oe(p.m, v).map(row => row.map(x => x === null ? null : Math.log2(x)));
         heat('pw-heat', G, z, txt, `${name}: observed / expected (log2)`, divScale(z)); }
       else heat('pw-heat', G, p.m, txt, `${name}: edges`, countScale(p.m));
-      const show = list.slice(0, 25).reverse();
-      draw('pw-bar', [{type: 'bar', orientation: 'h', x: show.map(x => x[1]), y: show.map(x => x[0]), marker: {color: css('--muted')},
-        hovertemplate: '%{y}: %{x} edges<extra></extra>'}],
-        {title: {text: gi < 0 ? 'Pathways (click to open)' : `${G[gi]} ${dir}: pathways`, font: {size: 13}, x: 0.01},
-         xaxis: axis({title: {text: 'edges'}}), yaxis: axis({})});
+      bullets('pw-bar-note', [`Every pathway with at least ${D.min_pathway} edges in at least one replicate (${list.length}). Click a bar to open it.`,
+        gi < 0 ? 'Bars: the edges of each pathway in this replicate and view.' : `Bars: the edges that ${G[gi]} ${dir}.`]);
+      const show = [...list].reverse(), on = css('--accent'), off = css('--muted');
+      $('pw-bar').style.height = `${Math.max(300, list.length * 18 + 70)}px`;
+      draw('pw-bar', [{type: 'bar', orientation: 'h', x: show.map(x => x[1]), y: show.map(x => x[0]),
+        marker: {color: show.map(x => x[0] === name ? on : off)}, hovertemplate: '%{y}: %{x} edges<extra></extra>'}],
+        {margin: {l: 10, r: 10, t: 10, b: 40}, bargap: 0.25, xaxis: axis({title: {text: 'edges'}, rangemode: 'tozero'}),
+         yaxis: axis({automargin: true, tickfont: {size: 11}, ticktext: show.map(x => x[0] === name ? `<b>${esc(x[0])}</b>` : esc(x[0])),
+           tickvals: show.map(x => x[0])})});
       $('pw-bar').removeAllListeners && $('pw-bar').removeAllListeners('plotly_click');
       $('pw-bar').on('plotly_click', e => { $('pw').value = e.points[0].y; Report.redraw(); });
     });
