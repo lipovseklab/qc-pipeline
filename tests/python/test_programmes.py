@@ -232,6 +232,14 @@ def test_report_holds_every_tab(whole):
     assert 'first run of 2 or more empty bins of its histogram (60 bins, as drawn)' in html
     assert '50% or more of the components are above the cut' in html and 'keeps fewer than k components' in html
     assert 'With fewer than 5 groups, the rule keeps no gene.' in html
+    # the heatmaps' log2 scale: each GEP's mean usage over every nucleus, the pseudo-count and the clip
+    a = ad.read_h5ad(whole / 'adata_programmes.h5ad')
+    L = p['heatmap_log2']
+    assert sorted(L['overall']) == ['1', '2', '3'] and L['pseudo'] == 0.01 and L['clip'] == 3
+    assert np.allclose([L['overall'][str(g)] for g in (1, 2, 3)], a.obs[['GEP_1', 'GEP_2', 'GEP_3']].mean(), rtol=1e-5)
+    assert 'data-value="log2"' in html and 'log2((group mean + 0.01)' in html
+    assert 'data-value="log2" aria-pressed="true">log2 enrichment' in html          # log2 is the default scale
+    assert 'data-value="usage" aria-pressed="false">Usage<' in html
 
 
 def test_report_view_keeps_a_replicate_called_order():

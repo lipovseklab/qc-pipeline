@@ -146,6 +146,10 @@
         <button type="button" data-value="by_order" aria-pressed="false">By {{ order }}</button>
         {% endif %}
       </div>
+      <div class="segmented" id="heatmap-scale">
+        <button type="button" data-value="usage" aria-pressed="{{ 'false' if payload.heatmap_log2 else 'true' }}">Usage</button>
+        <button type="button" data-value="log2" aria-pressed="{{ 'true' if payload.heatmap_log2 else 'false' }}">log2 enrichment</button>
+      </div>
     </div>
     <ul class="note" id="heatmap-note"></ul>
     <div id="heatmap-area"></div>
@@ -164,6 +168,7 @@
   <h2>Rules for every plot</h2>
   <ul>
     <li>GEP usage: the mean usage of each group, on the 0–1 scale of the usages. No cut-off. Every GEP is shown.</li>
+    {% set L = payload.heatmap_log2 %}{% if L %}<li>Heatmaps, log2 enrichment: log2((group mean + {{ L.pseudo }}) / (the GEP's mean over every nucleus + {{ L.pseudo }})). 0 = average. Colours end at ±{{ L.clip }}.</li>{% endif %}
     <li>Groups with fewer than {{ payload.min_cells }} nuclei are not summarised.</li>
     <li>Maps show the value of each nucleus. Nothing is smoothed.</li>
     <li>Map draw order: highest values on top by default. This can hide low values. "Random order" shows them.</li>

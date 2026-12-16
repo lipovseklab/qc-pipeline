@@ -35,6 +35,8 @@ DATABASES = (('progeny', 'PROGENy pathways'), ('gobp', 'GO biological process'),
 RELIABILITY = ('reproducibility', 'cosine to cNMF consensus', 'cosine at previous k', 'cosine at next k')
 NO_ORDER = 'all nuclei'  # the one value of the order column when no order column is set
 QS = np.arange(10, 100, 10)
+LOG2_PSEUDO = 0.01       # heatmap log2 scale: added to both means, so a mean of 0 stays finite
+LOG2_CLIP = 3            # heatmap log2 scale: colours end at ±3 (8-fold); hover gives the value
 
 
 def _read(folder: Path, name: str) -> pd.DataFrame:
@@ -256,6 +258,14 @@ def sample_deciles(obs, geps, min_cells) -> dict:
     return {'names': [clean_label(s) for s in names], 'order': [of[s] for s in names], 'data': data}
 
 
+def heatmap_log2(view) -> dict:
+    """The heatmaps' log2 scale: each GEP's mean usage over every nucleus of the view (by GEP number), the
+    pseudo-count and the clip. A cell is log2((group mean + pseudo) / (overall mean + pseudo))."""
+    overall = view.obs[su.gep_columns(view)].mean()
+    return {'overall': {str(su.gep_number(c)): v for c, v in zip(overall.index, _numbers(overall, 6), strict=True)},
+            'pseudo': LOG2_PSEUDO, 'clip': LOG2_CLIP}
+
+
 def heatmaps(view, group, palette, min_cells: int) -> dict:
     """Mean usage by cluster, by order value, by cluster × order value and, with a sample column, by cluster × sample
     (rows, row blocks, row colours, z). Groups under `min_cells` nuclei (programmes_min_cells_group) are left out."""
@@ -393,6 +403,7 @@ def build_payload(adata, tables, *, scope: str = '', replicate: str = '', group:
         'geps': gep_info,
         'databases': [[n, t] for n, t in DATABASES if n in rule.get('databases', [])],
         'heatmaps': heatmaps(view, 'group' if group else None, palette, rule['min_cells']),
+        'heatmap_log2': heatmap_log2(view),
         'programmes': programmes,
         'k_rule': k_rule(rec, _read(tables, 'k_rule_steps')),
         'cluster_checks': None,
