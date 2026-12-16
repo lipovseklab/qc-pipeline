@@ -49,13 +49,16 @@ tests, and cNMF. The seed is recorded at each stage.
 |---|---|
 | count splits (halves A and B), nucleus samples of the cluster tests | the same |
 | QC graph and QC clusters, dispersion groups, clusters | small differences ¹ |
-| cNMF runs and the chosen k | seeded, but not yet checked across machines <!-- TODO(step 8): 2c a-vs-b result due late morning 16 Dec. If it is in before merge: change this cell to "the same k; GEP matches in footnote 3" and add footnote 3: "3. Two runs of the same data on one machine chose the same k (yes/no), and each GEP of run a matched one of run b at cosine >= <N>." Public repo: no ages, tissue, nuclei counts or k value. If not in before merge: leave the cell as it is and delete this marker. --> |
+| cNMF programmes (GEPs) | close; the chosen k can differ ³ |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
 1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. On the test data, two runs
    gave a cluster ARI of 0.84 to 1.0, and 1.0 at the chosen resolution. With `qc_n_jobs: 1`, the QC graph is
    expected to be the same (not tested). See [Repeatability](count-split.md#repeatability).
 2. The maps are for display only. No result depends on them.
+3. Two runs of the same data on the same HPC system gave closely matching programmes. For each GEP matched between
+   the runs, the median correlation was 0.996 to 0.998 for the gene spectra and 0.994 to 0.996 for the usage per
+   nucleus (two scopes). The k rule chose a different k in both scopes. Record the chosen k with your results.
 
 ## Documentation
 
