@@ -94,8 +94,8 @@ The outliers stage writes these.
 | `qc_pass` | obs | boolean | True if the nucleus passed every outlier rule. Later stages keep these nuclei; nothing is deleted from the file. | – |
 | `qc_first_fail` | obs | category | The first rule the nucleus failed, in rule order (doublet, reads, genes, reads cap, mito, rRNA). | The nucleus passed every rule. |
 | `qc_<rule>` | obs | category (pass, fail, not tested) | The result of one rule (qc_doublet, qc_reads, qc_genes, qc_reads_max, qc_mito, qc_rrna). Every failing rule is recorded, not only the first. 'not tested': the rule is off, the run has no reads column (reads and reads cap only), or the nucleus's cluster has fewer than outliers_min_nuclei singlets for a median and MAD. | – |
-| `qc_ambient` | obs | boolean | True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max. A label only: nothing is removed. | The nucleus has no ambient estimate (CellBender gave none for it). Without any estimate (CellBender not run) the column is not written. |
-| `outliers` | uns | record | The run: the settings, the limits of each cluster, the ambient label's clusters and the nuclei per rule. | – |
+| `qc_ambient` | obs | boolean | True if the nucleus's QC cluster has a median ambient estimate above outliers_ambient_max (the ambient RNA flag). A flag only: nothing is removed. | The nucleus has no ambient estimate (CellBender gave none for it). Without any estimate (CellBender not run) the column is not written. |
+| `outliers` | uns | record | The run: the settings, the limits of each cluster, the clusters with the ambient RNA flag and the nuclei per rule. | – |
 
 ## Clusters
 

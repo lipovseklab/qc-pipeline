@@ -1,6 +1,6 @@
 /*
 * The outlier rule as labels: per QC cluster, on singlets, each rule's result (qc_<rule>: pass, fail, not tested),
-* qc_pass, qc_first_fail and the ambient label. No nucleus is removed.
+* qc_pass, qc_first_fail and the ambient RNA flag. No nucleus is removed.
 */
 process outliers_flag {
     label 'process_low'

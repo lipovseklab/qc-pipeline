@@ -18,6 +18,7 @@ import anndata as ad
 
 from core.log import setup_logging
 from reports import programmes_page as page
+from reports.report import safe_command
 
 log = logging.getLogger('programmes_report')
 
@@ -31,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--sample', default='', help='obs column of the sample; empty = none (Projection maps)')
     p.add_argument('--group', default='', help='obs column that splits heatmap rows into blocks; empty = none')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
+    p.add_argument('--anti-rho', type=float, default=page.ANTI_RHO,
+                   help='two GEPs are anti-correlated in a cluster when Spearman rho of usage < -anti_rho (display)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
     p.add_argument('--command', default='', help='the pipeline command line, shown in Provenance')
     p.add_argument('--out', default='')
@@ -46,10 +49,10 @@ def main(argv=None):
         raise SystemExit(f'{args.adata} has no uns[{record!r}]: it is not the programmes stage\'s AnnData of this '
                          'scope')
     payload = page.build_payload(adata, args.tables, scope=args.scope, replicate=args.replicate, group=args.group,
-                                 sample=args.sample, max_cells=args.max_cells)
+                                 sample=args.sample, max_cells=args.max_cells, anti_rho=args.anti_rho)
     rec = page.plain(dict(adata.uns[record]))
     run = page.run_record(adata, rec, payload, adata_path=args.adata, tables=args.tables,
-                          command=' '.join(sys.argv), pipeline_command=args.command, pipeline_version=args.version,
+                          command=safe_command(sys.argv), pipeline_command=args.command, pipeline_version=args.version,
                           date=datetime.datetime.now().strftime('%Y-%m-%d %H:%M'))
     title = f'Programmes report: {args.scope}' if args.scope else 'Programmes report'
     html = page.render(payload, title, run, rec.get('versions', {}))

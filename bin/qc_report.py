@@ -29,7 +29,7 @@ import pandas as pd
 from core.log import setup_logging
 from reports import qc_page
 from reports.references import cite, inside, plotting
-from reports.report import input_file, render_page
+from reports.report import input_file, render_page, safe_command
 
 log = logging.getLogger('qc_report')
 
@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--sample', required=True, help='obs column of the sample')
     p.add_argument('--metrics', required=True,
                    help='JSON {reads, transcripts, genes}: the obs columns of the per-nucleus metrics')
-    p.add_argument('--well', default='', help='obs column of the doublet unit drawn as a grid (e.g. a well); optional')
+    p.add_argument('--well', default='', help='obs column drawn as a grid of doublet rates (e.g. a well); optional')
     p.add_argument('--colour-by', default='', help='more obs columns to colour the cluster maps by, comma-separated')
     p.add_argument('--max-cells', type=int, default=30000, help='nuclei drawn on maps (a sample; display limit)')
     p.add_argument('--version', default='', help='pipeline version, for Provenance')
@@ -266,13 +266,18 @@ def main():
     # --- doublets
     calls = [c for c in ('doublet_scdblfinder', 'doublet_vaeda') if c in obs]
     shown = [(metrics[k], k) for k in ('genes', 'transcripts', 'reads') if metrics.get(k)]
-    # the doublet unit: the setting, else the unit the doublets stage saved (a restart at outliers has no setting)
-    unit = args.well or str(adata.uns.get('doublets', {}).get('unit') or '')
+    # the grid unit: --well (report_well, else doublets_unit), else the unit the doublets stage saved (a restart at
+    # outliers has no setting); the calls themselves were made within the saved unit (the batch when none)
+    called_in = str(adata.uns.get('doublets', {}).get('unit') or '') or batch
+    unit = args.well or (called_in if called_in != batch else '')
     well = unit if unit != batch else ''
+    if well and well not in obs:
+        log.warning(f"obs has no {well!r} column (report_well): no grid of doublet rates")
     dbl = qc_page.doublets(obs, calls, batch, well, emb, take, shown)
 
     # --- damage panel: shown only (qc_filter.py computes it; no rule reads it); none in an older AnnData
-    damage = qc_page.damage_panel(adata.obsm.get('qc_damage_panel'), dict(U.get('damage_panel', {})), take)
+    damage = qc_page.damage_panel(adata.obsm.get('qc_damage_panel'), dict(U.get('damage_panel', {})), take,
+                                  obs[clusters] if clusters in obs else None)
 
     # --- TopOMetry and clusters
     embeds = {m: adata.obsm[f'X_{m}_qc'] for m in np.atleast_1d(U['maps']) if f'X_{m}_qc' in adata.obsm}
@@ -306,7 +311,7 @@ def main():
     payload = {
         'subtitle': [f'{len(obs):,} nuclei in {len(batches)} batches (obs column {batch})',
                      'Hover for values, drag to zoom, double-click to reset'],
-        'labels': {'batch': 'batch', 'unit': unit or 'batch',
+        'labels': {'batch': 'batch', 'unit': unit or 'batch', 'called_in': 'batch' if called_in == batch else called_in,
                    'map': U['projection']},
         'facts': facts, 'steps': steps, 'step_table': step_table, 'cellbender': cellbender, 'doublets': dbl,
         'outliers': outl, 'damage': damage, 'topometry': topo, 'clusters': clus,
@@ -316,7 +321,7 @@ def main():
     if CB is not None:
         versions['cellbender'] = CB.get('version', '')
     dbl_settings = {k: v for k, v in adata.uns.get('doublets', {}).items() if k in ('methods', 'unit', 'rate')}
-    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
+    run = {'command': safe_command(sys.argv), 'pipeline_command': args.command,
            'settings': flat({'minimal filter': dict(U.get('minimal_filter', {})),
                              'topometry': dict(U.get('settings', {})), 'doublets': dbl_settings,
                              'outliers': settings, 'report': {'nuclei on maps': len(take)}}),
@@ -377,7 +382,9 @@ def methods(adata: ad.AnnData, batch: str, settings: dict, rules: list, ambient)
                               f'{float(U["resolution"]):g}.']])
     out.append(['Outliers', ['Per QC cluster, on singlets. Limits come from the singlets of each cluster and apply to '
                              'all its nuclei. A nucleus that fails any rule does not pass.',
-                             f'Clusters with fewer than {settings.get("min_nuclei")} singlets are not tested.'],
+                             f'reads: not tested in a cluster with fewer than {settings.get("min_nuclei")} singlets. '
+                             f'genes: not tested when fewer than {settings.get("min_nuclei")} singlets are left after '
+                             'the reads rule and the reads cap. The caps and the other rules still apply.'],
                 [['metric', 'rule'], [[label(r), rule_text(r, settings)] for r in rules]]])
     if ambient:
         out.append(['Ambient RNA flag', [f'Ambient share: {ambient["column"]}, the share of a nucleus\'s counts that '

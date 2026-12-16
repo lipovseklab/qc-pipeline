@@ -706,12 +706,88 @@ def test_usage_by_sample_in_order_value_order_with_the_order_colours():
     assert [d[4] for d in s['data']['1']] == [0.5, 0.9, 0.1] and s['data']['1'][0][9] == n
 
 
+def test_samples_in_samplesheet_order_sorted_by_order_value_first():
+    import anndata as ad
+
+    from reports import programmes_page as pp
+    n = 20
+    obs = pd.DataFrame({'GEP_1': np.r_[np.full(2 * n, 0.2), np.full(2 * n, 0.6)],
+                        'cluster': pd.Categorical(['a', 'b'] * (2 * n)),
+                        'order': pd.Categorical(['P4'] * n + ['E14'] * n + ['P4'] * (2 * n), categories=['E14', 'P4']),
+                        'sample': pd.Categorical(['s1'] * n + ['s9'] * n + ['s2'] * (2 * n),
+                                                 categories=['s9', 's2', 's1'])})   # the samplesheet's order
+    view = pp._view(ad.AnnData(obs=obs.rename(columns={'GEP_1': 'u'})), ['u'], 'cluster', 'order', '', '', 'sample')
+    assert list(view.obs['sample'].cat.categories) == ['s9', 's2', 's1']
+    assert list(pp.sample_order(view.obs)) == ['s9', 's2', 's1']
+    flat = view.obs.assign(order=pd.Categorical(['all nuclei'] * len(obs)))
+    assert list(pp.sample_order(flat)) == ['s9', 's2', 's1']                       # no order column: the sheet alone
+    ages = flat.assign(sample=pd.Categorical(flat['sample'].astype(str).map({'s9': 'P4', 's2': 'E14', 's1': 'P0'}),
+                                             categories=['P4', 'E14', 'P0']))
+    assert list(pp.sample_order(ages)) == ['P4', 'E14', 'P0']                      # not re-sorted as ages
+    h = pp.heatmaps(view, None, {'E14': '#112233', 'P4': '#445566'}, min_cells=5)
+    cs = h['cluster_sample']
+    assert cs['rows'] == ['s9', 's2', 's1'] * 2 and cs['blocks'] == ['a'] * 3 + ['b'] * 3
+    assert cs['colours'][:3] == ['#112233', '#445566', '#445566']
+    assert {'by_cluster', 'by_order', 'cluster_order'} <= set(h)
+    h = pp.heatmaps(ad.AnnData(obs=flat), None, {}, min_cells=5)
+    assert set(h) == {'by_cluster', 'cluster_sample'} and h['cluster_sample']['colours'] is None
+    assert 'cluster_sample' not in pp.heatmaps(ad.AnnData(obs=obs.drop(columns='sample')), None, {}, min_cells=5)
+
+
 def test_colour_labels_never_share_a_label():
     import qc_report
     obs = pd.DataFrame(columns=['plate', 'batch (obs)', 'batch', 'sex'])
     labels = qc_report.colour_labels('plate', 'batch (obs)', 'batch,sex,missing', obs, ['QC cluster (res 0.4)'])
     assert labels == [('batch', 'plate'), ('batch (obs)', 'batch (obs)'), ('batch (obs) (obs)', 'batch'),
                       ('sex', 'sex')]
+
+
+def test_anti_correlated_geps_inside_each_cluster():
+    import anndata as ad
+
+    from reports import programmes_page as pp
+    rng = np.random.default_rng(0)
+    a = rng.uniform(0, 1, 100)                  # in cluster x, GEPs 1 and 2 split the usage; GEP 3 is independent
+    obs = pd.DataFrame({'GEP_1': np.r_[a, rng.uniform(0, 1, 100)], 'GEP_2': np.r_[1 - a, rng.uniform(0, 1, 100)],
+                        'GEP_3': rng.uniform(0, 1, 200), 'cluster': pd.Categorical(['x'] * 100 + ['y'] * 100)})
+    out = pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=20)
+    assert out['x'] == {'1': [[2, -1.0]], '2': [[1, -1.0]]}
+    assert out['y'] == {}                       # tested, nothing anti-correlated there
+    assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=150) == {}      # clusters too small
+    gaps = obs.copy()
+    gaps.loc[gaps.index[:10], 'GEP_3'] = np.nan                     # nuclei without usage are left out, not the pair
+    assert pp.anti_correlated(ad.AnnData(obs=gaps), [1, 2, 3], min_cells=20)['x'] == out['x']
+    assert pp.anti_correlated(ad.AnnData(obs=gaps), [1, 2, 3], min_cells=95) == {'y': {}}   # x: 90 nuclei left
+    assert pp.anti_correlated(ad.AnnData(obs=obs), [1, 2, 3], min_cells=20, anti_rho=1.0)['x'] == {}   # --anti-rho
+
+
+def test_provenance_has_no_absolute_local_paths():
+    from reports import report
+    script = report.REPO / 'bin' / 'qc_report.py'
+    rec = {'command': f'{script} --adata=/home/someone/run/work/ab/adata.h5ad --x 1/3',
+           'pipeline_command': 'nextflow run x -params-file /data/me/run.yaml --outdir /data/me/out',
+           'settings': {'labels': '/home/someone/input/labels.csv', 'k': 30, 'doi': 'https://doi.org/10.1/x'},
+           'inputs': {'adata': {'path': 'adata.h5ad', 'modified': 'not found'}}}
+    out = report.no_local_paths(rec)
+    assert out['command'] == 'bin/qc_report.py --adata=adata.h5ad --x 1/3'
+    assert out['pipeline_command'] == 'nextflow run x -params-file run.yaml --outdir out'
+    assert out['settings'] == {'labels': 'labels.csv', 'k': 30, 'doi': 'https://doi.org/10.1/x'}
+    assert out['inputs'] == rec['inputs'] and rec['settings']['labels'].startswith('/home')     # the input is kept
+    cases = {'-B /home/u/data:/home/u/data': '-B data:data', 'PYTHONPATH=/a/b:/home/u/lib': 'PYTHONPATH=b:lib',
+             'file:/home/u/x.csv': 'file:x.csv', "--out '/data/Shared Drive - Lab/run'": "--out 'run'",
+             'see https://doi.org/10.1/x and file:///x': 'see https://doi.org/10.1/x and file:///x'}
+    for text, want in cases.items():
+        assert report.no_local_paths({'command': text})['command'] == want
+    rel = report.no_local_paths({'settings': {'input': 'private/study/input.h5ad', 'ratio': '1/3', 'name': 'a b'}})
+    assert rel['settings'] == {'input': 'input.h5ad', 'ratio': '1/3', 'name': 'a b'}       # relative path: file name
+    script = str(report.REPO / 'bin' / 'qc_report.py')
+    argv = [script, '--adata=/home/Research User/private/x.h5ad', '--tables', 'private/study/tables', '--top-n', '5',
+            '--metrics={"reads":"r"}', '--doi=https://doi.org/10.1/x']
+    assert report.safe_command(argv) == ("bin/qc_report.py --adata=x.h5ad --tables tables --top-n 5 "
+                                         "'--metrics={\"reads\":\"r\"}' --doi=https://doi.org/10.1/x")
+    assert report.safe_command(['x.py', '--out', '/home/Research User/r.html']) == 'x.py --out r.html'
+    nested = report.no_local_paths({'settings': {'files': ['/home/u/a.csv', {'b': '/home/u/b.csv'}], 'n': 3}})
+    assert nested['settings'] == {'files': ['a.csv', {'b': 'b.csv'}], 'n': 3}
 
 
 def test_topometry_tab_names_the_basis_rule_only_when_the_record_has_it():

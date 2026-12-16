@@ -223,6 +223,7 @@ def test_report_holds_every_tab(whole):
                for g in p['geps'].values())   # up to 3 programme genes and 2 marker genes
     html = (whole / 'programmes_report.html').read_text()
     assert 'Usage by cluster × plate' in html and 'Choosing k' in html
+    assert f'Chosen: k = {K} (k rule (smallest pick over r))' in html            # Methods: how k was chosen
 
 
 def test_report_view_keeps_a_replicate_called_order():

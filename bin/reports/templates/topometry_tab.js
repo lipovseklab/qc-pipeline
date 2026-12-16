@@ -21,7 +21,13 @@ const TopoTab = (() => {
     const n = groups.reduce((a, g) => a + g.length, 0), gap = 0.1, unit = (1 - gap * (groups.length - 1)) / n;
     let top = 1;
     const ydom = groups.map(g => { const d = [top - g.length * unit, top]; top = d[0] - gap; return d; });
-    const cols = [[local, [0, 0.42], 'local'], [glob, [0.5, 0.66], 'global'], [['mean'], [0.76, 0.92], 'mean']];
+    // column blocks sized by their number of columns, each followed by a fixed 60 px for its colour bar and labels, so
+    // the bars never reach the next block on a narrow page
+    const blocks = [[local, 'local'], [glob, 'global'], [['mean'], 'mean']].filter(([cs]) => cs.length);
+    const barW = Math.min(0.2, 60 / Math.max($('tp-eval').clientWidth - 200, 300));   // 200 px: the row labels (margin)
+    const colW = (1 - barW * blocks.length) / blocks.reduce((a, [cs]) => a + cs.length, 0);
+    let left = 0;
+    const cols = blocks.map(([cs, t]) => { const dom = [left, left + cs.length * colW]; left = dom[1] + barW; return [cs, dom, t]; });
     const traces = [], layoutAxes = {};
     // one colour scale per column block (local, global, mean) over all rows of both row blocks, so colours compare
     // between bases and maps; diverging: white at the block's median. divAt keeps the last stop at 1: a stop above 1
@@ -58,7 +64,7 @@ const TopoTab = (() => {
         'Mean: the mean of PF1, PJS and SP. Rows are sorted by it within each block. Purple bold: the basis and map this run used.',
         (!T.basis_setting || T.basis_setting === 'auto'
           ? (T.basis_rule ? 'The run uses the best basis-and-map pair: each map is paired with the basis it is made from, and a pair scores the mean of the two means. So the chosen basis can have a lower mean than another basis, when its map is much better.'
-            : 'Purple bold: the basis and map the run chose. Its record does not name the rule (an older run): it can differ from the pair rule of this version.')
+            : 'The record of this run does not name the rule that chose its basis (an older run). It can differ from the pair rule of this version.')
           : `The basis is set by the basis setting (${esc(T.basis_setting)}). The run uses the best map (by mean) made from that basis, because the map draws that basis's graph. A map made from another basis can score higher.`),
         'One colour scale for local, one for global and one for mean, each over bases and maps together. The bars beside them show the ranges.',
         T.diverging ? 'Colour: white = the median of the column group. Blue = below, purple = above.' : '']);

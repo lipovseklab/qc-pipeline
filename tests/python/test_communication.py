@@ -440,7 +440,12 @@ def test_finish_writes_tables_workbook_record_and_the_report(names, request, tmp
     assert again['top_share'] == 0.25 and again['min_pathway'] == 1 and Path('again.html').exists()
     pathways = [p for r in again['replicates'] for p in again['per'][r]['views']['all'].get('pw', {}).values()]
     assert all(len(p['lr']) <= 2 for p in pathways)
-    assert max(row[again['cols'].index('rank_in_pairing')] for row in again['table']) <= 3
+    # the table: the top 3 of each pairing, and the top 3 of each type in each pairing (the Type list's view)
+    col = {c: again['cols'].index(c) for c in again['cols']}
+    assert all(min(row[col['rank_in_pairing']], row[col['rank_in_type']]) <= 3 for row in again['table'])
+    full = tables['interactions'].assign(type=communication_report.page.type_labels(tables['interactions']['type']))
+    per_type = full.groupby(['replicate', 'source', 'target', 'type'])['specificity_rank'].rank(method='min') <= 3
+    assert per_type.sum() == sum(row[col['rank_in_type']] <= 3 for row in again['table'])
     # the display limit (3) is not the run's communication_top_n (5), which top_n_in counts
     agreement = dict(communication_report.page.methods(communication_report.page.plain(dict(rec)), again))[
         'Replicate agreement (n of N)']
@@ -471,3 +476,28 @@ def test_databases_of_a_read_resource_leave_out_empty_columns(tmp_path):
     pd.DataFrame({'ligand': ['A', 'B'], 'receptor': ['R', 'S'], 'in': ['CellChatDB v2', ''],
                   'location source': ['', ''], 'orthologs': ['', '']}).to_csv(path, index=False)
     assert cm.databases(cm.read_resource(path)) == ['CellChatDB v2']
+
+
+def test_the_pathway_list_is_the_same_in_every_replicate_and_view():
+    from reports import communication_page as cp
+    row = dict(source='A', target='B', ligand='L', receptor='R', specificity_rank=0.001, edge=True, uptake=False,
+               evidence='research', caveat='')
+    inter = pd.DataFrame([{**row, 'replicate': 'p1', 'pathway': 'LAMININ'}] * 3
+                         + [{**row, 'replicate': 'p2', 'pathway': 'WNT'}] * 3
+                         + [{**row, 'replicate': 'p2', 'pathway': 'LAMININ'}])
+    listed = cp.listed_pathways(inter, min_pathway=3)
+    assert listed == ['LAMININ', 'WNT']
+    has = {'evidence': True, 'pathway': True, 'uptake': False}
+    v = cp.view(inter[inter['replicate'] == 'p2'], ['A', 'B'], has, 3, 5, listed)
+    assert set(v['pw']) == {'LAMININ', 'WNT'} and v['pw']['LAMININ']['n'] == 1      # below 3 here, still listed
+    v1 = cp.view(inter[inter['replicate'] == 'p1'], ['A', 'B'], has, 3, 5, listed)
+    assert v1['pw']['WNT'] == {'m': None, 'n': 0,           # no matrix: the page fills zeros
+                                'median': None, 'breadth': None, 'lr': []}
+    assert v1['orders']['size'] == ['LAMININ', 'WNT'] and v1['orders']['specificity'][-1] == 'WNT'   # no edge: last
+
+
+def test_type_file_names_never_clash():
+    from reports.communication_page import file_names
+    assert file_names(['contact', 'A/B', 'A B', 'A-B', '!!']) == {
+        'contact': 'contact', 'A/B': 'A-B', 'A B': 'A-B-2', 'A-B': 'A-B-3', '!!': 'type'}
+    assert file_names(['A-B-2', 'A/B', 'A B']) == {'A-B-2': 'A-B-2', 'A/B': 'A-B', 'A B': 'A-B-3'}

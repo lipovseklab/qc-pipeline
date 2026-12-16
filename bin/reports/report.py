@@ -14,6 +14,7 @@ import gzip
 import json
 import logging
 import re
+import shlex
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -185,6 +186,73 @@ def input_file(path, **details) -> dict:
     return {'path': path.name, 'modified': modified, **details}
 
 
+REPO = Path(__file__).resolve().parents[2]       # the pipeline's own folder (bin/reports/report.py)
+# a quoted path (it may hold spaces), then an unquoted one. A '/' starts a path unless it follows a word character, a
+# dot, '~', '-' or another '/', or is the start of '//' (so https://... and ratios such as 1/3 stay); after ':' it does
+# start one (-B /a:/b, PYTHONPATH=/a:/b, file:/a)
+_QUOTED = re.compile(r"""(['"])(/[^'"]*)\1""")
+_ABSOLUTE = re.compile(r"(?<![\w.~/-])(?<!:/)/(?!/)[^\s'\"=,;:]+")
+
+
+def _local_path(text: str) -> str:
+    """One path without its local folders: repo-relative for a file of the pipeline, else the file name."""
+    path = Path(text)
+    try:
+        full = path.resolve()
+        if full.exists():                       # a pipeline file (a relative path resolves against the working folder)
+            return full.relative_to(REPO).as_posix()
+    except (ValueError, OSError):
+        pass
+    return path.name or text
+
+
+# a whole value that is a relative path with folders, ending in a file name with an extension
+# (private/study/input.h5ad)
+_RELATIVE = re.compile(r"^[^\s/:][^\s:]*/[^\s/:]+\.[A-Za-z0-9]+$")       # no ':' (URLs, file:, a:b lists)
+
+
+def _path_part(text: str) -> str:
+    """One command-line value without local folders: an absolute path, or a relative one with folders (not a URL),
+    becomes repo-relative inside the pipeline, else its file name. Anything else stays."""
+    if text.startswith('/') or ('/' in text and '://' not in text):
+        return _local_path(text)
+    return text
+
+
+def safe_command(argv) -> str:
+    """The report command for the Provenance tab: each argument (or the value after '=') without local folders
+    (_path_part), quoted as a shell would need (shlex.join), so a path with spaces is one item."""
+    out = []
+    for arg in argv:
+        key, eq, value = arg.partition('=') if arg.startswith('-') else ('', '', arg)
+        out.append(f'{key}{eq}{_path_part(value)}' if eq or not key else arg)
+    return shlex.join(out)
+
+
+def _strip(value):
+    """`value` with every absolute path replaced (_local_path), through lists and dicts."""
+    if isinstance(value, str):
+        if _RELATIVE.match(value):
+            return _local_path(value)
+        value = _QUOTED.sub(lambda m: m.group(1) + _local_path(m.group(2)) + m.group(1), value)
+        return _ABSOLUTE.sub(lambda m: _local_path(m.group(0)), value)
+    if isinstance(value, dict):
+        return {k: _strip(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strip(v) for v in value]
+    return value
+
+
+def no_local_paths(record: dict) -> dict:
+    """The run record with no absolute local paths (Provenance tab): the commands, settings and input paths keep only
+    the path inside the pipeline (e.g. bin/qc_report.py) or the file name."""
+    out = dict(record)
+    for key in ('command', 'command_as_typed', 'pipeline_command', 'settings', 'nextflow', 'inputs'):
+        if key in out:
+            out[key] = _strip(out[key])
+    return out
+
+
 def pack(text: str) -> str:
     """Text as base64 of its gzip, for a script element the browser unpacks (mtime 0: same input, same output)."""
     return base64.b64encode(gzip.compress(text.encode('utf-8'), 9, mtime=0)).decode('ascii')
@@ -203,7 +271,8 @@ def render_page(template: str, script: str, payload: dict, title: str, record: O
     data = json.dumps(payload, separators=(',', ':'), allow_nan=False)
     read = lambda name: (TEMPLATES / name).read_text(encoding='utf-8')          # noqa: E731
     return env.get_template(template).render(
-        title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=record or {}, data=pack(data),
+        title=title, created=time.strftime('%Y-%m-%d %H:%M'), payload=payload, record=no_local_paths(record or {}),
+        data=pack(data),
         references=references or [], ref_tab=len(references or []) > REF_TAB_MIN,
         css=read('report.css'), base_js=read('base.js'), report_js=read('topometry_tab.js') + '\n' + read(script),
         plotly_js=pack(get_plotlyjs()))

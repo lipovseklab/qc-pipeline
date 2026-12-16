@@ -31,7 +31,7 @@ def build_parser():
     p.add_argument('--reads-max', type=float, default=75000, help='0 = no cap')
     p.add_argument('--mito-max', type=float, default=1.0)
     p.add_argument('--rrna-max', type=float, default=3.0, help='0 = no rRNA rule')
-    p.add_argument('--ambient-column', default='', help='obs column with the ambient estimate; empty = no label')
+    p.add_argument('--ambient-column', default='', help='obs column with the ambient estimate; empty = no flag')
     p.add_argument('--ambient-max', type=float, default=0.5)
     p.add_argument('--min-nuclei', type=int, default=10,
                    help='fewer singlets than this in a cluster: its MAD rules are not tested')
@@ -53,7 +53,7 @@ def main():
     for col in flags:
         obs[col] = flags[col]
 
-    # the ambient label, when the data has an ambient estimate (CellBender); a re-run drops the old label first
+    # the ambient RNA flag, when the data has an ambient estimate (CellBender); a re-run drops the old flag first
     ambient = None
     obs.drop(columns='qc_ambient', errors='ignore', inplace=True)
     if args.ambient_column and args.ambient_column in obs and obs[args.ambient_column].notna().any():
@@ -63,9 +63,9 @@ def main():
         ambient = {'column': args.ambient_column, 'max_median': args.ambient_max, 'clusters': flagged,
                    'nuclei_passing': int((obs['qc_ambient'].fillna(False) & obs['qc_pass']).sum())}
         limits['ambient_median'] = medians.reindex(limits.index)
-        log.info(f'ambient label: clusters {flagged or "none"}')
+        log.info(f'ambient RNA flag: clusters {flagged or "none"}')
     elif args.ambient_column:
-        log.warning(f"no ambient estimate in obs ('{args.ambient_column}'): no ambient label")
+        log.warning(f"no ambient estimate in obs ('{args.ambient_column}'): no ambient RNA flag")
 
     # per cluster: nuclei failing each rule (any order) and passing
     lab = obs[args.clusters].astype(str)

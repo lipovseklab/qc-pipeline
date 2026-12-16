@@ -1,4 +1,4 @@
-"""The outlier rule (bin/core/outliers.py): results per rule, reads first, rules that are off, the ambient label."""
+"""The outlier rule (bin/core/outliers.py): results per rule, reads first, rules that are off, the ambient RNA flag."""
 import sys
 from pathlib import Path
 
@@ -111,7 +111,7 @@ def test_small_cluster_mad_rules_not_tested():
     assert flags.loc[obs.index[:5], 'qc_pass'].all()
 
 
-def test_ambient_label_by_cluster_median_of_passing_nuclei():
+def test_ambient_flag_by_cluster_median_of_passing_nuclei():
     obs = make()
     obs['bg'] = np.where(obs['cluster'] == '0', 0.7, 0.1)
     obs.loc['bc150', 'bg'] = np.nan

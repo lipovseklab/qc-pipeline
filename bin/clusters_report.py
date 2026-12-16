@@ -20,7 +20,7 @@ import pandas as pd
 
 from core.log import setup_logging
 from reports import clusters_page
-from reports.report import input_file
+from reports.report import input_file, safe_command
 
 log = logging.getLogger('clusters_report')
 
@@ -51,7 +51,7 @@ def main(argv=None):
     rec = clusters_page.plain(dict(adata.uns[record]))
     versions = {**{k: str(v) for k, v in dict(rec.get('versions', {})).items()},
                 **clusters_page.r_versions(rec.get('fit_info', ''))}
-    run = {'command': ' '.join(sys.argv), 'pipeline_command': args.command,
+    run = {'command': safe_command(sys.argv), 'pipeline_command': args.command,
            'settings': {**dict(rec.get('settings', {})),
                         **{f'topometry.{k}': v for k, v in dict(rec.get('topometry_settings', {})).items()},
                         'report.nuclei on maps': len(payload['cells']['x'])},

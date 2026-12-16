@@ -134,12 +134,16 @@
   <div class="subpanel scroll" data-tab="programmes" data-sub="heatmaps" hidden>
     <div class="controls">
       <div class="segmented" id="heatmap-view">
-        {% if payload.heatmaps.cluster_order %}
+        {% set H = payload.heatmaps %}
+        {% if H.cluster_order %}
         <button type="button" data-value="cluster_order" aria-pressed="true">Cluster × {{ order }}</button>
-        <button type="button" data-value="by_cluster" aria-pressed="false">By cluster</button>
+        {% endif %}
+        {% if H.cluster_sample %}
+        <button type="button" data-value="cluster_sample" aria-pressed="{{ 'false' if H.cluster_order else 'true' }}">Cluster × sample</button>
+        {% endif %}
+        <button type="button" data-value="by_cluster" aria-pressed="{{ 'false' if H.cluster_order or H.cluster_sample else 'true' }}">By cluster</button>
+        {% if H.by_order %}
         <button type="button" data-value="by_order" aria-pressed="false">By {{ order }}</button>
-        {% else %}
-        <button type="button" data-value="by_cluster" aria-pressed="true">By cluster</button>
         {% endif %}
       </div>
     </div>
@@ -170,12 +174,13 @@
         <li>Bands get wider and darker towards the median. Width is proportional to the share of nuclei outside the band.</li>
         <li>Line: the median. Markers: the mean of each {{ payload.replicate or 'replicate' }}. No smoothing. No tests.</li>
       </ul></li>
+    {% if payload.heatmaps.cluster_sample %}<li>Samples (usage by sample, heatmap Cluster × sample): in samplesheet order (the order of the sample column's categories){% if order %}, sorted by {{ order }} first{% endif %}.</li>{% endif %}
   </ul>
   {% if cc %}{{ shared.clusters_methods(cc) }}{% endif %}
   <h2>Programmes (GEPs)</h2>
   <ul>
     <li>cNMF: {{ payload.k_rule.k | length }} values of k, each factorised many times. The consensus of each k leaves out components above its local-density threshold.</li>
-    <li>k rule: a GEP is reliable when at least a share r of the runs has a spectrum at cosine ≥ {{ payload.k_rule.rule.cosine }} to it. The rule picks the k before the first step that adds no new reliable GEP. For each r: {{ payload.k_rule.rule.reproducibility | join(', ') }}. The smaller pick is used.</li>
+    <li>k rule: a GEP is reliable when at least a share r of the runs has a spectrum at cosine ≥ {{ payload.k_rule.rule.cosine }} to it. The rule picks the k before the first step that adds no new reliable GEP. For each r: {{ payload.k_rule.rule.reproducibility | join(', ') }}. Chosen: k = {{ payload.k_rule.chosen.k }} ({{ payload.k_rule.chosen.how }}).</li>
     <li>Reliability per GEP: the share of runs at the chosen k with a matching spectrum, and the cosine to the closest GEP at the previous and next k.</li>
     <li>η²: the share of the variance of usage that the clusters explain. It is reported, not used to sort GEPs.</li>
     <li>Active clusters: the clusters where the GEP is active, those before the knee of the sorted cluster mean usages (Kneedle). Clusters with fewer than {{ rule.min_cells }} nuclei are left out.</li>

@@ -376,7 +376,7 @@ def _optional_note(column: str, stage: str, inp: Inputs) -> str:
     if column == 'qc_pass':
         return 'obs has no qc_pass column: every nucleus is used'
     if column == inp.ambient_column:
-        return f'obs has no {column!r} column: no ambient label (run CellBender, or set outliers_ambient_column)'
+        return f'obs has no {column!r} column: no ambient RNA flag (run CellBender, or set outliers_ambient_column)'
     if column == inp.replicate:
         return f'obs has no replicate column {column!r}: no per-replicate tests'
     if column == inp.batch:

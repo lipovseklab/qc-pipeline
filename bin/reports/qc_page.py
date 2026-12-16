@@ -73,11 +73,17 @@ def damage_groups(genes: Sequence[str], reasons: Sequence[str]) -> List[dict]:
     return list(rows.values())
 
 
-def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[dict]:
+GRID_MAX = 8000       # damage grid: nuclei per small map (display limit; many large WebGL maps are slow)
+
+
+def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray, clusters: Optional[pd.Series] = None,
+                 grid_max: int = GRID_MAX) -> Optional[dict]:
     """The Damage panel tab: each panel gene's share of the nucleus's counts (%) for the sampled nuclei, with its
     colour limit (summaries.colour_limit: a rare gene keeps a visible scale), the species file's reason, and the genes
     grouped by function (damage_groups). Genes of one group are next to each other.
-    `panel`: obsm['qc_damage_panel'] (a table, one column per gene), or None for an AnnData without it (no tab)."""
+    `panel`: obsm['qc_damage_panel'] (a table, one column per gene), or None for an AnnData without it (no tab).
+    'grid': the positions (in the sample) the small maps of the grid draw, at most `grid_max`, sampled from every QC
+    cluster (`clusters`, every nucleus) with at least 20 each (_sample)."""
     if panel is None:
         return None
     if not isinstance(panel, pd.DataFrame):                # a plain matrix: the columns follow the recorded genes
@@ -90,7 +96,9 @@ def damage_panel(panel, reasons: Dict[str, str], take: np.ndarray) -> Optional[d
     values = panel.to_numpy(dtype=float)
     return {'genes': genes, 'reasons': [str(reasons.get(g, '')) for g in genes], 'groups': groups,
             'vmax': [colour_limit(values[:, j]) for j in range(len(genes))],
-            'values': [[sig3(v) for v in values[take, j]] for j in range(len(genes))]}
+            'values': [[sig3(v) for v in values[take, j]] for j in range(len(genes))],
+            'grid': _sample(clusters.iloc[take] if clusters is not None else pd.Series(np.zeros(len(take))),
+                            grid_max).tolist(), 'grid_max': grid_max}
 
 
 # --- Doublets --------------------------------------------------------------------------------------------------------

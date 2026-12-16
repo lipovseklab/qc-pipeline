@@ -13,7 +13,7 @@ This method would not be possible without the packages and methods below. Please
 | [Count splitting](https://doi.org/10.1093/biostatistics/kxac047) (method) | splits each count into halves A and B | – | – |
 | [edgeR](https://bioconductor.org/packages/edgeR) | tests each pair on half B (glmTreat) | 4.8.2 | GPL-2.0+ |
 | [TopOMetry](https://github.com/davisidarta/topometry) | the graph of half A | 1.0.2 | MIT |
-| [leidenalg](https://github.com/vtraag/leidenalg) | clusters half A | 0.10.2 | GPL-3.0+ |
+| [igraph](https://igraph.org/python/) Leiden (default) or [leidenalg](https://github.com/vtraag/leidenalg) (`qc_leiden`) | clusters half A | 0.11.9, 0.10.2 | GPL-2.0+, GPL-3.0+ |
 
 The scstages split, in Python, gives the same result as the R package
 [countsplit](https://anna-neufeld.github.io/countsplit/) 4.0.0 with the same theta. Each report's Provenance tab gives

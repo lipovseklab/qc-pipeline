@@ -8,6 +8,17 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Added`
 
+- **`report_well`** (report only; no results change): an obs column of wells. The QC report shows % doublets per well
+  as a plate grid, also when doublets are called per batch. Default: `doublets_unit`, as before.
+- **JS syntax check** (no results change): `tests/python/test_report_js.py` runs `node --check` on each report
+  script, so CI finds a syntax error before a report is empty. Skipped where `node` is not installed.
+- **Programmes report, Cluster × sample heatmap** (no results change): with a sample column, the Heatmaps tab always
+  has a Cluster × sample view (one block per cluster, one row per sample). Samples are in samplesheet order;
+  `programmes_order` sorts them by its value first. The usage-by-sample plot uses the same order.
+- **Programmes report, anti-correlated GEPs** (no results change): inside each cluster, the Spearman ρ between GEP
+  usages. The GEP explorer names the GEPs anti-correlated with the GEP (ρ < −0.3, `--anti-rho`) in its active
+  clusters; in Within a cluster, GEP B lists only the GEPs anti-correlated with GEP A. A cluster that is not tested
+  (too few nuclei with usage) is named as such.
 - **Reference files in provenance** (no results change): `provenance.json` gives the path and sha256 of each
   reference file the run can read (species file, `genes_gtf`, gene sets, ligand-receptor resource,
   `communication_resource`, `programmes_hvgs`), taken when the run ends. `fetch_resources.py` writes `<file>.json`
@@ -65,6 +76,20 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Changed`
 
+- **Ambient RNA flag** (wording/docs only; no results change): settings, column meanings, log messages and code
+  comments say "ambient RNA flag", as the reports do, not "ambient label". The column (`qc_ambient`) and the record
+  keys keep their names.
+- **Communication report, Type list** (no results change): with a type chosen, Table and Dot plot show the top N of
+  that type in each pairing (new column `rank_in_type`). Before, they showed only that type's share of the top N over
+  all types.
+- **Reports, Provenance tab** (no results change): no local folders. A pipeline script shows as its path in the
+  pipeline (e.g. `bin/qc_report.py`); other paths, absolute or relative with folders (commands, settings such as the
+  labels file), show as the file name. The report command is quoted per argument, so a path with spaces stays one
+  item.
+- **Communication report, Pathways tab** (no results change): every pathway with enough edges in at least one
+  replicate is listed, the same list in every replicate and view (a pathway with no edge shows 0), as a bar chart
+  on the right; click a bar to open the pathway. Sort by only sorts the bars. "sends / receives" shows only when a
+  group is picked.
 - **cNMF density threshold per k** (step `programmes`; changes results): the first gap above the main peak of the
   local density histogram (the middle of the first run of 2 or more empty bins, of the 60 the report draws),
   instead of Otsu's method. Otsu cut inside the main group at most k. With no gap, every component is kept. The rule
@@ -129,6 +154,16 @@ All notable changes to scstages are listed here. The format follows
 
 ### `Fixed`
 
+- **Reports, shared plots** (no results change): Plotly wrote axis domains back into a shared layout object, so a
+  plot drawn after another could lose its subplot layout (QC report: the damage grid drew every gene in one box after
+  a single-gene map). `draw()` now gives Plotly a copy.
+- **TopOMetry tab** (no results change): the colour bars of the scores table get a fixed width beside each block, so
+  they no longer overlap the next block on a narrow page.
+- **QC report, Damage panel** (no results change): the small maps of the grid draw about 8,000 nuclei each,
+  sampled from every QC cluster (at least 20 each); the large map draws the whole sample. The tab opens faster. The Outliers note says what a purple cluster number
+  means (the ambient RNA flag).
+- **Communication report, Table downloads** (no results change): types whose names differ only in punctuation (e.g.
+  `A/B` and `A B`) get different file names (`A-B`, `A-B-2`).
 - Reports: the TopOMetry scores table no longer falls back to Plotly's orange default colours; one colour scale per
   score group (local, global, mean), over bases and maps, with a colour bar each.
 - QC report: going from one damage-panel gene back to the grid no longer breaks the plots (the hidden plot is freed).

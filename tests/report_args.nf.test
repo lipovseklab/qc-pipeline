@@ -1,0 +1,31 @@
+/*
+* reportArgs (subworkflows/local/utils_pipeline): the QC report's well column, for its grid of doublet rates.
+* report_well is report only; without it, the doublet unit is drawn.
+*/
+
+nextflow_function {
+
+    name "utils_pipeline: the QC report's well column"
+    script "../subworkflows/local/utils_pipeline/main.nf"
+    function "reportArgs"
+
+    test("report_well is drawn while doublets are called per batch") {
+        when { params { report_well = 'bc1_well'; doublets_unit = null } }
+        then { assert function.success; assert function.result.contains("--well='bc1_well'") }
+    }
+
+    test("report_well wins over the doublet unit") {
+        when { params { report_well = 'bc1_well'; doublets_unit = 'sublibrary' } }
+        then { assert function.success; assert function.result.contains("--well='bc1_well'") }
+    }
+
+    test("without report_well, the doublet unit is drawn") {
+        when { params { report_well = null; doublets_unit = 'sublibrary' } }
+        then { assert function.success; assert function.result.contains("--well='sublibrary'") }
+    }
+
+    test("neither: no grid") {
+        when { params { report_well = null; doublets_unit = null } }
+        then { assert function.success; assert !function.result.contains('--well') }
+    }
+}

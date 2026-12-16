@@ -144,7 +144,8 @@ const Report = (() => {
     };
     document.addEventListener('mousedown', outside);
     set(value);
-    return {get: () => selected, set};
+    // setOptions: a new list (the current value is kept; set() another one if it left the list)
+    return {get: () => selected, set, setOptions: o => { options = o; }};
   }
 
   function segmented(host, onChange) {
@@ -274,9 +275,11 @@ const Report = (() => {
       hoverlabel: {font: {size: 12, family: css('--font')}, bgcolor: css('--bg'), bordercolor: css('--line')}}, extra);
     const axis = extra => Object.assign({showgrid: false, zeroline: false, linecolor: css('--line'), linewidth: 1, ticks: 'outside',
       tickcolor: css('--line'), ticklen: 4, automargin: true}, extra);
-    // draw into an element (or its id), sized to the element; `page` adjusts the finished layout
+    // draw into an element (or its id), sized to the element; `page` adjusts the finished layout. Plotly gets a copy:
+    // it writes domain and range back into the layout's axis objects, and shared ones (`blank`) would carry them to
+    // the next plot (the damage grid then drew every gene in one box)
     const draw = (el, traces, extra, page = l => l) => { el = typeof el === 'string' ? $(el) : el;
-      Plotly.react(el, traces, page(layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra))), CONFIG); };
+      Plotly.react(el, traces, structuredClone(page(layout(Object.assign({width: el.clientWidth, height: el.clientHeight}, extra)))), CONFIG); };
     const blank = {visible: false};
     // a 2-D map: one dot per nucleus, `colour` merged into the marker
     const map = (el, xy, colour, text, extra) => draw(el, [{type: 'scattergl', mode: 'markers', x: xy.x, y: xy.y, text,

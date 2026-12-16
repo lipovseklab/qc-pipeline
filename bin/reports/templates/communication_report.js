@@ -13,11 +13,14 @@
   let evidence = 'all';
   opt($('rep'), D.replicates);
   const R = () => D.per[$('rep').value];
+  // a pathway with no edge in a view comes without its matrix (payload size): all zeros
+  Object.values(D.per).forEach(r => Object.values(r.views).forEach(v => Object.values(v.pw || {}).forEach(p => {
+    if (!p.m) p.m = r.groups.map(() => r.groups.map(() => 0)); })));
   const itype = () => HAS.type ? $('itype').value : '';
   const V = () => R().views[evidence + (itype() ? '|' + itype() : '')];
   const typeNote = () => itype() ? ` Type: ${itype()}.` : '';
-  // the table holds the top N of each pairing over all types, so a chosen type shows only its share of that top N
-  const topNote = () => itype() ? ` Only the ${itype()} interactions of this top ${D.top_n} are shown (the top ${D.top_n} is over all types).` : '';
+  // the table holds the top N of each pairing over all types (rank_in_pairing) and inside each type (rank_in_type)
+  const topNote = () => itype() ? ` Type ${itype()}: the top ${D.top_n} of its interactions in each pairing (rank_in_type).` : '';
   $('rep').addEventListener('change', () => { fillGroups(); Report.redraw(); });
   if (HAS.evidence) Report.segmented($('evidence'), v => { evidence = v; Report.redraw(); });
   if (HAS.type) $('itype').addEventListener('change', () => Report.redraw());
@@ -175,37 +178,46 @@
 
   // --- Pathways ------------------------------------------------------------------------------------------------
   if (HAS.pathway) {
+    // Left: one pathway (heatmap, pairs). Right: every listed pathway as a bar (the same list in every replicate and
+    // view), clickable. "Edges of" counts the bars for one group (sends or receives); Sort by only sorts the bars.
     let dir = 'sends', scale = 'both';
     Report.segmented($('pw-dir'), x => { dir = x; Report.redraw(); });
     Report.segmented($('pw-scale'), x => { scale = x; Report.redraw(); });
-    ['pw-group', 'pw-order'].forEach(id => $(id).addEventListener('change', () => { $('pw').value = ''; Report.redraw(); }));
-    $('pw').addEventListener('change', () => Report.redraw());
+    ['pw-group', 'pw-order', 'pw'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
     Report.onShow('pathways', () => {
       const r = R(), v = V(), G = r.groups, gi = G.indexOf($('pw-group').value), cur = $('pw').value;
-      $('pw-order').disabled = gi >= 0;
-      const list = gi < 0 ? v.orders[$('pw-order').value].map(p => [p, v.pw[p].n])
-        : v.orders.size.map(p => [p, dir === 'sends' ? v.pw[p].m[gi].reduce((a, b) => a + b, 0) : v.pw[p].m.reduce((a, row) => a + row[gi], 0)])
-            .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
-      $('pw').replaceChildren(...list.map(([p, c]) => new Option(`${p} (${c})`, p)));
-      if (list.some(x => x[0] === cur)) $('pw').value = cur;
+      $('pw-dir').style.display = gi < 0 ? 'none' : '';          // .segmented sets display, so not hidden
+      const count = p => gi < 0 ? v.pw[p].n
+        : dir === 'sends' ? v.pw[p].m[gi].reduce((a, b) => a + b, 0) : v.pw[p].m.reduce((a, row) => a + row[gi], 0);
+      // "size" with a group chosen: by that group's edges (sends or receives), not the view's totals; ties keep the
+      // view's size order
+      const sorted = v.orders[$('pw-order').value], list = sorted.map(p => [p, count(p)]);
+      if ($('pw-order').value === 'size' && gi >= 0) list.sort((a, b) => b[1] - a[1]);
+      if ($('pw').options.length !== sorted.length || [...$('pw').options].some(o => !v.pw[o.value]))
+        $('pw').replaceChildren(...[...sorted].sort().map(p => new Option(p, p)));
+      $('pw').value = v.pw[cur] ? cur : sorted[0];
       const name = $('pw').value, p = v.pw[name];
-      if (!p) { bullets('pw-info', [`No pathway with at least ${D.min_pathway} edges for this choice.`]);
+      if (!p) { bullets('pw-info', [`No pathway has at least ${D.min_pathway} edges in any replicate.`]);
         Plotly.purge($('pw-heat')); Plotly.purge($('pw-bar')); $('pw-lr').replaceChildren(); return; }
-      bullets('pw-info', [`${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.${typeNote()}`,
-        `Pathways listed: at least ${D.min_pathway} edges in this run.`,
+      bullets('pw-info', [p.n ? `${name}: ${p.n} edges. Median specificity_rank ${p.median.toPrecision(2)}. Edges per ligand-receptor pair: ${p.breadth}.${typeNote()}`
+        : `${name}: no edge in this replicate and view.${typeNote()}`,
         'Observed / expected: the pathway\'s edges / (its total × the sender\'s share × the receiver\'s share of the signalling edges). Empty = no edge, or no expected value.',
-        'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:']);
+        p.n ? 'Top ligand-receptor pairs (edges); faded = weaker evidence, orange = a caveat:' : null]);
       $('pw-lr').replaceChildren(...p.lr.map(([x, res, cav]) => { const li = document.createElement('li'); li.textContent = x;
         li.className = (res ? '' : 'weak') + (cav ? ' cav' : ''); return li; }));
       const txt = G.map((g, s) => G.map((h, t) => `${esc(G[s])} → ${esc(G[t])}<br>${p.m[s][t]} ${esc(name)} edges`));
       if (scale === 'both') { const z = oe(p.m, v).map(row => row.map(x => x === null ? null : Math.log2(x)));
         heat('pw-heat', G, z, txt, `${name}: observed / expected (log2)`, divScale(z)); }
       else heat('pw-heat', G, p.m, txt, `${name}: edges`, countScale(p.m));
-      const show = list.slice(0, 25).reverse();
-      draw('pw-bar', [{type: 'bar', orientation: 'h', x: show.map(x => x[1]), y: show.map(x => x[0]), marker: {color: css('--muted')},
-        hovertemplate: '%{y}: %{x} edges<extra></extra>'}],
-        {title: {text: gi < 0 ? 'Pathways (click to open)' : `${G[gi]} ${dir}: pathways`, font: {size: 13}, x: 0.01},
-         xaxis: axis({title: {text: 'edges'}}), yaxis: axis({})});
+      bullets('pw-bar-note', [`Every pathway with at least ${D.min_pathway} edges in at least one replicate (${list.length}). Click a bar to open it.`,
+        gi < 0 ? 'Bars: the edges of each pathway in this replicate and view.' : `Bars: the edges that ${G[gi]} ${dir}.`]);
+      const show = [...list].reverse(), on = css('--accent'), off = css('--muted');
+      $('pw-bar').style.height = `${Math.max(300, list.length * 18 + 70)}px`;
+      draw('pw-bar', [{type: 'bar', orientation: 'h', x: show.map(x => x[1]), y: show.map(x => x[0]),
+        marker: {color: show.map(x => x[0] === name ? on : off)}, hovertemplate: '%{y}: %{x} edges<extra></extra>'}],
+        {margin: {l: 10, r: 10, t: 10, b: 40}, bargap: 0.25, xaxis: axis({title: {text: 'edges'}, rangemode: 'tozero'}),
+         yaxis: axis({automargin: true, tickfont: {size: 11}, ticktext: show.map(x => x[0] === name ? `<b>${esc(x[0])}</b>` : esc(x[0])),
+           tickvals: show.map(x => x[0])})});
       $('pw-bar').removeAllListeners && $('pw-bar').removeAllListeners('plotly_click');
       $('pw-bar').on('plotly_click', e => { $('pw').value = e.points[0].y; Report.redraw(); });
     });
@@ -217,7 +229,7 @@
   ['dot-group', 'dot-n'].forEach(id => $(id).addEventListener('change', () => Report.redraw()));
   const research = row => !HAS.evidence || row[C.evidence] === 'research';
   const rowsNow = () => D.table.filter(row => row[C.replicate] === $('rep').value && (evidence === 'all' || research(row))
-    && (!itype() || row[C.type] === itype()));
+    && (itype() ? row[C.type] === itype() && row[C.rank_in_type] <= D.top_n : row[C.rank_in_pairing] <= D.top_n));
   Report.onShow('dot', () => {
     const G = R().groups, g = $('dot-group').value, send = dotDir === 'sends', k = +$('dot-n').value, cav = css('--caveat') || '#E36C2A';
     const rows = rowsNow().filter(row => (send ? row[C.source] : row[C.target]) === g);
@@ -233,7 +245,7 @@
                colorbar: {title: {text: 'magnitude'}, thickness: 12}, opacity: rr.map(row => research(row) ? 1 : 0.45),
                line: {width: hasCav.map(c => c ? 2.5 : 0.5), color: hasCav.map(c => c ? cav : css('--line'))}},
       text: rr.map(row => `${esc(row[C.source])} → ${esc(row[C.target])}<br>${esc(lr(row))}${C.pathway !== undefined ? ' (' + esc(row[C.pathway]) + ')' : ''}` +
-        `<br>specificity_rank ${row[C.specificity_rank]}, magnitude_rank ${row[C.magnitude_rank]}<br>rank in pairing ${row[C.rank_in_pairing]}` +
+        `<br>specificity_rank ${row[C.specificity_rank]}, magnitude_rank ${row[C.magnitude_rank]}<br>rank in pairing ${row[C.rank_in_pairing]}${itype() ? `, rank in type ${row[C.rank_in_type]}` : ''}` +
         (HAS.evidence ? `<br>evidence: ${esc(row[C.evidence])}` : '') + (row[C.caveat] ? `<br>caveat: ${esc(row[C.caveat_detail])}` : '') +
         `<br>edge in ${row[C.edge_in]} of ${row[C.tested_in]} replicates`), hoverinfo: 'text'}],
       {title: {text: `${g} ${send ? 'sends to' : 'receives from'} (replicate ${$('rep').value}${itype() ? ', ' + itype() : ''})`, font: {size: 13}, x: 0.01},
@@ -252,7 +264,7 @@
   filters.forEach(id => { opt($(id), [...new Set(D.table.map(row => row[C[colOf[id]]]))].filter(Boolean).sort(), 'all');
     $(id).addEventListener('change', () => Report.redraw()); });
   $('t-edges').addEventListener('change', () => Report.redraw());
-  const NUM = new Set(['rank_in_pairing', 'specificity_rank', 'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in'].map(c => C[c]));
+  const NUM = new Set(['rank_in_pairing', 'rank_in_type', 'specificity_rank', 'magnitude_rank', 'edge_in', 'top_n_in', 'tested_in'].map(c => C[c]));
   const SHOWN = D.cols.map((c, i) => i).filter(i => D.cols[i] !== 'caveat_detail');
   let sortCol = null, sortDir = 1;
   Report.onShow('table', () => {
@@ -272,7 +284,7 @@
         if (NUM.has(i)) td.className = 'num'; if (i === C.caveat && row[i]) td.title = row[C.caveat_detail]; tr.append(td); });
       tbody.append(tr); });
     t.append(thead, tbody); host.replaceChildren(t);
-    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_type-' + itype().replace(/\W+/g, '-') : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
+    Report.tableTools(host, {name: `communication_top${D.top_n}_${$('rep').value}` + (evidence === 'all' ? '' : '_research') + (itype() ? '_type-' + D.type_files[itype()] : ''), order: "LIANA's rank (specificity_rank, then magnitude_rank)",
       reset: () => { sortCol = null; Report.redraw(); }, data: () => [D.cols, rows]});
     bullets('t-note', [`Top ${D.top_n} interactions of each sender → receiver pairing (ties kept), replicate ${$('rep').value}.${topNote()} ${n0(rows.length)} rows${rows.length > 500 ? '; the first 500 are shown, downloads hold all' : ''}.`,
       'Every interaction of every replicate: tables/interactions.csv.gz. Edges by sender group: the Excel workbook.',

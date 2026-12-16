@@ -7,7 +7,8 @@ text), and its stored colours (`uns['<labels>_colors']`) when there are any.
 """
 from __future__ import annotations
 
-from typing import Dict, List
+import re
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -21,12 +22,12 @@ from .summaries import _sorted_categories, stored_palette
 # display rules of the report (not analysis thresholds); communication_report.py --top-share, --min-pathway, --top-pairs
 # change them when a report is made again from the stage's outputs
 TOP_SHARE = 0.10       # the network: each sender's (or receiver's) strongest 10%
-MIN_PATHWAY = 10       # pathways listed: at least this many edges in the replicate shown
+MIN_PATHWAY = 10       # pathways listed: at least this many edges in at least one replicate
 TOP_PAIRS = 8          # ligand-receptor pairs listed under a pathway
 RESEARCH = 'research'  # the evidence label of a pair with a research article behind it
 TABLE_COLUMNS = ['replicate', 'source', 'target', 'ligand', 'receptor', 'pathway', 'type', 'receptor class',
-                 'evidence', 'caveat', 'caveat_detail', 'relation', 'rank_in_pairing', 'specificity_rank',
-                 'magnitude_rank', 'edge', 'edge_in', 'top_n_in', 'tested_in', 'replication']
+                 'evidence', 'caveat', 'caveat_detail', 'relation', 'rank_in_pairing', 'rank_in_type',
+                 'specificity_rank', 'magnitude_rank', 'edge', 'edge_in', 'top_n_in', 'tested_in', 'replication']
 SHORT_TYPE = {'Cell-Cell Contact': 'contact', 'Secreted Signaling': 'secreted', 'ECM-Receptor': 'ECM'}
 NO_TYPE = 'no type'    # the Type list's name for interactions without a type in the resource
 
@@ -43,6 +44,21 @@ def type_order(labels: pd.Series) -> List[str]:
     present = set(labels)
     known = [t for t in SHORT_TYPE.values() if t in present]
     return known + sorted(present - set(known) - {NO_TYPE}) + ([NO_TYPE] if NO_TYPE in present else [])
+
+
+def file_names(names) -> Dict[str, str]:
+    """A file-name part for each name: runs of other characters than letters, digits and _ become '-'. Names that
+    would share a part get '-2', '-3', ... in list order, so no two downloads get the same name."""
+    out, used = {}, set()
+    for name in names:
+        base = re.sub(r'\W+', '-', str(name)).strip('-') or 'type'
+        part, n = base, 1
+        while part in used:
+            n += 1
+            part = f'{base}-{n}'
+        out[name] = part
+        used.add(part)
+    return out
 
 
 def group_order(labels: pd.Series, present) -> List[str]:
@@ -75,9 +91,21 @@ def _matrix(d: pd.DataFrame, groups: List[str]) -> list:
     return m.to_numpy().astype(int).tolist()
 
 
+def listed_pathways(inter: pd.DataFrame, min_pathway: int = MIN_PATHWAY) -> List[str]:
+    """The pathways the Pathways tab lists, the same for every replicate and view: those with at least `min_pathway`
+    signalling edges in at least one replicate. So a pathway does not leave the list when another replicate, evidence
+    or type is picked: it shows its edges there, or 0."""
+    sig = inter[inter['edge'] & ~inter['uptake']]
+    if 'pathway' not in sig or not len(sig):
+        return []
+    n = sig.groupby([sig['replicate'].astype(str), 'pathway']).size()
+    return sorted(set(n[n >= min_pathway].index.get_level_values('pathway')))
+
+
 def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool], min_pathway: int = MIN_PATHWAY,
-         top_pairs: int = TOP_PAIRS) -> dict:
-    """Everything the network, heatmap, pathway and uptake tabs need, for one set of interactions of one replicate."""
+         top_pairs: int = TOP_PAIRS, listed: Optional[List[str]] = None) -> dict:
+    """Everything the network, heatmap, pathway and uptake tabs need, for one set of interactions of one replicate.
+    `listed`: the pathways of the Pathways tab (listed_pathways); default: those with `min_pathway` edges here."""
     sig = rows[rows['edge'] & ~rows['uptake']]
     counts = np.asarray(_matrix(sig, groups), dtype=float).reshape(len(groups), len(groups))
     both = observed_expected(counts)
@@ -89,10 +117,13 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool], min_pathwa
         out['uptake'] = _matrix(rows[rows['edge'] & rows['uptake']], groups)
     if has['pathway']:
         by_count = sig['pathway'].value_counts()
-        keep = list(by_count[by_count >= min_pathway].index)
+        keep = list(by_count[by_count >= min_pathway].index) if listed is None else list(listed)
+        by_count = by_count.reindex(keep, fill_value=0).sort_values(ascending=False, kind='stable')
         by_spec = sig[sig['pathway'].isin(keep)].groupby('pathway')['specificity_rank'].median().sort_values()
         pairs = sig.drop_duplicates(['pathway', 'ligand', 'receptor'])['pathway'].value_counts()
-        breadth = (by_count[keep] / pairs.reindex(keep)).sort_values(ascending=False)
+        breadth = (by_count[by_count > 0] / pairs.reindex(by_count[by_count > 0].index)).sort_values(ascending=False)
+        # pathways with no edge here go last in every order
+        none = [p for p in by_count.index if by_count[p] == 0]
         pw = {}
         for p in keep:
             sub = sig[sig['pathway'] == p]
@@ -101,11 +132,13 @@ def view(rows: pd.DataFrame, groups: List[str], has: Dict[str, bool], min_pathwa
                   .groupby(['ligand', 'receptor']).agg(n=('source', 'size'), research=('research', 'first'),
                                                          caveat=('cav', 'sum'))
                   .sort_values('n', ascending=False).head(top_pairs))
-            pw[p] = {'m': _matrix(sub, groups), 'n': int(len(sub)), 'median': float(by_spec[p]),
-                     'breadth': round(float(breadth[p]), 1),
+            pw[p] = {'m': _matrix(sub, groups) if len(sub) else None, 'n': int(len(sub)),   # None: all zeros (page)
+                     'median': float(by_spec[p]) if p in by_spec else None,
+                     'breadth': round(float(breadth[p]), 1) if p in breadth else None,
                      'lr': [[f'{a} → {b} ({x.n})', bool(x.research), int(x.caveat)] for (a, b), x in lr.iterrows()]}
         out['pw'] = pw
-        out['orders'] = {'specificity': list(by_spec.index), 'size': keep, 'breadth': list(breadth.index)}
+        out['orders'] = {'specificity': list(by_spec.index) + none, 'size': list(by_count.index),
+                         'breadth': list(breadth.index) + none}
     return out
 
 
@@ -130,6 +163,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
     groups = group_order(labels, set(sizes['group']))
     colours = group_colours(adata, label_col, groups)
     replicates = [str(r) for r in reps['replicate']]
+    listed = listed_pathways(inter, min_pathway) if has['pathway'] else None
     per = {}
     for rep in replicates:
         rows = inter[inter['replicate'].astype(str) == rep]
@@ -141,13 +175,18 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
             shown['research'] = rows[rows['evidence'] == RESEARCH]
         for ev, r in list(shown.items()):
             shown.update({f'{ev}|{t}': r[r['type'] == t] for t in types})
-        views = {key: view(r, tested, has, min_pathway, top_pairs) for key, r in shown.items()}
+        views = {key: view(r, tested, has, min_pathway, top_pairs, listed) for key, r in shown.items()}
         per[rep] = {'groups': tested, 'colour': [colours[groups.index(g)] for g in tested],
                     'size': [int(s.loc[g, 'n_nuclei']) for g in tested], 'views': views}
+    keep = inter['rank_in_pairing'] <= top_n
+    if has['type']:             # the top N of each pairing inside each type too, for the Type list (stage's rank rule)
+        inter = inter.assign(rank_in_type=inter.groupby(['replicate', 'source', 'target', 'type'])['specificity_rank']
+                             .rank(method='min').astype(int))
+        keep |= inter['rank_in_type'] <= top_n
     cols = [c for c in TABLE_COLUMNS if c in inter.columns]
-    tab = inter[inter['rank_in_pairing'] <= top_n][cols].copy()
+    tab = inter[keep][cols].copy()
     for c in cols:
-        if c in ('rank_in_pairing', 'edge_in', 'top_n_in', 'tested_in'):
+        if c in ('rank_in_pairing', 'rank_in_type', 'edge_in', 'top_n_in', 'tested_in'):
             tab[c] = tab[c].astype(int)
         elif c in ('specificity_rank', 'magnitude_rank'):
             tab[c] = [float(f'{v:.3g}') for v in tab[c]]
@@ -161,6 +200,7 @@ def build_payload(adata, tables: Dict[str, pd.DataFrame], record: dict, top_n: i
                   .reindex(groups).astype(int))
     return plain({'groups': groups, 'colours': colours, 'replicates': replicates, 'per': per, 'has': has,
             'cols': cols, 'table': tab.to_numpy().tolist(), 'top_n': top_n, 'top_share': top_share, 'types': types,
+            'type_files': file_names(types),
             'top_n_run': record.get('settings', {}).get('communication_top_n', ''),
             'min_pathway': min_pathway, 'top_pairs': top_pairs, 'weak': weak,
             'edge_rule': record['settings'].get('communication_edges', ''),
@@ -240,15 +280,18 @@ def methods(record: dict, payload: dict) -> list:
             'the whole network.',
             f'Network, default view: each sender\'s strongest {share} of the pairings it sends. Receiver view: each '
             f'receiver\'s strongest {share} of the pairings it receives.',
-            f'Pathways listed: at least {payload["min_pathway"]} edges in the run shown; {payload["top_pairs"]} '
-            'ligand-receptor pairs each.']]]
+            f'Pathways listed: at least {payload["min_pathway"]} edges in at least one replicate. The list is the '
+            'same for every replicate, evidence and type: a pathway with no edge in the view shows 0. '
+            f'{payload["top_pairs"]} ligand-receptor pairs each.']]]
     labels = [f'evidence: the strongest kind of paper behind the pair ({RESEARCH} = a research article; '
               'weaker: ' + (', '.join(payload['weak']) or 'none') + ').' if payload['has']['evidence'] else None,
               'Caveats (labels only, nothing is removed): "contact, not adjacent" (a contact-type interaction between '
               'groups that the adjacency table calls distant), "type disputed" (the databases disagree on contact or '
               'secreted), "connectomeDB rejected" (connectomeDB2020 excluded the pair).',
               ('type: the interaction type from the resource (' + ', '.join(payload['types']) + '). The Type list '
-               'redraws every tab from the interactions of one type.' if payload['has']['type'] else
+               'redraws every tab from the interactions of one type. Table and Dot plot then show the top '
+               f'{payload["top_n"]} of that type in each pairing (rank_in_type: the rank by specificity_rank inside '
+               'the type, ties share a rank).' if payload['has']['type'] else
                'type: no Type list. The interactions have no type in the resource, or only one.')]
     out[0][1] = [x for x in out[0][1] if x]          # no qc line in a record made before it
     out.append(['Labels', [x for x in labels if x]])

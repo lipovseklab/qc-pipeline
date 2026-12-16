@@ -36,7 +36,7 @@ Tiles with the key numbers: nuclei in, doublets, other outliers, nuclei that pas
 |---|---|---|
 | Steps | nuclei (or reads) left after each step and each outlier rule | a step that removes far more in one batch than in others |
 | CellBender ¹ | knee plots, training curves, metrics and ambient share per batch | training curves that did not settle; a batch with a high ambient share |
-| Doublets | calls on the map; % doublets per batch; agreement between methods | doublets between clusters (expected); a batch with many more doublets |
+| Doublets | calls on the map; % doublets per batch; agreement between methods; with `report_well` (or `doublets_unit`), % doublets per well as a plate grid | doublets between clusters (expected); a batch or well with many more doublets |
 | Outliers | limits per cluster; a scatter of two metrics; a map by first failed rule; a table | a cluster that loses most of its nuclei: it may be a real cell type |
 | Damage panel ² | the panel genes on the map, as a grid or one gene at a time | a cluster or batch with unusual levels, for example low *Malat1* |
 | TopOMetry | scores of each basis and map; intrinsic dimension; maps | why the stage chose its basis and map |

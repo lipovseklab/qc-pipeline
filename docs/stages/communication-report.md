@@ -39,7 +39,8 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 - **Show**: all interactions, or research-backed only (the interactions with a research article behind them, from the
   resource's `evidence` label). Your choice applies to every tab.
 - **Type**: all types, contact, secreted, ECM, other types, or no type. Your choice redraws every tab from the
-  interactions of that type. Observed / expected is then within that type. The list shows only when the resource has a
+  interactions of that type. Observed / expected is then within that type. Table and Dot plot show the top N of
+  that type in each pairing (column `rank_in_type`), not the share of the overall top N. The list shows only when the resource has a
   `type` column with more than one type (the LIANA+ consensus resource has none).
 
 ## Tabs
@@ -49,7 +50,7 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 | Overview | each run: edge rule, cut-off, interactions, edges; nuclei per group and replicate | groups below the size limit in some replicates |
 | Network | a circle plot of sender → receiver pairings | the strongest partners of a group |
 | Heatmaps | senders × receivers: edges, and the normalised edge count | pairings with more edges than expected |
-| Pathways ¹ | pathways with enough edges, and their top ligand–receptor pairs | which pathways carry a pairing |
+| Pathways ¹ | one pathway as a sender × receiver heatmap with its top ligand–receptor pairs; beside it, a bar per pathway with enough edges in at least one replicate (the same list in every replicate) | which pathways carry a pairing; which pathways a group sends or receives |
 | Dot plot | one group's top ligand–receptor pairs, as sender or receiver | the pairs behind a pairing |
 | Table | the top interactions of each pairing, with replicate agreement and caveats | interactions that are edges in most replicates |
 | Methods | each step in words, with its settings | – |

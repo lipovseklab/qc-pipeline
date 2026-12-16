@@ -18,6 +18,7 @@
   <div class="segmented" id="evidence"><button type="button" data-value="all" aria-pressed="true">all interactions</button><button type="button" data-value="research" aria-pressed="false">research-backed only</button></div>{% endif %}
   {% if has.type %}<label>Type <select id="itype"><option value="">all types</option>{% for t in payload.types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></label>{% endif %}
 </div>
+{% if has.type %}<p class="note">Type: every tab then uses only the interactions of that type. Network, heatmaps and pathways count its edges (observed / expected within the type); Table and Dot plot show its top {{ payload.top_n }} in each pairing.</p>{% endif %}
 {% endblock %}
 
 {% block panels %}
@@ -58,15 +59,20 @@
 {% if has.pathway %}
 <section role="tabpanel" id="panel-pathways" class="page" hidden>
   <div class="controls">
-    <label>Group <select id="pw-group"></select></label>
-    <div class="segmented" id="pw-dir"><button type="button" data-value="sends" aria-pressed="true">sends</button><button type="button" data-value="receives" aria-pressed="false">receives</button></div>
-    <label>Order <select id="pw-order"><option value="specificity">specificity (median rank)</option><option value="size">edges</option><option value="breadth">edges per ligand-receptor pair</option></select></label>
     <label>Pathway <select id="pw"></select></label>
     <div class="segmented" id="pw-scale"><button type="button" data-value="both" aria-pressed="true">observed / expected</button><button type="button" data-value="count" aria-pressed="false">edges</button></div>
   </div>
   <div class="row">
-    <div class="card"><div id="pw-heat" style="height:620px"></div></div>
-    <div class="card" style="flex:0.6"><ul class="note" id="pw-info"></ul><ul class="lr" id="pw-lr"></ul><div id="pw-bar" style="height:420px"></div></div>
+    <div class="card"><ul class="note" id="pw-info"></ul><div id="pw-heat" style="height:620px"></div><ul class="lr" id="pw-lr"></ul></div>
+    <div class="card" style="flex:0.55">
+      <div class="controls">
+        <label>Edges of <select id="pw-group"></select></label>
+        <div class="segmented" id="pw-dir" style="display:none"><button type="button" data-value="sends" aria-pressed="true">sends</button><button type="button" data-value="receives" aria-pressed="false">receives</button></div>
+        <label>Sort by <select id="pw-order"><option value="specificity">specificity (median rank)</option><option value="size">edges</option><option value="breadth">edges per ligand-receptor pair</option></select></label>
+      </div>
+      <ul class="note" id="pw-bar-note"></ul>
+      <div id="pw-bar"></div>
+    </div>
   </div>
 </section>
 {% endif %}

@@ -520,10 +520,12 @@ def outlierArgs() {
          'min-nuclei': params.outliers_min_nuclei)
 }
 
-// the QC report's names (bin/qc_report.py); a doublet unit other than the batch is drawn as a grid
+// the QC report's names (bin/qc_report.py); a well column (report_well, else the doublet unit) other than the batch is
+// drawn as a grid of doublet rates
 def reportArgs() {
     def named = [metrics: metricsJson()]
-    if( params.doublets_unit ) named['well'] = params.doublets_unit
+    def well = params.report_well ?: params.doublets_unit
+    if( well ) named['well'] = well
     return opts(named)
 }
 
