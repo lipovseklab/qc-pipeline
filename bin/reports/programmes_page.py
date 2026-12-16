@@ -331,7 +331,7 @@ def overview(adata, rec, view, clusters, replicate, take, gep_rows) -> dict:
     if not replicate:
         warnings.append('No replicate column: the usage plots show no replicate means.')
     none = [g for g, r in gep_rows.items() if not r['markers']]
-    groups, needed = rec['rule'].get('groups'), MIN_GROUPS
+    groups, needed = rec['rule'].get('groups'), rec['rule'].get('min_groups', MIN_GROUPS)
     if groups is not None and groups < needed:
         warnings.append(f'Only {groups} cluster{" × order" if view.obs["order"].nunique() > 1 else ""} groups have at '
                         f'least {rec["rule"]["min_cells"]} nuclei. The marker rule needs {needed}, so no GEP has '

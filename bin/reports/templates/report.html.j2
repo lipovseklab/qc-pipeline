@@ -39,7 +39,7 @@
       <li>One panel = one k. One bar = the number of components (k × runs) in a bin of local density. Log scale.</li>
       <li>Local density: the mean distance of a component to its nearest neighbours. High values are outliers.</li>
       <li>Dotted line: the threshold. Components above it are left out of the consensus. Purple: the chosen k.</li>
-      <li>The threshold of each k is the first gap above the main peak: the middle of the first run of 2 or more empty bins of its histogram (as drawn). When there is no gap, or no clear outlier group, every component is kept. The rule is permissive on purpose: a cut in the tail keeps a few outliers, a cut in the main peak drops real components. With <code>programmes_threshold</code> set, every k uses that one value (column method in the grid table).</li>
+      {% set kr = payload.k_rule.rule %}<li>The threshold of each k is the first gap above the main peak: the middle of the first run of {{ kr.get('gap bins', 2) }} or more empty bins of its histogram{% if kr.get('histogram bins') %} ({{ kr['histogram bins'] }} bins, as drawn){% else %} (as drawn){% endif %}. Every component is kept when there is no gap, when {% if kr.get('outlier share') is not none %}{{ '%g' | format(100 * kr['outlier share']) }}% or more of the components are above the cut (no clear outlier group){% else %}there is no clear outlier group{% endif %}, or when the cut keeps fewer than k components. The rule is permissive on purpose: a cut in the tail keeps a few outliers, a cut in the main peak drops real components. With <code>programmes_threshold</code> set, every k uses that one value (column method in the grid table).</li>
     </ul>
     <div class="plot" id="krule-hist"></div>
     <h2>The grid</h2>
@@ -179,12 +179,12 @@
   {% if cc %}{{ shared.clusters_methods(cc) }}{% endif %}
   <h2>Programmes (GEPs)</h2>
   <ul>
-    <li>cNMF: {{ payload.k_rule.k | length }} values of k, each factorised many times. The consensus of each k leaves out components above its local-density threshold.</li>
+    {% set n_iters = payload.k_rule.rule.get('n_iters') %}<li>cNMF: {{ payload.k_rule.k | length }} values of k, each factorised {% if n_iters %}{{ n_iters }} times (programmes_n_iters){% else %}many times{% endif %}. The consensus of each k leaves out components above its local-density threshold.</li>
     <li>k rule: a GEP is reliable when at least a share r of the runs has a spectrum at cosine ≥ {{ payload.k_rule.rule.cosine }} to it. The rule picks the k before the first step that adds no new reliable GEP. For each r: {{ payload.k_rule.rule.reproducibility | join(', ') }}. Chosen: k = {{ payload.k_rule.chosen.k }} ({{ payload.k_rule.chosen.how }}).</li>
     <li>Reliability per GEP: the share of runs at the chosen k with a matching spectrum, and the cosine to the closest GEP at the previous and next k.</li>
     <li>η²: the share of the variance of usage that the clusters explain. It is reported, not used to sort GEPs.</li>
     <li>Active clusters: the clusters where the GEP is active, those before the knee of the sorted cluster mean usages (Kneedle). Clusters with fewer than {{ rule.min_cells }} nuclei are left out.</li>
-    <li>Marker genes (across clusters): of the top {{ rule.genes }} genes by cNMF score, the genes whose group-mean expression follows the group-mean usage across cluster{% if order %} × {{ order }}{% endif %} groups. Rule: R² &gt; {{ rule.r2 }} with a positive slope, and Spearman ρ &gt; {{ rule.rho }}.</li>
+    <li>Marker genes (across clusters): of the top {{ rule.genes }} genes by cNMF score, the genes whose group-mean expression follows the group-mean usage across cluster{% if order %} × {{ order }}{% endif %} groups. Rule: R² &gt; {{ rule.r2 }} with a positive slope, and Spearman ρ &gt; {{ rule.rho }}.{% if rule.get('min_groups') %} With fewer than {{ rule.min_groups }} groups, the rule keeps no gene.{% endif %}</li>
     <li>Programme genes (inside an active cluster): the same top genes, with Spearman ρ of expression and usage across the nuclei of the cluster &gt; {{ rule.programme_rho }}. Genes against the programme: ρ &lt; −{{ rule.programme_rho }}.</li>
     <li>Scores per nucleus: Scanpy <code>score_genes</code> on the marker genes (every nucleus) and on the programme genes of each active cluster (that cluster's nuclei only).</li>
     <li>Enrichment by score: decoupler ULM on the cNMF gene scores. Enrichment within a cluster: decoupler ULM on the ρ of every gene detected in at least {{ (rule.min_detected * 100) | round | int }}% of the cluster's nuclei. Significant: Benjamini-Hochberg adjusted p &lt; {{ rule.pval }}, within each GEP.</li>

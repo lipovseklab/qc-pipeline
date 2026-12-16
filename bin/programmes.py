@@ -150,7 +150,9 @@ def cmd_consensus(args):
         'picks': {str(r): p for r, p in res['picks'].items()},
         'skipped': {str(a): b for a, b in res['skipped'].items()},
         'histograms': {str(a): b for a, b in res['histograms'].items()},
-        'rule': {'reproducibility': args.r, 'cosine': args.cosine},
+        'rule': {'reproducibility': args.r, 'cosine': args.cosine, 'n_iters': grid['n_iters'],
+                 'histogram bins': k_rule.HIST_BINS, 'gap bins': k_rule.GAP_BINS,
+                 'outlier share': k_rule.OUTLIER_SHARE},
         'versions': {'cnmf': version('cnmf'), 'scikit-learn': version('scikit-learn')}}, indent=1) + '\n')
 
 
@@ -229,7 +231,7 @@ def within_enrichment(ranking: dict, databases: dict, pval: float) -> pd.DataFra
 def cmd_finish(args):
     from programme_rules import identity
     from core.excel import write_sheets
-    from programme_rules.membership import gep_membership, membership_groups
+    from programme_rules.membership import MIN_GROUPS, gep_membership, membership_groups
     scope = args.scope
     k_ = lambda thing: key(thing, scope)          # noqa: E731
     cons = Path(args.consensus)
@@ -366,7 +368,7 @@ def cmd_finish(args):
         'rule': {'min_cells': args.min_cells, 'genes': args.membership_genes, 'r2': args.membership_r2,
                  'rho': args.membership_rho, 'programme_rho': args.programme_rho, 'pval': args.pval,
                  'min_detected': identity.MIN_DETECTED, 'databases': sorted(databases),
-                 'groups': int(member['n_groups'].max()) if len(member) else 0},
+                 'groups': int(member['n_groups'].max()) if len(member) else 0, 'min_groups': MIN_GROUPS},
         'settings': json.loads(args.settings),
         'versions': {**meta['versions'], 'scanpy': version('scanpy'), 'anndata': version('anndata'),
                      'decoupler': version('decoupler')}}

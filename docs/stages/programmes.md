@@ -37,7 +37,8 @@ For the whole data and for each subset (each scope has its own output folder):
 1. **Prepare.** Take the scope's nuclei (those with a cluster label) and the clusters stage's highly variable genes.
    Make the [k grid](#the-k-grid). Run `cnmf prepare` on the raw counts. A nucleus with no counts on these genes gets
    no usage, and the report counts these nuclei.
-2. **Factorise.** Run cNMF 100 times for each k of the grid. Each task runs 10 factorisations on one core.
+2. **Factorise.** Run cNMF `programmes_n_iters` times (100) for each k of the grid. Each task runs
+   `programmes_stride` factorisations (10) on one core.
 3. **Choose k.** Apply the [k rule](#the-k-rule), or use `programmes_selected_k`.
 4. **Consensus.** Build the programmes of the chosen k, after [cNMF thresholding](#cnmf-thresholding).
 5. **Describe.** For each programme, find:
@@ -66,7 +67,7 @@ The k grid is the list of k values that cNMF runs.
 
 The rule increases k step by step. It stops at the first step that adds no new reliable programme.
 
-- **Reliable:** at least 80% of the 100 runs find the programme. The rule also checks 90%.
+- **Reliable:** at least 80% of the runs find the programme. The rule also checks 90%.
 - **New:** a reliable programme with no match at the previous k of the grid.
 - For each of the two levels, the rule picks the k before the first step that adds no new reliable programme. The
   stage uses the smaller of the two picks.

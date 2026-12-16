@@ -138,7 +138,9 @@ def made_up_consensus(folder: Path, adata, clusters):
         'k': [2, 3, 4], 'grid': 'programmes_k setting', 'k_step': 1, 'clusters': 4, 'grid steps': [1],
         'chosen': {'k': K, 'how': 'k rule (smallest pick over r)', 'extend': False}, 'threshold': 0.12,
         'threshold method': 'first gap', 'picks': {'0.8': 3}, 'skipped': {}, 'genes': len(genes),
-        'genes_from': "var['highly_variable']", 'rule': {'reproducibility': [0.8], 'cosine': 0.9},
+        'genes_from': "var['highly_variable']",
+        'rule': {'reproducibility': [0.8], 'cosine': 0.9, 'n_iters': 20, 'histogram bins': 60, 'gap bins': 2,
+                 'outlier share': 0.5},
         'histograms': hist, 'versions': {'cnmf': '1.7.1'}}))
     # gene sets: each GEP's top genes plus filler (sets need more than 15 genes)
     lines = [f'SET {g}%GOBP%GO:000000{g}\tx\t' + '\t'.join(list(scores.iloc[g - 1].nlargest(25).index))
@@ -189,6 +191,7 @@ def test_finish_writes_usage_scores_and_record(whole):
         c = name.split('_cluster_')[1].removesuffix('_programme')
         assert np.isfinite(prog[lab == c, j]).all() and np.isnan(prog[lab != c, j]).all()   # its cluster only
     assert a.varm['cnmf_scores'].shape == (a.n_vars, K) and a.var['cnmf_used'].sum() == 400
+    assert rec['rule']['min_groups'] == 5                                  # the marker rule's minimum, for Methods
 
 
 def test_finish_tables_have_a_subset_column(whole):
@@ -224,6 +227,11 @@ def test_report_holds_every_tab(whole):
     html = (whole / 'programmes_report.html').read_text()
     assert 'Usage by cluster × plate' in html and 'Choosing k' in html
     assert f'Chosen: k = {K} (k rule (smallest pick over r))' in html            # Methods: how k was chosen
+    # Methods: the constants and settings come from the record
+    assert 'each factorised 20 times (programmes_n_iters)' in html
+    assert 'first run of 2 or more empty bins of its histogram (60 bins, as drawn)' in html
+    assert '50% or more of the components are above the cut' in html and 'keeps fewer than k components' in html
+    assert 'With fewer than 5 groups, the rule keeps no gene.' in html
 
 
 def test_report_view_keeps_a_replicate_called_order():
