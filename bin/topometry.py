@@ -99,11 +99,19 @@ def pca_baseline(adata, comps, npcs, n_neighbors, seed, umap=True):
 def choose(evaluation: pd.DataFrame, basis: str) -> tuple[str, str]:
     """The basis and the map. With 'auto': the basis-and-map pair with the best score, where a pair scores the mean of
     the basis's mean and the map's mean (mean = mean of PF1, PJS and SP); a map is paired only with the basis it is
-    made from. With a basis given: that basis and its best map (by mean)."""
+    made from. With a basis given: that basis and its best map (by mean; by the map alone when the basis has no
+    scores). A pair with no score (NaN) never wins."""
     ev = evaluation.set_index('representation') if 'representation' in evaluation else evaluation
     mean = ev[['PF1', 'PJS', 'SP']].mean(axis=1)
-    pairs = [((mean[b] + mean[m]) / 2, b, m) for b in BASES if (basis == 'auto' or b == basis) and b in mean
-             for m in BASES[b]['maps'] if m in mean]
+    if basis == 'auto':
+        pairs = [((mean[b] + mean[m]) / 2, b, m) for b in BASES if b in mean for m in BASES[b]['maps'] if m in mean]
+    else:
+        pairs = [((mean[basis] + mean[m]) / 2 if basis in mean else mean[m], basis, m)
+                 for m in BASES.get(basis, {}).get('maps', ()) if m in mean]
+    pairs = [p for p in pairs if np.isfinite(p[0])]
+    if not pairs:
+        raise SystemExit(f'basis {basis}: no basis and map with scores in the TopOMetry evaluation '
+                         f'(rows: {", ".join(map(str, ev.index))})')
     _, basis, projection = max(pairs, key=lambda p: p[0])      # max keeps the first of equal scores (BASES order)
     return basis, projection
 

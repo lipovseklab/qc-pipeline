@@ -1,5 +1,7 @@
 """topometry.choose(): the basis and the map."""
+import numpy as np
 import pandas as pd
+import pytest
 
 import topometry
 
@@ -38,3 +40,16 @@ def test_maps_that_were_not_made_are_skipped():
     ev = scores({'spectral_scaffold': (0.3, 0.3, 0.3), 'ms_spectral_scaffold': (0.2, 0.2, 0.2), 'pca': (0.1, 0.1, 0.1),
                  'msTopoPaCMAP': (0.2, 0.2, 0.2), 'UMAP_on_PCA': (0.1, 0.1, 0.1)})       # no TopoMAP or TopoPaCMAP
     assert topometry.choose(ev, 'auto') == ('ms_spectral_scaffold', 'msTopoPaCMAP')
+
+
+def test_a_pair_with_no_score_never_wins():
+    ev = scores({'spectral_scaffold': (0.3, 0.3, 0.3), 'ms_spectral_scaffold': (0.9, 0.9, 0.9),
+                 'TopoMAP': (0.1, 0.1, 0.1), 'msTopoMAP': (np.nan, np.nan, np.nan)})
+    assert topometry.choose(ev, 'auto') == ('spectral_scaffold', 'TopoMAP')
+
+
+def test_a_given_basis_without_scores_takes_its_best_map_and_none_at_all_stops():
+    ev = scores({'TopoMAP': (0.1, 0.1, 0.1), 'TopoPaCMAP': (0.2, 0.2, 0.2), 'pca': (0.5, 0.5, 0.5)})
+    assert topometry.choose(ev, 'spectral_scaffold') == ('spectral_scaffold', 'TopoPaCMAP')
+    with pytest.raises(SystemExit, match='basis ms_spectral_scaffold: no basis and map with scores'):
+        topometry.choose(ev, 'ms_spectral_scaffold')

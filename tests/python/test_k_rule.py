@@ -123,10 +123,17 @@ def test_density_threshold_keeps_everything_without_a_gap():
     assert t == {'threshold': k_rule.KEEP_ALL, 'method': 'keep all (no gap)', 'kept': 1.0}
 
 
-def test_density_threshold_keeps_everything_when_the_cut_would_drop_most():
-    # the main peak is the small group at 0.01; the gap above it would drop the larger, spread-out group
+def test_density_threshold_never_drops_the_larger_group():
+    # a tall peak of 40 at 0.005 and a spread group of 60 above a gap: the search starts at the median (in the spread
+    # group), so the gap below it is not a cut, and everything is kept
     density = np.r_[np.full(40, 0.005), np.linspace(0.2, 0.6, 60)]
     t = k_rule.density_threshold(density, k=5)
+    assert t == {'threshold': k_rule.KEEP_ALL, 'method': 'keep all (no gap)', 'kept': 1.0}
+
+
+def test_density_threshold_keeps_everything_when_fewer_than_k_would_stay():
+    density = np.r_[np.full(6, 0.01), np.full(4, 0.5)]
+    t = k_rule.density_threshold(density, k=8)
     assert t == {'threshold': k_rule.KEEP_ALL, 'method': 'keep all (no outlier mode)', 'kept': 1.0}
 
 
@@ -221,3 +228,18 @@ def test_selected_k_must_be_usable():
     with pytest.raises(SystemExit, match='programmes_selected_k 40 has no consensus'):
         k_rule.choose([20, 30], {0.8: 20}, 40)
     assert k_rule.choose([20, 30], {0.8: 20}, 30) == {'k': 30, 'how': 'selected_k setting', 'extend': False}
+
+
+def test_the_search_starts_in_the_main_mode_when_a_tight_outlier_group_has_the_tallest_bin():
+    # broad main mode over 0-0.3 (no bin taller than 20), a gap, then 40 outliers in one bin at 0.55 (tallest bin)
+    density = np.r_[np.linspace(0.0, 0.3, 200), np.full(40, 0.55), 0.6]
+    t = k_rule.density_threshold(density, k=5)
+    assert t['method'] == 'first gap' and 0.3 < t['threshold'] < 0.55 and t['kept'] == pytest.approx(200 / 241)
+
+
+def test_a_narrow_range_keeps_the_cut_inside_the_gap():
+    # the whole range is 0.006 wide: 3 decimals would put the cut on a component
+    density = np.r_[np.linspace(0.1, 0.1035, 100), 0.106]
+    lo, hi = k_rule.gap_bounds(density)
+    t = k_rule.density_threshold(density, k=5)
+    assert lo < t['threshold'] < hi and t['kept'] == pytest.approx(100 / 101)

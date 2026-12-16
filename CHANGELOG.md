@@ -19,7 +19,8 @@ All notable changes to scstages are listed here. The format follows
   clusters report's TopOMetry tab has the eigenvalue plots, as in the QC report.
 - **`-resume` warning** (wording/docs only; no results change): when the pipeline code is not the same as the earlier
   run's in `outdir` (another commit, or edited files), the log warns that cached tasks can keep the earlier code's
-  results.
+  results. `provenance.json` keeps the code of every launch since the last fresh run (`pipeline.code_history`), so
+  each later `-resume` warns too.
 - **Documentation site** (Zensical, published on GitHub Pages by `.github/workflows/docs.yml`): Quickstart, Install,
   First run, Your data, Running on a cluster; a page per stage and per report; concept pages (replicates, count
   splitting, dispersion, choosing k, interpreting programmes, provenance); Settings, Columns, Resource files,

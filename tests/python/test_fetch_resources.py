@@ -20,11 +20,19 @@ def test_a_file_already_there_gets_a_record_with_no_fetch_time(tmp_path):
     (tmp_path / 'go.gmt').write_bytes(b'abc\n')
     fr.fetch(tmp_path / 'go.gmt', lambda tmp: (_ for _ in ()).throw(AssertionError('no download')), {'url': 'u'})
     rec = json.loads((tmp_path / 'go.gmt.json').read_text())
-    assert rec['fetched'] is None and rec['sha256'] == ABC
+    assert rec['fetched'] is None and rec['sha256'] == ABC and rec['source'] == fr.UNKNOWN
+
+
+def test_a_record_with_another_sha256_is_replaced(tmp_path):
+    (tmp_path / 'go.gmt').write_bytes(b'abc\n')
+    (tmp_path / 'go.gmt.json').write_text('{"sha256": "0000", "fetched": "2026-12-01T09:30:00+00:00"}')
+    fr.fetch(tmp_path / 'go.gmt', lambda tmp: None, {'url': 'u'})
+    rec = json.loads((tmp_path / 'go.gmt.json').read_text())
+    assert rec['sha256'] == ABC and rec['fetched'] is None and rec['source'].startswith('unknown')
 
 
 def test_an_existing_record_is_kept(tmp_path):
     (tmp_path / 'go.gmt').write_bytes(b'abc\n')
-    (tmp_path / 'go.gmt.json').write_text('{"fetched": "2026-12-01T09:30:00+00:00"}')
+    (tmp_path / 'go.gmt.json').write_text(f'{{"sha256": "{ABC}", "fetched": "2026-12-01T09:30:00+00:00"}}')
     fr.fetch(tmp_path / 'go.gmt', lambda tmp: None, {'url': 'u'})
-    assert json.loads((tmp_path / 'go.gmt.json').read_text()) == {'fetched': '2026-12-01T09:30:00+00:00'}
+    assert json.loads((tmp_path / 'go.gmt.json').read_text())['fetched'] == '2026-12-01T09:30:00+00:00'

@@ -72,12 +72,13 @@ def local_density(l2: np.ndarray, k: int, neighbourhood: float = 0.30, chunk: in
     return out
 
 
-def first_gap(values: np.ndarray, bins: int = HIST_BINS, gap: int = GAP_BINS) -> float:
-    """The middle of the first run of at least `gap` empty bins above the highest bin of the histogram, with components
-    above it; NaN if there is no such run. The middle, not an end: a cut at either end sits on a component, so
-    rounding the threshold (3 decimals) could drop the top of the main mode or keep the first outlier."""
+def gap_bounds(values: np.ndarray, bins: int = HIST_BINS, gap: int = GAP_BINS):
+    """(low, high) edges of the first run of at least `gap` empty bins above the main mode, with components above it;
+    None if there is no such run. The search starts at the bin that holds the median: outliers are fewer than half of
+    the components (OUTLIER_SHARE), so that bin is in the main mode even when a tight outlier group has the tallest
+    bin."""
     counts, edges = np.histogram(values, bins=bins)
-    i = int(np.argmax(counts))
+    i = min(int(np.searchsorted(edges, np.median(values), side='right')) - 1, len(counts) - 1)
     while i < len(counts):
         if counts[i]:
             i += 1
@@ -86,20 +87,30 @@ def first_gap(values: np.ndarray, bins: int = HIST_BINS, gap: int = GAP_BINS) ->
         while j < len(counts) and not counts[j]:
             j += 1
         if j - i >= gap and j < len(counts):         # a gap has components above it
-            return float((edges[i] + edges[j]) / 2)
+            return float(edges[i]), float(edges[j])
         i = j
-    return float('nan')
+    return None
+
+
+def first_gap(values: np.ndarray, bins: int = HIST_BINS, gap: int = GAP_BINS) -> float:
+    """The middle of the first gap above the main mode (gap_bounds); NaN if there is none. The middle, not an end: a
+    cut at either end sits on a component."""
+    b = gap_bounds(values, bins, gap)
+    return float('nan') if b is None else (b[0] + b[1]) / 2
 
 
 def density_threshold(density: np.ndarray, k: int) -> dict:
-    """The threshold for one k (module docstring), how it was found, and the share of components it keeps."""
-    cut = round(first_gap(density), 3)
-    if np.isnan(cut):
+    """The threshold for one k (module docstring), how it was found, and the share of components it keeps. The cut is
+    rounded to 3 decimals, or more when the gap is so narrow that 3 would move the cut out of it."""
+    b = gap_bounds(density)
+    if b is None:
         cut, method = KEEP_ALL, 'keep all (no gap)'
-    elif (density >= cut).mean() >= OUTLIER_SHARE or (density < cut).sum() < k:
-        cut, method = KEEP_ALL, 'keep all (no outlier mode)'
     else:
+        mid = (b[0] + b[1]) / 2
+        cut = next((round(mid, d) for d in range(3, 10) if b[0] < round(mid, d) < b[1]), mid)
         method = 'first gap'
+        if (density >= cut).mean() >= OUTLIER_SHARE or (density < cut).sum() < k:
+            cut, method = KEEP_ALL, 'keep all (no outlier mode)'
     return {'threshold': cut, 'method': method, 'kept': float((density < cut).mean())}
 
 

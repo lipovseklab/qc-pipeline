@@ -596,6 +596,7 @@
   // GEP usage by cluster (x), one boxen per order value (e.g. age) inside each cluster, in the order colours
   function drawUsage() {
     const U = P && P.usage, el = $('usage-plot');
+    drawUsageBySample();                                             // also when no cluster group is large enough
     if (!U || !U.groups.length) { Plotly.purge(el); el.textContent = 'No usage summary.'; return; }
     const data = U.data[gep];
     const used = new Set(row(gep).using || []);
@@ -618,7 +619,6 @@
     });
     boxen(el, items, {vals: cols.map((c, k) => k), n: cols.length, text: cols.map(c => used.has(c) ? `<b>${esc(name(c))}</b>` : esc(name(c)))},
       top, 'usage', 150);
-    drawUsageBySample();
   }
 
   // GEP usage by sample (x), one boxen each, in its order value's colour

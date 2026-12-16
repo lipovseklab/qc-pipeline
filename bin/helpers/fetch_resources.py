@@ -79,11 +79,20 @@ def record(path: Path, source: dict, fetched) -> Path:
     return out
 
 
+UNKNOWN = 'unknown (file present before)'
+
+
 def fetch(path: Path, write, source: dict) -> None:
+    """Download to `path` unless it is there, with its record. A file that was there: a record with an unknown source
+    when it has none; when its record has another sha256, a warning and a new record (source unknown)."""
     if path.exists():
         log.info(f'{path} already exists, skipping')
-        if not path.with_name(path.name + '.json').exists():
-            record(path, source, None)
+        rec = path.with_name(path.name + '.json')
+        if not rec.exists():
+            record(path, UNKNOWN, None)
+        elif json.loads(rec.read_text()).get('sha256') not in (None, sha256(path)):
+            log.warning(f'{path} changed since its record {rec.name} was written: the record now says source unknown')
+            record(path, 'unknown (file changed after its record)', None)
         return
     write_atomically(path, write)
     record(path, source, datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'))

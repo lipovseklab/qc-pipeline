@@ -87,6 +87,8 @@ const TopoTab = (() => {
           ? 'All eigenvalues are positive, so the eigengap is the largest first difference.'
           : `${ev.length - npos} eigenvalues are negative, so the eigengap is the number of positive eigenvalues.`),
         `The basis keeps ${T.eigen.n_components} components. A slow, smooth decay means many components carry signal.`,
+        // both spectral scaffolds are built from this eigenbasis; the PCA basis is not
+        T.basis === 'pca' ? `This run used the PCA basis, not this eigenbasis. The plot shows TopOMetry's eigenbasis for comparison.` : '',
         T.global_id ? `Global intrinsic dimension: ${Object.entries(T.global_id).map(([k, v]) => `${k} ${v}`).join(', ')}.` : '']);
     } else if (T.local_id) {
       const L = T.local_id;

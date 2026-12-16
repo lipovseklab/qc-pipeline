@@ -1,5 +1,6 @@
 /*
-* resumeCodeWarning (subworkflows/local/provenance): the -resume warning when the pipeline code changed.
+* resumeCodeWarning (subworkflows/local/provenance): the -resume warning when an outdir holds results of more than one
+* code version (pipeline.code_history in provenance.json, oldest first).
 */
 
 nextflow_function {
@@ -8,46 +9,31 @@ nextflow_function {
     script "../subworkflows/local/provenance/main.nf"
     function "resumeCodeWarning"
 
-    test("the same clean commit gives no warning") {
-        when {
-            function { """
-                input[0] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
-                input[1] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
-            """ }
-        }
+    test("one launch, or every launch on the same clean commit, gives no warning") {
+        when { function { """input[0] = ['v2.0.0', 'v2.0.0']""" } }
         then { assert function.success; assert function.result == null }
     }
 
     test("another commit is named in the warning") {
-        when {
-            function { """
-                input[0] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
-                input[1] = [commit: 'ffffeeeeddddcccc', describe: 'v2.0.0-3-gffffeee', changed: []]
-            """ }
-        }
+        when { function { """input[0] = ['v2.0.0', 'v2.0.0-3-gffffeee']""" } }
         then {
             assert function.success
-            assert function.result.startsWith('-resume with different pipeline code: the earlier run used v2.0.0, this run uses v2.0.0-3-gffffeee.')
+            assert function.result.startsWith('-resume with different pipeline code: this outdir holds results from v2.0.0, v2.0.0-3-gffffeee.')
         }
     }
 
-    test("edited files in either run give the warning, even on the same commit") {
-        when {
-            function { """
-                input[0] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: ['M bin/clusters.py']]
-                input[1] = [commit: 'a1b2c3d4e5f6a7b8', describe: 'v2.0.0', changed: []]
-            """ }
-        }
-        then { assert function.success; assert function.result.contains('used v2.0.0 with edited files, this run uses v2.0.0.') }
+    test("a second -resume on the new code still warns") {
+        when { function { """input[0] = ['v2.0.0', 'v2.0.0-3-gffffeee', 'v2.0.0-3-gffffeee']""" } }
+        then { assert function.success; assert function.result.contains('results from v2.0.0, v2.0.0-3-gffffeee.') }
+    }
+
+    test("edited files always warn, even on the same commit") {
+        when { function { """input[0] = ['v2.0.0 with edited files', 'v2.0.0 with edited files']""" } }
+        then { assert function.success; assert function.result.contains('results from v2.0.0 with edited files.') }
     }
 
     test("an earlier run with no commit on record gives the warning") {
-        when {
-            function { """
-                input[0] = null
-                input[1] = [commit: 'a1b2c3d4e5f6a7b8', describe: null, changed: []]
-            """ }
-        }
-        then { assert function.success; assert function.result.contains('used an unknown commit, this run uses a1b2c3d4e5f6.') }
+        when { function { """input[0] = ['an unknown commit', 'a1b2c3d4e5f6']""" } }
+        then { assert function.success; assert function.result.contains('results from an unknown commit, a1b2c3d4e5f6.') }
     }
 }

@@ -120,30 +120,36 @@ def plain(v) {
     return v.toString()
 }
 
-// -resume reuses the cached tasks of the earlier run. If the pipeline code changed since then, a task whose script did
-// not change keeps its result from the earlier code, so the results can mix two code versions. Called before
-// writeProvenance, which replaces the earlier run's provenance.json.
-def warnIfResumeChangedCode(Map code) {
+// -resume reuses the cached tasks of earlier runs. If the pipeline code changed since then, a task whose script did
+// not change keeps its result from the earlier code, so the results can mix code versions. provenance.json keeps the
+// code of every launch into this outdir since the last fresh run (pipeline.code_history), so a second -resume on the
+// new code still warns. Called before writeProvenance, which replaces the earlier provenance.json. Returns the history
+// for this run's record.
+def codeHistory(Map code) {
+    def now = codeName(code)
     def earlier = file("${params.outdir}/pipeline_info/provenance.json")
     if( !workflow.resume || !earlier.exists() )
-        return
+        return [now]
     def before = null
     try {
         before = new groovy.json.JsonSlurper().parseText(earlier.text)?.pipeline
     } catch( Exception e ) {
         log.debug "could not read ${earlier}: ${e.message}"
     }
-    def text = resumeCodeWarning(before, code)
+    def history = (before?.code_history ?: [codeName(before)]) + [now]
+    def text = resumeCodeWarning(history)
     if( text )
         log.warn text
+    return history
 }
 
-// the warning text, or null when the earlier run used the same code (same commit, no edited files in either run)
-def resumeCodeWarning(Map before, Map code) {
-    if( before?.commit && before.commit == code?.commit && !before.changed && !code?.changed )
+// the warning text for the code history of an outdir (oldest first), or null when every launch used the same clean
+// commit. Edited files always warn: two launches "with edited files" can hold different edits.
+def resumeCodeWarning(List history) {
+    if( history.size() < 2 || (history.unique(false).size() == 1 && !history.any { h -> h.toString().contains('edited files') || h.toString().contains('unknown commit') }) )
         return null
-    "-resume with different pipeline code: the earlier run used ${codeName(before)}, this run uses ${codeName(code)}. " +
-        "Cached tasks whose scripts did not change keep the earlier code's results, so the results can mix two code " +
+    "-resume with different pipeline code: this outdir holds results from ${history.unique(false).join(', ')}. " +
+        "Cached tasks whose scripts did not change keep the earlier code's results, so the results can mix code " +
         "versions. For results you may use, start a new run in a new outdir."
 }
 

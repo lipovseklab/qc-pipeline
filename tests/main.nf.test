@@ -33,6 +33,7 @@ nextflow_pipeline {
             assert prov.dataset.stages == ['qc', 'doublets', 'outliers']
             assert prov.params.seed == 444
             assert prov.references == [:]                // stub runs hash nothing
+            assert prov.pipeline.code_history.size() == 1      // a fresh run: one code version
             // this run's own copy, named by its trace suffix and the stages it ran, identical to provenance.json
             def own = new File("$outputDir/pipeline_info").listFiles().findAll { f -> f.name ==~ /provenance_.+_qc-outliers\.json/ }
             assert own.size() == 1

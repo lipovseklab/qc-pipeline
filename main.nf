@@ -15,7 +15,7 @@
 
 include { validateParameters } from 'plugin/nf-schema'
 include { stagesToRun; checkRenamedSettings; checkOutdir; readSamplesheet; contractArgs; speciesFile; referenceFiles; checkImages; checkTextSettings; checkSubsets; checkProgrammesSelectedK; reportArgs } from './subworkflows/local/utils_pipeline/main.nf'
-include { checkCodeState; warnIfNotRelease; warnIfResumeChangedCode; writeProvenance; containerHashes; referenceHashes } from './subworkflows/local/provenance/main.nf'
+include { checkCodeState; warnIfNotRelease; codeHistory; writeProvenance; containerHashes; referenceHashes } from './subworkflows/local/provenance/main.nf'
 include { check_contract } from './modules/local/check_contract/main.nf'
 include { STAGE_CELLBENDER } from './subworkflows/local/stage_cellbender/main.nf'
 include { STAGE_QC }       from './subworkflows/local/stage_qc/main.nf'
@@ -47,7 +47,7 @@ workflow {
     def (meta, adata_file) = readSamplesheet(stages)
     checkImages(stages)                     // every container image the stages need
     warnIfNotRelease(code)
-    warnIfResumeChangedCode(code)           // -resume with other code: results can mix two versions
+    code = code + [code_history: codeHistory(code)]   // warns when -resume mixes code versions in outdir
 
     // ---- provenance: written now (status running) and again when the run ends ----
     def range = "${stages.first()}-${stages.last()}"
