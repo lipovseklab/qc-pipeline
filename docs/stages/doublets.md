@@ -110,7 +110,7 @@ profile.
 
 Every package that this stage uses, with versions and licences: [Citations](../citations.md).
 
-- scDblFinder: Germain PL, Lun A, Garcia Meixide C, Macnair W, Robinson MD. *F1000Research* 10:979 (2021).
+- scDblFinder: Germain PL, Lun A, Garcia Meixide C, Macnair W, Robinson MD. *F1000Research* 10:979 (2022).
   [doi:10.12688/f1000research.73600.2](https://doi.org/10.12688/f1000research.73600.2). Version 1.24.10
 - vaeda: Schriever H, Kostka D. *Bioinformatics* 39:btac720 (2023).
   [doi:10.1093/bioinformatics/btac720](https://doi.org/10.1093/bioinformatics/btac720). Repository commit 7b4979c

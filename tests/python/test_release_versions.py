@@ -6,6 +6,7 @@ For a release version (no 'dev' suffix):
 - CITATIONS.md: the reference under "How to cite scstages" names the version.
 - CITATION.cff: `version` is the version; `date-released` is the date of the CHANGELOG.md heading.
 A dev version skips these checks: between releases the files still name the last release.
+The title of the reference is the same in CITATION.cff, CITATIONS.md and README.md (checked for every version).
 """
 import re
 
@@ -47,3 +48,10 @@ def test_citation_cff_names_the_release_and_its_date():
     m = re.search(rf'^## \[{re.escape(version)}\] - (\d{{4}}-\d{{2}}-\d{{2}})$', CHANGELOG.read_text(), re.M)
     assert m, f'no dated CHANGELOG.md heading for {version}'
     assert cff_field('date-released') == m.group(1), 'CITATION.cff date-released (the CHANGELOG.md heading date)'
+
+
+def test_the_reference_title_is_the_same_everywhere():
+    title = cff_field('title')
+    for name in ['CITATIONS.md', 'README.md']:
+        text = (ROOT / name).read_text()
+        assert f'Lipovsek M. {title}. Version' in text, f'{name}: the reference title is not {title!r}'
