@@ -371,8 +371,11 @@ def cellbender_methods(CB: dict) -> list:
     elif run.get('source') == 'run':
         expected = ('from the cellbender CSV, per batch (CellBender\'s own estimates where a value is blank)'
                     if run.get('expected') == 'csv' else 'CellBender\'s own estimates')
-        first = (f'{name}, one run per batch: fpr {run["fpr"]:g}, {run["epochs"]} epochs, learning rate '
-                 f'{run["learning_rate"]:g}. Expected cells and droplets: {expected}.')
+        parts = [f'fpr {run["fpr"]:g}' if 'fpr' in run else '', f'{run["epochs"]} epochs' if 'epochs' in run else '',
+                 f'learning rate {run["learning_rate"]:g}' if 'learning_rate' in run else '']
+        settings = ', '.join(p for p in parts if p)
+        first = (f'{name}, one run per batch{": " + settings if settings else ""}. Expected cells and droplets: '
+                 f'{expected}.')
     else:
         first = f'{name}.'
     return [first, f'Nuclei kept: cell probability > {CB["min_probability"]:g}. The counts stay raw.']
@@ -388,7 +391,9 @@ def doublet_rate(doublets: dict, column: str) -> list:
 
 def basis_methods(U: dict) -> str:
     """How the basis was chosen: the qc_basis setting and, with auto, the rule in the record."""
-    setting = U.get('basis_setting', 'auto')
+    setting = U.get('basis_setting')
+    if setting is None:
+        return 'How the basis was chosen is not recorded (an older run).'
     if setting != 'auto':
         return f'Basis set with qc_basis: {setting}, with its best map.'
     if U.get('basis_rule'):

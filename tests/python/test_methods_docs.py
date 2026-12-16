@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from core.settings import param_name
+
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / 'bin'
 DOCS = ROOT / 'docs'
@@ -77,7 +79,7 @@ def setting_default(name: str):
     groups = yaml.safe_load((ROOT / 'assets' / 'settings.yaml').read_text())
     for group, spec in groups.items():
         for key, s in spec['settings'].items():
-            if (key if group == 'run' else f'{group}_{key}') == name:
+            if param_name(group, key) == name:
                 return s['default']
     raise AssertionError(f'no setting {name} in assets/settings.yaml')
 

@@ -40,7 +40,7 @@ Two different cut-offs are used here. Both can be 0.9, but they measure differen
 
 | Term | Meaning | Setting |
 |---|---|---|
-| reproducibility | the share of the runs that find the programme ¹ | `programmes_k_rule_cosine` (0.9) |
+| reproducibility | the share of the runs that find the programme ¹ (a match: cosine of at least `programmes_k_rule_cosine`, 0.9) | – |
 | reliable | reproducibility of at least r: 0.8, or 0.9 | `programmes_k_rule_reproducibility` (0.8, 0.9) |
 | new | a reliable programme with no match at the previous k of the grid ² | – |
 

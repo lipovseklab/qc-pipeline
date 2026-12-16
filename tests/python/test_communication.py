@@ -462,8 +462,8 @@ def test_methods_list_only_the_caveats_the_run_could_give():
     assert all(c in text for c in ('contact, not adjacent', 'type disputed', 'connectomeDB rejected'))
     text = page.caveat_text({'settings': {}, 'resource_columns': ['type', 'connectomedb rejected subunit pair']})
     assert 'contact, not adjacent' not in text and 'type disputed' not in text and 'connectomeDB rejected' in text
-    assert page.caveat_text({'settings': {'communication_adjacency': 'a.csv'}, 'resource_columns': []}).startswith(
-        'Caveats: none checked.')
+    text = page.caveat_text({'settings': {'communication_adjacency': 'a.csv'}, 'resource_columns': []})
+    assert text.startswith('Caveats: none checked:') and 'no type column' in text and 'adjacency' not in text
 
 
 def test_communication_records_the_rank_cutoff_for_the_methods():

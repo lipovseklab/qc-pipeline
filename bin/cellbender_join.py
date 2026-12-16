@@ -54,6 +54,14 @@ def build_parser():
     return p
 
 
+def check_run_args(parser, args):
+    """--source run needs every run setting: the QC report's Methods quotes them."""
+    missing = [f'--{n.replace("_", "-")}' for n in ('fpr', 'epochs', 'learning_rate', 'expected')
+               if getattr(args, n) is None]
+    if args.source == 'run' and missing:
+        parser.error(f'--source run needs {", ".join(missing)}')
+
+
 def run_record(args) -> dict:
     """How CellBender ran, for Methods. The run settings only when it ran here (uns holds no None)."""
     run = {'source': args.source, 'fpr': args.fpr, 'epochs': args.epochs, 'learning_rate': args.learning_rate,
@@ -84,7 +92,9 @@ def knee(obs: pd.DataFrame, transcripts: str, rng) -> pd.DataFrame:
 
 
 def main():
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    check_run_args(parser, args)
     metrics = json.loads(args.metrics)
     adata = ad.read_h5ad(args.adata)
     obs = adata.obs

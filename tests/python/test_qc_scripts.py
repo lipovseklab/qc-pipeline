@@ -180,6 +180,10 @@ def test_cellbender_join_records_how_cellbender_ran(tmp_path):
         run(*base, *extra, cwd=tmp_path)
         cb = ad.read_h5ad(tmp_path / 'adata_cellbender.h5ad').uns['cellbender']
         assert (dict(cb['run']) if 'run' in cb else None) == want
+    # --source run without its settings: refused, so the QC report never quotes a missing value
+    r = subprocess.run([sys.executable, str(BIN / 'cellbender_join.py'), *map(str, base[1:]), '--source', 'run',
+                        '--fpr', '0.01'], cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode != 0 and '--source run needs --epochs, --learning-rate, --expected' in r.stderr
 
 
 def test_qc_methods_say_how_each_step_ran():
@@ -196,6 +200,9 @@ def test_qc_methods_say_how_each_step_ran():
     text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5,
                                                   'run': {'source': 'files'}}))
     assert 'run outside the pipeline (cellbender_h5)' in text and 'one run per batch' not in text
+    text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5,
+                                                  'run': {'source': 'run', 'expected': 'own'}}))
+    assert 'one run per batch. Expected cells' in text                  # a record without the settings: no KeyError
     text = ' '.join(qc_report.cellbender_methods({'version': '0.3.0', 'min_probability': 0.5}))
     assert 'one run per batch' not in text and 'outside' not in text
     d = {'methods': ['scdblfinder', 'vaeda']}
@@ -207,6 +214,7 @@ def test_qc_methods_say_how_each_step_ran():
     assert qc_report.doublet_rate({**d, 'rate': ''}, 'my_calls') == []
     assert 'best pair wins' in qc_report.basis_methods({'basis_setting': 'auto', 'basis_rule': 'pair mean'})
     assert 'older run' in qc_report.basis_methods({'basis_setting': 'auto'})
+    assert 'not recorded' in qc_report.basis_methods({})
     assert 'qc_basis: pca' in qc_report.basis_methods({'basis_setting': 'pca'})
     obs = pd.DataFrame({'plate': ['A']}, index=['a'])
     adata = ad.AnnData(obs=obs, uns={'qc': {'basis': 'msDM', 'projection': 'MAP', 'leiden': 'igraph',

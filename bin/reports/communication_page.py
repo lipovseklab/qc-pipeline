@@ -241,8 +241,14 @@ def caveat_text(record: dict) -> str:
         ('"connectomeDB rejected" (connectomeDB2020 excluded the pair)',
          bool(cols & {'connectomedb rejected', 'connectomedb rejected subunit pair'}))] if ok]
     if not checked:
-        return ('Caveats: none checked. The run has no adjacency table (communication_adjacency), and the resource '
-                'has no type check or connectomeDB2020 columns.')
+        missing = [why for why, gone in [
+            ('the run has no adjacency table (communication_adjacency)',
+             not record['settings'].get('communication_adjacency')),
+            ('the resource has no type column', 'type' not in cols),
+            ('the resource has no type check column', 'type check' not in cols),
+            ('the resource has no connectomeDB2020 columns',
+             not cols & {'connectomedb rejected', 'connectomedb rejected subunit pair'})] if gone]
+        return 'Caveats: none checked: ' + '; '.join(missing) + '.'
     return 'Caveats (labels only, nothing is removed): ' + ', '.join(checked) + '.'
 
 
