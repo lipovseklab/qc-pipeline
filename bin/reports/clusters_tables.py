@@ -203,6 +203,8 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
                          for r in pair.itertuples(index=False) if (r.group1, r.group2) in pi]
         out['camera_rest'] = [[r.group1, clean(_go_name(r.set)), int(r.n_genes), r.direction, *_num([r.FDR])]
                               for r in rest.itertuples(index=False)]
+    rep_col = meta.get('replicate')
+    out['replicates'] = int(logn.obs[rep_col].nunique()) if rep_col and rep_col in logn.obs else None
     out['replication'] = replication_warning(out)
     return out
 
@@ -212,10 +214,16 @@ THIN_SHARE = 0.5        # more than this share of the tested pairs across replic
 
 def replication_warning(cc: dict) -> Optional[str]:
     """The warning at the top of the cluster tabs when replication is thin: no replicate column (nucleus-level
-    tests), or most tested pairs across replicates (cluster and replicate confounded). None otherwise."""
+    tests), fewer replicates in the scope than clusters_min_replicates (no pair can be tested for merging), or most
+    tested pairs across replicates (cluster and replicate confounded). None otherwise."""
     meta = cc.get('meta') or {}
     rep = meta.get('replicate') or 'replicate'
     pairs = (cc.get('de') or {}).get('pairs') or []
+    n, need = cc.get('replicates'), meta.get('min replicates')
+    if n is not None and need is not None and n < int(need):
+        return (f'Too few {rep}s: this scope has {n}, and the merge rule needs pairs that share {need} '
+                f'(clusters_min_replicates). No cluster pair was tested, so no clusters were merged.'
+                + ('' if pairs else ' There are no cluster DGEs.'))
     if meta.get('test') == TESTS['nucleus'] or (pairs and all(p[4] == TESTS['nucleus'] for p in pairs)):
         return ('No replicate column: each nucleus is one sample, so p-values and FDRs are underestimated: they are '
                 'reported as smaller than the data support (nuclei of one animal are not independent). Use them to '

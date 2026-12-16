@@ -666,3 +666,12 @@ def test_explorer_maps_take_the_programme_genes_with_the_highest_rho():
                       'programme': [True, True, True, False, True, True]})
     got = programmes_page.programme_map_genes(p, ['g1', 'g2', 'g3', 'g4'], n=2)
     assert got == {1: ['g2', 'g3']}      # g2's best cluster counts; g4 is not a programme gene; g5 is not in the data
+
+
+def test_too_few_replicates_in_a_scope_is_warned():
+    """One pool in a scope: pseudobulk has one sample per cluster, so nothing is tested. The report says so."""
+    from reports.clusters_tables import replication_warning
+    cc = {'meta': {'replicate': 'pool', 'min replicates': 3}, 'replicates': 1, 'de': {'pairs': []}}
+    w = replication_warning(cc)
+    assert w.startswith('Too few pools: this scope has 1') and 'no cluster DGEs' in w
+    assert replication_warning({**cc, 'replicates': 3}) is None
