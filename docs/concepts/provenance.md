@@ -56,7 +56,7 @@ tests, and cNMF. The seed is recorded at each stage.
    gave a cluster ARI of 0.84 to 1.0, and 1.0 at the chosen resolution. With `qc_n_jobs: 1`, the QC graph is
    expected to be the same (not tested). See [Repeatability](count-split.md#repeatability).
 2. The maps are for display only. No result depends on them.
-3. Two runs of the same data on the same HPC system gave closely matching programmes. For each GEP matched between
+3. Two runs of the same data on the same machine gave closely matching programmes. For each GEP matched between
    the runs, the median correlation was 0.996 to 0.998 for the gene spectra and 0.994 to 0.996 for the usage per
    nucleus (two scopes). The k rule chose a different k in both scopes. Record the chosen k with your results.
 
