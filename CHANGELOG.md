@@ -29,8 +29,7 @@ scstages 2.0.0 rebuilds the pipeline as a chain of stages: each reads one AnnDat
 - One command that sets up the images and the reference files
   ([Install](https://lipovseklab.github.io/scstages/install/)).
 - A run stops if its output folder holds an earlier run, unless you resume or set `overwrite`.
-- A warning when `-resume` runs other code than the earlier run.
-- Checksums of the reference files in the provenance record.
+- Checksums of the reference files in the provenance record, and a warning when `-resume` runs other code.
 - Profiles for Slurm and UCL Myriad.
 - A documentation site (<https://lipovseklab.github.io/scstages/>).
 - A citation file and a "How to cite" section.
@@ -45,7 +44,7 @@ scstages 2.0.0 rebuilds the pipeline as a chain of stages: each reads one AnnDat
   ([Outliers](https://lipovseklab.github.io/scstages/stages/outliers/)).
 - Doublet calling is its own stage.
 - One smaller image per stage, built from locked package lists, with the package licences.
-- vaeda's doublet calls are repeatable and differ from 1.x.
+- vaeda's doublet calls are reproducible.
 
 ### Removed
 
