@@ -221,8 +221,8 @@ def replication_warning(cc: dict) -> Optional[str]:
     pairs = (cc.get('de') or {}).get('pairs') or []
     n, need = cc.get('replicates'), meta.get('min replicates')
     if n is not None and need is not None and n < int(need):
-        return (f'Too few {rep}s: this scope has {n}, and the merge rule needs pairs that share {need} '
-                f'(clusters_min_replicates). No cluster pair was tested, so no clusters were merged.'
+        return (f'Too few {rep}s: this scope has {n}, and the merge rule needs pairs that share at least '
+                f'{need} (clusters_min_replicates). No pair could be tested for merging, so no clusters were merged.'
                 + ('' if pairs else ' There are no cluster DGEs.'))
     if meta.get('test') == TESTS['nucleus'] or (pairs and all(p[4] == TESTS['nucleus'] for p in pairs)):
         return ('No replicate column: each nucleus is one sample, so p-values and FDRs are underestimated: they are '
