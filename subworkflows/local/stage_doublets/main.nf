@@ -6,6 +6,7 @@
 
 include { doublets_inputs }      from '../../../modules/local/doublets_inputs/main.nf'
 include { doublets_scdblfinder } from '../../../modules/local/doublets_scdblfinder/main.nf'
+include { doublets_scdblfinder_join } from '../../../modules/local/doublets_scdblfinder_join/main.nf'
 include { doublets_vaeda }       from '../../../modules/local/doublets_vaeda/main.nf'
 include { doublets_combine }     from '../../../modules/local/doublets_combine/main.nf'
 include { doubletUnit }          from '../utils_pipeline/main.nf'
@@ -23,9 +24,12 @@ workflow STAGE_DOUBLETS {
     def vaeda_csv = channel.value([])
     def versions  = channel.empty()
     if( params.doublets_method in ['scdblfinder', 'both'] ) {
-        doublets_scdblfinder(doublets_inputs.out.scdblfinder, unit)
-        scdbl_csv = doublets_scdblfinder.out.csv
-        versions  = versions.mix(doublets_scdblfinder.out.version)
+        // one task per unit; k (its place among the units) comes from the file name, scDblFinder_in_<k>.h5ad
+        doublets_scdblfinder(doublets_inputs.out.scdblfinder.flatten()
+            .map { f -> [f.baseName.tokenize('_')[-1] as int, f] })
+        doublets_scdblfinder_join(doublets_scdblfinder.out.rds.collect(), doublets_inputs.out.barcodes)
+        scdbl_csv = doublets_scdblfinder_join.out.csv
+        versions  = versions.mix(doublets_scdblfinder_join.out.version)
     }
     if( params.doublets_method in ['vaeda', 'both'] ) {
         doublets_vaeda(doublets_inputs.out.vaeda, unit)

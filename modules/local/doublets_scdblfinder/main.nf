@@ -1,27 +1,26 @@
 /*
-* scDblFinder, run within each doublet unit (samples = unit), with the expected rate when doublets_rate is set.
+* scDblFinder on one doublet unit (one task per unit), with the expected rate when doublets_rate is set. The calls
+* are the same as one run over all units (bin/doublets_scdblfinder.R).
 */
 process doublets_scdblfinder {
-    label 'process_high_memory'
+    tag "${stream}"
+    label 'process_single'
     container "${params.container_dir}/doublets.sif"
 
     input:
-    path adata
-    val unit
+    tuple val(stream), path(adata)
 
     output:
-    path 'doublets_scdblfinder.csv', emit: csv
-    path 'version_scdblfinder.txt',  emit: version
+    path 'doublets_scdblfinder_*.rds', emit: rds
 
     script:
     def rate = params.doublets_rate == null ? 'NA' : params.doublets_rate
     """
-    doublets_scdblfinder.R ${adata} ${unit} ${task.cpus} ${params.seed} ${rate}
+    doublets_scdblfinder.R unit ${adata} ${params.seed} ${stream} ${rate}
     """
 
     stub:
     """
-    touch doublets_scdblfinder.csv
-    echo stub > version_scdblfinder.txt
+    touch doublets_scdblfinder_${String.format('%04d', stream as int)}.rds
     """
 }
