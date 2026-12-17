@@ -94,6 +94,9 @@ Each task has a size label. `conf/base.config` gives each label its cores, memor
 The programmes stage sizes its factorisation tasks by name: 1 core, 8 GB, 24 hours each. If these tasks run out of
 time, lower `programmes_stride` (fewer factorisations per task).
 
+The clusters stage's edgeR tasks (`clusters_test`, `clusters_dge`) get 24 hours each. A large data set has many
+pairs to test, and each test fits the whole design again.
+
 To change a size, add a `withLabel` or `withName` block to your `-c` config.
 A change of size (cores, memory or time) does not make `-resume` run a finished task again: Nextflow does not
 include the size in a task's cache key.

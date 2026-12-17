@@ -455,11 +455,12 @@ def test_edger_pairs_reports_across_replicates_pairs_only_as_de_treat_unpaired(t
                        text=True)
     assert r.returncode == 0, r.stderr
     e = pd.read_csv(tmp_path / 'res0.6_edger.csv', dtype={'a': str, 'b': str}).set_index(['a', 'b'])
+    assert 'de_qlf_lfc' not in e.columns                                           # glmTreat only
     assert list(e['test']) == ['paired'] + ['across replicates'] * 3
     assert list(e['replicates']) == [4, 1, 1, 0]
     assert e.loc[('0', '1'), 'de_treat'] > 0 and pd.isna(e.loc[('0', '1'), 'de_treat_unpaired'])
     across = e.loc[[('0', '2'), ('1', '2'), ('0', '3')]]
-    assert across[['de_treat', 'genes_tested', 'de_qlf_lfc']].isna().all().all()    # rule 1 never merges them
+    assert across[['de_treat', 'genes_tested']].isna().all().all()    # rule 1 never merges them
     assert across.loc[('0', '2'), 'de_treat_unpaired'] == 0 and across.loc[('1', '2'), 'de_treat_unpaired'] > 0
     assert pd.isna(across.loc[('0', '3'), 'de_treat_unpaired'])                    # no shared replicate: no test
 
