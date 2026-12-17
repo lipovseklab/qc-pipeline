@@ -131,7 +131,7 @@ Tables in `tables/`:
 The AnnData holds log-normalised `X`, raw counts in `layers['counts']`, the final cluster (`cluster[_<subset>]`),
 its support (the share of splits that found it), the dispersion groups (`dispersion_group[_<subset>]`), the TopOMetry
 basis, graph and maps, and the record `uns['<record>']`. `topographs/` holds the scope's TopOGraph and the selected
-split's (none with `clusters_basis: pca`).
+split's (none with `clusters_basis: pca`). A split's TopOGraph has no 2-D maps: the splits do not draw them.
 
 Every long table has a `subset` column first, so you can join the tables of all scopes.
 

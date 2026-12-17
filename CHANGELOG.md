@@ -15,10 +15,12 @@ All notable changes to scstages are listed here. The format follows
 - The reference to cite scstages is now "scstages: a modular Nextflow pipeline for single-nucleus RNA-seq"
   ([Citations](https://lipovseklab.github.io/scstages/citations/)).
 - Report Methods tabs give each rule's numbers from the run's record.
+- Count splits no longer draw TopOMetry 2-D maps, which nothing reads. A split's TopOGraph has no maps. Same clusters.
 - k rule: the largest `programmes_k_rule_reproducibility` (default 0.9) gives k. The others are shown for information. Same k as before.
 
 ### Fixed
 
+- `qc_projections` now sets the maps TopOMetry draws. Before, it always drew MAP and PaCMAP. The default gives the same maps.
 - scDblFinder reference: the year is 2022 (the cited version 2 of the article).
 
 ## [2.0.0] - 2026-12-16

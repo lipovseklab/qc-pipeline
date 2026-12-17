@@ -149,7 +149,9 @@ def fit_graph(counts: ad.AnnData, basis: str, args) -> tuple:
     if basis == 'pca':
         pca_baseline(adata, args.pca_comps, args.pca_npcs, args.n_neighbors, args.seed, umap=False)
         return adata, adata.obsp['pca_connectivities'], None
-    tg = tp.sc.fit_adata(adata, projections=(), do_leiden=False, **topometry_kwargs(args))
+    # projection_methods=[]: TopOGraph.fit draws its maps (MAP and PaCMAP) by default, before fit_adata reads
+    # `projections`; a split needs none. The graph is built before the maps, so it does not change.
+    tg = tp.sc.fit_adata(adata, projections=(), do_leiden=False, projection_methods=[], **topometry_kwargs(args))
     return adata, sp.csr_matrix(getattr(tg, BASES[basis]['graph'])), tg
 
 
@@ -190,7 +192,9 @@ def main():
     log.info(f'{adata.n_obs:,} nuclei, {adata.n_vars:,} highly variable genes')
 
     pca_baseline(adata, args.pca_comps, args.pca_npcs, args.n_neighbors, seed)
-    tg = tp.sc.fit_adata(adata, projections=tuple(args.projections.split(',')), do_leiden=False,
+    # projection_methods: TopOGraph.fit draws these maps itself (all of them by default, whatever `projections` says)
+    projections = args.projections.split(',')
+    tg = tp.sc.fit_adata(adata, projections=tuple(projections), do_leiden=False, projection_methods=projections,
                          **topometry_kwargs(args))
     tp.sc.intrinsic_dim(adata, tg=tg, id_methods=[args.id_method], n_jobs=args.n_jobs)
     evaluation = tp.sc.evaluate_representations(adata, tg, return_df=True, plot_results=False,
