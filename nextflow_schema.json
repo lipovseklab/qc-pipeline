@@ -624,6 +624,12 @@
           ],
           "description": "obs column shown next to the clusters. The report shows its two most common values per cluster."
         },
+        "clusters_dge_chunk_size": {
+          "type": "integer",
+          "description": "Contrasts per cluster DGE task. A contrast is one pair of final clusters, or one cluster against the rest. Lower it if these tasks run out of time. The results do not change.",
+          "default": 50,
+          "minimum": 1
+        },
         "clusters_save_topographs": {
           "type": "string",
           "description": "Keep the TopOGraph of the selected split only, or of every split. One of `selected` or `all`.",

@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Clusters stage, edgeR part (bin/clusters.py writes the inputs). Two modes:
+# Clusters stage, edgeR part (bin/clusters.py writes the inputs). The modes:
 #
 #   pairs <lfc> <fdr> <min_replicates> <min_nuclei>
 #       In the working folder (one count split), for each start resolution <res>: the half-B counts
@@ -21,6 +21,15 @@
 #       against every other cluster the cluster was tested against.
 #       Writes dge_pairs.csv.gz, dge_markers.csv.gz, camera_go.csv.gz, pair_summary.csv, logcpm.csv, fit_info.txt.
 #
+#   dge_fit <lfc> <fdr> <min_replicates> <min_nuclei> <max_nuclei> <seed> [gmt]
+#   dge_chunk <lfc> <fdr> <min_replicates> <min_nuclei> <first> <last>
+#   dge_combine <lfc> <fdr> <min_replicates> <min_nuclei>
+#       Mode dge in three steps, so the contrasts can run in several tasks; the outputs are the same. dge_fit makes
+#       the shared fit and the pair table, and writes dge_fit.rds and jobs.txt (the number of contrasts: the pairs,
+#       then each cluster against the rest). dge_chunk runs contrasts <first> to <last> (1-based) in a folder with
+#       dge_fit.rds, and writes dge_chunk_<first>.rds. dge_combine reads dge_fit.rds and every dge_chunk_*.rds and
+#       writes the files of mode dge.
+#
 # Samples. With a replicate column, a sample is the half-B counts of one cluster in one replicate (pseudobulk), and
 # one fit covers every cluster: design ~ 0 + cluster + replicate. A pair in >= min_replicates shared replicates is a
 # 'paired' test; fewer, and the test is 'across replicates' (cluster and replicate are confounded); in mode pairs such
@@ -32,7 +41,7 @@
 # if seen in 10% of the smaller group's nuclei), since a single nucleus rarely holds 10 counts of a gene.
 #
 # Parallel over the task's cores (NXF_TASK_CPUS, else 1): in mode pairs, the fits of all resolutions, then the pairs
-# of all resolutions; in mode dge, the contrasts.
+# of all resolutions; in modes dge and dge_chunk, the contrasts.
 suppressPackageStartupMessages({library(edgeR); library(Matrix); library(parallel)})
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -199,16 +208,18 @@ if (mode == "pairs") {
             " sharing a replicate with 0 genes, reported only; ", sum(r$test == ACROSS & r$replicates == 0, na.rm = TRUE),
             " sharing no replicate)")
   }
-} else if (mode == "dge") {
-  MAX_NUCLEI <- as.integer(args[6]); SEED <- as.integer(args[7])
-  gmt <- if (length(args) > 7) args[8] else ""
-  d <- read_input("dge")
-  levs <- cluster_order(d$samples$cluster)
-  sets <- NULL
-  if (nzchar(gmt) && file.exists(gmt)) {
-    lines <- strsplit(readLines(gmt), "\t")
-    sets <- setNames(lapply(lines, function(x) x[-(1:2)]), vapply(lines, `[`, "", 1))
-  }
+} else if (mode %in% c("dge", "dge_fit", "dge_chunk", "dge_combine")) {
+  if (mode %in% c("dge", "dge_fit")) {
+    MAX_NUCLEI <- as.integer(args[6]); SEED <- as.integer(args[7])
+    gmt <- if (length(args) > 7) args[8] else ""
+    d <- read_input("dge")
+    levs <- cluster_order(d$samples$cluster)
+    sets <- NULL
+    if (nzchar(gmt) && file.exists(gmt)) {
+      lines <- strsplit(readLines(gmt), "\t")
+      sets <- setNames(lapply(lines, function(x) x[-(1:2)]), vapply(lines, `[`, "", 1))
+    }
+  } else list2env(readRDS("dge_fit.rds"), environment())   # dge_chunk, dge_combine: the state dge_fit saved
   camera_of <- function(m, con, contrast_name, g1, g2) {
     if (is.null(sets) || is.null(m$fit)) return(NULL)
     idx <- ids2indices(sets, rownames(m$y))
@@ -219,27 +230,40 @@ if (mode == "pairs") {
                direction = r$Direction, p = signif(r$PValue, 4), FDR = signif(r$FDR, 4))
   }
   with_disp <- function(m) { if (!is.null(sets) && !is.null(m$fit)) m$ydisp <- estimateDisp(m$y, m$design); m }
+  # pseudobulk: one fit of every cluster (and its dispersion for camera), shared by all contrasts
+  if (mode %in% c("dge", "dge_fit")) {
+    global <- if (d$nucleus) NULL else if (length(levs) > 1) with_disp(fit_of(d, d$samples$sample, d$samples$cluster, TRUE))
+              else list(fit = NULL, y = matrix(nrow = 0, ncol = 0), aliased = "")
+    pr <- if (length(levs) > 1) t(combn(levs, 2)) else matrix(character(), 0, 2)
+    pairs <- data.frame(group1 = pr[, 1], group2 = pr[, 2])
+    # rep(): one final cluster gives no pairs, and a 0-row table takes no length-1 value
+    pairs$replicates_shared <- if (d$nucleus) rep(NA_integer_, nrow(pairs)) else
+      vapply(seq_len(nrow(pairs)), function(i) shared(d, pairs$group1[i], pairs$group2[i]), 0L)
+    # no shared replicate: not tested, as in rule 1 (the contrast would be indirect, through other clusters' replicate
+    # effects, or set by the replicate name order); markers against the rest still include the cluster
+    pairs$test <- if (d$nucleus) rep(NUCLEUS, nrow(pairs)) else
+      ifelse(pairs$replicates_shared >= MIN_REP, PAIRED, ifelse(pairs$replicates_shared >= 1, ACROSS, NO_SHARED))
+    # one job per contrast: the pairs, then each cluster against the rest (none with one final cluster)
+    n_jobs <- nrow(pairs) + if (length(levs) > 1) length(levs) else 0L
+  }
+  if (mode == "dge_fit") {
+    # everything the chunks and dge_combine need; the job count tells the pipeline how many chunks to run
+    saveRDS(list(MAX_NUCLEI = MAX_NUCLEI, SEED = SEED, d = d, levs = levs, sets = sets, global = global,
+                 pairs = pairs, n_jobs = n_jobs), "dge_fit.rds")
+    writeLines(as.character(n_jobs), "jobs.txt")
+    log_info(length(levs), " clusters, ", n_jobs, " contrasts")
+    quit(save = "no")
+  }
   if (d$nucleus) {
     pair_fit <- function(a, b) { nc <- nucleus_cols(d, a, b, MAX_NUCLEI); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
     rest_fit <- function(a) { nc <- nucleus_cols(d, a, NULL, MAX_NUCLEI, SEED); with_disp(fit_of(d, nc$cols, nc$group, FALSE)) }
     rest_con <- function(m, a) contrast(m, a, "rest")
   } else {
     # one final cluster: no fit (a one-level design), so no pairs and no markers
-    global <- if (length(levs) > 1) with_disp(fit_of(d, d$samples$sample, d$samples$cluster, TRUE))
-              else list(fit = NULL, y = matrix(nrow = 0, ncol = 0), aliased = "")
     pair_fit <- function(a, b) global
     rest_fit <- function(a) global
     rest_con <- function(m, a) contrast(m, a)
   }
-  pr <- if (length(levs) > 1) t(combn(levs, 2)) else matrix(character(), 0, 2)
-  pairs <- data.frame(group1 = pr[, 1], group2 = pr[, 2])
-  # rep(): one final cluster gives no pairs, and a 0-row table takes no length-1 value
-  pairs$replicates_shared <- if (d$nucleus) rep(NA_integer_, nrow(pairs)) else
-    vapply(seq_len(nrow(pairs)), function(i) shared(d, pairs$group1[i], pairs$group2[i]), 0L)
-  # no shared replicate: not tested, as in rule 1 (the contrast would be indirect, through other clusters' replicate
-  # effects, or set by the replicate name order); markers against the rest still include the cluster
-  pairs$test <- if (d$nucleus) rep(NUCLEUS, nrow(pairs)) else
-    ifelse(pairs$replicates_shared >= MIN_REP, PAIRED, ifelse(pairs$replicates_shared >= 1, ACROSS, NO_SHARED))
 
   one_pair <- function(i) {
     if (pairs$test[i] == NO_SHARED) return(list(de = NULL, cam = NULL))
@@ -256,9 +280,26 @@ if (mode == "pairs") {
     list(de = cbind(cluster = a, test = if (d$nucleus) NUCLEUS else "against the mean of the rest", tables_of(m, con)),
          cam = camera_of(m, con, "vs rest", a, "rest"))
   }
-  pr_out <- checked(mclapply(seq_len(nrow(pairs)), one_pair, mc.cores = cores))
+  one_job <- function(j) if (j <= nrow(pairs)) one_pair(j) else one_rest(levs[j - nrow(pairs)])
+  if (mode == "dge_chunk") {
+    # jobs <first> to <last> (1-based; last < first: none)
+    first <- as.integer(args[6]); last <- as.integer(args[7])
+    jobs <- if (last >= first) first:last else integer()
+    out <- checked(mclapply(jobs, one_job, mc.cores = cores))
+    saveRDS(list(first = first, out = out), sprintf("dge_chunk_%08d.rds", first))
+    log_info(length(jobs), " contrasts from ", first)
+    quit(save = "no")
+  }
+  out <- if (mode == "dge") checked(mclapply(seq_len(n_jobs), one_job, mc.cores = cores)) else {
+    chunks <- lapply(sort(Sys.glob("dge_chunk_*.rds")), readRDS)
+    chunks <- chunks[order(vapply(chunks, `[[`, 0L, "first"))]
+    x <- do.call(c, lapply(chunks, `[[`, "out"))
+    if (length(x) != n_jobs) stop("the chunks hold ", length(x), " contrasts, not ", n_jobs)
+    x
+  }
+  pr_out <- out[seq_len(nrow(pairs))]
   # against the rest needs a rest: with one final cluster there are no markers (empty tables)
-  rest_out <- if (length(levs) > 1) checked(mclapply(levs, one_rest, mc.cores = cores)) else list()
+  rest_out <- out[setdiff(seq_len(n_jobs), seq_len(nrow(pairs)))]
   de <- do.call(rbind, lapply(pr_out, `[[`, "de"))
   if (is.null(de)) de <- data.frame(group1 = character(), group2 = character(), test = character(), gene = character(),
                                     logFC = numeric(), logCPM = numeric(), F = numeric(), p = numeric(), FDR = numeric(),

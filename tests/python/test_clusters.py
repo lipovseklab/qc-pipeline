@@ -1,5 +1,6 @@
 """Tests of bin/clusters.py (the clusters stage: the split, the rules, the test samples and the AnnData it writes):
 `pytest tests/python`. Data are made up here."""
+import gzip
 import os
 import shlex
 import subprocess
@@ -538,3 +539,62 @@ def test_edger_dge_does_not_test_pairs_that_share_no_replicate(tmp_path):
     assert not mk.loc[mk['cluster'] == '3', 'unique'].any()          # tested against no cluster: no unique genes
     # cluster 1's 40 up genes are up against 0 and 2 (the clusters it was tested against): unique
     assert mk[(mk['cluster'] == '1') & mk['unique']]['gene'].isin([f'g{i}' for i in range(40)]).sum() > 20
+
+
+@pytest.mark.skipif(_rscript() is None, reason='no Rscript with edgeR (set RSCRIPT)')
+@pytest.mark.parametrize('case', ['pseudobulk', 'nucleus', 'one cluster'])
+def test_edger_dge_in_chunks_writes_the_same_files_as_one_task(tmp_path, case):
+    """dge_fit, dge_chunk (2 contrasts each, each in its own folder, as in the pipeline) and dge_combine write the
+    same files as mode dge, byte for byte, with camera GO sets. One cluster has no contrasts: one empty chunk."""
+    rng = np.random.default_rng(2)
+    clusters = '0' if case == 'one cluster' else '012'
+    if case == 'nucleus':
+        rows = [(c, '', 1) for c in clusters for _ in range(30)]
+    else:
+        rows = [(c, f'r{i}', 100) for c in clusters for i in range(1, 5)]
+    table = pd.DataFrame({'sample': [f's{i}' for i in range(len(rows))], 'cluster': [c for c, _, _ in rows],
+                          'replicate': [r for _, r, _ in rows], 'nuclei': [n for _, _, n in rows]})
+    n_genes = 200
+    mean = np.full(n_genes, 50.0 if case == 'nucleus' else 200.0)
+    up = mean.copy()
+    up[:30] *= 8
+    counts = np.column_stack([rng.negative_binomial(20, 20 / (20 + (up if c == '1' else mean)))
+                              for c in table['cluster']])
+    genes = [f'g{i}' for i in range(n_genes)]
+    gmt = tmp_path / 'sets.gmt'
+    gmt.write_text(''.join(f'set{k}\tna\t' + '\t'.join(genes[k * 20:k * 20 + 20]) + '\n' for k in range(10)))
+    one, fit, comb = (tmp_path / x for x in ('one', 'fit', 'combine'))
+    for folder in (one, fit):
+        folder.mkdir()
+        (folder / 'genes.txt').write_text('\n'.join(genes) + '\n')
+        cs.write_test_input(str(folder / 'dge'), counts, table)
+    script = str(Path(__file__).resolve().parents[2] / 'bin' / 'clusters_edger.R')
+    head = ['1', '0.05', '3', '5']
+
+    def run(folder, *args):
+        r = subprocess.run(_rscript() + [script, *args], cwd=folder, capture_output=True, text=True,
+                           env={**os.environ, 'NXF_TASK_CPUS': '2'})
+        assert r.returncode == 0, r.stderr
+
+    run(one, 'dge', *head, '100', '1', str(gmt))
+    run(fit, 'dge_fit', *head, '100', '1', str(gmt))
+    n_jobs = int((fit / 'jobs.txt').read_text())
+    assert n_jobs == (0 if case == 'one cluster' else 3 + 3)
+    comb.mkdir()
+    (comb / 'dge_fit.rds').symlink_to(fit / 'dge_fit.rds')
+    for first in range(1, n_jobs + 1, 2) if n_jobs else [1]:
+        chunk = tmp_path / f'chunk_{first}'
+        chunk.mkdir()
+        (chunk / 'dge_fit.rds').symlink_to(fit / 'dge_fit.rds')
+        run(chunk, 'dge_chunk', *head, str(first), str(min(first + 1, n_jobs)))
+        (comb / f'dge_chunk_{first:08d}.rds').symlink_to(chunk / f'dge_chunk_{first:08d}.rds')
+    run(comb, 'dge_combine', *head)
+    for name in ('dge_pairs.csv.gz', 'dge_markers.csv.gz', 'camera_go.csv.gz', 'pair_summary.csv', 'logcpm.csv',
+                 'fit_info.txt'):
+        a, b = one / name, comb / name
+        if name.endswith('.gz'):
+            assert gzip.decompress(a.read_bytes()) == gzip.decompress(b.read_bytes()), name
+        else:
+            assert a.read_bytes() == b.read_bytes(), name
+    if case == 'pseudobulk':
+        assert not pd.read_csv(one / 'camera_go.csv.gz').empty                  # the GO sets were tested

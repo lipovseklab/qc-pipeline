@@ -48,6 +48,9 @@ For the whole data and for each subset (each is a scope, with its own output fol
       tests (quasi-likelihood F-test, FDR below the cut-off). Pairs that were not tested do not count
     - [camera](https://doi.org/10.1093/nar/gks461) on [GO gene sets](../reference/resources.md#go-biological-processes),
       for each pair and each cluster against the rest, when the GO file is there.
+
+   With replicates, one edgeR fit serves every test. The tests run in tasks of `clusters_dge_chunk_size` contrasts
+   each (a contrast is a pair, or a cluster against the rest).
 6. **Report.** Write the clusters report, the tables and the workbook.
 
 ## Running the stage
@@ -163,7 +166,9 @@ Every long table has a `subset` column first, so you can join the tables of all 
 | Task | Size label |
 |---|---|
 | `clusters_prepare`, `clusters_split` | `process_high` |
-| `clusters_test`, `clusters_dge` | `process_medium`, with 24 h |
+| `clusters_test`, `clusters_dge_chunk` | `process_medium`, with 24 h |
+| `clusters_dge_fit` | `process_medium`, with 1 core and 24 h |
+| `clusters_dge_combine` | `process_medium` |
 | `clusters_combine`, `clusters_finish`, `clusters_report` | `process_low` |
 
 ## References

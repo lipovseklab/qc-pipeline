@@ -323,6 +323,25 @@ nextflow_pipeline {
         }
     }
 
+    test("clusters_dge_chunk_size 2: each scope runs its 5 stub contrasts in 3 chunks, then one combine") {
+        options "-stub-run"
+        when {
+            params {
+                outdir                  = "$outputDir"
+                stop                    = 'clusters'
+                subsets                 = [[name: 'plate1', column: 'plate', values: ['plate1']]]
+                clusters_dge_chunk_size = 2
+            }
+        }
+        then {
+            assert workflow.success
+            def tasks = workflow.trace.tasks()
+            assert tasks.findAll { it.name.contains('clusters_dge_chunk') }.size() == 6
+            assert tasks.findAll { it.name.contains('clusters_dge_combine') }.size() == 2
+            assert path("$outputDir/clusters_plate1/tables/clusters_plate1.xlsx").exists()
+        }
+    }
+
     test("a replicate column: the clusters stage runs with it (tests/data/samplesheet_replicate.csv)") {
         options "-stub-run"
         when {

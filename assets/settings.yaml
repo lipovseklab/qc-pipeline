@@ -129,6 +129,7 @@ clusters:
     min_nuclei:          {type: integer, default: 10, minimum: 1, description: "Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped.<br>A pair that loses a cluster is not tested, so not merged."}
     max_nuclei:          {type: integer, default: 1000, minimum: 10, description: "Without a replicate column: the number of nuclei per cluster in each nucleus-level edgeR test. A seeded random sample selects them. At least `clusters_min_nuclei`."}
     describe:            {type: string, default: null, description: "obs column shown next to the clusters. The report shows its two most common values per cluster."}
+    dge_chunk_size:      {type: integer, default: 50, minimum: 1, description: "Contrasts per cluster DGE task. A contrast is one pair of final clusters, or one cluster against the rest. Lower it if these tasks run out of time. The results do not change."}
     save_topographs:     {type: string, default: selected, enum: [selected, all], description: "Keep the TopOGraph of the selected split only, or of every split. One of `selected` or `all`."}
 
 programmes:
