@@ -21,6 +21,7 @@ conf/*
 !conf/local.config
 !conf/slurm.config
 !conf/ucl_myriad.config
+!conf/ucl_myriad_tmpfs.config
 
 # containers: keep only the .def build recipes, not the built .sif images
 containers/*.sif

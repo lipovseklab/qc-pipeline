@@ -9,6 +9,7 @@ All notable changes to scstages are listed here. The format follows
 ### Added
 
 - Programmes report heatmaps: a log2 enrichment scale (the default) next to usage, to show GEPs a group uses less than average.
+- `ucl_myriad_tmpfs` profile (optional, with `ucl_myriad`): each task runs in the job's node-local temporary space.
 
 ### Changed
 
