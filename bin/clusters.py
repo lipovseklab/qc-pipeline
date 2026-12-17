@@ -617,7 +617,9 @@ def cmd_combine(args):
     per_split += [{'subset': args.subset_name, 'split': s, 'resolution': r,
                    'clusters': read_clusters(folders[s])[res_key(r)].nunique(), 'medoid': False}
                   for r in resolutions[len(tested):] for s in seeds]
-    pd.DataFrame(per_split).to_csv('splits_summary.csv', index=False)
+    # Int64 keeps the counts as integers next to the empty cells of the untested resolutions
+    counts = ['pairs tested', 'pairs merged', 'pairs not tested', UNPAIRED_ZERO, NO_SHARED]
+    pd.DataFrame(per_split).astype(dict.fromkeys(counts, 'Int64')).to_csv('splits_summary.csv', index=False)
     ari.round(3).rename_axis('split').to_csv('ari.csv')
     pd.concat([pd.DataFrame({'subset': args.subset_name, 'barcode': idx, 'split': s,
                              'cluster_start': start_lab[s].to_numpy(), 'cluster_split': lab[s].to_numpy()})
