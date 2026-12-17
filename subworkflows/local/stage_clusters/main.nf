@@ -1,7 +1,8 @@
 /*
 * Clusters stage: count-split clustering of the whole data and of each subset (a scope each), with cluster DGEs and GO.
 *
-*   prepare (nuclei, genes, TopOMetry on the full counts, dispersion groups) → split × clusters_splits → edgeR pair tests per split
+*   prepare (nuclei, genes, TopOMetry on the full counts, dispersion groups) → split × clusters_splits → edgeR pair tests per split,
+*   one start resolution at a time, until at least half the splits merge a pair (the later resolutions are not tested)
 *   → combine (the rules, the final clusters) → DGEs on the medoid split's half B → finish (AnnData, tables, Excel)
 *   → report (HTML)
 *
@@ -11,12 +12,15 @@
 
 include { clusters_prepare } from '../../../modules/local/clusters_prepare/main.nf'
 include { clusters_split }   from '../../../modules/local/clusters_split/main.nf'
-include { clusters_test }    from '../../../modules/local/clusters_test/main.nf'
+include { CLUSTERS_TEST_RESOLUTION as TEST_RES_1 } from '../clusters_test_resolution/main.nf'
+include { CLUSTERS_TEST_RESOLUTION as TEST_RES_2 } from '../clusters_test_resolution/main.nf'
+include { CLUSTERS_TEST_RESOLUTION as TEST_RES_3 } from '../clusters_test_resolution/main.nf'
+include { CLUSTERS_TEST_RESOLUTION as TEST_RES_4 } from '../clusters_test_resolution/main.nf'
 include { clusters_combine } from '../../../modules/local/clusters_combine/main.nf'
 include { clusters_dge }     from '../../../modules/local/clusters_dge/main.nf'
 include { clusters_finish }  from '../../../modules/local/clusters_finish/main.nf'
 include { clusters_report }  from '../../../modules/local/clusters_report/main.nf'
-include { clusterScopes; clustersPrepareArgs; clustersTopometryArgs; clustersGroupsArgs; clustersSplitArgs; clustersCombineArgs; clustersSettings; goGmt } from '../utils_pipeline/main.nf'
+include { clusterScopes; clustersPrepareArgs; clustersTopometryArgs; clustersGroupsArgs; clustersSplitArgs; clustersCombineArgs; clustersSettings; goGmt; resKey } from '../utils_pipeline/main.nf'
 
 workflow STAGE_CLUSTERS {
 
@@ -32,13 +36,41 @@ workflow STAGE_CLUSTERS {
 
     clusters_split(prepared.flatMap { m, f -> (0..<n).collect { i -> [m, f, params.seed + i] } },
                    clustersSplitArgs(meta))
-    clusters_test(clusters_split.out.split)
 
-    // all splits of a scope together, by subset name
+    // the merge tests, one start resolution at a time (clusters_resolutions holds at most 4): a scope goes on to the
+    // next resolution only if fewer than half its splits merged a pair (its gate), and stops at its start resolution
+    def splits = clusters_split.out.split
+    def res = params.clusters_resolutions
+    def last = res.size()
+    TEST_RES_1(splits, prepared.map { m, _f -> [m.subset] }, res[0], resKey(res[0]), n)
+    def tested = TEST_RES_1.out.result.map { subset, dirs, found -> [subset, dirs, found || last == 1] }
+    def done = tested.filter { _subset, _dirs, stop -> stop }
+    if( last > 1 ) {
+        def next = tested.filter { _subset, _dirs, stop -> !stop }
+        TEST_RES_2(splits, next.map { subset, _dirs, _stop -> [subset] }, res[1], resKey(res[1]), n)
+        tested = next.join(TEST_RES_2.out.result)
+            .map { subset, before, _stop, dirs, found -> [subset, before + dirs, found || last == 2] }
+        done = done.mix(tested.filter { _subset, _dirs, stop -> stop })
+    }
+    if( last > 2 ) {
+        def next = tested.filter { _subset, _dirs, stop -> !stop }
+        TEST_RES_3(splits, next.map { subset, _dirs, _stop -> [subset] }, res[2], resKey(res[2]), n)
+        tested = next.join(TEST_RES_3.out.result)
+            .map { subset, before, _stop, dirs, found -> [subset, before + dirs, found || last == 3] }
+        done = done.mix(tested.filter { _subset, _dirs, stop -> stop })
+    }
+    if( last > 3 ) {
+        def next = tested.filter { _subset, _dirs, stop -> !stop }
+        TEST_RES_4(splits, next.map { subset, _dirs, _stop -> [subset] }, res[3], resKey(res[3]), n)
+        tested = next.join(TEST_RES_4.out.result).map { subset, before, _stop, dirs, _found -> [subset, before + dirs, true] }
+        done = done.mix(tested)
+    }
+
+    // all splits of a scope together, by subset name, with the test folders of every resolution tested
     def combine_in = prepared.map { m, f -> [m.subset, m, f] }
-        .join(bySubset(clusters_split.out.split, n))
-        .join(bySubset(clusters_test.out.tests, n))
-        .map { _subset, m, f, splits, tests -> [m, f, splits, tests] }
+        .join(bySubset(splits, n))
+        .join(done.map { subset, dirs, _stop -> [subset, dirs] })
+        .map { _subset, m, f, splits_, tests -> [m, f, splits_, tests] }
     clusters_combine(combine_in, clustersCombineArgs(meta))
     clusters_dge(clusters_combine.out.dge_input, goGmt())
 

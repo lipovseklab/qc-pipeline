@@ -133,6 +133,41 @@ def test_choose_start_moves_up_only_while_nothing_merges():
     assert cs.choose_start({0.6: [0, 0], 0.8: [0, 0]}) == (0.8, False)
 
 
+def _edger(folder, rk, de_treat):
+    folder.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({'a': ['0'] * len(de_treat), 'b': ['1'] * len(de_treat), 'de_treat': de_treat}).to_csv(
+        folder / f'{rk}_edger.csv', index=False)
+    return folder
+
+
+def test_test_folders_by_seed_read_one_resolution_per_folder_or_all_in_one(tmp_path):
+    """Lazy tests write tests_<seed>_<res>; an older run wrote tests_<seed> with every resolution."""
+    lazy = [_edger(tmp_path / 'tests_444_res0.6', 'res0.6', [0, 3]),
+            _edger(tmp_path / 'tests_444_res0.8', 'res0.8', [1])]
+    old = _edger(tmp_path / 'tests_445', 'res0.6', [2])
+    _edger(old, 'res0.8', [0])
+    by_seed = cs.test_folders_by_seed(lazy + [old])
+    assert sorted(by_seed) == [444, 445] and len(by_seed[444]) == 2
+    assert cs.merged_count(cs.read_tests(by_seed[444], 'res0.6')) == 1
+    assert cs.read_tests(by_seed[444], 'res1') is None                     # not tested
+    assert cs.merged_count(cs.read_tests(by_seed[445], 'res0.8')) == 1
+
+
+@pytest.mark.parametrize('merged, found', [([[0, 1], [2], [0]], 'true'), ([[1], [3], [0, 0]], 'false')])
+def test_gate_says_whether_half_the_splits_merge_a_pair(tmp_path, capsys, merged, found):
+    """The gate's rule is choose_start's: the median merged pairs across the splits is above 0."""
+    dirs = [_edger(tmp_path / f'tests_{444 + i}_res0.6', 'res0.6', d) for i, d in enumerate(merged)]
+    cs.main(['gate', '--resolution', '0.6', '--tests', *map(str, dirs)])
+    assert capsys.readouterr().out.strip() == found
+
+
+def test_gate_refuses_a_split_without_tests(tmp_path):
+    dirs = [_edger(tmp_path / 'tests_444_res0.6', 'res0.6', [0]), tmp_path / 'tests_445_res0.6']
+    dirs[1].mkdir()
+    with pytest.raises(SystemExit, match='a split has no tests'):
+        cs.main(['gate', '--resolution', '0.6', '--tests', *map(str, dirs)])
+
+
 def test_reproducible_keeps_found_clusters_and_merges_the_rest_by_votes():
     # medoid: 0 (10 cells), 1 (10 cells), 2 (a 3-cell fragment of 1); the other splits don't separate 2 from 1
     idx = [f'n{i}' for i in range(23)]

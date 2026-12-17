@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clusters stage: count-split clustering of one scope (the whole data, or a subset), in five steps.
+"""Clusters stage: count-split clustering of one scope (the whole data, or a subset), in six steps.
 
 Each count is split into two halves by negative binomial count splitting (Neufeld et al.): clusters are found on
 half A and tested on half B, so the tests do not reuse the counts that made the clusters.
@@ -10,6 +10,8 @@ half A and tested on half B, so the tests do not reuse the counts that made the 
   split    one split (one seed): split the counts; TopOMetry on half A with the scope's basis (bin/topometry.py
            fit_graph); Leiden at each start resolution; for each, the neighbouring cluster pairs and the half-B counts
            the edgeR merge test needs (bin/clusters_edger.R pairs).
+  gate     after the tests of one start resolution in every split: whether its median merged pairs is above 0. If
+           it is, that is the start resolution and the later resolutions are not tested.
   combine  all splits: the start resolution, the merge rule within each split (rule 1), the medoid split (rule 2), the
            clusters found in enough splits (rule 3); the final clusters, their lineage, and the medoid's half-B counts
            of the final clusters for the cluster DGEs (bin/clusters_edger.R dge).
@@ -405,6 +407,27 @@ def merge_split(labels, tested):
     return labels.map(m), weak
 
 
+def test_folders_by_seed(paths) -> dict:
+    """{seed: [test folders]}: tests_<seed> (every resolution) or tests_<seed>_<res> (one resolution each)."""
+    out = {}
+    for p in paths:
+        out.setdefault(int(p.name.split('_')[1]), []).append(p)
+    return out
+
+
+def read_tests(folders, rk):
+    """The <rk>_edger.csv of one split (in any of its test folders), or None if that resolution was not tested."""
+    found = [f / f'{rk}_edger.csv' for f in folders if (f / f'{rk}_edger.csv').exists()]
+    if len(found) > 1:
+        raise SystemExit(f'{rk}_edger.csv is in more than one test folder: {found}')
+    return pd.read_csv(found[0], dtype={'a': str, 'b': str}) if found else None
+
+
+def merged_count(tested) -> int:
+    """Rule 1's merges in one split: the pairs with 0 genes beyond the fold change."""
+    return int((tested['de_treat'] == 0).sum())
+
+
 def choose_start(merges_by_res):
     """The first start resolution at which the median number of merged pairs across splits is above 0; the last if
     none is."""
@@ -507,27 +530,54 @@ def split_check_summary(folders: dict) -> dict:
     return out
 
 
+def cmd_gate(args):
+    """Print true when the median merged pairs across the splits at --resolution is above 0 (its start resolution:
+    no later resolution is tested), else false."""
+    by_seed = test_folders_by_seed(args.tests)
+    n = [read_tests(f, res_key(args.resolution)) for f in by_seed.values()]
+    if any(t is None for t in n):
+        raise SystemExit(f'{res_key(args.resolution)}: a split has no tests')
+    _, found = choose_start({args.resolution: [merged_count(t) for t in n]})
+    print('true' if found else 'false')
+
+
 def cmd_combine(args):
     # splits_summary.csv columns on the across-replicates pairs (not tested by rule 1; reported only). The names are
     # defined once, with the report table that reads them
     from reports.clusters_tables import NO_SHARED, UNPAIRED_ZERO
     folders = {int(p.name.split('_')[1]): p for p in args.splits}
-    test_folders = {int(p.name.split('_')[1]): p for p in args.tests}
+    test_folders = test_folders_by_seed(args.tests)
     seeds = sorted(folders)
     if sorted(test_folders) != seeds:
         raise SystemExit(f'split folders {seeds} and test folders {sorted(test_folders)} do not match')
     resolutions = [float(r) for r in args.resolutions.split(',')]
+    # the gate (clustersGate in the workflow) tests the resolutions in order and stops at the start resolution, so
+    # the tested resolutions are the first ones, each in every split
     tests, merges_by_res = {}, {}
     for r in resolutions:
-        tests[r] = {s: pd.read_csv(test_folders[s] / f'{res_key(r)}_edger.csv', dtype={'a': str, 'b': str})
-                    for s in seeds}
-        merges_by_res[r] = [int((t['de_treat'] == 0).sum()) for t in tests[r].values()]
+        t = {s: read_tests(test_folders[s], res_key(r)) for s in seeds}
+        missing = [s for s, x in t.items() if x is None]
+        if len(missing) == len(seeds):
+            break
+        if missing:
+            raise SystemExit(f'{res_key(r)}: no tests for splits {missing}')
+        tests[r] = t
+        merges_by_res[r] = [merged_count(x) for x in t.values()]
+    tested = list(tests)
+    if not tested:
+        raise SystemExit('no tests for any start resolution')
     start, merged_any = choose_start(merges_by_res)
+    if not merged_any and len(tested) < len(resolutions):
+        raise SystemExit(f'no start resolution in {[res_key(r) for r in tested]}, '
+                         'and the later resolutions have no tests')
+    tested = tested[:tested.index(start) + 1]             # tests after the start resolution (an older run) are unused
     rk = res_key(start)
     if not merged_any:
         log.warning(f'no split merges any pair at {args.resolutions}: using the last, {start:g}')
     log.info('pairs merged per split: ' + '; '.join(f'{res_key(r)}: {v}' for r, v in merges_by_res.items()) +
-             f' -> start resolution {start:g}')
+             f' -> start resolution {start:g}' +
+             (f' (not tested: {", ".join(res_key(r) for r in resolutions[len(tested):])})'
+              if len(tested) < len(resolutions) else ''))
 
     start_lab, lab, merged_pairs = {}, {}, {}
     for s in seeds:
@@ -547,7 +597,7 @@ def cmd_combine(args):
 
     # every pair test of every split and resolution, with whether it merged its pair
     merge_tests = pd.concat([t.assign(split=s, resolution=r, merged=t['de_treat'] == 0)
-                             for r in resolutions for s, t in tests[r].items()], ignore_index=True)
+                             for r in tested for s, t in tests[r].items()], ignore_index=True)
     merge_tests = merge_tests.rename(columns={'a': 'group1', 'b': 'group2'})
     merge_tests.insert(0, 'subset', args.subset_name)
     merge_tests.to_csv('merge_tests.csv.gz', index=False)
@@ -562,7 +612,11 @@ def cmd_combine(args):
                   'clusters after merging': lab[s].nunique() if r == start else None,
                   'mean ARI to the other splits': round(float(mean_ari[s]), 3) if r == start else None,
                   'medoid': s == medoid and r == start}
-                 for r in resolutions for s, t in tests[r].items()]
+                 for r in tested for s, t in tests[r].items()]
+    # the resolutions after the start resolution: not tested, so their test columns stay empty
+    per_split += [{'subset': args.subset_name, 'split': s, 'resolution': r,
+                   'clusters': read_clusters(folders[s])[res_key(r)].nunique(), 'medoid': False}
+                  for r in resolutions[len(tested):] for s in seeds]
     pd.DataFrame(per_split).to_csv('splits_summary.csv', index=False)
     ari.round(3).rename_axis('split').to_csv('ari.csv')
     pd.concat([pd.DataFrame({'subset': args.subset_name, 'barcode': idx, 'split': s,
@@ -611,6 +665,7 @@ def cmd_combine(args):
         'splits': len(seeds), 'split seeds': seeds, 'medoid split': medoid,
         'medoid mean ARI': round(float(mean_ari[medoid]), 4), 'start resolution': start,
         'start resolution found': merged_any, 'resolutions tried': resolutions,
+        'resolutions tested': tested,
         'clusters at start': int(start_lab[medoid].nunique()), 'clusters after rule 1': int(med.nunique()),
         'clusters final': int(final.nunique()), 'test': PSEUDOBULK if args.replicate else NUCLEUS,
         'split check': split_check_summary(folders),
@@ -786,11 +841,15 @@ def build_parser():
     add_graph_args(sp_)                 # the TopOMetry graph settings, as bin/topometry.py reads them
     c = sub.choices['combine']
     c.add_argument('--splits', type=Path, nargs='+', required=True, help='folders split_<seed> (clusters.py split)')
-    c.add_argument('--tests', type=Path, nargs='+', required=True, help='folders tests_<seed> (clusters_edger.R)')
+    c.add_argument('--tests', type=Path, nargs='+', required=True,
+                   help='folders tests_<seed> or tests_<seed>_<res> (clusters_edger.R)')
     c.add_argument('--min-jaccard', type=float, default=0.6)
     c.add_argument('--min-found', type=int, default=5)
     c.add_argument('--describe', default='', help='obs column named next to each cluster (its two commonest values)')
     c.add_argument('--subset-name', default='all', help='the subset column of the tables')
+    gt = sub.add_parser('gate', help='whether one start resolution is the start resolution (median merged pairs > 0)')
+    gt.add_argument('--resolution', type=float, required=True)
+    gt.add_argument('--tests', type=Path, nargs='+', required=True, help='every split\'s test folder of the resolution')
     f = sub.add_parser('finish')
     f.add_argument('--adata', required=True)
     f.add_argument('--scope', default='')
@@ -806,7 +865,7 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     commands = {'prepare': cmd_prepare, 'groups': cmd_groups, 'split': cmd_split, 'combine': cmd_combine,
-                'finish': cmd_finish}
+                'gate': cmd_gate, 'finish': cmd_finish}
     commands[args.command](args)
 
 

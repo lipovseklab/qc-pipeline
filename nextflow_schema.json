@@ -540,7 +540,7 @@
         },
         "clusters_resolutions": {
           "type": "array",
-          "description": "Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last.",
+          "description": "Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last. The later resolutions are not tested. At most 4.",
           "default": [
             0.6,
             0.8,
@@ -550,6 +550,7 @@
             "type": "number",
             "exclusiveMinimum": 0
           },
+          "maxItems": 4,
           "minItems": 1
         },
         "clusters_dispersion_resolution": {
