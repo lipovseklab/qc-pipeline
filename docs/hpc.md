@@ -8,6 +8,7 @@ Your data and analysis choices never go in a profile. They go in the samplesheet
 | `local` | a workstation | tasks run on this machine ¹ |
 | `slurm` | any Slurm cluster with Apptainer | one Slurm job per task, with the cores, memory and time of its size label |
 | `ucl_myriad` | UCL's Myriad cluster | `slurm`, plus Myriad's own rules (below) |
+| `ucl_myriad_tmpfs` | with `ucl_myriad`: tasks in node-local space (optional) | `scratch`, `--gres=tmpfs` per label |
 | `test` | with one of the above | the bundled test data (see [First run](first-run.md)) |
 
 1. Cores and memory are capped at what the machine has. One CellBender task runs at a time on the GPU.
@@ -123,6 +124,14 @@ What the profile sets:
 
 If your account needs another option (for example a QOS), add it in a `-c` config as above. Repeat the GPU request
 in the `process_gpu` block.
+
+### Node-local temporary space (optional)
+
+With `-profile ucl_myriad,ucl_myriad_tmpfs`, each task runs in the job's node-local temporary space (`$TMPDIR`).
+Nextflow copies the task's outputs back to the work folder at the end. The tasks then write less to the shared file
+system. The profile asks for this space by size label: 10 GB (`process_single`), 50 GB (`process_low`), 30 GB
+(`process_medium`) and 60 GB (`process_high`). This profile is not yet tested at full size. If a task fails with
+"No space left on device", raise its size in a `-c` config (`clusterOptions = '--gres=tmpfs:100G'`).
 
 References for Myriad:
 
