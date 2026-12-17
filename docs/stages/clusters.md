@@ -34,8 +34,8 @@ For the whole data and for each subset (each is a scope, with its own output fol
    of them (`clusters_min_cells_per_gene`). Run TopOMetry on the full counts: the basis, the graph and the 2-D maps.
 2. **Dispersion groups.** Make Leiden clusters at resolution 0.4 on the scope's graph, or use your column. The
    count split uses them to estimate each gene's theta. See [Estimating dispersion](../concepts/estimating-dispersion.md).
-3. **Split.** Make 10 count splits. In each, cluster half A at the start resolution and test neighbouring clusters
-   on half B.
+3. **Split.** Make 10 count splits. In each, cluster half A at each start resolution. Test neighbouring clusters on
+   half B, one resolution at a time, until at least half of the splits merge a pair.
 4. **Combine.** Apply the cluster merge rule, split selection and cluster selection. Number the final clusters by
    size.
 5. **Identify the cluster DGEs.** On half B of the selected split, test:

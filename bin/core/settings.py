@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'assets' / 'settings.yaml'
 TYPES = {'string', 'integer', 'number', 'boolean', 'array', 'object'}
 CHECKS = {'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'enum', 'pattern', 'format', 'minItems',
-          'errorMessage'}       # errorMessage: nf-schema's own message for a value the checks refuse
+          'maxItems', 'errorMessage'}       # errorMessage: nf-schema's own message for a value the checks refuse
 NESTED = {'items', 'properties', 'additionalProperties'}   # JSON Schema for list entries and object members
 # every JSON Schema keyword the table may use, at any depth (anything else is taken for a typo)
 KEYWORDS = CHECKS | NESTED | {'type', 'description', 'default', 'required', 'oneOf', 'anyOf', 'allOf', 'not',

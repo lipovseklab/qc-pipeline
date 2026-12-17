@@ -122,7 +122,8 @@ def cluster_payload(folder, logn, clusters: str, clean, meta: Optional[dict] = N
         unpaired = {'zero': label_of.get(UNPAIRED_ZERO), 'none': label_of.get(NO_SHARED)}
         out['unpaired'] = unpaired if any(unpaired.values()) else None
         out['resolution_columns'] = [{'label': label, 'title': title} for _, _, label, title in cols]
-        agg = {'sum': lambda x: int(x.sum()), 'median': lambda x: _num([x.median()])[0]}
+        # a resolution after the start resolution is not tested: its test columns are empty (None, not 0)
+        agg = {'sum': lambda x: int(x.sum()) if x.notna().any() else None, 'median': lambda x: _num([x.median()])[0]}
         out['resolutions'] = [[_num([r])[0]] + [agg[how](g[col]) for col, how, _, _ in cols]
                               for r, g in res.groupby('resolution')]
     pairs = _read(folder, 'pair_summary.csv.gz', dtype=text)

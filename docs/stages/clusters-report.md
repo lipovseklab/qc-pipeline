@@ -92,6 +92,7 @@ With only a few pairs across replicates, Overview gives a shorter note and the c
 - One row is one Leiden resolution, over all splits.
 - The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the
   last.
+- The resolutions after the start resolution are not tested. Their test columns are empty.
 - Pairs that share too few replicates are not merged. The table counts them in two columns: pairs that would merge
   if tested, and pairs that cannot be tested at all. See
   [Pair testing](../concepts/count-split.md#pair-testing).

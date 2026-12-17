@@ -149,6 +149,9 @@ The start resolution is the Leiden resolution of the half-A clusters. The stage 
 3. If no value does this, it uses the last one. The stage then warns you: the log says so, and the clusters report
    shows a warning on its Overview tab.
 
+The stage tests one value at a time in all splits. It tests the next value only when fewer than half of the splits
+merged a pair, so the values after the start resolution are not tested. `clusters_resolutions` holds at most 4 values.
+
 The stage starts with clusters a little too small, so that the merge rule has pairs to merge. Then the counts
 decide which clusters stay apart.
 

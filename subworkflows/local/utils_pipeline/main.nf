@@ -302,6 +302,13 @@ def clustersObs() {
 
 def resolutionList(values) { values.collect { r -> plain(r) }.join(',') }
 
+// a start resolution's name in file names, as res_key in bin/clusters.py: rounded half up to 6 significant digits
+// (res0.6, res1)
+def resKey(r) {
+    def rule = new java.math.MathContext(6, java.math.RoundingMode.HALF_UP)
+    'res' + new BigDecimal(r.toString()).round(rule).stripTrailingZeros().toPlainString()
+}
+
 // the clusters stage: the scope's nuclei and genes (bin/clusters.py prepare); the replicate and the
 // clusters_dispersion_groups column are checked there (no missing values in the scope), before the TopOMetry fit
 def clustersPrepareArgs(Map meta) {
@@ -345,9 +352,7 @@ def clustersCombineArgs(Map meta) {
     if( params.clusters_min_nuclei > params.clusters_max_nuclei )
         error "clusters_min_nuclei (${params.clusters_min_nuclei}) is more than clusters_max_nuclei (${params.clusters_max_nuclei})"
     // two values must not share a name: the same rule as res_key in bin/clusters.py (6 significant digits, half up)
-    def names = params.clusters_resolutions.collect { r ->
-        def rule = new java.math.MathContext(6, java.math.RoundingMode.HALF_UP)
-        new BigDecimal(r.toString()).round(rule).stripTrailingZeros() }
+    def names = params.clusters_resolutions.collect { r -> resKey(r) }
     if( names.size() != names.unique(false).size() )
         error "clusters_resolutions must differ in their first 6 significant digits (${params.clusters_resolutions.join(', ')})"
     opts([replicate: meta.replicate ?: '',

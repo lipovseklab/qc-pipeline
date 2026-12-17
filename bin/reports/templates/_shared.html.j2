@@ -138,6 +138,7 @@
     <ul class="note">
       <li>One row = one Leiden resolution, over all {{ cc.meta.get('splits', '') }} splits.</li>
       <li>The start resolution is the first at which at least half the splits merge a pair (merge rule; median merged pairs above 0). If there is none, the last.{% if cc.meta.get('start resolution') is not none %} Here: {{ cc.meta['start resolution'] }}.{% endif %}</li>
+      {% set untested = (cc.meta.get('resolutions tried') or [])[(cc.meta.get('resolutions tested') or cc.meta.get('resolutions tried') or []) | length:] %}{% if untested %}<li>Not tested: {{ untested | join(', ') }}. The resolutions after the start resolution are not tested, so their test columns are empty.</li>{% endif %}
       {% if cc.unpaired and cc.unpaired.zero %}<li>"{{ cc.unpaired.zero }}": pairs that the merge rule does not test (fewer than {{ cc.meta['min replicates'] }} shared {{ rep }}s, but at least 1), but that have 0 genes beyond {{ cc.fold }}-fold in the same test at a lower minimum (same fit). They would merge at that minimum. Reported only: the clusters do not change.</li>{% endif %}
       {% if cc.unpaired and cc.unpaired.none %}<li>"{{ cc.unpaired.none }}": the two clusters share no {{ rep }} with at least {{ cc.meta['min nuclei'] }} nuclei of each. No test is possible at any minimum: not tested, not merged. Marker genes decide them.</li>{% endif %}
     </ul>

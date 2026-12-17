@@ -105,7 +105,7 @@ Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole 
 | `clusters_min_cells_per_gene` | `3` | Genes detected in fewer kept nuclei than this are removed. (≥ 0) |
 | `clusters_basis` | `auto` | Basis whose graph is clustered, for the full counts and every half A. `auto`: the basis-and-map pair with the best mean geometry-preservation score (PF1, PJS, SP) on the full counts.<br><br>One of `auto`, `ms_spectral_scaffold`, `spectral_scaffold`, or `pca`. |
 | `clusters_splits` | `10` | Number of count splits. Each split repeats the clustering and the tests on a new random split of the counts. (≥ 2) |
-| `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last. |
+| `clusters_resolutions` | `[0.6, 0.8, 1.0]` | Start resolutions of the half-A clusters, tried in order. The stage uses the first resolution at which at least half the splits merge a pair. If none does, it uses the last. The later resolutions are not tested. At most 4. |
 | `clusters_dispersion_resolution` | `0.4` | Leiden resolution of the dispersion groups, on the scope's graph. The count split estimates each gene's dispersion within dispersion group × replicate, so the groups should separate the cell types. (> 0) |
 | `clusters_dispersion_groups` | – | obs column to use as the dispersion groups instead of Leiden. It must have no missing values in the scope. |
 | `clusters_min_share` | `0.02` | Neighbouring clusters: the share of half-A graph weight to the other cluster. (0–1) |
