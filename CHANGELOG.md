@@ -16,6 +16,7 @@ All notable changes to scstages are listed here. The format follows
   ([Citations](https://lipovseklab.github.io/scstages/citations/)).
 - Report Methods tabs give each rule's numbers from the run's record.
 - k rule: the largest `programmes_k_rule_reproducibility` (default 0.9) gives k. The others are shown for information. Same k as before.
+- scDblFinder runs one task per doublet unit, on one core, with the memory of one unit. Same calls.
 
 ### Fixed
 

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Inputs for the doublet callers, cut down to what they read: raw counts, the unit column, and the HVG flag.
 
-scDblFinder gets every gene with var['highly_variable'] marking the HVGs (it uses their number); vaeda gets the HVGs
-only. Both run within each unit (--unit: the batch, or a smaller unit such as a barcode well).
+scDblFinder gets every gene with var['highly_variable'] marking the HVGs (it uses their number), one file per unit:
+scDblFinder_in_<k>.h5ad, k the unit's place (1-based) in the categories of the unit column, and barcodes.txt (every
+nucleus, in order). vaeda gets the HVGs only, in one file. Both run within each unit (--unit: the batch, or a smaller
+unit such as a barcode well).
 """
 import argparse
 import logging
@@ -37,7 +39,12 @@ def main():
     slim = ad.AnnData(X=adata.X, obs=adata.obs[[args.unit]].astype(str).astype('category'),
                       var=pd.DataFrame({'highly_variable': hvg}, index=adata.var_names))
     slim.layers['counts'] = slim.X
-    write_plain(slim, 'adata_scDblFinder_in.h5ad')
+    # k: the unit's place among the categories, which is the factor level order R reads (bin/doublets_scdblfinder.R)
+    units = slim.obs[args.unit]
+    for k, unit in enumerate(units.cat.categories, start=1):
+        write_plain(slim[(units == unit).to_numpy()], f'scDblFinder_in_{k:04d}.h5ad')
+    with open('barcodes.txt', 'w') as f:
+        f.write('\n'.join(slim.obs_names) + '\n')
     write_plain(ad.AnnData(X=adata.X[:, hvg], obs=slim.obs, var=pd.DataFrame(index=adata.var_names[hvg])),
                 'adata_vaeda_in.h5ad')
     log.info(f'{adata.n_obs:,} nuclei in {len(sizes)} units; {int(hvg.sum()):,} HVGs')

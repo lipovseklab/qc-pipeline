@@ -10,7 +10,8 @@ process doublets_inputs {
     val unit
 
     output:
-    path 'adata_scDblFinder_in.h5ad', emit: scdblfinder
+    path 'scDblFinder_in_*.h5ad',     emit: scdblfinder   // one file per unit
+    path 'barcodes.txt',              emit: barcodes
     path 'adata_vaeda_in.h5ad',       emit: vaeda
 
     script:
@@ -20,6 +21,6 @@ process doublets_inputs {
 
     stub:
     """
-    touch adata_scDblFinder_in.h5ad adata_vaeda_in.h5ad
+    touch scDblFinder_in_0001.h5ad scDblFinder_in_0002.h5ad barcodes.txt adata_vaeda_in.h5ad
     """
 }

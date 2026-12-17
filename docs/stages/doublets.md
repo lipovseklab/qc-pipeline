@@ -14,7 +14,7 @@ This stage would not be possible without the doublet callers below. Please cite 
 | [vaeda](https://github.com/kostkalab/vaeda) | doublet calls (optional) | repository commit 7b4979c | MIT |
 
 The stage also uses [R](https://www.r-project.org) 4.5.3 and
-[BiocParallel](https://bioconductor.org/packages/BiocParallel) 1.44.0 (run scDblFinder on several cores, seeded),
+[BiocParallel](https://bioconductor.org/packages/BiocParallel) 1.44.0 (the seeded random stream of each unit),
 [anndataR](https://github.com/scverse/anndataR) 1.0.2 (reads the AnnData into R) and
 [TensorFlow](https://www.tensorflow.org) 2.8.0 (runs vaeda's model). Each report's Provenance tab gives the versions
 of your run.
@@ -23,7 +23,8 @@ of your run.
 
 1. Prepare the inputs: the raw counts, the unit column (the batch, or a smaller `doublets_unit`) and the highly
    variable genes. A unit with fewer than 500 nuclei gives a warning: the callers are less reliable on few nuclei.
-2. Run each chosen method once, on the whole dataset. Each method calls doublets within each unit.
+2. Run each chosen method. Each method calls doublets within each unit. scDblFinder runs one task per unit; vaeda
+   runs once, on the whole dataset.
 3. Combine the calls: **a nucleus is a doublet if any method calls it.** The result is the obs column `doublet`.
 
 The stage flags doublets. It does not remove them. The outliers stage fails every nucleus with `doublet` =
@@ -96,12 +97,13 @@ profile.
 | Task | Label | Cores | Memory | Time |
 |---|---|---|---|---|
 | `doublets_inputs`: the inputs | `process_low` | 2 | 24 GB | 2 h |
-| `doublets_scdblfinder`: one task, all units | `process_high_memory` | 8 | 150 GB (400 GB on the retry) | 4 h |
+| `doublets_scdblfinder`: one task per unit | `process_single`, with more memory and time | 1 | 32 GB | 4 h |
+| `doublets_scdblfinder_join`: the units together | `process_single` | 1 | 6 GB | 1 h |
 | `doublets_vaeda`: one task, all units | `process_high` | 8 | 64 GB | 12 h |
 | `doublets_combine`: the combined call | `process_low` | 2 | 24 GB | 2 h |
 
-- scDblFinder on a large dataset needs a lot of memory. A task that runs out of memory or time is retried once, with
-  more.
+- scDblFinder runs one task per unit, so a task needs the memory of one unit only. The calls are the same as one run
+  over all units. A task that runs out of memory or time is retried once, with twice as much.
 - On a workstation (`-profile local`), no task asks for more cores or memory than the machine has.
 - To change a size, add a `withName` block (one task) or a `withLabel` block (every task with that label) to a `-c`
   config. See [Task sizes](../hpc.md#task-sizes).
