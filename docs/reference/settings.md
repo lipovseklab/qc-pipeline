@@ -117,6 +117,7 @@ Gene re-filter, count-split clustering, cluster DGEs, and GO. Runs on the whole 
 | `clusters_min_nuclei` | `10` | Pseudobulk samples with fewer nuclei are dropped from the tests. Without a replicate column, clusters with fewer nuclei are dropped.<br><br>A pair that loses a cluster is not tested, so not merged. (≥ 1) |
 | `clusters_max_nuclei` | `1000` | Without a replicate column: the number of nuclei per cluster in each nucleus-level edgeR test. A seeded random sample selects them. At least `clusters_min_nuclei`. (≥ 10) |
 | `clusters_describe` | – | obs column shown next to the clusters. The report shows its two most common values per cluster. |
+| `clusters_dge_chunk_size` | `50` | Contrasts per cluster DGE task. A contrast is one pair of final clusters, or one cluster against the rest. Lower it if these tasks run out of time. The results do not change. (≥ 1) |
 | `clusters_save_topographs` | `selected` | Keep the TopOGraph of the selected split only, or of every split. One of `selected` or `all`. |
 
 ## Programmes (cNMF)

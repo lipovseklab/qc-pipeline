@@ -3,7 +3,8 @@
 *
 *   prepare (nuclei, genes, TopOMetry on the full counts, dispersion groups) → split × clusters_splits → edgeR pair tests per split,
 *   one start resolution at a time, until at least half the splits merge a pair (the later resolutions are not tested)
-*   → combine (the rules, the final clusters) → DGEs on the medoid split's half B → finish (AnnData, tables, Excel)
+*   → combine (the rules, the final clusters) → DGEs on the medoid split's half B (one fit, contrasts in chunks)
+*   → finish (AnnData, tables, Excel)
 *   → report (HTML)
 *
 * The scopes run side by side. Each writes its own folder: clusters/ for the whole data, clusters_<subset>/ for a
@@ -17,7 +18,9 @@ include { CLUSTERS_TEST_RESOLUTION as TEST_RES_2 } from '../clusters_test_resolu
 include { CLUSTERS_TEST_RESOLUTION as TEST_RES_3 } from '../clusters_test_resolution/main.nf'
 include { CLUSTERS_TEST_RESOLUTION as TEST_RES_4 } from '../clusters_test_resolution/main.nf'
 include { clusters_combine } from '../../../modules/local/clusters_combine/main.nf'
-include { clusters_dge }     from '../../../modules/local/clusters_dge/main.nf'
+include { clusters_dge_fit }     from '../../../modules/local/clusters_dge_fit/main.nf'
+include { clusters_dge_chunk }   from '../../../modules/local/clusters_dge_chunk/main.nf'
+include { clusters_dge_combine } from '../../../modules/local/clusters_dge_combine/main.nf'
 include { clusters_finish }  from '../../../modules/local/clusters_finish/main.nf'
 include { clusters_report }  from '../../../modules/local/clusters_report/main.nf'
 include { clusterScopes; clustersPrepareArgs; clustersTopometryArgs; clustersGroupsArgs; clustersSplitArgs; clustersCombineArgs; clustersSettings; goGmt; resKey } from '../utils_pipeline/main.nf'
@@ -72,11 +75,27 @@ workflow STAGE_CLUSTERS {
         .join(done.map { subset, dirs, _stop -> [subset, dirs] })
         .map { _subset, m, f, splits_, tests -> [m, f, splits_, tests] }
     clusters_combine(combine_in, clustersCombineArgs(meta))
-    clusters_dge(clusters_combine.out.dge_input, goGmt())
+
+    // the cluster DGEs: one shared fit, the contrasts in chunks of clusters_dge_chunk_size (one empty chunk when
+    // there are none), then all chunks of a scope together (groupKey: each scope goes on when its chunks are done)
+    clusters_dge_fit(clusters_combine.out.dge_input, goGmt())
+    def size = params.clusters_dge_chunk_size
+    clusters_dge_chunk(clusters_dge_fit.out.fit.flatMap { m, fit, jobs ->
+        def count = jobs as int
+        def firsts = count ? (1..count).step(size) : [1]
+        firsts.collect { first -> [m, fit, first, Math.min(first + size - 1, count), firsts.size()] }
+    })
+    def chunks = clusters_dge_chunk.out.chunk
+        .map { m, k, f -> [groupKey(m.subset, k), f] }
+        .groupTuple()
+        .map { key, files -> [key.getGroupTarget(), files] }
+    clusters_dge_combine(clusters_dge_fit.out.fit.map { m, fit, _jobs -> [m.subset, m, fit] }
+        .join(chunks)
+        .map { _subset, m, fit, files -> [m, fit, files] })
 
     def finish_in = prepared.map { m, f -> [m.subset, m, f] }
         .join(clusters_combine.out.clusters.map { m, cl, det, comb -> [m.subset, cl, det, comb] })
-        .join(clusters_dge.out.dge.map { m, pairs, markers, camera, summary, logcpm, info ->
+        .join(clusters_dge_combine.out.dge.map { m, pairs, markers, camera, summary, logcpm, info ->
               [m.subset, pairs, markers, camera, summary, logcpm, info] })
         .map { _subset, m, f, cl, det, comb, pairs, markers, camera, summary, logcpm, info ->
                [m, f, cl, det, comb, pairs, markers, camera, summary, logcpm, info] }

@@ -18,7 +18,8 @@ All notable changes to scstages are listed here. The format follows
 - k rule: the largest `programmes_k_rule_reproducibility` (default 0.9) gives k. The others are shown for information. Same k as before.
 - Clusters merge tests run one start resolution at a time and stop at the start resolution. `clusters_resolutions` holds at most 4 values. Same clusters.
 - Clusters merge tests run glmTreat only, which is faster. `merge_tests.csv.gz` no longer has `de_qlf_lfc`. Same merges.
-- `clusters_test` and `clusters_dge` get 24 h (was 6 h), for large data sets.
+- `clusters_test` and the cluster DGE tasks get 24 h (was 6 h), for large data sets.
+- Cluster DGEs run in chunks of `clusters_dge_chunk_size` contrasts (new setting, default 50), one task each. Same results.
 
 ### Fixed
 
