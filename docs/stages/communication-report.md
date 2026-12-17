@@ -47,10 +47,10 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 
 | Tab | Shows | Look for |
 |---|---|---|
-| Overview | each run: edge rule, cut-off, interactions, edges; nuclei per group and replicate | groups below the size limit in some replicates |
+| Overview | each run's edge rule, cut-off, interactions and edges. Nuclei per group and replicate. | groups below the size limit in some replicates |
 | Network | a circle plot of sender → receiver pairings | the strongest partners of a group |
 | Heatmaps | senders × receivers: edges, and the normalised edge count | pairings with more edges than expected |
-| Pathways ¹ | one pathway as a sender × receiver heatmap with its top ligand–receptor pairs; beside it, a bar per pathway with enough edges in at least one replicate (the same list in every replicate) | which pathways carry a pairing; which pathways a group sends or receives |
+| Pathways ¹ | one pathway as a sender × receiver heatmap with its top ligand–receptor pairs. Beside it, a bar per pathway with enough edges in at least one replicate (the same list in every replicate) | which pathways carry a pairing, and which pathways a group sends or receives |
 | Dot plot | one group's top ligand–receptor pairs, as sender or receiver | the pairs behind a pairing |
 | Table | the top interactions of each pairing, with replicate agreement and caveats | interactions that are edges in most replicates |
 | Methods | each step in words, with its settings | – |
@@ -58,7 +58,7 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 | References ² | every tool used or emulated, with version and DOI | – |
 
 1. Only when the resource has a `pathway` column.
-2. A tab of its own when there are more than 8 references; otherwise under Provenance.
+2. A tab of its own when there are more than 8 references. Otherwise under Provenance.
 
 The Provenance tab gives the command that wrote the report. The pipeline run's own command, settings, and code
 version are in `pipeline_info/provenance.json` in the run's output folder. See
@@ -166,4 +166,4 @@ report's own References list names only the tools that its run used.
 *[edges]: Interactions that pass the edge rule in one replicate
 *[pairing]: One sender group and one receiver group
 *[pairings]: Sender and receiver groups, one pair at a time
-*[n of N]: Replicate agreement. n = replicates where the interaction is an edge; N = replicates that tested both groups
+*[n of N]: Replicate agreement. n = replicates where the interaction is an edge. N = replicates that tested both groups

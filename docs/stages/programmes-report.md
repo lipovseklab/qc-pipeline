@@ -41,7 +41,7 @@ Versions are those in the v2.0.0 images. Each report's Provenance tab gives the 
 | Provenance | the report command, settings, software versions, inputs |
 | References ¹ | every tool used or emulated, with version and DOI |
 
-1. A tab of its own when there are more than 8 references; otherwise under Provenance.
+1. A tab of its own when there are more than 8 references. Otherwise under Provenance.
 
 The Provenance tab gives the command that wrote the report. The pipeline run's own command, settings, and code
 version are in `pipeline_info/provenance.json` in the run's output folder. See
@@ -51,26 +51,27 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 
 | View | Shows | Look for |
 |---|---|---|
-| Choosing k | new reliable GEPs at each k; local density at each k; the grid table | where the new reliable GEPs stop ³ |
-| Overview | the active clusters of every GEP; a table of every GEP, with its programme genes and genes against ¹ | GEPs used by one cluster (identity) or by many (state or activity) |
-| GEP explorer | one GEP: the GEPs anti-correlated with it inside its active clusters; six maps in a 2 × 3 grid (usage, 3 programme genes, 2 marker genes); tables of programme genes and marker genes; enrichments | what the GEP does |
-| Within a cluster | the GEPs of one cluster: spread of usage; how two GEPs share the nuclei. GEP B lists the GEPs anti-correlated with GEP A in the cluster (Spearman ρ of usage < −0.3; `--anti-rho` of `programmes_report.py`; nuclei without usage are left out) | GEPs with high spread: only part of the cluster uses them; two GEPs that split a cluster |
-| Usage by cluster ² | SuperPlots: clusters along x, usage on y, decile boxen with replicate means. Below: one boxen per sample | a GEP that changes between conditions, with replicate means that agree; a sample that differs from the others |
-| Heatmaps ⁴ | mean usage by cluster (with the row tree), by condition, by cluster × condition, and by cluster × sample; scale: log2 enrichment ⁵ (default) or usage 0–1 | the overall pattern of all GEPs; a sample that differs from the others in one cluster; GEPs a group uses less than average |
+| Choosing k | new reliable GEPs at each k, local density at each k, and the grid table | where the new reliable GEPs stop ³ |
+| Overview | the active clusters of every GEP. A table of every GEP, with its programme genes and genes against ¹. | GEPs used by one cluster (identity) or by many (state or activity) |
+| GEP explorer | one GEP. The GEPs anti-correlated with it inside its active clusters. Six maps in a 2 × 3 grid (usage, 3 programme genes, 2 marker genes). Tables of programme genes and marker genes, and enrichments. | what the GEP does |
+| Within a cluster | the GEPs of one cluster: the spread of usage, and how two GEPs share the nuclei. GEP B lists the GEPs anti-correlated with GEP A in the cluster (Spearman ρ of usage < −0.3, set by `--anti-rho` of `programmes_report.py`). Nuclei without usage are left out. | GEPs with high spread: only part of the cluster uses them. Two GEPs that split a cluster. |
+| Usage by cluster ² | SuperPlots: clusters along x, usage on y, decile boxen with replicate means. Below: one boxen per sample | a GEP that changes between conditions, with replicate means that agree. A sample that differs from the others. |
+| Heatmaps ⁴ | mean usage by cluster (with the row tree), by condition, by cluster × condition, and by cluster × sample. Scale: log2 enrichment ⁵ (default) or usage 0–1. | the overall pattern of all GEPs. A sample that differs from the others in one cluster. GEPs a group uses less than average. |
 
 1. The numbers of genes whose expression goes up (programme genes) or down (genes against) with usage, inside the
    active clusters. See [Two kinds of gene](#two-kinds-of-gene).
 2. With `programmes_order`, each cluster has one boxen per condition value, in the condition's colours, and the
    samples are sorted by condition first. The by-sample plot needs the samplesheet's sample column.
-3. The plot has one line for each reliability level of the k rule (80% and 90%). See
+3. The plot has one line for each reliability level (default 80% and 90%). The line of the largest level gives k.
+   The other lines are for information. See
    [Choosing the number of programmes](../concepts/choosing-k.md).
 4. With a sample column, the Cluster × sample view is always there: one block of rows per cluster, one row per
    sample. Samples (here and in the by-sample usage plot) are in samplesheet order: the order of the sample column's
    categories. With `programmes_order`, they are sorted by condition first, and the strip shows the condition colour.
    The by-condition views need `programmes_order`.
 5. log2 enrichment: log2((group mean + 0.01) / (the GEP's mean over every nucleus + 0.01)). 0 (white) is average,
-   purple is more used, heritage blue is less used. The 0.01 keeps a mean of 0 finite. Colours end at ±3 (8-fold);
-   hover gives the value.
+   purple is more used, heritage blue is less used. The 0.01 keeps a mean of 0 finite. Colours end at ±3 (8-fold).
+   Hover gives the value.
 
 ### Reading the local-density plot
 
@@ -92,7 +93,7 @@ version are in `pipeline_info/provenance.json` in the run's output folder. See
 | | Marker genes | Programme genes |
 |---|---|---|
 | Question | which genes track GEP usage across clusters? | which genes track GEP usage inside one cluster where the GEP is active? |
-| Rule | R² > 0.5 with a positive slope, and Spearman ρ > 0.5, across cluster × condition groups (`programmes_order`) | Spearman ρ > 0.2 across the nuclei of one cluster. Genes with ρ < −0.2 are flagged `against` |
+| Rule | R² > 0.5 with a positive slope, and Spearman ρ > 0.5, across clusters (cluster × condition groups with `programmes_order`) | Spearman ρ > 0.2 across the nuclei of one cluster. Genes with ρ < −0.2 are flagged `against` |
 | Use | identify genes correlated with a GEP across clusters and cell types | identify genes that increase (or, `against`, decrease) with GEP usage within a cell type |
 
 See [Interpreting programmes](../concepts/interpreting-programmes.md).

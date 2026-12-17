@@ -38,7 +38,7 @@ The record is written at the start (status `running`) and again at the end.
 Each stage also records its own settings and software versions in its AnnData (`uns['<stage>']`). Each report shows
 them on its Provenance tab.
 The Provenance tab shows no local folders, so a report can be shared. A pipeline script shows as its path in the
-pipeline (e.g. `bin/qc_report.py`); any other path shows as its file name. `provenance.json` keeps the full paths.
+pipeline (e.g. `bin/qc_report.py`). Any other path shows as its file name. `provenance.json` keeps the full paths.
 
 ## One seed
 
@@ -51,7 +51,7 @@ tests, and cNMF. The seed is recorded at each stage.
 |---|---|
 | count splits (halves A and B), nucleus samples of the cluster tests | the same |
 | QC graph and QC clusters, dispersion groups, clusters | small differences ¹ |
-| cNMF programmes (GEPs) | close; the chosen k can differ ³ |
+| cNMF programmes (GEPs) | close. The chosen k can differ ³ |
 | 2-D maps (MAP, PaCMAP, UMAP) | small shifts ² |
 
 1. TopOMetry builds its neighbour index on all cores, and the thread order changes it. Two runs of the same data gave

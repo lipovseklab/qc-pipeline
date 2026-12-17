@@ -282,4 +282,4 @@ Every package and method that this stage uses, with versions and licences: [Cita
 *[edge]: An interaction that passes the edge rule in one replicate
 *[edges]: Interactions that pass the edge rule in one replicate
 *[pairing]: One sender group and one receiver group
-*[n of N]: Replicate agreement. n = replicates where the interaction is an edge; N = replicates that tested both groups
+*[n of N]: Replicate agreement. n = replicates where the interaction is an edge. N = replicates that tested both groups

@@ -92,8 +92,8 @@ the file holds these parts:
 | Part | Needs |
 |---|---|
 | `X` | raw counts of every barcode, not cell-called |
-| obs | the `batch` and `sample` columns; the reads, transcripts and genes columns (`outliers_metrics`) |
-| genes | mitochondrial genes found by the species file; rRNA genes while the rRNA rule is on |
+| obs | the `batch` and `sample` columns, and the reads, transcripts and genes columns (`outliers_metrics`) |
+| genes | mitochondrial genes found by the species file. rRNA genes while the rRNA rule is on. |
 
 ## Outputs
 

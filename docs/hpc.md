@@ -119,7 +119,7 @@ What the profile sets:
 | cores per job | at least 2 | Myriad's default QOS refuses 1-core jobs |
 | default time | 24 h | Myriad has no default walltime |
 | GPU jobs | `gpu` partition, `--gres=gpu:1,tmpfs:20G` | CellBender saves its checkpoint in the job's temporary space |
-| Apptainer | home and the launch folder mounted; `/scratch` not mounted | – |
+| Apptainer | home and the launch folder mounted. `/scratch` not mounted. | – |
 
 If your account needs another option (for example a QOS), add it in a `-c` config as above. Repeat the GPU request
 in the `process_gpu` block.

@@ -18,7 +18,7 @@ The layout follows nf-core conventions:
 | `bin/helpers/` | scripts run by hand: `setup.sh`, `setup-containers.sh`, `fetch_resources.py`, `build_liana_resource.py`, and `build_schema.py` |
 | `assets/` | the settings table (`settings.yaml`), the column glossary, the samplesheet schema, and the species files |
 | `conf/` | task sizes (`base.config`), profiles, and the generated defaults (`params.config`) |
-| `containers/`, `envs/` | the image recipe and licence script; the environment and lock files |
+| `containers/`, `envs/` | the image recipe, the licence script, and the environment and lock files |
 | `pyproject.toml` | pytest and ruff settings |
 | `tests/` | nf-test (`main.nf.test`), Python tests (`tests/python/`), and test data (`tests/data/`) |
 | `docs/`, `zensical.toml`, `includes/` | this site |
@@ -50,10 +50,10 @@ The layout follows nf-core conventions:
 4. Check the Python style with the ruff version that CI uses: `pip install ruff==0.17.7`, then `ruff check .`
 
 CI runs all four on every pull request (`.github/workflows/ci.yml`). R tests run only where `Rscript` has edgeR, or
-with `RSCRIPT=<path>`; CI's Python job skips them.
+with `RSCRIPT=<path>`. CI's Python job skips them.
 
 The report scripts (`bin/reports/templates/*.js`) are checked with `node --check` (`tests/python/test_report_js.py`).
-A syntax error there only shows in a browser, as an empty report. The test is skipped where `node` is not installed;
+A syntax error there only shows in a browser, as an empty report. The test is skipped where `node` is not installed.
 CI's runners have it.
 
 For an end-to-end check, run the `test` profile with real images, to `programmes` (see [First run](../first-run.md)).
@@ -111,7 +111,7 @@ Setting names are flat: `<stage>_<name>` (`qc_min_genes`). Run settings have no 
 
 ## Branches
 
-- `dev`: the work in progress. Open each pull request into `dev`; squash merge is fine.
+- `dev`: the work in progress. Open each pull request into `dev`. Squash merge is fine.
 - `main`: releases only. A release is a pull request from `dev` into `main`, merged with a **merge commit** (not
   squash), so that `dev` and `main` keep the same history.
 - The documentation site deploys from `main`, so it always shows the latest release.
@@ -135,8 +135,8 @@ Setting names are flat: `<stage>_<name>` (`qc_min_genes`). Run settings have no 
 7. Push the tag `v<version>` on that merge commit. Then create the GitHub release from the tag, with the release
    notes.
 
-CI checks that these agree: the version, its dated heading and link line in `CHANGELOG.md`, and the tag
-(`tests/python/test_changelog.py`); the README, `CITATIONS.md` and `CITATION.cff`
+CI checks that the version, its dated heading and link line in `CHANGELOG.md`, and the tag agree
+(`tests/python/test_changelog.py`). It also checks that the README, `CITATIONS.md` and `CITATION.cff` agree
 (`tests/python/test_release_versions.py`).
 A development version (for example `2.0.1dev`) skips the checks.
 After a release, set `manifest.version` and `.nf-core.yml` on `dev` to the next version with `dev` (for example

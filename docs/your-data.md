@@ -22,8 +22,8 @@ One `.h5ad` file holds every batch of the dataset.
 | `var_names` | gene names, unique | gene symbols are best. See [Gene symbols or gene IDs](#gene-symbols-or-gene-ids) |
 | `obs[<batch>]` | the batch, for example the plate, library or lane | required |
 | `obs[<sample>]` | the sample, for example the experimental condition | required |
-| `obs[<replicate>]` | the biological replicate | optional; read [Replicates and batches](concepts/replicates.md) first |
-| reads, transcripts and genes per nucleus | three obs columns | Parse names by default (`mread_count`, `tscp_count`, `gene_count`); for other names, set `outliers_metrics` |
+| `obs[<replicate>]` | the biological replicate | optional. Read [Replicates and batches](concepts/replicates.md) first. |
+| reads, transcripts and genes per nucleus | three obs columns | Parse names by default (`mread_count`, `tscp_count`, `gene_count`). For other names, set `outliers_metrics`. |
 
 Start from cell-called nuclei, or from all barcodes if the CellBender stage will call them (see
 [CellBender](stages/cellbender.md)).

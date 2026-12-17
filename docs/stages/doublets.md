@@ -35,7 +35,7 @@ The stage flags doublets. It does not remove them. The outliers stage fails ever
 |---|---|---|
 | `scdblfinder` (default) | scDblFinder (R) | `doublets` |
 | `vaeda` | vaeda (Python, on the CPU) | `vaeda` (get it by name: `setup-containers.sh --dest <dir> vaeda`) |
-| `both` | both; a doublet if either calls it | both |
+| `both` | both. A doublet if either calls it. | both |
 
 ## Settings
 
@@ -86,7 +86,7 @@ These are what the qc stage writes.
 | `doublets/tables/doublets_scdblfinder.csv`, `doublets_vaeda.csv` | each method's call and score per nucleus |
 
 Columns added: `doublet`, `doublet_scdblfinder`, `doublet_scdblfinder_score`, `doublet_vaeda`,
-`doublet_vaeda_score` in obs (by method); `uns['doublets']`.
+`doublet_vaeda_score` in obs (by method). Record: `uns['doublets']`.
 
 ## Resources
 

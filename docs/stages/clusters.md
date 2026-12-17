@@ -114,19 +114,19 @@ Main files:
 |---|---|
 | `anndatas/adata_<record>.h5ad` | the scope's nuclei, with the final clusters, their support and the TopOMetry maps (details below) |
 | `reports/clusters_report[_<subset>].html` | the clusters report |
-| `tables/<record>.xlsx` | one tab per cluster: marker genes and GO sets against the rest; an info tab |
+| `tables/<record>.xlsx` | one tab per cluster with its marker genes and GO sets against the rest, and an info tab |
 
 Tables in `tables/`:
 
 | File | What it holds |
 |---|---|
 | `dge_markers.csv.gz` | each cluster against the rest, with `unique`, `pct_in`, `pct_out` |
-| `dge_pairs.csv.gz`, `pair_summary.csv.gz` | the DGEs of each pair of final clusters; gene counts per pair |
+| `dge_pairs.csv.gz`, `pair_summary.csv.gz` | the DGEs of each pair of final clusters, and the gene counts per pair |
 | `camera_go.csv.gz` | GO sets of each pair and of each cluster against the rest |
 | `cluster_logcpm.csv.gz` | mean log CPM of each gene in each cluster |
-| `clusters_summary.csv`, `lineage.csv` | each cluster through the merge rule; each start cluster to its final cluster |
-| `splits_summary.csv`, `merge_tests.csv.gz` | per split and resolution: counts of pairs tested and merged; every test |
-| `ari.csv`, `splits.csv.gz` | agreement between splits; each nucleus's cluster in each split |
+| `clusters_summary.csv`, `lineage.csv` | each cluster through the merge rule, and each start cluster to its final cluster |
+| `splits_summary.csv`, `merge_tests.csv.gz` | per split and resolution, the counts of pairs tested and merged, and (`merge_tests`) every test |
+| `ari.csv`, `splits.csv.gz` | agreement between splits, and each nucleus's cluster in each split |
 
 The AnnData holds log-normalised `X`, raw counts in `layers['counts']`, the final cluster (`cluster[_<subset>]`),
 its support (the share of splits that found it), the dispersion groups (`dispersion_group[_<subset>]`), the TopOMetry
