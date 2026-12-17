@@ -185,7 +185,7 @@
   <h2>Programmes (GEPs)</h2>
   <ul>
     {% set n_iters = payload.k_rule.rule.get('n_iters') %}<li>cNMF: {{ payload.k_rule.k | length }} values of k, each factorised {% if n_iters %}{{ n_iters }} times (programmes_n_iters){% else %}many times{% endif %}. The consensus of each k leaves out components above its local-density threshold.</li>
-    <li>k rule: a GEP is reliable when at least a share r of the runs has a spectrum at cosine ≥ {{ payload.k_rule.rule.cosine }} to it. The rule picks the k before the first step that adds no new reliable GEP. For each r: {{ payload.k_rule.rule.reproducibility | join(', ') }}. Chosen: k = {{ payload.k_rule.chosen.k }} ({{ payload.k_rule.chosen.how }}).</li>
+    <li>k rule: a GEP is reliable when at least a share r of the runs has a spectrum at cosine ≥ {{ payload.k_rule.rule.cosine }} to it. {% set rs = payload.k_rule.rule.reproducibility %}The rule picks the k before the first step that adds no new reliable GEP, at r = {{ rs | max }}{% if rs | length > 1 %} (the picks at r = {{ rs | reject('equalto', rs | max) | join(', ') }} are for information){% endif %}. Chosen: k = {{ payload.k_rule.chosen.k }} ({{ payload.k_rule.chosen.how }}).</li>
     <li>Reliability per GEP: the share of runs at the chosen k with a matching spectrum, and the cosine to the closest GEP at the previous and next k.</li>
     <li>η²: the share of the variance of usage that the clusters explain. It is reported, not used to sort GEPs.</li>
     <li>Active clusters: the clusters where the GEP is active, those before the knee of the sorted cluster mean usages (Kneedle). Clusters with fewer than {{ rule.min_cells }} nuclei are left out.</li>

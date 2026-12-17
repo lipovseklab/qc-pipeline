@@ -81,14 +81,29 @@ def test_pick_is_none_when_every_step_adds_a_gep():
 
 
 @pytest.mark.parametrize('picks, selected, expected', [
-    ({0.8: 30, 0.9: 20}, None, (20, False)),          # the cut-offs disagree: the smaller k
-    ({0.8: None, 0.9: 40}, None, (40, False)),
-    ({0.8: None, 0.9: None}, None, (60, True)),       # the rule did not stop: the last k, and say so
-    ({0.8: 30, 0.9: 20}, 50, (50, False)),            # selected_k wins
+    ({0.8: 30, 0.9: 20}, None, (20, 'k rule at r = 0.9')),            # the largest r gives k
+    ({0.9: 20, 0.8: 30}, None, (20, 'k rule at r = 0.9')),            # whatever the order
+    ({0.8: None, 0.9: None}, None, (60, 'last usable k: every step added a new reliable GEP')),
+    ({0.8: 30, 0.9: 20}, 50, (50, 'selected_k setting')),             # selected_k wins
 ])
 def test_choose(picks, selected, expected):
     chosen = k_rule.choose([10, 20, 30, 40, 50, 60], picks, selected)
-    assert (chosen['k'], chosen['extend']) == expected
+    assert (chosen['k'], chosen['how']) == expected and 'extend' not in chosen
+
+
+def test_the_largest_r_never_picks_a_larger_k():
+    """A GEP reliable at a larger r is reliable at a smaller one, so the largest r stops first: its pick is the
+    smallest pick over r (the k rule before 2.0.1 used the smallest pick)."""
+    rng = np.random.default_rng(444)
+    for _ in range(200):
+        ks = [2, 3, 4, 5, 6]
+        t = pd.DataFrame([{'k': k, 'gep': g, 'reproducibility': rng.uniform(0.6, 1),
+                           'cosine at previous k': np.nan if k == 2 else rng.uniform(0.7, 1)}
+                          for k in ks for g in range(1, k + 1)])
+        picks = {r: k_rule.pick_k(t, r, 0.9) for r in (0.8, 0.9)}
+        found = [p for p in picks.values() if p is not None]
+        expected = min(found) if found else 6
+        assert k_rule.choose(ks, picks, None)['k'] == expected
 
 
 def test_default_grid_starts_at_the_clusters_rounded_up():
@@ -205,7 +220,7 @@ def test_equal_densities_keep_every_component():
 def test_one_usable_k_is_used_without_the_rule():
     # one k with a consensus (programmes_k with one value, or the others skipped): nothing to extend
     chosen = k_rule.choose([30], {0.8: None, 0.9: None}, None)
-    assert chosen == {'k': 30, 'how': 'the only usable k of the grid (no k rule)', 'extend': False}
+    assert chosen == {'k': 30, 'how': 'the only usable k of the grid (no k rule)'}
     assert k_rule.choose([20, 30], {0.8: None}, None)['k'] == 30         # a skipped k (40) is never chosen
 
 
@@ -227,7 +242,7 @@ def test_selected_k_must_be_usable():
     """A selected k that is not in the grid, or that a fixed threshold left with too few components, stops the run."""
     with pytest.raises(SystemExit, match='programmes_selected_k 40 has no consensus'):
         k_rule.choose([20, 30], {0.8: 20}, 40)
-    assert k_rule.choose([20, 30], {0.8: 20}, 30) == {'k': 30, 'how': 'selected_k setting', 'extend': False}
+    assert k_rule.choose([20, 30], {0.8: 20}, 30) == {'k': 30, 'how': 'selected_k setting'}
 
 
 def test_the_search_starts_in_the_main_mode_when_a_tight_outlier_group_has_the_tallest_bin():

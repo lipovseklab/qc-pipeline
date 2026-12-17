@@ -67,12 +67,12 @@ The k grid is the list of k values that cNMF runs.
 
 The rule increases k step by step. It stops at the first step that adds no new reliable programme.
 
-- **Reliable:** at least 80% of the runs find the programme. The rule also checks 90%.
+- **Reliable:** at least a share r of the runs find the programme. The largest value of
+  `programmes_k_rule_reproducibility` (default 0.9) gives k. The report also shows the other values (default 0.8),
+  for information.
 - **New:** a reliable programme with no match at the previous k of the grid.
-- For each of the two levels, the rule picks the k before the first step that adds no new reliable programme. The
-  stage uses the smaller of the two picks.
-- If no step stops the rule, the stage uses the last usable k and warns you. Add steps to the grid and run again
-  with `-resume`.
+- The rule picks the k before the first step that adds no new reliable programme.
+- If no step stops the rule, the stage uses the last usable k.
 
 ### cNMF thresholding
 
@@ -130,7 +130,7 @@ You can change these options to suit your data.
 | Setting | Default | Change it when |
 |---|---|---|
 | `programmes_selected_k` | none (the rule) | you want a k other than the rule's, e.g. `{all: 40}` |
-| `programmes_k_steps` | 6 | the stage warns that the rule did not stop: add steps. With `programmes_k` set, add k values there instead |
+| `programmes_k_steps` | 6 | the report's chosen k says that every step added a new reliable GEP: add steps. With `programmes_k` set, add k values there instead |
 | `programmes_k_step` | 10 | you want a finer or coarser grid |
 | `programmes_k` | from the clusters | you want your own k values |
 | `programmes_order` | none | you have an ordered condition, for example age |
