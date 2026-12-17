@@ -5,7 +5,7 @@
 */
 process clusters_dge_fit {
     tag "${meta.subset}"
-    label 'process_medium'
+    label 'process_single'
     container "${params.container_dir}/clusters.sif"
 
     input:

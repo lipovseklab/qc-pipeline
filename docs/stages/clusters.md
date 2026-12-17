@@ -167,7 +167,7 @@ Every long table has a `subset` column first, so you can join the tables of all 
 |---|---|
 | `clusters_prepare`, `clusters_split` | `process_high` |
 | `clusters_test`, `clusters_dge_chunk` | `process_medium`, with 24 h |
-| `clusters_dge_fit` | `process_medium`, with 1 core and 24 h |
+| `clusters_dge_fit` | `process_single`, with 32 GB and 24 h |
 | `clusters_dge_combine` | `process_medium` |
 | `clusters_combine`, `clusters_finish`, `clusters_report` | `process_low` |
 
