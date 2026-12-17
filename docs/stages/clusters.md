@@ -163,7 +163,7 @@ Every long table has a `subset` column first, so you can join the tables of all 
 | Task | Size label |
 |---|---|
 | `clusters_prepare`, `clusters_split` | `process_high` |
-| `clusters_test`, `clusters_dge` | `process_medium` |
+| `clusters_test`, `clusters_dge` | `process_medium`, with 24 h |
 | `clusters_combine`, `clusters_finish`, `clusters_report` | `process_low` |
 
 ## References
